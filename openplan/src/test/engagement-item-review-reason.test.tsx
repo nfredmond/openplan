@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -71,6 +71,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("a read-only reader", () => {
+  it.each(["pending", "approved"])("only requests an approved photo for a viewer (%s)", (status) => {
+    render(<EngagementItemRegistry canWrite={false} items={[{ ...item, status, photo_url: "/photo" }]} categories={[]} counts={counts} />);
+    expect(Boolean(screen.queryByAltText("Photo attached to this submission"))).toBe(status === "approved");
+    expect(Boolean(screen.queryByText("Only editors can open this photo."))).toBe(status !== "approved");
+  });
   it("reads the response without the review form or a control the server refuses", () => {
     render(<EngagementItemRegistry canWrite={false} items={[{ ...item, submitted_by: "Resident", latitude: 39.1, longitude: -121.2 }]} categories={[]} counts={counts} />);
     expect(screen.getAllByText(item.body).length).toBeGreaterThan(0);
@@ -165,13 +170,52 @@ describe("record details", () => {
 });
 
 describe("single contribution review reason", () => {
+  it("focuses the next contribution from the bottom of an open review", async () => {
+    render(<EngagementItemRegistry items={[item, { ...item, id: "next", title: "Next crossing" }]} categories={[]} counts={counts} />);
+    const next = screen.getByRole("button", { name: "Review next contribution" });
+    next.focus();
+    fireEvent.click(next);
+    await waitFor(() => expect(document.activeElement?.id).toBe("contribution-next"));
+  });
+
   it("approves one comment when the planner fills the field the refusal names", async () => {
-    render(<EngagementItemRegistry items={[item]} categories={[]} counts={counts} />);
+    render(<EngagementItemRegistry items={[item, { ...item, id: "next", title: "Next crossing" }]} categories={[]} counts={counts} />);
     fireEvent.change(screen.getByLabelText("Review reason"), { target: { value: "Checked against the crossing site visit." } });
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(updateCalls).toHaveLength(1));
+    const result = await screen.findByText("Comment approved.");
+    expect(result).toHaveFocus();
+    const next = screen.getByRole("button", { name: "Review next waiting comment" });
+    expect(result.nextElementSibling).toBe(next);
+    fireEvent.click(next);
+    await waitFor(() => expect(document.activeElement?.id).toBe("contribution-next"));
     expect(updateCalls[0]).toMatchObject({ status: "approved", review_reason: "Checked against the crossing site visit.", moderation_notes: "Checked against the crossing site visit." });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says approved only when the save approved it, and takes the line away with the comment", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<EngagementItemRegistry items={[{ ...item, status: "approved" }, { ...item, id: "next", title: "Next crossing" }]} categories={[]} counts={counts} />);
+    const choose = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    choose(/^Save item/);
+    expect(await screen.findByText("Comment saved.")).toHaveFocus();
+    expect(screen.queryByText("Comment approved.")).toBeNull();
+    choose(/^Next crossing/);
+    expect(screen.queryByText("Comment saved.")).toBeNull();
+    choose(/^Approve/);
+    expect(await screen.findByText("Comment approved.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "crossing" } });
+    expect(screen.queryByText("Comment approved.")).toBeNull();
+  });
+
+  it("does not report a slow save above a comment opened since", async () => {
+    let finish!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; })));
+    render(<EngagementItemRegistry items={[item, { ...item, id: "next", title: "Next crossing" }]} categories={[]} counts={counts} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Next crossing/ }));
+    await act(async () => finish(Response.json({})));
+    expect(screen.queryByText("Comment approved.")).toBeNull();
   });
 
   it("still refuses an approval with no reason and names the same field", async () => {

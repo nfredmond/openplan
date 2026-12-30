@@ -79,6 +79,27 @@ const decisionReadyEvidence: ProjectGrantModelingEvidence = {
 };
 
 describe("GrantsOpportunityRegistryCard", () => {
+  it("shows an overdue application only after its local closing day and only while pursued", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T09:00:00Z") });
+    try {
+      const card = (timeZone: string, awardRecorded = false) => <GrantsOpportunityRegistryCard
+        calendar={{ timeZone, source: "workspace_setting" }}
+        opportunity={{ ...baseOpportunity, decision_state: "pursue", closes_at: "2027-01-04T23:59:59Z", awardRecorded }}
+        activeFocusedOpportunityId={null} projectGrantModelingEvidence={null} projectLinkOptions={null} />;
+      const { rerender } = render(card("America/Los_Angeles"));
+      expect(screen.getByText("Application overdue")).toBeInTheDocument();
+      expect(screen.queryByText(/^(Open|Closing soon)$/)).toBeNull();
+      rerender(card("Pacific/Honolulu"));
+      expect(screen.queryByText("Application overdue")).toBeNull();
+      expect(screen.getByText("Closing soon")).toBeInTheDocument();
+      rerender(card("America/Los_Angeles", true));
+      expect(screen.getByText("Award linked")).toBeInTheDocument();
+      expect(screen.queryByText("Application overdue")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("renders the opportunity title, status badges, and chips", () => {
     render(
       <GrantsOpportunityRegistryCard
@@ -122,12 +143,12 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
 
-    expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
-    expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Opens Feb 1, 2027, 9:00 AM CST")).toBeInTheDocument();
+    expect(screen.getByText("Closes Mar 4, 2027, 5:00 PM CST")).toBeInTheDocument();
     // 02:00 UTC on the 20th is still the 19th in Chicago, and so is the stamp's evening.
     // The decision date carries its time and zone like the other two, so a
     // workspace with no saved zone reads "(UTC)" instead of an unexplained day.
-    expect(screen.getByText("Decision due February 19, 2027 at 20:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Decision due Feb 19, 2027, 8:00 PM CST")).toBeInTheDocument();
     expect(screen.getByText("Updated Jan 9, 2027")).toBeInTheDocument();
   });
 
@@ -234,7 +255,7 @@ describe("GrantsOpportunityRegistryCard", () => {
 
     expect(screen.getByText("Portal upload, 20-page limit.")).toBeInTheDocument();
     // A planner typed this time, so it is never read as a date with no time.
-    expect(screen.getByText(/^Questions due .*17:59/)).toBeInTheDocument();
+    expect(screen.getByText(/^Questions due .*5:59 PM/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("Edit details"));
     expect(screen.getByLabelText("Questions due (America/Chicago)")).toHaveValue("2027-03-04T17:59");
     expect(screen.getByText("Proposal")).toBeInTheDocument();
@@ -286,7 +307,7 @@ describe("GrantsOpportunityRegistryCard", () => {
     for (const text of ["Strong fit", "NEPA cleared", "Board approved pursue", "Pursuing"]) expect(screen.getAllByText(text), text).toHaveLength(1);
     for (const role of ["textbox", "combobox", "checkbox"]) expect(screen.queryAllByRole(role), role).toHaveLength(0);
     // The dates stay on the card.
-    expect(screen.getByText(/^Closes June 30, 2027/)).toBeInTheDocument();
+    expect(screen.getByText(/^Closes Jun 30, 2027/)).toBeInTheDocument();
 
     // Once an award is recorded there are conditions for a viewer to read.
     rerender(card(null, true));
@@ -316,10 +337,10 @@ describe("GrantsOpportunityRegistryCard", () => {
     try {
       const viewer = open(null);
       expect(await screen.findByText("No application is set up for this opportunity yet.")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Initialize application" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Start application" })).toBeNull();
       viewer.unmount();
       open([]);
-      expect(await screen.findByRole("button", { name: "Initialize application" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Start application" })).toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
     }

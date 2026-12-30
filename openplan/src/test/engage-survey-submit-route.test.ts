@@ -125,6 +125,26 @@ describe("POST /api/engage/[shareToken]/survey/submit — an unreadable survey i
     expect(insertSurveyResponseMock).not.toHaveBeenCalled();
   });
 
+  it("names the question whose place is outside the campaign's area", async () => {
+    createServiceRoleClientMock.mockReturnValue(campaignClient({
+      ...CAMPAIGN, submission_geofence_enabled: true, place_min_lon: 0, place_min_lat: 0, place_max_lon: 2, place_max_lat: 2,
+    }));
+    loadSurveyDefinitionMock.mockResolvedValue({
+      questions: [{ ...QUESTION, question_type: "map_point", config_json: { geometry_types: ["Point"] } }], optionsByQuestion: new Map(), error: null,
+    });
+    const request = new NextRequest(`http://localhost/api/engage/${SHARE_TOKEN}/survey/submit`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ answers: [{ questionId: QUESTION_ID, answer: { geometry: { type: "Point", coordinates: [10, 10] } } }] }),
+    });
+
+    const response = await POST(request, ctx);
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ reason: "outside_campaign_area", questionId: QUESTION_ID });
+    expect(insertSurveyResponseMock).not.toHaveBeenCalled();
+  });
+
   /**
    * THE CONTROL THAT KEEPS THE FIX HONEST. A campaign whose survey really is
    * empty must still be told so — the fix is a SPLIT, not the removal of a

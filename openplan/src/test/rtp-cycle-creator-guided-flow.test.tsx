@@ -202,7 +202,7 @@ describe("the plan cycle creator", () => {
         initialTitle="2050 Regional Transportation Plan"
         initialGeographyLabel={null}
         initialHorizonStartYear={null}
-        initialHorizonEndYear={null}
+        initialHorizonEndYear={null} initialFinancialBasisYear={null} initialAnnualInflationRate={null}
         initialAdoptionTargetDate={null}
         initialPublicReviewOpenAt="2027-01-05T15:00:00.000Z"
         initialPublicReviewCloseAt={null}
@@ -231,7 +231,7 @@ describe("the plan cycle creator", () => {
         initialTitle="2050 Regional Transportation Plan"
         initialGeographyLabel={null}
         initialHorizonStartYear={null}
-        initialHorizonEndYear={null}
+        initialHorizonEndYear={null} initialFinancialBasisYear={null} initialAnnualInflationRate={null}
         initialAdoptionTargetDate={null}
         initialPublicReviewOpenAt="2027-01-05T15:00:00.000Z"
         initialPublicReviewCloseAt={null}

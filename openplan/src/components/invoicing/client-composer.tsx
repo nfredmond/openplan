@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
+import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { changedFields } from "@/lib/api/changed-fields";
@@ -72,7 +75,15 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
   const [details, setDetails] = useState(opened);
   const { name, clientKind, contactName, contactEmail, billingAddress, notes } = details;
   const [error, setError] = useState<string | null>(null);
+  const refusal = useEntryRefusal();
   const [isSaving, setIsSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  // Escape closes the form only while nothing typed would be lost.
+  const focus = useInlineFormFocus<HTMLButtonElement>(open, () => {
+    if (!isSaving && Object.keys(changedFields(opened, details)).length === 0) setOpen(false);
+  });
+
+  useLeaveWarning(open && Object.keys(changedFields(opened, details)).length > 0);
 
   if (!canWrite) {
     return null;
@@ -87,12 +98,14 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
       setDetails(current);
     }
     setError(null);
+    setSaved(false);
     setOpen(true);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    refusal.clear();
     const typed = clientBody(details);
     // A new client leaves its blanks out.
     const fields = isEdit
@@ -114,13 +127,15 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
           body: JSON.stringify(body),
         }
       );
-      const payload = (await response.json()) as { error?: string; details?: string };
+      const payload = (await response.json()) as { error?: string; details?: string; problem?: string; field?: string };
       if (!response.ok) {
+        if (payload.field && refusal.refuse(payload)) return;
         throw new Error(payload.details || payload.error || "Failed to save client");
       }
 
       if (!isEdit) setDetails(clientDetails(null));
       setOpen(false);
+      setSaved(true);
       router.refresh();
     } catch (submitError) {
       setError(describeRequestFailure(submitError, "save the client"));
@@ -131,14 +146,17 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
 
   if (!open) {
     return (
-      <button type="button" className="openplan-inline-label" onClick={openForm}>
-        {isEdit ? "Edit client" : "Add client"}
-      </button>
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <button ref={focus.triggerRef} type="button" className="openplan-inline-label" onClick={openForm}>
+          {isEdit ? "Edit client" : "Add client"}
+        </button>
+        {saved ? <span role="status" className="text-xs text-muted-foreground">Saved.</span> : null}
+      </span>
     );
   }
 
   return (
-    <form className="mt-2 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit}><fieldset disabled={isSaving} className="min-w-0 space-y-3">
+    <form ref={focus.formRef} onKeyDown={focus.onKeyDown} className="mt-2 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit} {...refusal.pressed}><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor={`client-name-${client?.id ?? "new"}`} className="text-sm font-medium">
@@ -146,6 +164,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
           </label>
           <Input
             id={`client-name-${client?.id ?? "new"}`}
+            name="name"
             value={name}
             onChange={(event) => edit({ name: event.target.value })}
             placeholder="City, county, agency, prime, or firm"
@@ -158,6 +177,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
           </label>
           <select
             id={`client-kind-${client?.id ?? "new"}`}
+            name="clientKind"
             className="module-select"
             value={clientKind}
             onChange={(event) => edit({ clientKind: event.target.value })}
@@ -178,6 +198,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
           </label>
           <Input
             id={`client-contact-name-${client?.id ?? "new"}`}
+            name="contactName"
             value={contactName}
             onChange={(event) => edit({ contactName: event.target.value })}
           />
@@ -188,6 +209,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
           </label>
           <Input
             id={`client-contact-email-${client?.id ?? "new"}`}
+            name="contactEmail"
             type="email"
             value={contactEmail}
             onChange={(event) => edit({ contactEmail: event.target.value })}
@@ -201,6 +223,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
         </label>
         <Textarea
           id={`client-billing-address-${client?.id ?? "new"}`}
+          name="billingAddress"
           rows={2}
           value={billingAddress}
           onChange={(event) => edit({ billingAddress: event.target.value })}
@@ -213,6 +236,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
         </label>
         <Textarea
           id={`client-notes-${client?.id ?? "new"}`}
+          name="notes"
           rows={2}
           value={notes}
           onChange={(event) => edit({ notes: event.target.value })}

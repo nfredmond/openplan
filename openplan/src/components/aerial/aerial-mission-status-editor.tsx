@@ -59,6 +59,7 @@ export function AerialMissionStatusEditor({
           {formatAerialMissionStatusLabel(status)}
         </StatusBadge>
         <select
+          data-nothing-to-save
           className="h-6 rounded-[0.25rem] border border-border/60 bg-background px-1.5 text-label text-muted-foreground outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
           value={status}
           aria-disabled={saving || isPending}

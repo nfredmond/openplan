@@ -269,11 +269,15 @@ describe("getReportPacketFreshness", () => {
     expect(normalizeReportFreshnessFilter("refresh")).toBe("refresh");
     expect(normalizeReportFreshnessFilter("nope")).toBe("all");
 
-    expect(matchesReportFreshnessFilter("all", "Packet current")).toBe(true);
-    expect(matchesReportFreshnessFilter("refresh", "Refresh recommended")).toBe(true);
-    expect(matchesReportFreshnessFilter("refresh", "No packet")).toBe(false);
-    expect(matchesReportFreshnessFilter("missing", "No packet")).toBe(true);
-    expect(matchesReportFreshnessFilter("current", "Packet current")).toBe(true);
+    expect(matchesReportFreshnessFilter("all", "Packet current", false)).toBe(true);
+    expect(matchesReportFreshnessFilter("refresh", "Refresh recommended", false)).toBe(true);
+    expect(matchesReportFreshnessFilter("refresh", "No packet", false)).toBe(false);
+    expect(matchesReportFreshnessFilter("missing", "No packet", false)).toBe(true);
+    expect(matchesReportFreshnessFilter("current", "Packet current", false)).toBe(true);
+    expect(matchesReportFreshnessFilter("current", "Packet current", true)).toBe(false);
+    expect(matchesReportFreshnessFilter("funding", "Packet current", true)).toBe(true);
+    expect(matchesReportFreshnessFilter("funding", "Packet current", false)).toBe(false);
+    expect(normalizeReportFreshnessFilter("funding")).toBe("funding");
   });
 
   it("normalizes and applies evidence posture filters", () => {
@@ -380,6 +384,18 @@ describe("getReportPacketFreshness", () => {
     // Likely grants cover the rest, so the gap named is the one after awards alone.
     expect(describeFundingSnapshot({ ...snapshot!, unfundedAfterLikelyAmount: 0 })?.headline)
       .toBe("2 awards · $650,000 committed · $350,000 current gap, not counting local match");
+  });
+
+  it("describes award terms as money, closing each reason a file saved without a period", () => {
+    const revisionId = "73000000-0000-4000-8000-000000000001";
+    const snapshot = parseStoredFundingSnapshot({ sourceContext: { projectFundingSnapshot: {
+      comparableFunding: { state: "unassessed", amountMeaning: "recorded_award_ceiling", currency: null, ceiling: null, match: null,
+        totals: [{ currency: "USD", ceiling: 800000, match: null }], reasons: ["Award currency is unresolved", "1 award left out."], versions: [{ awardId: revisionId, revisionId }] },
+    } } });
+    expect(describeFundingSnapshot(snapshot)).toMatchObject({
+      headline: "Award limits recorded. Coverage unknown",
+      detail: "$800,000 awarded, match not assessed. Award currency is unresolved. 1 award left out. The funding gap has not been assessed.",
+    });
   });
 
   it("includes modeling evidence posture when report artifacts have claim decisions", () => {

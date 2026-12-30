@@ -6,6 +6,7 @@ import {
 } from "./helpers/confirm-dialog";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectIdentityEditor } from "@/components/projects/project-identity-editor";
+import { PROJECT_PLAN_TYPE_OPTIONS } from "@/lib/projects/project-record-fields";
 import {
   DRAWN_PLACE_SOURCE,
   EMPTY_PLACE_OF_RECORD,
@@ -96,6 +97,7 @@ describe("ProjectIdentityEditor", () => {
 
   it("prints the plan type as a planner's label, read from the record (KI-2026-11-16-036)", () => {
     const { unmount } = render(<ProjectIdentityEditor project={PROJECT} canWrite />);
+    expect(screen.getByText(/The map marker shows the project site/)).toBeInTheDocument();
     expect(screen.getByText("Corridor plan")).toBeInTheDocument();
     expect(screen.queryByText("corridor_plan")).not.toBeInTheDocument();
     unmount();
@@ -105,22 +107,26 @@ describe("ProjectIdentityEditor", () => {
     expect(screen.queryByText("Corridor plan")).not.toBeInTheDocument();
   });
 
-  it("shows the plan type as words while editing, and stores the code behind them", async () => {
+  it("offers the new project form's plan types, and keeps a type that is not on the list", async () => {
+    const { unmount } = render(<ProjectIdentityEditor project={PROJECT} canWrite />);
+    fireEvent.click(screen.getByRole("button", { name: /edit project/i }));
+    const labels = () => within(screen.getByRole("combobox", { name: "Plan type" })).getAllByRole("option").map((option) => option.textContent);
+    expect(labels()).toEqual(PROJECT_PLAN_TYPE_OPTIONS.map((option) => option.label));
+    unmount();
+
     render(<ProjectIdentityEditor project={{ ...PROJECT, planType: "capital_program" }} canWrite />);
-    const save = async (text: string | null) => {
+    const save = async (label: string, value: string) => {
       fireEvent.click(screen.getByRole("button", { name: /edit project/i }));
-      const box = screen.getByLabelText("Plan type");
-      expect(box).toHaveValue("Capital program");
-      if (text === null) fireEvent.change(screen.getByLabelText(/^Name$/i), { target: { value: "Renamed" } });
-      else fireEvent.change(box, { target: { value: text } });
+      expect(screen.getByLabelText("Plan type")).toHaveDisplayValue("Capital program");
+      expect(labels()).toHaveLength(PROJECT_PLAN_TYPE_OPTIONS.length + 1);
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
       fireEvent.click(screen.getByRole("button", { name: /save project/i }));
       await waitFor(() => expect(screen.getByRole("button", { name: /edit project/i })).toBeInTheDocument());
       return JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.at(-1)![1].body);
     };
-    // Saving another field leaves the stored code alone.
-    expect(await save(null)).not.toHaveProperty("planType");
-    expect(await save("safety plan")).toMatchObject({ planType: "safety_plan" });
-    expect(await save("Specific plan")).toMatchObject({ planType: "Specific plan" });
+    // Saving another field leaves the stored type alone.
+    expect(await save("Name", "Renamed")).toEqual({ name: "Renamed" });
+    expect(await save("Plan type", "safety_plan")).toEqual({ planType: "safety_plan" });
   });
 
   it("renames a project through the record PATCH", async () => {

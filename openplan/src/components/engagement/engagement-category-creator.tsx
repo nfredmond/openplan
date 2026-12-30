@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { ListTree, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Form, FormActions, FormError, FormField, FormLabel } from "@/components/ui/form";
@@ -25,6 +26,7 @@ export function EngagementCategoryCreator({ campaignId }: { campaignId: string }
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
   const [color, setColor] = useState<string>(CATEGORY_COLORS[0]);
+  useLeaveWarning(Boolean(label.trim() || description.trim()));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,12 +86,12 @@ export function EngagementCategoryCreator({ campaignId }: { campaignId: string }
 
         <FormField>
           <FormLabel htmlFor="engagement-category-description" optional>
-            Description
+            Description shown to residents
           </FormLabel>
           <Textarea
             id="engagement-category-description"
             rows={3}
-            placeholder="What kinds of comments should land in this category?"
+            placeholder="What should residents comment on here?"
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />

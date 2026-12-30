@@ -11,7 +11,7 @@ const PROJECT = "project-1";
 const FIRST_GATE = "G01_INITIATION_AUTHORIZATION";
 const HOLD_GATE = "G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS";
 const RAW_DETAIL = "permission denied for table private_gate_records, internal host db.invalid";
-const COLUMNS = "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts";
+const COLUMNS = "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id";
 const TARGET = { kind: "project" as const, id: PROJECT, workspaceId: WORKSPACE, runId: null, baselineRunId: null };
 const BINDING = { id: WORKSPACE, stage_gate_template_id: "ca_stage_gates_v0_1", home_geography_source: "tigerweb", home_country_code: "US", home_subdivision_code: "CA" };
 

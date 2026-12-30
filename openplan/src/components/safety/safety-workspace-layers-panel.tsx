@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { WorkspaceLayerNotice, type LayerCatalog } from "@/components/cartographic/workspace-layer-notice";
 
 import { useWorkspaceMapLayers } from "@/components/cartographic/cartographic-context";
 import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-layers-panel";
@@ -41,14 +41,14 @@ import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-l
  * "nothing here" off a blank layer when the truth was "214,391 shapes, zoom in"
  * has been actively misled.
  */
-export function SafetyWorkspaceLayersPanel() {
+export function SafetyWorkspaceLayersPanel({ catalog }: { catalog: LayerCatalog }) {
   const {
-    workspaceLayers,
-    workspaceCatalogError,
+    workspaceLayers: listings,
     workspaceLayerVisibility,
     toggleWorkspaceLayer,
     workspaceLayerStatus,
   } = useWorkspaceMapLayers();
+  const workspaceLayers = catalog.status === "ready" ? listings : [];
 
   /**
    * Every caveat that applies right now, in catalog order. A note whose layer
@@ -73,40 +73,19 @@ export function SafetyWorkspaceLayersPanel() {
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-medium">Agency map layers</h2>
-        <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-          {workspaceLayers.length === 0
-            ? "None yet"
-            : `${visibleCount} of ${workspaceLayers.length} on`}
-        </span>
+        {catalog.status === "ready" && (catalog.mapReady || !workspaceLayers.length) && (
+          <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
+            {workspaceLayers.length === 0
+              ? "None yet"
+              : `${visibleCount} of ${workspaceLayers.length} on`}
+          </span>
+        )}
       </div>
 
-      <p className="mb-3 text-xs text-muted-foreground">
-        Anything uploaded to the layer library draws underneath the collisions on this map, so the
-        crashes stay on top of it.
-      </p>
-
-      {/*
-        A FAILED READ SAYS SO rather than rendering as an empty list. The two
-        states produce the same empty array and mean opposite things: "this
-        agency has uploaded nothing" and "OpenPlan could not find out". Shown
-        ABOVE the list, and as an alert, because whatever follows has to be read
-        in its light.
-      */}
-      {workspaceCatalogError ? (
-        <p className="text-xs text-destructive" role="alert">
-          {workspaceCatalogError}
-        </p>
-      ) : null}
-
-      {workspaceLayers.length === 0 && !workspaceCatalogError ? (
-        <p className="text-xs text-muted-foreground">
-          No layers uploaded yet. Add a shapefile, GeoJSON or KML in the{" "}
-          <Link href="/data-hub" className="underline underline-offset-2">
-            data hub
-          </Link>{" "}
-          and it will draw here.
-        </p>
-      ) : null}
+      <div className="mb-3 text-xs text-muted-foreground">
+        {catalog.mapReady && <p>Agency layers appear under the crashes.</p>}
+        <WorkspaceLayerNotice catalog={catalog} empty={!workspaceLayers.length} />
+      </div>
 
       {workspaceLayers.length > 0 ? (
         <ul className="flex flex-col gap-1.5" role="list">
@@ -120,7 +99,9 @@ export function SafetyWorkspaceLayersPanel() {
                     of JavaScript. */}
                 <label className="flex items-center gap-2 text-sm">
                   <input
+                    data-nothing-to-save
                     type="checkbox"
+                    disabled={!catalog.mapReady}
                     checked={checked}
                     onChange={() => toggleWorkspaceLayer(layer.id)}
                   />
@@ -144,7 +125,7 @@ export function SafetyWorkspaceLayersPanel() {
         </ul>
       ) : null}
 
-      {coverageNotes.length > 0 ? (
+      {catalog.mapReady && coverageNotes.length > 0 ? (
         /* COLLAPSED BUT COUNTED. Several of these paragraphs would otherwise be
            the tallest thing in this sidebar, and this column also carries the
            crash caveats, which outrank them. The summary states HOW MANY there
@@ -167,7 +148,7 @@ export function SafetyWorkspaceLayersPanel() {
       ) : null}
     </section>
     <section className="rounded-lg border p-4 text-sm">
-      <AerialOrthoLayersPanel compact />
+      <AerialOrthoLayersPanel compact mapReady={catalog.mapReady} />
     </section>
     </div>
   );

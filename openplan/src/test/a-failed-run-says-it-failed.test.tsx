@@ -115,7 +115,7 @@ describe("the run card on a failed run", () => {
     expect(summary.textContent ?? "").not.toContain("RuntimeError:");
   });
 
-  it("leaves a succeeded run's copy completely alone", () => {
+  it("does not describe a finished run as waiting for analysis", () => {
     renderRun(
       baseRun({
         status: "succeeded",
@@ -125,7 +125,7 @@ describe("the run card on a failed run", () => {
     );
 
     expect(screen.queryByTestId("run-failure-summary")).toBeNull();
-    expect(screen.getByText(/Run recorded: no linked analysis results yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/no linked analysis results yet/)).toBeNull();
   });
 });
 

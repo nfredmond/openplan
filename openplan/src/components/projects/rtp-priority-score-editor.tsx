@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -136,6 +137,7 @@ export function RtpPriorityScoreEditor({
   const partial = rationale.summary.scoredCriteria > 0 && rationale.summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length;
   const changedScores = changedFields(everyRating(savedScores), everyRating(scores));
   const dirty = Object.keys(changedScores).length > 0;
+  useLeaveWarning(dirty);
 
   function setRating(key: string, value: number) {
     if (!canWrite) return;
@@ -219,6 +221,7 @@ export function RtpPriorityScoreEditor({
                   Representative model run (VMT/GHG evidence)
                 </label>
                 <select
+                  data-nothing-to-save
                   id={`evidence-run-${linkId}`}
                   value={evidenceRunId}
                   onChange={(event) => {

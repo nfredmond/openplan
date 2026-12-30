@@ -9,6 +9,7 @@ import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
+  planReviewNow,
   RTP_CYCLE_STATUS_OPTIONS,
 } from "@/lib/rtp/catalog";
 import { checkCyclePairs } from "@/lib/rtp/cycle-pairs";
@@ -111,7 +112,7 @@ const RTP_CYCLE_FIELDS = {
   anchorLongitude: { column: "anchor_longitude", label: "map pin longitude", kind: "number" },
   // A basis year of null clears the year, and an inflation rate of 0 is a real
   // answer: a plan in constant dollars that says so.
-  financialBasisYear: { column: "financial_basis_year", label: "cost basis year", kind: "number" },
+  financialBasisYear: { column: "financial_basis_year", label: "base year for costs", kind: "number" },
   annualInflationRate: { column: "annual_inflation_rate", label: "inflation rate", kind: "number" },
 } satisfies EditFields;
 
@@ -259,7 +260,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       cycle: {
         ...updatedCycle,
         readiness,
-        workflow: buildRtpCycleWorkflowSummary({ status: updatedCycle.status, readiness }),
+        workflow: buildRtpCycleWorkflowSummary({ status: updatedCycle.status, readiness, reviewNow: planReviewNow(updatedCycle, { calendar: null, campaigns: null }) }),
       },
       ...acceptance,
     });

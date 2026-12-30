@@ -1,7 +1,9 @@
 "use client";
 
+import { useMapStartup } from "@/lib/maps/use-map-startup";
+
 import { useEffect, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { SEVERITY_LABELS, type SafetyCrashCollection } from "@/lib/safety/client-types";
 import {
@@ -13,10 +15,10 @@ import { isCrashSeverity } from "@/lib/safety/vocabulary";
 // The casualty sentence is SHARED with the shell map's inspector. Both used to
 // own a copy and both got it wrong the same way — a null count rendered as 0.
 import { describeCrashCasualtyLine } from "@/lib/cartographic/crash-feature-to-selection";
-import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
+import { deploymentMapEngine, startMap, styleForEngine, trackMapView } from "@/lib/maps/map-engine";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import type { WorkspaceGisMapTarget } from "@/lib/cartographic/workspace-gis-map-layers";
 import { applyFitInstruction, type FitInstruction } from "@/lib/cartographic/geometry-bbox";
 import {
@@ -209,8 +211,10 @@ export function SafetyCrashMap({
   const mapRef = useRef<mapboxgl.Map | null>(null);
   // The browser could not start the map library (no WebGL), or MapLibre never
   // arrived. Shown as the notice below instead of a blank box.
-  const [cannotStart, setCannotStart] = useState(false);
-  // MapLibre arrives after the first effects ran. Bumped when it does, so the
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
+  const viewRef = useRef<ReturnType<typeof trackMapView> | null>(null);
+  const [drawn, setDrawn] = useState(false);
+  // Both engines arrive after the first effects run. Bumped when ready, so the
   // framing and focus effects below run again against a map that now exists.
   const [mapGeneration, setMapGeneration] = useState(0);
   const onMapReadyRef = useRef(onMapReady);
@@ -251,7 +255,7 @@ export function SafetyCrashMap({
     const style = styleForEngine(MAP_ENGINE, styleUrlRef.current);
     if (!style) return;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl, firstDraw) => {
       const map = new gl.Map({
         container,
         style,
@@ -260,7 +264,7 @@ export function SafetyCrashMap({
         attributionControl: false,
       });
       mapRef.current = map;
-      if (gl !== mapboxgl) setMapGeneration((previous) => previous + 1);
+      setMapGeneration((previous) => previous + 1);
 
       map.addControl(new gl.NavigationControl(), "top-right");
       // The style's own sources are credited: Mapbox and OpenStreetMap on a key,
@@ -286,6 +290,7 @@ export function SafetyCrashMap({
        * a claim about a road, and the cheap fix is to say it differently.)
        */
       const paint = () => {
+        if (mapRef.current !== map) return;
         // The network goes on first, so the crash layers added below sit on
         // top of it after every style load.
         if (!map.getSource(HIGH_INJURY_NETWORK_SOURCE_ID)) {
@@ -387,19 +392,20 @@ export function SafetyCrashMap({
 
         const source = map.getSource(CRASH_SOURCE_ID) as mapboxgl.GeoJSONSource | undefined;
         source?.setData(collectionRef.current ?? EMPTY_COLLECTION);
-
-        // ANNOUNCED AFTER THE CRASH LAYERS EXIST, not before. Whoever is binding
-        // workspace layers to this map resolves its anchor by looking for a crash
-        // layer, and an anchor resolved against an empty style returns
-        // `undefined` — which Mapbox reads as "on top". Saying "ready" one line
-        // earlier is the difference between the agency's parcel fabric sitting
-        // under the collisions and sitting over them.
-        onMapReadyRef.current?.(map);
       };
 
       map.on("style.load", paint);
+      // Bind workspace layers only after their crash-layer anchors are drawn.
+      const view = trackMapView(map, firstDraw, (state) => {
+        const ready = state === "loaded";
+        setDrawn(ready);
+        if (state !== "loading") startup.onDelayed(state === "failed" || state === "switchFailed");
+        onMapReadyRef.current?.(ready ? map : null);
+      });
+      viewRef.current = view;
 
       map.on("mouseenter", CRASH_CORE_LAYER_ID, (event) => {
+        if (!view.ready) return;
         map.getCanvas().style.cursor = "pointer";
         const feature = event.features?.[0];
         if (!feature) return;
@@ -446,17 +452,20 @@ export function SafetyCrashMap({
       // omitted — that distinction needs the acquisition's coverage declaration,
       // which lives on the page, not on the point.
       map.on("click", CRASH_CORE_LAYER_ID, (event) => {
+        if (!view.ready) return;
         const feature = event.features?.[0];
         const id = feature?.properties?.id;
         if (typeof id === "string") onSelectRef.current?.(id);
       });
 
       map.on("click", (event) => {
+        if (!view.ready) return;
         const hits = map.queryRenderedFeatures(event.point, { layers: [CRASH_CORE_LAYER_ID] });
         if (hits.length === 0) onSelectRef.current?.(null);
       });
 
       map.on("mouseleave", CRASH_CORE_LAYER_ID, () => {
+        if (mapRef.current !== map) return;
         map.getCanvas().style.cursor = "";
         popup.remove();
       });
@@ -495,19 +504,18 @@ export function SafetyCrashMap({
       resizeObserver?.observe(map.getContainer());
 
       return () => {
+        view.dispose();
+        viewRef.current = null;
+        mapRef.current = null;
         resizeObserver?.disconnect();
         map.remove();
-        mapRef.current = null;
+        setDrawn(false);
         // The binding hook must stop painting into a map that no longer exists.
         onMapReadyRef.current?.(null);
       };
-    }, () => setCannotStart(true));
-    // Intentionally mount-only: data, framing and the background are applied by
-    // the effects below, so re-renders never recreate the map. This used to
-    // need an `exhaustive-deps` suppression because the setup read `collection`
-    // directly; it reads the ref now, so there is nothing left to suppress —
-    // and a stale disable directive is itself a lint error here.
-  }, []);
+    }, startup);
+    // Only a retry rebuilds the map. The effects below apply new data and styles.
+  }, [cannotStart, attempt, startup]);
 
   // THE BACKGROUND CHANGED. `setStyle` discards the crash source and layers;
   // the `style.load` handler above puts them back. Nothing here re-adds them,
@@ -518,8 +526,8 @@ export function SafetyCrashMap({
     styleUrlRef.current = styleUrl;
     // MapLibre draws the operator's one style; the picker offers nothing to swap to.
     if (MAP_ENGINE.kind !== "mapbox") return;
-    map.setStyle(styleUrl);
-  }, [styleUrl]);
+    viewRef.current?.switchStyle(styleUrl);
+  }, [styleUrl, mapGeneration]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -581,9 +589,24 @@ export function SafetyCrashMap({
         cause={cannotStart ? "cannot_start" : "not_set_up"}
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
         stillWorks="The crash counts and rates on this page are unaffected."
-      />
+      >
+        {cannotStart ? <MapRetryButton mapRef={containerRef} onRetry={retry} /> : null}
+      </MapUnavailableNotice>
     );
   }
 
-  return <div ref={containerRef} className="h-full w-full" data-testid="safety-crash-map" />;
+  return (
+    <div className="relative h-full w-full">
+      <div ref={containerRef} className="h-full w-full" data-testid="safety-crash-map" />
+      {drawn ? null : delayed ? (
+        <MapUnavailableNotice
+          cause="cannot_start"
+          className="absolute inset-0 overflow-auto bg-background"
+          stillWorks="The crash counts and rates on this page are unaffected."
+        >
+          <MapRetryButton mapRef={containerRef} onRetry={retry} />
+        </MapUnavailableNotice>
+      ) : <MapUnavailableNotice cause="loading" />}
+    </div>
+  );
 }

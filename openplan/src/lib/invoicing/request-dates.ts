@@ -1,3 +1,5 @@
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+
 /**
  * Dates on a reimbursement request that a funder will question.
  *
@@ -40,9 +42,13 @@ export function requestCostsBeforeObligation(dates: RequestDates): RequestDateWa
   return [
     {
       code: "costs_before_obligation",
-      message: `This request${which} ${early.earliest}, before the award was obligated on ${dates.obligatedOn}. Costs before that date are generally not reimbursable unless the agreement allows them.`,
+      message: `This request${which} ${formatWorkDeadlineDate(early.earliest)}, before the award was obligated on ${formatWorkDeadlineDate(dates.obligatedOn)}. Costs before that date are generally not reimbursable unless the agreement allows them.`,
     },
   ];
+}
+
+export function contractDateProblem(start?: string | null, end?: string | null) {
+  return start && end && end < start ? "The end date cannot be before the start date." : null;
 }
 
 /**

@@ -157,17 +157,17 @@ describe("staff copy follows the participation dates", () => {
       isAcceptingSubmissions: false,
     });
     expect(state.detail).toBe(
-      "Comments are closed because the participation period ended on October 10, 2026 at 19:30 (America/Los_Angeles)."
+      "Comments are closed because the participation period ended on Oct 10, 2026, 7:30 PM PDT."
     );
   });
 
   it("names the end date in the workspace calendar, not the server's", () => {
     expect(
       getPublicPortalState({ ...LIVE, participation_ends_at: ENDED }, { now: NOW, timeZone: "Pacific/Auckland" }).detail
-    ).toBe("Comments are closed because the participation period ended on October 11, 2026 at 15:30 (Pacific/Auckland).");
+    ).toBe("Comments are closed because the participation period ended on Oct 11, 2026, 3:30 PM GMT+13.");
     // No zone known: UTC, and the sentence says so.
     expect(getPublicPortalState({ ...LIVE, participation_ends_at: ENDED }, { now: NOW }).detail).toBe(
-      "Comments are closed because the participation period ended on October 11, 2026 at 02:30 (UTC)."
+      "Comments are closed because the participation period ended on Oct 11, 2026, 2:30 AM UTC."
     );
   });
 
@@ -177,7 +177,7 @@ describe("staff copy follows the participation dates", () => {
         { ...LIVE, submissions_closed_at: "2026-10-01T00:00:00+00:00", participation_ends_at: ENDED },
         { now: NOW, timeZone: "America/Los_Angeles" }
       ).detail
-    ).toMatch(/participation period ended on October 10, 2026/);
+    ).toMatch(/participation period ended on Oct 10, 2026/);
   });
 
   it("still accepts comments up to the end instant, and says when a period has not started", () => {
@@ -195,7 +195,7 @@ describe("staff copy follows the participation dates", () => {
       )
     ).toMatchObject({
       label: "Live · comments not open yet",
-      detail: "Comments open on October 20, 2026 at 09:00 (America/Los_Angeles), when the participation period starts.",
+      detail: "Comments open on Oct 20, 2026, 9:00 AM PDT, when the participation period starts.",
       isAcceptingSubmissions: false,
     });
   });
@@ -213,7 +213,7 @@ describe("staff copy follows the participation dates", () => {
       { now: NOW, timeZone: "America/Los_Angeles" }
     ).checks.find((entry) => entry.id === "submission_mode");
     expect(check?.detail).toBe(
-      "Comments are closed because the participation period ended on October 10, 2026 at 19:30 (America/Los_Angeles)."
+      "Comments are closed because the participation period ended on Oct 10, 2026, 7:30 PM PDT."
     );
   });
 

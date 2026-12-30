@@ -1,3 +1,4 @@
+import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { completeReportSourceReviewSummary, reportUncomparedSourceLabel, unassessedSourceLabels } from "@/lib/reports/source-review-posture";
 import { reportJurisdictionState } from "@/lib/reports/jurisdiction-freshness";
 import { objectRecord, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
@@ -10,11 +11,11 @@ import { ReportReadFailureDisclosure, ReportUnreadableShell } from "@/components
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
-import { currentRtpSavedLabel } from "@/lib/rtp/catalog";
+import { planReviewNow, currentRtpSavedLabel } from "@/lib/rtp/catalog";
 import { loadReportPacketFreshness, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import { readSavedPortfolioFunding } from "@/lib/reports/rtp-packet-plan";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { enteredDayOrTime, loadWorkspaceCalendar, UTC_TIME_ZONE, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   buildProjectRecordEntry,
@@ -269,11 +270,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   // once, even if a run's details are unavailable.
   const savedRunCount = reportRunLinks.length;
   const runIds = reportRunLinks.map((item) => item.run_id).filter((value): value is string => Boolean(value));
-  const runs = await loadReportAnalysisRuns(supabase, report.workspace_id, runIds);
-  const resolution = await resolveCitedRuns(supabase, reportRunLinks);
   // Typed evidence must belong to the report's project as well as its workspace.
-  const citeableModelRuns = !report.rtp_cycle_id && report.project_id
-    ? await loadCiteableModelRuns(supabase, { projectId: report.project_id }) : [];
+  const [runs, resolution, citeableModelRuns] = await Promise.all([
+    loadReportAnalysisRuns(supabase, report.workspace_id, runIds),
+    resolveCitedRuns(supabase, reportRunLinks),
+    !report.rtp_cycle_id && report.project_id ? loadCiteableModelRuns(supabase, { projectId: report.project_id }) : [],
+  ]);
 
   // Display labels may include older cited runs without adding them to the
   // writer's 50-item picker. Require both scopes before using loaded details.
@@ -321,10 +323,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     liveEvidenceStatus: guidedSelection ? "unassessed" as const : undefined,
     includedRunIds: guidedSelection?.payload.sources.map((source) => source.runId) ?? [],
   } : undefined;
-  const aerialOrthoCatalog = project ? await loadReportAerialOrthoCatalog({ supabase, workspaceId: report.workspace_id, projectId: project.id }) : { state: "absent" as const, layers: [], notes: [] };
-  const safetyIngestOptionsResult = project
-    ? await loadReportSafetyIngestOptions(supabase, report.workspace_id, project.id)
-    : { data: [], error: null };
+  const [aerialOrthoCatalog, safetyIngestOptionsResult] = await Promise.all([
+    project
+      ? loadReportAerialOrthoCatalog({ supabase, workspaceId: report.workspace_id, projectId: project.id })
+      : { state: "absent" as const, layers: [], notes: [] },
+    project ? loadReportSafetyIngestOptions(supabase, report.workspace_id, project.id) : { data: [], error: null },
+  ]);
   reads.check("this project's selectable crash evidence", safetyIngestOptionsResult);
   const safetyIngestOptions = safetyIngestOptionsResult.data ?? [];
   const requestedSafetyIngestId = Array.isArray(query.safetyIngestId)
@@ -443,6 +447,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     const packetEntry = !artifactsUnreadable && selected?.latestArtifact?.id === latestArtifact?.id ? selected : undefined;
     // Null wherever a read failed: "unknown", never a zero.
     const livePlan = packetEntry?.livePlan ?? null;
+    // The plan's own dates still answer when its campaigns could not be read.
+    const reviewNow = livePlan?.reviewNow ?? (rtpCycle ? planReviewNow(rtpCycle, { calendar, campaigns: null }) : null);
     const rtpComparisonDigest = describeComparisonSnapshotAggregate(
       parseStoredComparisonSnapshotAggregate(latestArtifact?.metadata_json ?? null), calendar
     );
@@ -503,6 +509,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           presetStatusLabel: livePlan?.preset?.statusLabel ?? null,
           presetDetail: livePlan?.preset?.detail ?? null,
           fundingSnapshot: livePlan?.funding ?? null,
+          reviewNow,
           publicReview: livePlan?.publicReview ?? null,
           campaignCounts: livePlan?.campaignCounts ?? null,
           comments: livePlan?.comments ?? null,
@@ -671,16 +678,17 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     projectRecordsSnapshot.some((item) => item.key === "decisions")
       ? supabase
           .from("project_decisions")
-          .select("id, title, decided_at, created_at")
+          .select("id, title, impact_summary, decided_at, created_at")
           .eq("project_id", report.project_id)
           .order("updated_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
     projectRecordsSnapshot.some((item) => item.key === "meetings")
       ? supabase
           .from("project_meetings")
-          .select("id, title, meeting_at, created_at")
+          .select("id, title, notes, meeting_at, created_at")
           .eq("project_id", report.project_id)
           .order("meeting_at", { ascending: false, nullsFirst: false })
+          .order("id", { ascending: true })
       : Promise.resolve({ data: [], error: null }),
     loadLatestProjectSafetyIngest(
       supabase as unknown as ReportSafetyFreshnessSupabaseLike,
@@ -804,15 +812,15 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     [
       "decisions",
       buildProjectRecordEntry(
-        (decisionsResult.data ?? []) as Array<ProjectRecordRow & { decided_at: string | null }>,
-        (item) => item.decided_at ?? item.created_at
+        (decisionsResult.data ?? []) as Array<ProjectRecordRow & { id: string; impact_summary: string | null; decided_at: string | null }>,
+        (item) => readDecision(item).decided_at ?? item.created_at
       ),
     ],
     [
       "meetings",
       buildProjectRecordEntry(
-        (meetingsResult.data ?? []) as Array<ProjectRecordRow & { meeting_at: string | null }>,
-        (item) => item.meeting_at
+        (meetingsResult.data ?? []) as Array<ProjectRecordRow & { id: string; notes: string | null; meeting_at: string | null }>,
+        (item) => readMeeting(item).meeting_at
       ),
     ],
   ]);
@@ -928,8 +936,11 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       }
 
       if (item.value.latestAt !== currentEntry.latestAt) {
+        const recordDate = (at: string | null) => formatCompactDateTime(
+          at && item.key === "decisions" ? enteredDayOrTime(at, calendar?.timeZone ?? UTC_TIME_ZONE) : at, calendar
+        );
         timingChanges.push(
-          `${item.label}: ${formatCompactDateTime(item.value.latestAt, calendar)} -> ${formatCompactDateTime(currentEntry.latestAt, calendar)}.`
+          `${item.label}: ${recordDate(item.value.latestAt)} -> ${recordDate(currentEntry.latestAt)}.`
         );
       }
     }
@@ -942,9 +953,11 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           ? "count changed"
           : timingChanges.length > 0
             ? "updated"
-            : "unchanged",
+            : projectRecordReadFailures.size > 0
+              ? "unassessed"
+              : "unchanged",
       // The second half names what this comparison did NOT cover, so a partial
-      // check is not read as a whole one.
+      // check is not read as a whole one, nor counted as unchanged.
       detail: [
         summarizeProjectRecordDrift(countChanges.length > 0 ? countChanges : timingChanges),
         describeUncoveredProjectRecords(projectRecordReadFailures),
@@ -1022,6 +1035,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
         detail: "Generate the first packet before treating this report as release-review evidence for grants or packet signoff.",
       };
   const generationReadiness = buildReportGenerationReadiness({
+    timeZone: calendar?.timeZone,
     hasGeneratedArtifact: Boolean(latestArtifact?.generated_at ?? report.generated_at), sourceContext,
     driftedSourceCount: sourceReviewSummary.changedCount, sourceReviewSummary, unassessedSourceCount: unassessedItems.length,
     comparisonAggregate: currentReportComparisonAggregate,
@@ -1060,6 +1074,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       evidenceSummaryDigest={evidenceSummaryDigest}
       fundingSummaryDigest={fundingSummaryDigest}
       engagementCampaign={engagementCampaign}
+      engagementCampaignId={engagementCampaignId}
+      campaignLinkUnreadable={sectionsUnreadable}
       engagementPublicHref={engagementPublicHref}
       currentReportPacketFreshness={currentReportPacketFreshness}
       generationReadiness={generationReadiness}

@@ -16,6 +16,7 @@ const createClientMock = vi.fn();
 const packetProjectionMock = vi.fn();
 /** Rows only the regional plan comparison reads. */
 let planTables: Db = {};
+let unreadableComments = false;
 vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
   return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
@@ -32,9 +33,9 @@ vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
       ...planTables,
     };
     if (db.report_artifacts[0]?.report_id === "report-rtp-1") {
-      Object.assign((db.report_artifacts[0].metadata_json as { sourceContext: object }).sourceContext, chapterPacket(db, rows[0]));
+      Object.assign((db.report_artifacts[0].metadata_json as { sourceContext: object }).sourceContext, chapterPacket(db, rows[0], [], db.engagement_campaigns));
     }
-    const fake = createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : safety?.error ? { safety_crash_ingests: safety.error.message } : {});
+    const fake = createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : safety?.error ? { safety_crash_ingests: safety.error.message } : unreadableComments ? { engagement_items: "Comments unavailable" } : {});
     const result = await actual.loadReportPacketFreshness(fake.client, options);
     packetProjectionMock(fake.selects.reports);
     return result;
@@ -201,7 +202,8 @@ describe("ReportsPage", () => {
             comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 3 }],
           }] } } }], error: null });
       await renderPage();
-      expect(reportsSelectMock).toHaveBeenCalledWith(expect.stringContaining("metadata_json"));
+      expect(reportsSelectMock).not.toHaveBeenCalledWith(expect.stringContaining("metadata_json"));
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("updated_at, metadata_json,"));
       expect(fromMock.mock.calls.every(([table]) => !["model_run_artifacts", "model_run_kpis", "model_run_stages"].includes(table))).toBe(true);
       expect(screen.queryByText("Current / ready")).not.toBeInTheDocument();
       expect(screen.queryByText("Evidence chain current")).not.toBeInTheDocument();
@@ -228,6 +230,7 @@ describe("ReportsPage", () => {
 
   beforeEach(() => {
     planTables = {};
+    unreadableComments = false;
     vi.clearAllMocks();
     reportCreatorMock.mockReset();
 
@@ -426,7 +429,7 @@ describe("ReportsPage", () => {
         latest_artifact_kind: "html", generated_at: at, updated_at: at, created_at: at, projects: project, rtp_cycles: null }], error: null });
       reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-1", generated_at: at, metadata_json: {
         ...(state === "writeback" ? { generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: "2026-10-17T00:00:00Z" } } : {}),
-        sourceContext: { evidenceChainSummary: { linkedRunCount: 1 }, ...(state === "untracked" ? {} : {
+        sourceContext: { evidenceChainSummary: { linkedRunCount: 1 }, ...(state === "changed" ? { projectFundingSnapshot: { fundingNeedAmount: 100 } } : {}), ...(state === "untracked" ? {} : {
           jurisdictionReadiness: state === "unavailable" ? { ...snapshot, payloadSha256: "f".repeat(64) }
             : state === "legacy" ? { ...snapshot, schema: "historical.v3" } : snapshot }) } } }], error: null });
       await renderPage();
@@ -449,6 +452,9 @@ describe("ReportsPage", () => {
         expect(screen.queryByText("Evidence chain current")).not.toBeInTheDocument();
         if (state === "changed") {
           expect(screen.getByText("Changed sources: Jurisdiction inputs.")).toBeInTheDocument();
+          expect(screen.getByText("Open the report for the full comparison.")).toBeInTheDocument();
+          expect(screen.getByText("Funding is compared in the report.")).toBeInTheDocument();
+          expect(screen.queryByText(/1 source area needs review/i)).toBeNull();
           expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
           expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
           expect(screen.getByText(/Next action: open this report and regenerate the packet/)).toBeInTheDocument();
@@ -508,6 +514,61 @@ describe("ReportsPage", () => {
       }
     });
 
+  const at = "2026-10-18T00:00:00Z";
+  const project = { id: "project-1", name: "Synthetic funding review", jurisdiction_context: null };
+  /** Finished packets whose compared sources match. All but "no-funding" saved their funding, fully covered. "sign-off" is older and has a blocked gate. */
+  const fundingRows = (ids: string[]) => {
+    const row = (id: string) => ({ id, workspace_id: "workspace-1", project_id: "project-1", title: `Packet ${id}`, report_type: "project_status",
+      status: "generated", summary: null, rtp_cycle_id: null, latest_artifact_kind: "html", generated_at: at, updated_at: id === "sign-off" ? "2026-10-17T00:00:00Z" : at, created_at: at, projects: project });
+    projectsOrderMock.mockResolvedValueOnce({ data: [project], error: null });
+    reportsOrderMock.mockResolvedValueOnce({ data: ids.map(row), error: null });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: ids.map((id) => ({ report_id: id, generated_at: at, metadata_json: { sourceContext: {
+      evidenceChainSummary: { linkedRunCount: 1, ...(id === "sign-off" ? { stageGateHoldCount: 1, stageGateBlockedGateLabel: "Funding gate" } : {}) },
+      jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload(project, jurisdictionReadinessRegistrySha256()),
+      ...(id !== "no-funding" ? { projectFundingSnapshot: { fundingNeedAmount: 100, awardCount: 1,
+        unfundedAfterLikelyAmount: 0, outstandingReimbursementAmount: 0, uninvoicedAwardAmount: 0 } } : {}) } } })), error: null });
+  };
+
+  it.each([
+    { freshness: undefined, rows: ["with-funding", "no-funding"] },
+    { freshness: "current", rows: ["no-funding"] },
+    { freshness: "funding", rows: ["with-funding"] },
+  ])("uses one meaning of current in the figures, filters, rows and queue ($freshness)", async ({ freshness, rows }) => {
+    fundingRows(["with-funding", "no-funding"]);
+    render(await ReportsPage({ searchParams: Promise.resolve({ freshness }) }));
+    expect(document.body).toHaveTextContent("1 current");
+    expect(screen.getByRole("link", { name: /^Packet current\s*1$/ })).toHaveAttribute("href", "/reports?freshness=current");
+    expect(screen.getByRole("link", { name: /^Funding not checked\s*1$/ })).toHaveAttribute("href", "/reports?freshness=funding");
+    expect(screen.queryAllByRole("heading", { name: /^Packet (with|no)-funding$/ }).map((heading) => heading.textContent))
+      .toEqual(rows.map((id) => `Packet ${id}`));
+    if (freshness === "funding") expect(document.body).toHaveTextContent("Showing 1 of 2 reports. Filtered by: Funding not checked.");
+    // The queue offers the unchecked packet, and leaves the current one out.
+    expect(screen.getByText("First action: compare funding for Packet with-funding")).toBeInTheDocument();
+    expect(screen.queryByText(/First action: .* Packet no-funding/)).toBeNull();
+  });
+
+  it("queues a packet awaiting sign-off ahead of newer ones whose funding was only not compared", async () => {
+    fundingRows(["a", "b", "c", "d", "e", "sign-off"]);
+    await renderPage();
+    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued6");
+    expect(screen.getAllByText(/^First action: /).map((action) => action.textContent)).toEqual([
+      "First action: check sign-off for Packet sign-off",
+      ...["a", "b", "c", "d"].map((id) => `First action: compare funding for Packet ${id}`),
+    ]);
+  });
+
+  it("does not call a report ready when only its funding is unchecked", async () => {
+    fundingRows(["with-funding"]);
+    await renderPage();
+    // Once on the row and once in the queue.
+    expect(screen.getAllByText("Funding not checked here. Open the report to compare it.")).toHaveLength(2);
+    expect(screen.getByText("Checked sources match")).toHaveAttribute("data-tone", "neutral");
+    expect(document.body).not.toHaveTextContent(/Release review ready|Current \/ ready|Evidence chain current|run release review/);
+    expect(document.body).toHaveTextContent("0 current");
+    expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({ reportGuidanceByProject: expect.objectContaining({
+      "project-1": expect.objectContaining({ currentPacketCount: 0, unassessedPacketCount: 1 }) }) }));
+  });
+
   it("flags a retained jurisdiction snapshot after the live context changes", async () => {
     const oldProject = { id: "project-1", jurisdiction_context: null, place_country_code: "US" };
     const snapshot = buildProjectJurisdictionReadinessExportPayload(oldProject, jurisdictionReadinessRegistrySha256());
@@ -521,9 +582,17 @@ describe("ReportsPage", () => {
 
   it("prints registry and file times on the same workspace calendar", async () => {
     render(await ReportsPage({ searchParams: Promise.resolve({}) }));
-    expect(document.body.textContent).toContain("Updated March 28, 2026 at 16:10 (America/Chicago)");
-    expect(document.body.textContent).toContain("Generated March 28, 2026 at 15:00 (America/Chicago)");
+    expect(document.body.textContent).toContain("Updated Mar 28, 2026, 4:10 PM CDT");
+    expect(document.body.textContent).toContain("Generated Mar 28, 2026, 3:00 PM CDT");
     expect(screen.getByText("Uncovered $500,000, not counting local match")).toBeInTheDocument();
+  });
+
+  it.each([true, false])("offers the first report only with a project (has one: %s)", async (hasProject) => {
+    reportsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    if (!hasProject) projectsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    await renderPage();
+    expect(screen.getByText("No reports yet")).toBeInTheDocument();
+    expect(Boolean(screen.queryByRole("link", { name: "Create a report" }))).toBe(hasProject);
   });
 
   it("keeps the workspace report registry readable without offering viewer writes", async () => {
@@ -615,6 +684,19 @@ describe("ReportsPage", () => {
     expect(screen.getByText(/Regenerate it before citing/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^No evidence attached\s*1$/ })).toBeInTheDocument();
     expect(screen.getAllByText("Awaiting sign-off").find((label) => label.closest(".figure-row-item"))?.closest(".figure-row-item")?.querySelector("[data-figure]")).toHaveTextContent(/^0$/);
+  });
+
+  it("labels a campaign status report without a project as an engagement report", async () => {
+    reportsOrderMock.mockResolvedValueOnce({ data: [{
+      id: "report-1", workspace_id: "workspace-1", project_id: null, rtp_cycle_id: null, engagement_campaign_id: "campaign-1",
+      title: "Listening report", report_type: "project_status", status: "draft", summary: null, generated_at: null,
+      latest_artifact_kind: null, updated_at: "2026-03-28T20:00:00Z", created_at: "2026-03-28T20:00:00Z", projects: null, rtp_cycles: null,
+      engagement_campaigns: { id: "campaign-1", title: "Safer crossings" },
+    }], error: null });
+    await renderPage();
+    const row = screen.getByRole("heading", { name: "Listening report" }).closest("a");
+    expect(row).toHaveTextContent("Engagement report");
+    expect(row).not.toHaveTextContent("Project Status Packet");
   });
 
   it("does not tell a new campaign packet to regenerate, call it historical, or call its comments unchanged", async () => {
@@ -727,15 +809,15 @@ describe("ReportsPage", () => {
 
     expect(screen.getAllByText(/Artifact-backed report/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/1 source area needs review/i)).toBeInTheDocument();
+    expect(screen.getByText("Open the report for the full comparison.")).toBeInTheDocument();
     expect(screen.getByText(/Changed sources: Report metadata\./i)).toBeInTheDocument();
     expect(
-      screen.getAllByText(/Action Next action: open this report and regenerate the packet\./i).length
+      screen.getAllByText(/^Next action: open this report and regenerate the packet\./i).length
     ).toBeGreaterThan(0);
 
     const reportLink = screen.getAllByText(/Artifact-backed report/i)[0]?.closest("a");
     expect(reportLink).toHaveAttribute("href", "/reports/report-1#drift-since-generation");
-    expect(screen.queryByText(/Action Next action: open this report and generate the first packet\./i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Next action: open this report and generate the first packet\./i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Generated/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Open gap resolution/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Open gap resolution/i)).toBeInTheDocument();
@@ -996,15 +1078,70 @@ describe("ReportsPage", () => {
     }));
     expect(screen.getAllByText(/Draft packet without artifact/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/No generated packet yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/Generate the first packet before treating this report as release-review evidence/i)).toBeInTheDocument();
+    expect(screen.getByText(/Generate the first packet to save its sources for review/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Current evidence packet/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Current \/ ready/i)).toBeInTheDocument();
     expect(screen.getByText(/Evidence chain current/i)).toBeInTheDocument();
   });
 
+  const waiting = "Review 1 waiting public comment before finalizing the packet";
+  it.each([
+    ["2026-04-01", "Public review opens", "Link a campaign to this plan", "setup"],
+    ["2026-05-15", "Draft plan", "Start public review when you are ready to take comments", "setup"],
+    ["2026-06-02", "Public review closed", "Review the packet for release", "setup"],
+    ["2026-05-15", "Draft plan", waiting, "pending"],
+    ["2026-06-02", "Public review closed", waiting, "pending"],
+    ["2026-06-02", "Public review closed", waiting, "flagged"],
+    ["2026-06-02", "Public review closed", waiting, "legacy"],
+    ["2026-06-02", "Public review closed", waiting, "new pending"],
+    ["2026-06-02", "Public review closed", waiting, "new flagged"],
+    ["2026-06-02", "Check pending comments", "Check the waiting comments before finalizing the packet", "new unreadable"],
+    ["2026-06-02", "Public review closed", "Review the packet for release", "new cleared"],
+    ["2026-06-02", "Public review closed", "Review the packet for release", "cleared"],
+    ["2026-06-02", "Check pending comments", "Check the waiting comments before finalizing the packet", "unreadable"],
+  ])("uses the current task on %s for a draft without comment sections (%s, %s, %s)", async (date, label, task, state) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(date));
+      unreadableComments = state.endsWith("unreadable");
+      if (state !== "setup") {
+        planTables = {
+          engagement_campaigns: [{ id: "campaign-1", workspace_id: "workspace-1", rtp_cycle_id: "rtp-1", title: "Review", status: "active", engagement_type: "comment_collection" }],
+          engagement_items: state.endsWith("cleared") ? [] : [{ id: "item-1", campaign_id: "campaign-1", status: state.endsWith("pending") ? "pending" : "flagged", source_type: "public" }],
+        };
+      }
+      const generated = "2026-03-28T20:00:00.000Z";
+      const updated = "2026-03-28T19:55:00.000Z";
+      reportsOrderMock.mockResolvedValueOnce({ data: [{
+        id: "report-rtp-1", workspace_id: "workspace-1", project_id: null, rtp_cycle_id: "rtp-1", title: "Plan packet",
+        report_type: "board_packet", status: "generated", summary: null, generated_at: generated,
+        latest_artifact_kind: "html", created_at: generated, updated_at: generated, projects: null,
+        rtp_cycles: { id: "rtp-1", workspace_id: "workspace-1", title: "Plan", status: "draft", updated_at: updated,
+          public_review_open_at: "2026-05-01T00:00:00Z", public_review_close_at: "2026-06-01T00:00:00Z" },
+      }], error: null });
+      reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-rtp-1", generated_at: generated, metadata_json: {
+        generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: generated },
+        sourceContext: { reportOrigin: "rtp_cycle_packet", rtpCycleId: "rtp-1", rtpCycleUpdatedAt: updated,
+          engagementPendingCommentCount: state === "pending" ? 1 : 0,
+          engagementFlaggedCommentCount: state === "legacy" ? undefined : state === "pending" || state === "setup" || state.startsWith("new ") ? 0 : 1,
+          publicReviewSummary: state === "setup"
+            ? { label: "Public review not set up", tone: "warning", detail: "No campaign is linked to this plan.", actionItems: ["Link a campaign to this plan."] }
+            : { label: "Public review set up", tone: "info", detail: "The plan has a campaign.", actionItems: state === "legacy" ? [waiting + "."] : [] } },
+      } }], error: null });
+      await renderPage();
+      expect(document.body).toHaveTextContent(label);
+      expect(screen.getByText(task).closest(".module-record-row")).toHaveTextContent("Next step " + label);
+      if (date !== "2026-04-01") expect(document.body).not.toHaveTextContent(/Link a campaign/i);
+      if (task === waiting || unreadableComments) expect(document.body).not.toHaveTextContent(/Review the packet for release|Release review ready|Current \/ ready/);
+      if (state.endsWith("cleared")) expect(document.body).not.toHaveTextContent(waiting);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("surfaces RTP review-loop posture in the reports registry when a current packet is not yet settled", async () => {
     planTables = {
-      engagement_campaigns: [{ id: "campaign-1", rtp_cycle_id: "rtp-1", title: "Plan review", status: "active", engagement_type: "comment_collection", summary: null, rtp_cycle_chapter_id: null }],
+      engagement_campaigns: [{ id: "campaign-1", workspace_id: "workspace-1", rtp_cycle_id: "rtp-1", title: "Plan review", status: "active", engagement_type: "comment_collection", summary: null, rtp_cycle_chapter_id: null }],
       engagement_items: [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "pending", source_type: "public", created_at: "2026-03-28T19:00:00.000Z" }],
     };
     reportsOrderMock.mockResolvedValueOnce({
@@ -1064,8 +1201,9 @@ describe("ReportsPage", () => {
     await renderPage();
 
     expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Action Close pending comment review/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff\./i)).toBeInTheDocument();
+    expect(screen.getByText(/^Close pending comment review$/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 comment awaits staff review\. 0 approved comments are ready for the packet\./i)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("2 approved items are already ready");
 
     const reportLink = screen.getAllByText(/Nevada County RTP Packet/i)[0]?.closest("a");
     expect(reportLink).toHaveAttribute("href", "/reports/report-rtp-1#packet-release-review");
@@ -1107,11 +1245,11 @@ describe("ReportsPage", () => {
 
     expect(screen.queryByText("No reports yet")).toBeNull();
     expect(screen.getByText("Report list unavailable")).toBeInTheDocument();
-    expect(screen.queryByText("No queued report packet work right now.")).toBeNull();
+    expect(screen.queryByText("No reports need work right now.")).toBeNull();
     expect(screen.queryByText(/Showing 0 of 0/)).toBeNull();
     expect(document.querySelectorAll('[aria-label="Report figures"] .figure-row-note')).toHaveLength(4);
     expect(screen.getAllByText("Not available").length).toBeGreaterThanOrEqual(4);
-    expect(screen.getByText(/do not regenerate on the strength of this screen/i)).toBeInTheDocument();
+    expect(screen.getByText(/does not mean there are none. Reload the page before making a new one/i)).toBeInTheDocument();
     expect(screen.getByText(/could not read this workspace's reports/i)).toBeInTheDocument();
   });
 
@@ -1175,6 +1313,20 @@ describe("ReportsPage", () => {
         ],
       },
     }));
+  });
+
+  it("starts the packet check while crash choices are still pending", async () => {
+    let release!: () => void;
+    safetyEvidenceLimitMock.mockReturnValueOnce(new Promise((resolve) => {
+      release = () => resolve({ data: [], error: null });
+    }));
+    const page = renderPage();
+    await vi.waitFor(() => expect(safetyEvidenceLimitMock).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const started = reportArtifactsOrderMock.mock.calls.length;
+    release();
+    await page;
+    expect(started).toBe(1);
   });
 
   it("names a failed crash evidence read instead of offering no evidence silently", async () => {

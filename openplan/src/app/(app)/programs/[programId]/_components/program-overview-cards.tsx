@@ -38,7 +38,7 @@ export function ProgramReadinessCard({
           <h2 className="module-section-title">Supporting records and timing</h2>
           <p className="module-section-description">
             {basisUnreadable
-              ? "Package posture is withheld on this page load. See the disclosure at the top of the page."
+              ? "Not checked. See the note at the top of the page."
               : workflow.packageDetail}
           </p>
         </div>
@@ -53,7 +53,7 @@ export function ProgramReadinessCard({
           <StateBlock
             tone="danger"
             title="Readiness assessment unavailable"
-            description="Part of this program's linked basis could not be read, and every check below is derived from those links. They are withheld rather than shown as gaps you would then go and try to fill. A missing check here would be a fact about the failed read, not about the package."
+            description="Some linked records could not be read, so these items were not checked. This does not mean they are missing."
             compact
           />
         </div>
@@ -126,9 +126,9 @@ export function ProgramCycleMetadataCard({
 
       <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
-          <p className="text-label font-semibold text-muted-foreground">Funding classification</p>
+          <p className="text-label font-semibold text-muted-foreground">Funding type</p>
           <p className="mt-1 text-sm font-semibold text-foreground">
-            {formatProgramFundingClassificationLabel(program.funding_classification)}
+            {program.funding_classification ? formatProgramFundingClassificationLabel(program.funding_classification) : "Not set"}
           </p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">

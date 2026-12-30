@@ -191,7 +191,7 @@ describe("EngagementPage portal status chips", () => {
 
     expect(screen.getByText(/Portal · Live/).closest("[title]")).toHaveAttribute(
       "title",
-      "Comments are closed because the participation period ended on October 10, 2026 at 19:30 (America/Los_Angeles)."
+      "Comments are closed because the participation period ended on Oct 10, 2026, 7:30 PM PDT."
     );
   });
 

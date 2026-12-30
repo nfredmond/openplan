@@ -4,6 +4,7 @@ import { ProjectJurisdictionEditor } from "./project-jurisdiction-editor";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import Link from "next/link";
 import { AlertTriangle, Loader2, MapPin, Pencil, Trash2, X } from "lucide-react";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
@@ -18,12 +19,10 @@ import {
   PROJECT_DELIVERY_PHASES,
   PROJECT_DELIVERY_PHASE_LABELS,
   PROJECT_NAME_MAX_LENGTH,
-  PROJECT_PLAN_TYPE_MAX_LENGTH,
   PROJECT_STATUSES,
   PROJECT_PLAN_TYPE_OPTIONS,
   PROJECT_SUMMARY_MAX_LENGTH,
   PROJECT_STATUS_LABELS,
-  projectPlanTypeFromText,
   projectPlanTypeLabel,
   type ProjectDeliveryPhase,
   type ProjectStatus,
@@ -108,9 +107,6 @@ type DeleteRefusal = {
 type DeletePreflight = DeleteRefusal & { deletable: boolean };
 
 
-/** The plan type as words for its box, which stays empty when none is stored. */
-const planTypeWords = (stored: string) => (stored.trim() ? projectPlanTypeLabel(stored) : "");
-
 export function ProjectIdentityEditor({
   project,
   canWrite,
@@ -131,7 +127,7 @@ export function ProjectIdentityEditor({
   const [name, setName] = useState(project.name);
   const [summary, setSummary] = useState(project.summary ?? "");
   const [status, setStatus] = useState(project.status);
-  const [planTypeText, setPlanTypeText] = useState(planTypeWords(project.planType));
+  const [planType, setPlanType] = useState(project.planType);
   const [deliveryPhase, setDeliveryPhase] = useState(project.deliveryPhase);
   // The project as it stood when the form opened.
   const [opened, setOpened] = useState(project);
@@ -156,6 +152,22 @@ export function ProjectIdentityEditor({
   const [uploadedBoundary, setUploadedBoundary] = useState<unknown>(null);
   const [savingPlace, setSavingPlace] = useState(false);
 
+  // Only what was changed here, so an older page does not undo a colleague's edit.
+  const changes = changedFields(
+    {
+      name: opened.name,
+      summary: opened.summary,
+      status: opened.status,
+      planType: opened.planType,
+      deliveryPhase: opened.deliveryPhase,
+    },
+    { name, summary: summary.trim() || null, status, planType, deliveryPhase }
+  );
+  useLeaveWarning(
+    (editing && Object.keys(changes).length > 0) ||
+      (editingPlace && Boolean(placeText.trim() || pickedPlace || uploadedBoundary))
+  );
+
   // Escape closes the form only while there is no typed summary to lose.
   const focus = useInlineFormFocus<HTMLButtonElement>(editing, () => {
     if (!saving && summary === (project.summary ?? "")) resetToRecord();
@@ -169,7 +181,7 @@ export function ProjectIdentityEditor({
     setName(project.name);
     setSummary(project.summary ?? "");
     setStatus(project.status);
-    setPlanTypeText(planTypeWords(project.planType));
+    setPlanType(project.planType);
     setDeliveryPhase(project.deliveryPhase);
     setError(null);
     setEditing(false);
@@ -178,17 +190,6 @@ export function ProjectIdentityEditor({
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    // Only what was changed here, so an older page does not undo a colleague's edit.
-    const changes = changedFields(
-      {
-        name: opened.name,
-        summary: opened.summary,
-        status: opened.status,
-        planType: opened.planType,
-        deliveryPhase: opened.deliveryPhase,
-      },
-      { name, summary: summary.trim() || null, status, planType: projectPlanTypeFromText(planTypeText, opened.planType), deliveryPhase }
-    );
     if (Object.keys(changes).length === 0) {
       setEditing(false);
       return;
@@ -282,6 +283,7 @@ export function ProjectIdentityEditor({
         return;
       }
       setStatus("complete");
+      setOpened((current) => ({ ...current, status: "complete" }));
       router.refresh();
     } catch {
       setError("Could not reach the server to retire this project.");
@@ -484,20 +486,22 @@ export function ProjectIdentityEditor({
             <label className="text-sm font-medium text-foreground" htmlFor="project-plan-type">
               Plan type
             </label>
-            <Input
+            <select
               id="project-plan-type"
-              value={planTypeText}
-              onChange={(event) => setPlanTypeText(event.target.value)}
-              list="project-plan-type-options"
-              maxLength={PROJECT_PLAN_TYPE_MAX_LENGTH}
-            />
-            {/* Suggestions, not a closed list: the column has no CHECK because
-                the kinds of plan an agency runs vary by agency and country. */}
-            <datalist id="project-plan-type-options">
+              className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
+              value={planType}
+              onChange={(event) => setPlanType(event.target.value)}
+            >
+              {/* A type from an import or an older form stays, shown as it reads on the project. */}
+              {PROJECT_PLAN_TYPE_OPTIONS.some((option) => option.value === opened.planType) ? null : (
+                <option value={opened.planType}>{projectPlanTypeLabel(opened.planType)}</option>
+              )}
               {PROJECT_PLAN_TYPE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.label} />
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
               ))}
-            </datalist>
+            </select>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 md:col-span-2">
@@ -522,9 +526,7 @@ export function ProjectIdentityEditor({
           <div>
             <p className="text-sm font-medium text-foreground">Study area</p>
             <p className="text-sm text-muted-foreground">
-              The area this project covers. Model runs, county onboarding, and safety acquisitions
-              start here instead of asking again. This is separate from the map marker below, which
-              is the project&apos;s site.
+              Model runs, county setup and safety data use this area. The map marker shows the project site.
             </p>
           </div>
           {canWrite && !editingPlace ? (

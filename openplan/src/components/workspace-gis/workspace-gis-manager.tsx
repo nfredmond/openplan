@@ -29,6 +29,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { LayerListRetry } from "@/components/cartographic/workspace-layer-notice";
 import { navLabel } from "@/components/nav/nav-registry";
 import { MAP_SURFACE_ROUTES } from "@/lib/navigation/map-surfaces";
 import {
@@ -64,6 +65,7 @@ export function WorkspaceGisManager({
 }) {
   const [listings, setListings] = useState<WorkspaceGisLayerListing[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [openLayerId, setOpenLayerId] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -109,9 +111,16 @@ export function WorkspaceGisManager({
       )}
 
       {error ? (
-        <p className="op-gis-manager__error" role="alert">
-          {error}
-        </p>
+        <div className="op-gis-manager__error">
+          <LayerListRetry
+            error={retrying ? null : error}
+            onRetry={async () => {
+              setRetrying(true);
+              await reload();
+              setRetrying(false);
+            }}
+          />
+        </div>
       ) : null}
 
       {listings === null && !error ? <p role="status">Loading map layers…</p> : null}
@@ -308,6 +317,7 @@ function LayerStyleControls({
       <label>
         <span>Label shapes by</span>
         <select
+          data-nothing-to-save
           value={style.labelField ?? ""}
           onChange={(event) =>
             void save({ ...style, labelField: event.target.value || null })

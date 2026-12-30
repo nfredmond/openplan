@@ -333,8 +333,7 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   // count proves nothing. Both check `.error`, which is the failure that matters
   // — a delete refused by RLS or a missing table must not report a clean slate.
   "src/app/api/models/[modelId]/runs/[modelRunId]/launch/route.ts": 5,
-  "src/app/api/models/[modelId]/runs/[modelRunId]/route.ts": 2,
-  "src/app/api/models/[modelId]/runs/route.ts": 15,
+  "src/app/api/models/[modelId]/runs/route.ts": 14,
   "src/app/api/plans/[planId]/route.ts": 1,
   // 1 -> 0 (2026-08-05): the DELETE handler was the last blind write here. It
   // ran `.delete().eq("id", …)` and tested only `.error`, so a delete that
@@ -346,14 +345,15 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   // projection on purpose: a DELETE returns the caller no record, and asking
   // for the financial columns would 503 every delete on a deployment that has
   // not run 20260805000003.
+  // Read back through saveOverSeenValues too; see the rtp-cycles note below.
+  "src/app/api/programs/[programId]/route.ts": 1,
   // 6 -> 0: generation-writeback observes all returned revisions and handles zero rows.
   "src/app/api/reports/[reportId]/route.ts": 4,
   "src/app/api/rtp-cycles/[rtpCycleId]/public-share/route.ts": 1,
-  // The plan and cycle saves read the row back, but through saveOverSeenValues,
+  // The plan, program and cycle saves read the row back, but through saveOverSeenValues,
   // which the scanner cannot follow (src/lib/api/replaced-fields.ts).
   "src/app/api/rtp-cycles/[rtpCycleId]/route.ts": 1,
   "src/app/api/rtp-cycles/packet-presets/route.ts": 1,
-  "src/app/api/scenarios/[scenarioSetId]/entries/[entryId]/route.ts": 2,
   "src/app/api/scenarios/[scenarioSetId]/route.ts": 1,
   // 2 -> 0: plan and model saves add and remove named links and read each result (src/lib/api/link-changes.ts).
   "src/lib/engagement/survey-responses.ts": 1,
@@ -494,8 +494,10 @@ describe("write policy coverage", () => {
     // replaces a public link, whose `table` is typed as rtp_cycles or
     // measure_funds. Both tables take the same update, by literal name, from the
     // public-share route beside each share-token route, so their policies are
-    // checked there.
+    // checked there. The amendment copies plan sections and actions, which the
+    // content and implementation routes insert by literal name.
     expect([...new Set(writeSites.filter((site) => site.table === null).map((site) => site.file))].sort()).toEqual([
+      "src/app/api/land-use-plans/[planId]/versions/route.ts",
       "src/lib/api/link-changes.ts",
       "src/lib/api/public-share-token.ts",
       "src/lib/models/evidence-backbone.ts",

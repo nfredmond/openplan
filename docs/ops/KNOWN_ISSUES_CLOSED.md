@@ -10,6 +10,81 @@ The rules for the register are in that file.
 - A paragraph that stated a limit without an id now has a row in KNOWN_ISSUES.md. The paragraph stays here, with the row's id beneath it.
 - `openplan/src/test/known-issues-ids-are-unique.test.ts` refuses an id that is a row in both files.
 
+## Closed by the December 29, 2026 database work
+
+- KL-2026-12-29-016: Migration `20261229050000` checks the confirmed baseline, entry versions and total inside the billing transaction. A conflict leaves no invoice. [Database tests](../../openplan/src/test/contract-money-integrity-rls.test.ts) also exercise the previous writer and a retry.
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KL-2026-12-29-016 | Limit | Accepted | A contract entry corrected in the moment between the total check and the save is billed at the newer amount. The draft is saved and the page says both amounts. | Refusing it needs a change inside the database's billing function. |
+
+- KI-2026-12-29-018: The daily run now reads every source to the end, so nothing is left out, and a read that cannot finish is not counted as success. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-018 | Low | Open | The daily reminder run stops at 100,000 due items of one kind across the installation and leaves out the oldest overdue ones. The server log says so. | Read them in parts. |
+
+- KI-2026-12-29-050: A settlement correction saved by Retry closes its form when it matches, and figures typed into a returned consultant invoice are kept. Proof: contract-review-layout.test.tsx. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-050 | Low | Open | After a lost contract settlement correction is saved by Retry, the form stays open and calls the planner's own entry a newer version. Figures typed into a returned consultant invoice are cleared when an earlier try is saved by Retry. | Close the form when the saved version matches it, and keep the newer figures. |
+
+- KI-2026-12-29-001: Only owners and admins can read a workspace's invitations (migration 20261229000700). Proof: permission-integrity-rls.test.ts. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-001 | Medium | Open | Any member of a workspace, viewers included, can read its invitations through the Data API, with the invited email addresses and roles. The screens show them only to owners and admins. | Limit reading to owners and admins. Needs a migration. |
+
+- KI-2026-12-29-002: The database refuses a link to another workspace's record, and refuses moving a record that others link to, for every new or changed link (migrations 20261229000100 to 20261229000400). The one link still checked only by the app is KI-2026-12-29-057. Proof: same-workspace-links-rls.test.ts. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-002 | Medium | Open | OpenPlan checks that linked records belong to one workspace when they are saved in the app, but for many links the database does not. Someone who can edit two workspaces could join their records through the Data API. | Hold the rule in the database after checking existing rows. Needs a migration. |
+
+- KI-2026-12-29-003: Members can no longer read the code in comments, review views or stored history (migration 20261229000800). Proof: permission-integrity-rls.test.ts. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-003 | Medium | Open | Each public comment is stored with a code made from the sender's internet address. The screens do not show it, but a workspace member can read it through the Data API, and it could be traced back to the address. | Make the code with a secret key and keep it from members. Needs a migration. |
+
+- KI-2026-12-29-004: A policy records how each threshold is measured, percent of the rest of the area or percentage points, and each is tested that way (migration 20261229001000). Proof: title-vi-service-equity.test.ts and title-vi-service-equity-route.test.ts. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-004 | High | Open | The Title VI comparison tests both thresholds against how much worse a group's service is, as a percent of the rest of the service area's. The form named the wrong unit (percentage points) until December 29, 2026; it now names the right one. An agency whose adopted threshold is in percentage points still cannot record it, and a threshold recorded before that date may have been meant in points. | Let the adopted policy say which measure it uses, and ask an agency with an older record to confirm it. |
+
+- KI-2026-12-29-049: Reply and Cancel reply, Mark read and Add section now move the keyboard to the form, the next reminder or the new section. Add line already returned to its button and has a test. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-049 | Low | Open | After Mark read in My Work, Add section in an application or Add line in a plan, keyboard focus drops to the top of the page. | Move focus to the form, the new row or the next item. |
+
+- KI-2026-12-29-048: The receipt now lists the questions in survey order, the chosen answers in words and any name the resident gave. Proof: public-survey-form.test.tsx. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-048 | Low | Open | The receipt a resident saves after a survey lists question and answer ids instead of their words, and leaves out the name they gave. | Write the questions, the chosen answers and the name into the file. |
+
+- KI-2026-12-29-051: Read the map opens Map layers and Legend at every width below 1,101 px, their controls are at least 44 px tall, and coverage notes scroll inside the map strip. Proof: reading-the-map-uncovers-it.test.tsx. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-051 | Medium | Open | On a phone or a window narrower than 1,101 px, the map backdrop has no legend and no layer switches, even after Read the map. On a phone, open coverage notes cover the page title until they are closed. | Let Read the map open the legend and the layer switches, and keep the notes inside the map strip. |
+
+- KI-2026-12-29-052: Safety and Corridor Analysis read the uploaded layer list without a map and turn the switches off. Proof: safety-map-first-shell.test.tsx and explore-side-panel.test.tsx. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-052 | Low | Open | On a site with no map key, the Safety Layers tab says no agency layers exist, because it reads the list only once a map is drawn. | Read the list without the map, or say the layers need one. |
+
+- KI-2026-11-14-050: Named roads are looked up for every crash place and stored by place, source and edition, so a wider retrieval adds roads and the Safety page and reports use the same lookup (migrations 20261229010000 and 20261229020000). Crashes that still wait are counted on screen. Proof: road-cells-same-area-same-roads.test.ts, road-lookup-gets-past-bad-cells.test.ts and fatal-only-network-ranks-named-roads.test.ts.
+- KI-2026-12-29-016: The count of crashes near comments is found through an index by place, and the campaign page no longer waits for it (migrations 20261229030000 and 20261229030100). At 500,000 crashes and 200 comments the page's widest choice, 500 m, took about 1.5 seconds. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-016 | Medium | Open | On a campaign page, the count of crashes near public comments fails in a workspace that holds a whole county's crashes, about 90,000 or more. The page says part of the data is unavailable. | Make the search faster in the database. Needs a migration. |
+
 ## Closed by the December 2026 tidy
 
 Each was checked against the code on December 29, 2026 (UTC): the combined batch 6 branch at `49e2c0ff5`, or the
@@ -426,11 +501,14 @@ Still in [KNOWN_ISSUES.md](KNOWN_ISSUES.md), in their earlier wording:
 Found in the November 3 rehearsal (defects D20 and D7) and in the Pyramid Lake
 browser check on integration PR 1. Paths are under `openplan/`.
 
+| ID | Severity | Boundary | Current disposition | Evidence |
+|---|---|---|---|---|
+| KI-2026-11-14-050 | High, first proven job | A fatal-only source (FARS) never stored road lines. Lines were fetched only near severe-crash concentrations, and scattered fatal crashes do not pair up, so the high-injury network fell back to half-mile squares named by coordinates: a 12-way tie in Lincoln County, Nevada and three tied squares in the Pyramid Lake Paiute Reservation (D20). | Fixed in code, not yet checked in a browser. With no stored road lines, the Safety page reads named U.S. Census TIGER/Line roads near every ranked crash (up to 40 query boxes), stores them in the project cache, and ranks on them. Only stored lines rank. One failed or possibly cut-short answer keeps the grid and stores nothing. Concentration figures stay withheld for fatal-only sources. A plan saved earlier against grid squares shows as unresolved on the benefit-cost Evidence tab, and "not among the listed segments" in the report, once lines are stored; that is the existing rule. Open: a place with more than 40 crash locations falls back to roads near concentrations, as before, and can leave crashes unplaced; the report route still fetches only near concentrations when it reads first (the Safety page normally does); a place outside TIGER/Line coverage keeps the grid. | `src/lib/safety/us-road-context-adapter.ts`; `src/app/api/safety/crashes/route.ts`; `src/test/fatal-only-network-ranks-named-roads.test.ts` (a Nevada county with 12 fatal crashes, a tribal area across the Nevada and Idaho line with three, and a road service that returns nothing) |
+
 Still in [KNOWN_ISSUES.md](KNOWN_ISSUES.md), in their earlier wording:
 
 > | ID | Severity | Boundary | Current disposition | Evidence |
 > |---|---|---|---|---|
-> | KI-2026-11-14-050 | High, first proven job | A fatal-only source (FARS) never stored road lines. Lines were fetched only near severe-crash concentrations, and scattered fatal crashes do not pair up, so the high-injury network fell back to half-mile squares named by coordinates: a 12-way tie in Lincoln County, Nevada and three tied squares in the Pyramid Lake Paiute Reservation (D20). | Fixed in code, not yet checked in a browser. With no stored road lines, the Safety page reads named U.S. Census TIGER/Line roads near every ranked crash (up to 40 query boxes), stores them in the project cache, and ranks on them. Only stored lines rank. One failed or possibly cut-short answer keeps the grid and stores nothing. Concentration figures stay withheld for fatal-only sources. A plan saved earlier against grid squares shows as unresolved on the benefit-cost Evidence tab, and "not among the listed segments" in the report, once lines are stored; that is the existing rule. Open: a place with more than 40 crash locations falls back to roads near concentrations, as before, and can leave crashes unplaced; the report route still fetches only near concentrations when it reads first (the Safety page normally does); a place outside TIGER/Line coverage keeps the grid. | `src/lib/safety/us-road-context-adapter.ts`; `src/app/api/safety/crashes/route.ts`; `src/test/fatal-only-network-ranks-named-roads.test.ts` (a Nevada county with 12 fatal crashes, a tribal area across the Nevada and Idaho line with three, and a road service that returns nothing) |
 > | KI-2026-11-14-051 | Medium, first proven job | Grid squares were named only by coordinates, an all-tied list read as a ranking, and the save button counted squares as segments (D20). | Fixed in code. A square reads "Half-mile square near (road)" when a known road lies within 150 m of its crashes, else "Half-mile square, road name unavailable", with its coordinates after. When every listed row shares one rank, the Safety page, the report's plan section and SS4A Appendix A print one line: "All N listed squares are tied at rank 1, so this list is not a ranking." The maps still number each tied row with the shared rank. The button says "Save N squares". Open: the Safety page can name a square from a model network road that the report does not read, so the report may print "road name unavailable" for the same square. | `src/lib/safety/high-injury-network.ts`; `src/test/tied-network-says-so-in-both-exports.test.ts` (both PDFs read back with poppler); `src/test/safety-high-injury-network-panel.test.tsx` |
 > | KI-2026-11-14-052 | Low, map legend | The network lines were invisible at county zoom and missing from the map legend (D7). | Fixed in code, not yet checked in a browser. Each listed segment gets a marker under the crash points that fades out between zoom 12 and 14 as the lines widen, and the line is 4 px wide from zoom 6. The legend lists "High-injury network" while the layer is on and holds a segment. | `src/components/safety/safety-crash-map.tsx`; `src/test/safety-map-first-shell.test.tsx` |
 

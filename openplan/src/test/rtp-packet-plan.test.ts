@@ -144,6 +144,16 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(false);
   });
 
+  it("keeps a project priced after its spending year current when only the project lists print", async () => {
+    db.rtp_horizon_bands[0].escalation_target_year = 2027;
+    db.project_rtp_cycle_links[0].cost_basis_year = 2030;
+    await makePacket(["project_lists"]);
+    expect(html).toContain("not counted, because it is priced in 2030 dollars and spent in 2027");
+    await compareHtml(false);
+    db.rtp_horizon_bands[0].escalation_target_year = 2030;
+    expect((await compareHtml(true)).changes).toEqual(["Project lists"]);
+  });
+
   it("compares the priority framework only when its citation is printed", async () => {
     db.project_rtp_cycle_links[0].priority_scores = { safety: 4, vmt_reduction: 5 };
     await makePacket(["portfolio_posture"]);
@@ -190,7 +200,7 @@ describe("the packet and the rendered facts agree", () => {
     expect(plan?.comments).toMatchObject({ pending: 0, flagged: 1 });
   });
 
-  it("does not read or compare disabled sections or raw sort numbers", async () => {
+  it("checks moderation without fetching disabled section contents or comparing raw sort numbers", async () => {
     await makePacket(["chapter_digest"]);
     db.rtp_cycle_chapters[0].sort_order = 11;
     db.project_rtp_cycle_links[0].portfolio_role = "illustrative";
@@ -198,7 +208,9 @@ describe("the packet and the rendered facts agree", () => {
     db.rtp_cycles[0].annual_inflation_rate = 0.04;
     db.rtp_financial_assumptions = [];
     const packet = await compareHtml(false);
-    expect(Object.keys(packet.selects).sort()).toEqual(["engagement_campaigns", "project_rtp_cycle_links", "report_sections", "reports", "rtp_cycle_chapters"]);
+    expect(Object.keys(packet.selects).sort()).toEqual(["engagement_campaigns", "engagement_items", "project_rtp_cycle_links", "report_sections", "reports", "rtp_cycle_chapters"]);
+    expect(packet.selects.engagement_items).toContain("status");
+    expect(packet.selects.engagement_items).not.toMatch(/\bbody\b|\btitle\b|, metadata_json(,|$)/);
     await makePacket(["cycle_overview"]);
     Object.assign(db.rtp_cycle_chapters[0], { content_markdown: "Hidden.", updated_at: LATER });
     await compareHtml(false);
@@ -211,6 +223,27 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(false);
     db.project_rtp_cycle_links[0].priority_rationale = "Important for safety";
     await compareHtml(true);
+  });
+
+  it("counts only sorted public comments on the packet page and in the file", async () => {
+    Object.assign(db.rtp_cycles[0], { status: "public_review", public_review_open_at: EARLIER, public_review_close_at: LATER });
+    const entry = { campaign_id: "campaign-1", category_id: "access", status: "approved", updated_at: EARLIER };
+    db.engagement_items = [
+      { ...entry, id: "note", source_type: "internal", body: "Staff only" },
+      { ...entry, id: "private", source_type: "public", metadata_json: { private_note: true }, body: "Do not print" },
+    ];
+    const review = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0].livePlan;
+    await makePacket(["engagement_posture", "comment_response"]);
+    expect((await review())?.publicReview?.label).toBe("Public review active");
+    expect(html).toContain("0 approved and sorted by topic");
+    expect(html).toContain("Staff or private notes excluded: 2");
+    db.engagement_items.push({ ...entry, id: "letter", source_type: "email", body: "Fix the crossing" });
+    await makePacket(["engagement_posture", "comment_response"]);
+    expect(html).toContain("1 approved and sorted by topic");
+    expect(html).toContain("Fix the crossing");
+    expect(html).not.toMatch(/Staff only|Do not print/);
+    expect((await review())?.comments).toMatchObject({ approved: 1, ready: 1, held: 2 });
+    await compareHtml(false);
   });
 
   it("compares published responses and the public text", async () => {
@@ -558,6 +591,30 @@ describe("a packet made before plan records were kept", () => {
     expect((await judge()).changes).toEqual(["Project funding"]);
   });
 
+  it("calls the change in a legacy plan commitment a commitment after release", async () => {
+    const award = { id: "award", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0 };
+    source.rtpFundingSnapshot = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [award] }] });
+    db.funding_awards = [{ ...award, ...CLOSED, closure_basis: "reconciled_with_balance", closure_released_amount: 50 }];
+    const { entries } = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
+    expect(entries[0].evaluation.planComparison?.items.find(item => item.label === "Project funding")?.detail)
+      .toContain("Committed: $100 to $50 ($50.00 released at closeout)");
+  });
+
+  it("explains the release when the currency totals differ from a saved plan", async () => {
+    const revision = "20000000-0000-4000-8000-000000000001";
+    db.funding_award_handoff_revisions = [{ id: revision, terms: { issuanceDisposition: { state: "issued" } } }];
+    db.funding_awards = [
+      { id: "10000000-0000-4000-8000-000000000001", project_id: FRESH_P1, awarded_amount: 200, match_amount: 0,
+        currency_code: "USD", latest_handoff_revision_id: revision, current_handoff_revision_id: revision },
+      { id: "award", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0, spending_status: "active" },
+    ];
+    const load = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0];
+    source.rtpFundingSnapshot = (await load()).livePlan!.funding!;
+    Object.assign(db.funding_awards[1], CLOSED, { closure_basis: "reconciled_with_balance", closure_released_amount: 50 });
+    expect((await load()).evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail)
+      .toContain("Committed: $300 to $250 ($50.00 released at closeout)");
+  });
+
   it("compares the reimbursement status it printed, including closed awards and exceptions", async () => {
     paidAward();
     const saved = (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0].livePlan!.funding!;
@@ -575,6 +632,11 @@ describe("a packet made before plan records were kept", () => {
     expect(await funding()).toContain("Reimbursement status: Reimbursement paid to Review reimbursement exceptions.");
     source.rtpFundingSnapshot = { ...saved, reimbursementLabel: "Review reimbursement exceptions", reimbursementReason: "Another printed reason." };
     expect(await funding()).toContain("The reason for the reimbursement status changed.");
+    // Two saved labels that read the same today: one status, another reason.
+    Object.assign(db.funding_awards[0], { spending_status: "fully_spent" });
+    Object.assign(db.billing_invoice_records[0], { retention_percent: 0, retention_amount: 0, net_amount: 100 });
+    source.rtpFundingSnapshot = { ...saved, reimbursementLabel: "Reimbursement comparability requires award-version review" };
+    expect(await funding()).toBe("The reason for the reimbursement status changed.");
   });
 
   it("does not call reimbursement changed when only the rule for its status changed", async () => {

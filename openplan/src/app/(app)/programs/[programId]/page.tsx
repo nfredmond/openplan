@@ -863,7 +863,7 @@ export default async function ProgramDetailPage({
         <div className="space-y-6">
           <p className="text-label text-muted-foreground">
             {readinessBasisUnreadable
-              ? "Readiness is withheld: part of this package's linked basis could not be read, so any verdict here would be computed from counts that are not known to be complete."
+              ? "Not checked, because some linked records could not be read."
               : readiness.label}
           </p>
 
@@ -894,14 +894,14 @@ export default async function ProgramDetailPage({
               <p className="module-summary-detail">{formatFiscalWindow(program.fiscal_year_start, program.fiscal_year_end)}</p>
             </div>
             <div className="module-summary-card">
-              <p className="module-summary-label">Linked basis</p>
+              <p className="module-summary-label">Linked records</p>
               <p className="module-summary-value">
                 {readinessBasisUnreadable || supportingModelsUnreadable ? UNKNOWN_COUNT : linkedBasisCount}
               </p>
               <p className="module-summary-detail">
                 {readinessBasisUnreadable || supportingModelsUnreadable
-                  ? "Part of the linked basis could not be read, so this count is unknown rather than zero."
-                  : "Plans, models, reports, and engagement records tied into this package."}
+                  ? "Some linked records could not be read, so this count is unknown, not zero."
+                  : "Plans, models, reports and engagement."}
               </p>
             </div>
             <div className="module-summary-card">
@@ -912,7 +912,7 @@ export default async function ProgramDetailPage({
               <p className="module-summary-detail">
                 {readinessBasisUnreadable
                   ? "The checks are computed from linked records this page could not read."
-                  : "Readiness checks satisfied across metadata and supporting evidence."}
+                  : "Items done."}
               </p>
             </div>
           </div>
@@ -957,7 +957,7 @@ export default async function ProgramDetailPage({
                 <p className="module-summary-value text-base leading-tight">
                   {fundingOpportunitiesUnreadable || awardLinksUnreadable
                     ? UNKNOWN_COUNT
-                    : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not recorded" })}
+                    : formatMoney(pursuedDollars.amount, { precision: "auto", absent: "Not recorded" })}
                 </p>
                 <p className="module-summary-detail">
                   {fundingOpportunitiesUnreadable
@@ -1017,7 +1017,7 @@ export default async function ProgramDetailPage({
                               <MetaItem>Agency {opportunity.agency_name || "Not set"}</MetaItem>
                               <MetaItem>Lead contact {opportunity.owner_label || "Not set"}</MetaItem>
                               <MetaItem>Application frequency {opportunity.cadence_label || "Not set"}</MetaItem>
-                              <MetaItem>Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</MetaItem>
+                              <MetaItem>Likely {formatMoney(opportunity.expected_award_amount, { precision: "auto", absent: "Not set" })}</MetaItem>
                               <MetaItem>Opens {formatDeadline(fundingOpening(opportunity), "opens", calendar.timeZone)}</MetaItem>
                               <MetaItem>Closes {formatDeadline(opportunity.closes_at, "closes", calendar.timeZone)}</MetaItem>
                               <MetaItem>Decision due {formatDeadline(opportunity.decision_due_at, "decision", calendar.timeZone)}</MetaItem>
@@ -1040,10 +1040,7 @@ export default async function ProgramDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Supporting records and evidence</h2>
-                <p className="module-section-description">
-                  Programs inherit context from the primary project and linked plans, so model support stays visible alongside the rest of the package evidence.
-                </p>
+                <h2 className="module-section-title">Supporting records</h2>
               </div>
             </div>
 
@@ -1058,7 +1055,7 @@ export default async function ProgramDetailPage({
                 {linkedPlansUnreadable ? (
                   <SectionReadFailure title="Plan links unavailable" noun="linked plan records" />
                 ) : linkedPlans.length === 0 ? (
-                  <EmptyState title="No linked plans" description="Attach plan records that justify why this package belongs in the cycle." />
+                  <EmptyState title="No linked plans" description="Link the plans that call for this program." />
                 ) : (
                   <div className="space-y-3">
                     {linkedPlans.map((plan) => (
@@ -1094,8 +1091,8 @@ export default async function ProgramDetailPage({
                   <SectionReadFailure title="Supporting models unavailable" noun="supporting model records" />
                 ) : supportingModels.length === 0 ? (
                   <EmptyState
-                    title="No supporting models visible"
-                    description="Anchor models to the primary project or linked plans so the package carries an explicit modeling basis."
+                    title="No supporting models"
+                    description="Link a model to the primary project or to a linked plan."
                   />
                 ) : (
                   <div className="space-y-3">
@@ -1108,7 +1105,7 @@ export default async function ProgramDetailPage({
                       <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
                         <p className="text-label font-semibold text-muted-foreground">Project context</p>
                         <p className="mt-1 text-sm font-semibold text-foreground">{projectBasedModelCount}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">Models anchored to the package project.</p>
+                        <p className="mt-1 text-xs text-muted-foreground">Linked to the primary project.</p>
                       </div>
                       <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
                         <p className="text-label font-semibold text-muted-foreground">Linked plan basis</p>
@@ -1177,7 +1174,7 @@ export default async function ProgramDetailPage({
                 {linkedReportsUnreadable ? (
                   <SectionReadFailure title="Report links unavailable" noun="linked report packets" />
                 ) : linkedReports.length === 0 ? (
-                  <EmptyState title="No linked reports or packets" description="Attach reports or packet records that support the programming narrative." />
+                  <EmptyState title="No linked reports" description="Link the reports that support this program." />
                 ) : (
                   <div className="space-y-3">
                     <ReportPacketCommandQueue
@@ -1243,7 +1240,7 @@ export default async function ProgramDetailPage({
                 {linkedCampaignsUnreadable ? (
                   <SectionReadFailure title="Engagement links unavailable" noun="linked engagement campaigns" />
                 ) : linkedCampaigns.length === 0 ? (
-                  <EmptyState title="No engagement evidence linked" description="Attach outreach campaigns so the package carries a visible public record basis." />
+                  <EmptyState title="No engagement linked" description="Link this program's outreach campaigns." />
                 ) : (
                   <div className="space-y-3">
                     {linkedCampaigns.map((campaign) => (

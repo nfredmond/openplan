@@ -191,6 +191,7 @@ export function GrantsGovLiveSection({
           <label className="block min-w-[13rem] text-xs font-medium text-muted-foreground">
             Agency
             <select
+              data-nothing-to-save
               className="module-select mt-1"
               value={agencyFilter}
               onChange={(event) => handleAgencyFilterChange(event.target.value)}
@@ -210,6 +211,7 @@ export function GrantsGovLiveSection({
           <label className="block min-w-[13rem] text-xs font-medium text-muted-foreground">
             Applicant eligibility
             <select
+              data-nothing-to-save
               className="module-select mt-1"
               value={eligibilityFilter}
               onChange={(event) => handleEligibilityFilterChange(event.target.value)}
@@ -284,7 +286,7 @@ export function GrantsGovLiveSection({
             </p>
             <div className="mt-2 divide-y divide-border/60 rounded-2xl border border-border/60 bg-background/70">
               {loadState.opportunities.map((opportunity) => {
-                const window = describeGrantsGovWindow(opportunity, renderedNow);
+                const window = describeGrantsGovWindow(opportunity, renderedNow, calendar?.timeZone);
                 // Compare the same truncated title that actually gets stored,
                 // so >160-char titles still read as tracked after a reload.
                 const isTracked =

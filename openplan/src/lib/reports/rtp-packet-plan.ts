@@ -1,10 +1,11 @@
 /** The renderer supplies the ordered fragments. Only their fingerprints and short labels leave the server. */
 import { z } from "zod";
-import { comparableFundingText, readComparableFunding } from "@/lib/grants/award-handoff";
+import { comparableFundingChanges } from "@/lib/grants/award-currency";
+import { readComparableFunding, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { hashFrozenRecord as digest } from "@/lib/land-use-plans/versioning";
 import { formatMoney } from "@/lib/money/format";
-import { amountsLeftOut, GAP_LEAVES_OUT, portfolioGapNotKnown, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { amountsLeftOut, fundingWords, GAP_LEAVES_OUT, portfolioGapNotKnown, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import type { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
 import { currentRtpSavedLabel, type RtpCycleReadinessSummary, type RtpCycleWorkflowSummary, type RtpPublicReviewSummary } from "@/lib/rtp/catalog";
 import {
@@ -18,7 +19,7 @@ import type { RtpCommentResponseSummary } from "@/lib/rtp/comment-response";
  * words cannot be compared digest by digest: the words changed, not the plan.
  * `rtp-packet-words.test.ts` fails, and gives the new value, when a packet reads differently.
  */
-export const PACKET_WORDS = "29ae9a76e3855071f72f3640695efa5ba9d7b9aa8dc91714a079a661105d3732";
+export const PACKET_WORDS = "fde0ab54c4170f25e0af74423fede3de77e18d42ecdb610b9572bf338596abe1";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const fact = z.object({ label: z.string(), digest: hash });
@@ -129,9 +130,11 @@ export type RtpLivePlan = {
   preset: ReturnType<typeof getRtpPacketPresetAlignment> | null;
   readiness: RtpCycleReadinessSummary | null;
   workflow: RtpCycleWorkflowSummary | null;
+  /** Where public review stands today. Never compared: only the clock moves it. */
+  reviewNow: RtpPublicReviewSummary | null;
   publicReview: RtpPublicReviewSummary | null;
   campaignCounts: { wholePlan: number; oneChapter: number } | null;
-  comments: { pending: number; flagged: number; approved: number; ready: number } | null;
+  comments: { pending: number; flagged: number; approved: number; ready: number; held?: number } | null;
   funding: PortfolioFundingSnapshot | null;
   /** The same records counted as files without a plan record could: a pursued call beside its award, and reimbursement by its totals alone. */
   fundingAsFirstCounted?: PortfolioFundingSnapshot | null;
@@ -234,20 +237,16 @@ export function compareRtpPacketWithPlan(input: {
       const review = compareLabel("Public review", source.publicReviewSummary, live.publicReview?.label);
       if (review?.status === "unchanged") items.push(review);
       count("Pending comments", "engagementPendingCommentCount", live.comments?.pending);
-      // Both plan record formats postdate the fix for counting sorted comments without a topic list.
-      const format = record(source.planRecord)?.schema;
-      if (format === "openplan.rtp-packet-plan.v1" || format === "openplan.rtp-packet-plan.v2") {
-        count("Ready comments", "engagementReadyCommentCount", live.comments?.ready);
-      } else if (savedNumber(source.engagementReadyCommentCount) !== null) {
-        unchecked.add("Ready comments");
-      }
-      count("Cycle review targets", "cycleLevelCampaignCount", live.campaignCounts?.wholePlan);
-      count("Chapter review targets", "chapterLevelCampaignCount", live.campaignCounts?.oneChapter);
+      // Older packets counted sorted staff and private notes as ready. Only
+      // a current full record (compared above) uses the publication rule.
+      if (savedNumber(source.engagementReadyCommentCount) !== null) unchecked.add("Ready comments");
+      count("Planwide campaigns", "cycleLevelCampaignCount", live.campaignCounts?.wholePlan);
+      count("Chapter campaigns", "chapterLevelCampaignCount", live.campaignCounts?.oneChapter);
     }
     // The old approved count included private and staff items, so it cannot prove a public response changed.
     if (has("cycle_overview", "adoption_readiness")) {
       add(compareLabel("Readiness", source.readiness, live.readiness?.label));
-      add(compareLabel("Workflow", source.workflow, live.workflow?.label));
+      add(compareLabel("Workflow", source.workflow, live.workflow?.stageLabel));
     }
     if (has("portfolio_posture")) add(compareFunding(record(source.rtpFundingSnapshot), live, source.planRecord !== undefined));
 
@@ -298,9 +297,9 @@ function compareCount(label: string, saved: number | null, live: number | null |
     : { label, status: "count_changed", detail: `Generated with ${saved}, current source is ${live}.` };
 }
 
-/** These older packets kept a label and no code, so the label is read in today's words first. */
+/** These older packets kept a label and no code, so the label is read in today's words first. A later workflow keeps its stage apart from the words shown. */
 function compareLabel(label: string, savedVerdict: unknown, live: string | null | undefined): RtpPacketChange | null {
-  const saved = currentRtpSavedLabel(text(record(savedVerdict)?.label));
+  const saved = currentRtpSavedLabel(text(record(savedVerdict)?.stageLabel) ?? text(record(savedVerdict)?.label));
   if (!saved || !live) return null;
   return saved === live
     ? { label, status: "unchanged", detail: `Still ${live}.` }
@@ -328,30 +327,29 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
       key === "unfundedAfterLikelyAmount" && portfolioGapNotKnown(v)
         ? "not known"
         : (key === "unfundedAfterLikelyAmount" ? limit(v) : "") + formatMoney(v[key]!, { precision: "auto" });
-    if (show(saved) !== show(live)) changes.push(label + ": " + show(saved) + " to " + show(live) + ".");
+    if (show(saved) !== show(live)) changes.push(label + ": " + show(saved) + " to " + show(live) + (key === "committedFundingAmount" ? releasedAtCloseoutAside(live) : "") + ".");
   };
   if (!sameGap) amount("Uncovered, " + GAP_LEAVES_OUT, "unfundedAfterLikelyAmount");
-  amount("Awarded", "committedFundingAmount");
+  amount(saved.committedReleasedAmount || live.committedReleasedAmount ? "Committed" : "Awarded", "committedFundingAmount");
   if (saved.comparableFunding && live.comparableFunding) {
-    for (const field of ["ceiling", "match"] as const) {
-      const before = comparableFundingText(saved.comparableFunding, field);
-      const after = comparableFundingText(live.comparableFunding, field);
-      if (before !== after) changes.push((field === "ceiling" ? "Recorded award ceilings: " : "Recorded match: ") + before + " to " + after + ".");
-    }
+    changes.push(...comparableFundingChanges(saved.comparableFunding, live.comparableFunding));
   }
   const reimbursement = text(stored.reimbursementLabel);
   // The first rule still gives the saved status and totals. Only a closeout can hide behind that, and closing an award saves it.
   const sameReimbursement = first && reimbursement === first.reimbursementLabel
     && (["paidReimbursementAmount", "outstandingReimbursementAmount", "uninvoicedAwardAmount"] as const).every((key) => saved[key] === first[key])
     && (saved.latestSourceUpdatedAt === live.latestSourceUpdatedAt || ["Review reimbursement exceptions", "Reimbursement availability unassessed"].includes(live.reimbursementLabel));
-  if (!sameReimbursement && reimbursement && reimbursement !== live.reimbursementLabel) {
-    changes.push("Reimbursement status: " + reimbursement + " to " + live.reimbursementLabel + ".");
-  } else if (!sameReimbursement && reimbursement && text(stored.reimbursementReason) && stored.reimbursementReason !== live.reimbursementReason) {
-    changes.push("The reason for the reimbursement status changed.");
+  if (!sameReimbursement && reimbursement) {
+    // Two saved labels can read the same in today's words.
+    const [from, to] = [fundingWords(reimbursement), fundingWords(live.reimbursementLabel)];
+    if (from !== to) changes.push("Reimbursement status: " + from + " to " + to + ".");
+    else if (reimbursement !== live.reimbursementLabel || (text(stored.reimbursementReason) && stored.reimbursementReason !== live.reimbursementReason)) {
+      changes.push("The reason for the reimbursement status changed.");
+    }
   }
   if (!sameGap && savedNumber(stored.gapProjectCount) !== null && (saved.gapProjectCount !== live.gapProjectCount || limit(saved) !== limit(live))) {
     const describe = (v: PortfolioFundingSnapshot) =>
-      v.label + " with " + limit(v) + v.gapProjectCount + " gap project" + (v.gapProjectCount === 1 ? "" : "s");
+      fundingWords(v.label) + " with " + limit(v) + v.gapProjectCount + " gap project" + (v.gapProjectCount === 1 ? "" : "s");
     changes.push("Generated as " + describe(saved) + ". The current source is " + describe(live) + ".");
   }
   return changes.length ? { label: "Project funding", status: "updated", detail: changes.join(" ") } : null;
@@ -388,6 +386,7 @@ export function readSavedPortfolioFunding(
       gapAtMost: stored.gapAtMost === true,
       possibleGapProjectCount: savedNumber(stored.possibleGapProjectCount) ?? 0,
       gapWithoutAmountCount: savedNumber(stored.gapWithoutAmountCount) ?? 0,
+      committedReleasedAmount: savedNumber(stored.committedReleasedAmount) ?? 0,
     }),
     paidReimbursementAmount:
       savedNumber(stored.paidReimbursementAmount),

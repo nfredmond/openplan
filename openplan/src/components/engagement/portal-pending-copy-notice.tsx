@@ -19,9 +19,7 @@ import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
  *     OPTION text, which is shared with the operator console's aggregate views
  *     and must name a band identically there, so it cannot simply become catalog
  *     keys;
- *   - `PENDING_PORTAL_COPY` in `public-survey-form.tsx` — the survey's
- *     widget-level strings, several of which need an English plural the catalog
- *     has no mechanism to express.
+ *   - survey map notes and question type labels.
  *
  * SO IT STAYS SILENT WHENEVER THE PAGE-WIDE ONE SPEAKS, which is exactly when
  * `translator.hasFallbacks` is true: `PortalLanguageNotice` renders the SAME
@@ -38,7 +36,7 @@ import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
  * IT MAY SAY SO SLIGHTLY MORE OFTEN THAN IT MUST — a closed Spanish campaign with
  * no survey and no demographics has no English on screen and still gets the
  * sentence. That direction is deliberate: the sentence is true of the surface
- * either way ("anything not yet translated is shown in English"), and the cost of
+ * either way ("anything not yet translated is shown in its original language"), and the cost of
  * the other direction is a resident told nothing about English they are actually
  * reading.
  *

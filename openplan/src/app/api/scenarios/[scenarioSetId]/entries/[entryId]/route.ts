@@ -10,6 +10,8 @@ import {
 import { SCENARIO_ENTRY_STATUSES, SCENARIO_ENTRY_TYPES, makeScenarioEntrySlug } from "@/lib/scenarios/catalog";
 import { loadScenarioSetAccess, validateModelRunAccess, validateRunAccess } from "@/lib/scenarios/api";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { replacementSchema, updateScenarioEvidence } from "@/lib/scenarios/attach-analysis-run";
+import { linkedRecordRefusal, writeMatchedNoRows } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({
   scenarioSetId: z.string().uuid(),
@@ -21,13 +23,14 @@ const patchScenarioEntrySchema = z
     entryType: z.enum(SCENARIO_ENTRY_TYPES).optional(),
     label: z.string().trim().min(1).max(160).optional(),
     summary: z.union([z.string().trim().max(2000), z.null()]).optional(),
+    replaceAttachment: replacementSchema.optional(),
     attachedRunId: z.union([z.string().uuid(), z.null()]).optional(),
     attachedModelRunId: z.union([z.string().uuid(), z.null()]).optional(),
     assumptions: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
     status: z.enum(SCENARIO_ENTRY_STATUSES).optional(),
     sortOrder: z.number().int().min(0).max(1000).optional(),
   })
-  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+  .refine(({ replaceAttachment: _previous, ...changes }) => Object.values(changes).some((item) => item !== undefined), {
     message: "At least one field must be updated",
   });
 
@@ -92,7 +95,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { data: existingEntry, error: entryLookupError } = await supabase
       .from("scenario_entries")
-      .select("id, scenario_set_id, entry_type, label, attached_run_id")
+      .select("id, scenario_set_id, entry_type, label, status, attached_run_id")
       .eq("id", parsedParams.data.entryId)
       .eq("scenario_set_id", access.scenarioSet.id)
       .maybeSingle();
@@ -180,20 +183,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.summary !== undefined) {
       updates.summary = parsed.data.summary;
     }
-    if (parsed.data.attachedRunId !== undefined) {
-      updates.attached_run_id = parsed.data.attachedRunId;
-      // Setting one attachment clears the other — unless the same payload
-      // addresses the typed side explicitly (both non-null was rejected above).
-      if (parsed.data.attachedRunId !== null && parsed.data.attachedModelRunId === undefined) {
-        updates.attached_model_run_id = null;
-      }
-    }
-    if (parsed.data.attachedModelRunId !== undefined) {
-      updates.attached_model_run_id = parsed.data.attachedModelRunId;
-      if (parsed.data.attachedModelRunId !== null && parsed.data.attachedRunId === undefined) {
-        updates.attached_run_id = null;
-      }
-    }
     if (parsed.data.assumptions !== undefined) {
       updates.assumptions_json = parsed.data.assumptions ?? {};
     }
@@ -204,33 +193,31 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       updates.sort_order = parsed.data.sortOrder;
     }
 
-    let updateResult = await supabase.from("scenario_entries").update(updates).eq("id", existingEntry.id);
-
-    if (
-      updateResult.error &&
-      looksLikePendingSchema(updateResult.error.message) &&
-      "attached_model_run_id" in updates
-    ) {
-      if (updates.attached_model_run_id !== null) {
-        // The caller asked for a typed attachment a pre-migration database
-        // cannot store — refuse loudly instead of silently dropping it.
-        return NextResponse.json(
-          {
-            error:
-              "Model-run attachment requires the scenario_entries model-run-attachment migration. Apply the latest database migration first.",
-          },
-          { status: 503 }
-        );
+    const { attachedRunId, attachedModelRunId, replaceAttachment } = parsed.data;
+    const changesEvidence = attachedRunId !== undefined || attachedModelRunId !== undefined;
+    const target = { id: existingEntry.id, scenario_set_id: access.scenarioSet.id, status: existingEntry.status };
+    const save = async () => {
+      if (changesEvidence) {
+        // Clearing only one slot must not clear a different kind of evidence.
+        const keepAnalysis = attachedRunId === undefined && !attachedModelRunId && replaceAttachment?.kind === "analysis";
+        const keepModel = attachedModelRunId === undefined && !attachedRunId && replaceAttachment?.kind === "model";
+        return updateScenarioEvidence(supabase, target, {
+          ...updates,
+          attached_run_id: keepAnalysis ? replaceAttachment.id : attachedRunId ?? null,
+          attached_model_run_id: keepModel ? replaceAttachment.id : attachedModelRunId ?? null,
+        }, replaceAttachment);
       }
-
-      // The only typed write was a clear-to-null; on a database without the
-      // column that is a no-op, so retry the legacy update unchanged.
-      const { attached_model_run_id: _omitted, ...legacyUpdates } = updates;
-      void _omitted;
-      updateResult = await supabase.from("scenario_entries").update(legacyUpdates).eq("id", existingEntry.id);
+      const result = await supabase.from("scenario_entries").update(updates)
+        .eq("id", target.id).eq("scenario_set_id", target.scenario_set_id).select("id").maybeSingle();
+      return { accepted: result.data?.id === target.id, error: writeMatchedNoRows(result) ? null : result.error };
+    };
+    const { accepted, error: updateError } = await save();
+    if (changesEvidence && updateError && looksLikePendingSchema(updateError.message)) {
+      return NextResponse.json(
+        { error: "Could not verify the evidence. Check the scenario_entries model-run-attachment migration and reload." },
+        { status: 503 }
+      );
     }
-
-    const { error: updateError } = updateResult;
 
     if (updateError) {
       if (updateError.code === DUPLICATE_KEY_CODE && nextEntryType === "baseline") {
@@ -243,7 +230,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         message: updateError.message,
         code: updateError.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to update scenario entry" }, { status: 500 });
+      return linkedRecordRefusal(updateError) ?? NextResponse.json({ error: "Failed to update scenario entry" }, { status: 500 });
+    }
+
+    if (!accepted) {
+      return NextResponse.json(
+        { error: "Could not confirm the save. Copy your edits, then reload and check the attached evidence." },
+        { status: 409 }
+      );
     }
 
     const staleWriteback = await markScenarioLinkedReportsBasisStale({

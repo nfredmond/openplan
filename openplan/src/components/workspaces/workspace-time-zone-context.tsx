@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 
 import { calendarDayOf, formatRecordStamp, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 
@@ -16,6 +16,13 @@ const WorkspaceTimeZoneContext = createContext<string>(UTC_TIME_ZONE);
 
 export function WorkspaceTimeZoneProvider({ timeZone, children }: { timeZone: string; children: ReactNode }) {
   return <WorkspaceTimeZoneContext.Provider value={timeZone}>{children}</WorkspaceTimeZoneContext.Provider>;
+}
+
+/** Keep the clock named beside an input fixed while a person edits it. */
+export function useWorkspaceInputZone() {
+  const zone = useContext(WorkspaceTimeZoneContext);
+  const [opened] = useState(zone);
+  return opened;
 }
 
 /** Prints a saved time in the workspace's zone, named: "Dec 24, 2026, 5:10 PM PST". */

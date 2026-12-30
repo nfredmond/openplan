@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -304,6 +305,8 @@ function FundingAwardCloseoutRow({
   const [reopenReason, setReopenReason] = useState("");
   const [reopenStatus, setReopenStatus] =
     useState<(typeof FUNDING_AWARD_OPEN_SPENDING_STATUS_OPTIONS)[number]["value"] | "">("");
+
+  useLeaveWarning(Boolean((isConfirming && note.trim()) || (isReopening && reopenReason.trim())));
 
   // Through the catalog constant rather than the literal: this one comparison
   // decides whether the panel offers a close-out or a re-open, and a spelling
@@ -732,9 +735,7 @@ function FundingAwardCloseoutRow({
             rather than reporting two writes it never heard back about.
           */}
           <p className="mt-1">
-            Close-out also files a close-out milestone and rebuilds this project&rsquo;s RTP funding
-            posture. This response does not report on those two writes, so confirm them on the project
-            page.
+            Check the project page for the close-out milestone and the updated RTP funding status.
           </p>
         </div>
       ) : null}
@@ -804,7 +805,7 @@ export function FundingAwardCloseoutGuidance({ canClose }: { canClose: boolean }
         sentence and the server agree.
       */}
       {canClose
-        ? "Keep the award open while the funder holds retention or a request is pending. If the project finished under budget, document the unused balance before releasing it. Closing files a milestone and updates funding in the long-range plan. A closed award can be reopened with a written reason."
+        ? "Check paid invoices against the award. Keep the award open while the funder holds retention or a request is pending. If the project finished under budget, document the unused balance before releasing it. Closing files a milestone and updates funding in the long-range plan. A closed award can be reopened with a written reason."
         : "Only an owner or admin can close out, reconcile or reopen an award."}
     </p>
   );

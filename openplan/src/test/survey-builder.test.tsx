@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { EngagementCategoryCreator } from "@/components/engagement/engagement-category-creator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const refreshMock = vi.fn();
@@ -1129,6 +1130,11 @@ describe("questions can be moved up and down", () => {
     expect(disabled("Move question 2 up")).toBe(false);
   });
 
+  it("labels the public category description before staff enter any text", () => {
+    render(<EngagementCategoryCreator campaignId="c1" />);
+    expect(screen.getByRole("textbox", { name: /Description shown to residents/ })).toBeInTheDocument();
+  });
+
   it("does not bring back a question whose delete landed while a move was being saved", async () => {
     // Delete has no pending state the list can see, so it can already be on
     // its way when a move starts. The move reorders the list as it is when
@@ -1146,12 +1152,21 @@ describe("questions can be moved up and down", () => {
         canWrite
         campaignId="c1"
         categories={[]}
+        answeredQuestionIds={[ID.first]}
         initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 1), question(ID.third, "Third", 2)]}
       />
     );
     fireEvent.click(screen.getByRole("button", { name: /First/ }));
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const confirmation = await screen.findByRole("alertdialog");
+    expect(confirmation).toHaveTextContent("First");
+    expect(confirmation).toHaveTextContent("live on the survey");
+    expect(confirmation).toHaveTextContent("Archive keeps");
+    expect(confirmation).toHaveTextContent("This question has answers. Deleting it stops those answers from counting in the results.");
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete question" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "Move question 3 up" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 

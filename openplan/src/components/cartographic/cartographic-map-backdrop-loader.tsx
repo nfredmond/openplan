@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { Suspense, use, useEffect } from "react";
 
+import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { showsSharedMapControls } from "@/lib/navigation/map-surfaces";
 import type { HomeMapView } from "@/lib/workspaces/home-geography";
 
@@ -15,17 +16,20 @@ import type { HomeMapView } from "@/lib/workspaces/home-geography";
 function BackdropPlaceholder() {
   return (
     <div
-      aria-hidden="true"
       className="op-map-backdrop"
       data-testid="cartographic-map-backdrop-placeholder"
       style={{ position: "fixed", inset: 0, zIndex: 0, background: "var(--bg)" }}
-    />
+    >
+      <div className="op-map-backdrop__notice">
+        <MapUnavailableNotice cause="loading" />
+      </div>
+    </div>
   );
 }
 
 /*
-  LOADED ONLY WHERE IT DRAWS. The backdrop is about 2,500 lines and brings
-  mapbox-gl with it, but it draws only where `showsSharedMapControls` is true
+  LOADED ONLY WHERE IT DRAWS. The backdrop requests a library when it starts.
+  It draws only where `showsSharedMapControls` is true
   (the Aerial index today). A static import put both in the bundle of every
   signed-in page (two-month review, finding 10).
 */

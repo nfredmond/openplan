@@ -20,6 +20,7 @@ import { GrantsSavedNotice } from "@/components/grants/grants-saved-notice";
 import { GrantsQueueCallout } from "@/components/grants/grants-queue-callout";
 import type { FundingOpportunityNarrativeDraftRow } from "@/components/grants/funding-opportunity-narrative-draft-panel";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { linkedRecordElsewhere } from "@/components/workspaces/linked-record-workspace";
 import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import {
@@ -46,6 +47,7 @@ import {
 import {
   awardForNextObligation,
   buildProjectFundingStackSummary,
+  committedAwardTotals,
 } from "@/lib/projects/funding";
 import {
   buildLatestBcaScreeningByProjectId,
@@ -225,6 +227,7 @@ export default async function GrantsPage({
     );
   }
 
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
   const [
     opportunitiesRead,
     projectsRead,
@@ -312,9 +315,11 @@ export default async function GrantsPage({
       .maybeSingle(),
     loadWorkspaceOperationsSummaryForWorkspace(
       supabase as unknown as WorkspaceOperationsSupabaseLike,
-      membership.workspace_id
+      membership.workspace_id,
+      undefined,
+      calendarRead
     ),
-    loadWorkspaceCalendar(supabase, membership.workspace_id),
+    calendarRead,
     // Neither needs anything read above, so neither waits for it.
     loadReportPacketFreshness(supabase, { workspaceId: membership.workspace_id }),
     loadProjectCrashEvidence(supabase, membership.workspace_id),
@@ -595,7 +600,8 @@ export default async function GrantsPage({
   );
   const invoiceById = new Map(fundingInvoices.map((invoice) => [invoice.id, invoice]));
   const hasManagedAwards = fundingAwards.some((a) => a.latest_handoff_revision_id || a.current_handoff_revision_id);
-  const committedAwardAmount = hasManagedAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.awarded_amount ?? 0), 0);
+  const awardTotals = hasManagedAwards ? null : committedAwardTotals(fundingAwards);
+  const committedAwardAmount = awardTotals?.committed ?? Number.NaN;
   const trackedMatchAmount = hasManagedAwards ? Number.NaN
     : statedMatchTotal(fundingAwards, fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0));
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
@@ -738,7 +744,8 @@ export default async function GrantsPage({
   const trackedCount = opportunities.length;
   const openCount = opportunities.filter(isOpenFundingCall).length;
   const { pursue: pursueCount, monitor: monitorCount } = countFundingDecisions(opportunities);
-  const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity)).length;
+  const now = new Date();
+  const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity, now, workspaceCalendar)).length;
   const awardedOpportunities = opportunities.filter((opportunity) =>
     isAwardedFundingOpportunity({
       opportunityStatus: opportunity.opportunity_status,
@@ -831,6 +838,14 @@ export default async function GrantsPage({
   const thinnestModelingProject = thinModelingProjects[0] ?? null;
   const missingModelingProject = missingModelingProjects[0] ?? null;
 
+  // Both lists are complete here: a failed or capped read of either returned above.
+  const linkedRecordLine =
+    activeFocusedOpportunityId && !opportunities.some(({ id }) => id === activeFocusedOpportunityId)
+      ? await linkedRecordElsewhere("opportunity", "funding_opportunities", activeFocusedOpportunityId, user.id, membership.workspace_id)
+      : activeFocusedInvoiceId && !invoiceById.has(activeFocusedInvoiceId)
+        ? await linkedRecordElsewhere("invoice", "billing_invoice_records", activeFocusedInvoiceId, user.id, membership.workspace_id)
+        : null;
+
   // Named from the saved records, so a stale or edited link announces nothing.
   const savedAward = fundingAwards.find((award) => award.id === filters.savedAwardId) ?? null;
   const savedAwardProject = savedAward?.project ?? null;
@@ -854,6 +869,7 @@ export default async function GrantsPage({
           belong on it — behind the notice's operator disclosure, not inside the
           sentence a planner reads. */}
       <ReadFailureNotice className="mb-4" reads={reads} />
+      {linkedRecordLine}
       <GrantsPageIntroHeader
         trackedCount={trackedCount}
         openCount={openCount}
@@ -1023,6 +1039,7 @@ export default async function GrantsPage({
             fundingAwardsCount={fundingAwards.length}
             fundingProjectStacks={fundingProjectStacks}
             committedAwardAmount={committedAwardAmount}
+            committedReleasedAmount={awardTotals?.released}
             trackedMatchAmount={trackedMatchAmount}
             matchLeftOut={matchLeftOutText(fundingAwards)}
             uninvoicedCommittedAmount={uninvoicedCommittedAmount}

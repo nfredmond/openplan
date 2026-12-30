@@ -20,7 +20,9 @@
  * when it sent one — specific and useful, and marked as English by the caller.
  */
 
-import { uploadPortalPhoto } from "./portal-photo";
+import { closedAnswer, uploadPortalPhoto, type ClosedAnswer } from "./portal-photo";
+import { OUTSIDE_CAMPAIGN_AREA_REASON } from "./geofence";
+import { photoUploadKey } from "./held-text";
 import type { EngagementGeometry } from "./geometry";
 import { participantDeviceHeaders } from "@/lib/engagement/participant-device";
 
@@ -58,13 +60,17 @@ export type PortalSubmissionInput = {
 
 export type PortalSubmissionResult =
   | { ok: true; submissionId: string; receivedAt: string | null }
-  | { ok: false; stage: "photo" | "submit" | "network"; photoError?: "unreadable" | "tooLarge" | "failed"; serverMessage: string | null; previousReceipt?: { submissionId: string; receivedAt: string | null } };
+  | { ok: false; stage: "photo" | "submit" | "network"; photoError?: "unreadable" | "tooLarge" | "failed"; serverMessage: string | null; campaignChanged?: boolean; outsideArea?: boolean; closed?: ClosedAnswer; previousReceipt?: { submissionId: string; receivedAt: string | null } };
 
 /** Drop the empty strings a controlled input produces, so the API sees absent, not blank. */
 function present(value: string | undefined | null): string | undefined {
   const trimmed = typeof value === "string" ? value.trim() : "";
   return trimmed.length > 0 ? trimmed : undefined;
 }
+
+// A lost reply must replay the same path even if this browser refused the
+// storage write. Replacing or dropping the selected file drops its identity.
+const uploads = new WeakMap<File, { key: string; path: string }>();
 
 /**
  * Upload the photo (when there is one), then post the submission.
@@ -82,16 +88,21 @@ function present(value: string | undefined | null): string | undefined {
 export async function submitPortalInput(input: PortalSubmissionInput): Promise<PortalSubmissionResult> {
   try {
     let photoPath: string | undefined;
-    const photoKey = input.requestId ? `openplan-engagement-photo:${input.shareToken}:${input.requestId}` : null;
+    const photoKey = input.requestId ? photoUploadKey(input.shareToken, input.requestId) : null;
     // An uploaded photo is sent only while the form shows one as attached.
     // A reload keeps the upload but not the file, and it must not ride along unseen.
-    const attached = Boolean(input.photoFile) || input.keepUploadedPhoto === true;
-    try { photoPath = attached && photoKey ? localStorage.getItem(photoKey) || undefined : undefined; } catch { /* Storage may be disabled. */ }
+    if (input.photoFile && photoKey) {
+      const previous = uploads.get(input.photoFile);
+      if (previous?.key === photoKey) photoPath = previous.path;
+    } else if (input.keepUploadedPhoto && photoKey) {
+      try { photoPath = localStorage.getItem(photoKey) || undefined; } catch { /* Storage may be disabled. */ }
+    }
 
     if (input.photoFile && !photoPath) {
       const upload = await uploadPortalPhoto(input.shareToken, input.photoFile, { headers: participantDeviceHeaders() });
       if (!upload.ok) return { ...upload, stage: "photo" };
       photoPath = upload.path;
+      if (photoKey) uploads.set(input.photoFile, { key: photoKey, path: photoPath });
       try { if (photoKey) localStorage.setItem(photoKey, photoPath); } catch { /* The in-memory draft still works. */ }
     }
 
@@ -128,9 +139,9 @@ export async function submitPortalInput(input: PortalSubmissionInput): Promise<P
       }),
     });
 
-    const payload = (await response.json()) as { error?: string; success?: boolean; submissionId?: string; receivedAt?: string; previousReceipt?: { submissionId: string; receivedAt: string | null } };
+    const payload = (await response.json()) as { error?: string; code?: string; reason?: string; success?: boolean; submissionId?: string; receivedAt?: string; previousReceipt?: { submissionId: string; receivedAt: string | null } };
     if (!response.ok || payload.success !== true || !payload.submissionId) {
-      return { ok: false, stage: "submit", serverMessage: payload.error ?? null, ...(response.status === 409 && payload.previousReceipt ? { previousReceipt: payload.previousReceipt } : {}) };
+      return { ok: false, stage: "submit", serverMessage: payload.error ?? null, campaignChanged: payload.code === "CAMPAIGN_CHANGED", outsideArea: payload.reason === OUTSIDE_CAMPAIGN_AREA_REASON, closed: closedAnswer(response.status), ...(response.status === 409 && payload.previousReceipt ? { previousReceipt: payload.previousReceipt } : {}) };
     }
 
     return { ok: true, submissionId: payload.submissionId, receivedAt: payload.receivedAt ?? null };

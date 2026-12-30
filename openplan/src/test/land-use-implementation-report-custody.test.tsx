@@ -70,7 +70,7 @@ describe("implementation report retains verified history", () => {
   });
   it.each(["adopted", "superseded", "repealed"])("reads the %s edition and exact saved statuses", async state => {
     version().state = state; rows.workspaces = { time_zone: "America/Chicago", home_country_code: "US" }; await show();
-    for (const text of ["SYNTHETIC adopted title", "SYNTHETIC adopted authority · SYNTHETIC adopted geography", "SYNTHETIC saved action", "Retained implementation detail", "SYNTHETIC retained summary", "SYNTHETIC responsible team", "September 29, 2026 at 07:34 (America/Chicago)", "Jan 1, 2026 through Sep 30, 2026", syntheticPlanContext().place.label]) expect(screen.getByText(text)).toBeVisible();
+    for (const text of ["SYNTHETIC adopted title", "SYNTHETIC adopted authority · SYNTHETIC adopted geography", "SYNTHETIC saved action", "Retained implementation detail", "SYNTHETIC retained summary", "SYNTHETIC responsible team", "Sep 29, 2026, 7:34 AM CDT", "Jan 1, 2026 through Sep 30, 2026", syntheticPlanContext().place.label]) expect(screen.getByText(text)).toBeVisible();
     expect(screen.getByText(/Status: Completed/)).toHaveTextContent("due Dec 1, 2026");
     expect(screen.getByText(/^Area source:/)).toHaveTextContent(`Area source: ${syntheticPlanContext().place.source.replaceAll("_", " ")}.`);
     expect(document.body).not.toHaveTextContent(String(snapshot.adoptedVersionContentHash));
@@ -181,8 +181,8 @@ describe("annual implementation comparison", () => {
   it("names both reports and shows status and evidence link changes from the saved lists alone", async () => {
     const first = await compare();
     const output = first.container.textContent!;
-    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("Earlier report · Jan 1, 2025 through Dec 31, 2025, statuses as of March 4, 2026 at 19:30 (America/Denver)");
-    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("Later report · Jan 1, 2026 through Sep 30, 2026, statuses as of February 2, 2027 at 11:15 (America/Denver)");
+    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("Earlier report · Jan 1, 2025 through Dec 31, 2025, statuses as of Mar 4, 2026, 7:30 PM MST");
+    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("Later report · Jan 1, 2026 through Sep 30, 2026, statuses as of Feb 2, 2027, 11:15 AM MST");
     expect(screen.getByRole("link", { name: "Jan 1, 2025 through Dec 31, 2025" })).toHaveAttribute("href", `/reports/${priorId}`);
     expect(screen.getByRole("link", { name: "Jan 1, 2026 through Sep 30, 2026" })).toHaveAttribute("href", `/reports/${reportId}`);
     expect(screen.getAllByRole("article").map(row => row.textContent)).toEqual(["Remove the evidenceEvidence link removed",
@@ -210,8 +210,8 @@ describe("annual implementation comparison", () => {
     period("2026-01-01", "2026-09-30", prior.land_use_plan_implementation_reports!, priorSnapshot());
     anchorEarlier();
     const samePeriod = await compare();
-    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("Jan 1, 2026 through Sep 30, 2026, statuses as of March 4, 2026 at 19:30 (America/Denver)");
-    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("Jan 1, 2026 through Sep 30, 2026, statuses as of February 2, 2027 at 11:15 (America/Denver)");
+    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("Jan 1, 2026 through Sep 30, 2026, statuses as of Mar 4, 2026, 7:30 PM MST");
+    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("Jan 1, 2026 through Sep 30, 2026, statuses as of Feb 2, 2027, 11:15 AM MST");
     expect(screen.getByText("Status changed from in progress to deferred")).toBeVisible();
     samePeriod.unmount();
     // Opened from the report issued first: the direction of each change stays true.
@@ -220,7 +220,7 @@ describe("annual implementation comparison", () => {
     await compare();
     expect(screen.getByText("Status changed from deferred to in progress")).toBeVisible();
     expect(screen.getByText("Earlier report ID " + reportId)).toBeVisible();
-    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("statuses as of March 1, 2027 at 09:00 (UTC, workspace calendar unavailable)");
+    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("statuses as of Mar 1, 2027, 9:00 AM UTC (workspace calendar unavailable)");
   });
 
   it("ignores update times and row order alone, even beyond 1,000 actions", async () => {

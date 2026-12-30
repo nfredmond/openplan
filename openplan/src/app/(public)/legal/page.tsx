@@ -1,3 +1,4 @@
+import { publicOperator } from "@/lib/public-operator";
 import Link from "next/link";
 import { buildOpenPlanPublicMetadata } from "@/lib/public-page-metadata";
 import { PolicyList, ReadingPage, TopicList } from "../reading-page";
@@ -56,6 +57,7 @@ const covenant = [
 ];
 
 export default function LegalPage() {
+  const operator = publicOperator();
   return (
     <ReadingPage
       title="Legal notice"
@@ -68,7 +70,9 @@ export default function LegalPage() {
         {
           id: "operator",
           title: "Site operator",
-          content: <p>Nat Ford Planning builds and operates OpenPlan. Its operating covenant governs the commitments summarized here.</p>,
+          content: <p>{operator.customized
+            ? `${operator.name} operates this installation of OpenPlan.${operator.contact}`
+            : "Nat Ford Planning builds and operates OpenPlan. Its operating covenant governs the commitments summarized here."}</p>,
         },
       ]}
     >

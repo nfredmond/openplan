@@ -34,6 +34,7 @@ function renderControl(
       canWrite={canWrite}
       workspaceCalendar={LOS_ANGELES}
       invoiceDate="2026-11-28"
+      dueDate="2027-02-28"
       sentDate={status === "draft" ? null : "2026-12-01"}
       {...overrides}
     />
@@ -84,6 +85,41 @@ describe("ClientInvoiceStatusControl", () => {
     renderControl("draft", false);
     const link = screen.getByRole("link", { name: "Download PDF" });
     expect(link).toHaveAttribute("href", "/api/invoicing/client-invoices/inv-1/pdf");
+  });
+
+  it.each(["2027-01-31",null])("asks about a missing due date before sending (%s)",async(dueDate)=>{
+    const request=vi.fn(async()=>({ok:true,json:async()=>({})}));
+    vi.stubGlobal("fetch",request);
+    renderControl("draft",true,{dueDate:null});
+    const send=()=>fireEvent.click(screen.getByRole("button",{name:"Mark sent"}));
+    send();
+    expect(screen.getByLabelText("Due date")).toBeRequired();
+    send();
+    expect(request).not.toHaveBeenCalled();
+    if(dueDate)fireEvent.change(screen.getByLabelText("Due date"),{target:{value:dueDate}});
+    else fireEvent.click(screen.getByLabelText("No due date"));
+    send();
+    await waitFor(()=>expect(request).toHaveBeenCalledOnce());
+    expect(sentBody(request)).toMatchObject({status:"sent",dueDate});
+  });
+
+  it("does not offer a due date a contract-billed draft cannot take", async () => {
+    const request = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal("fetch", request);
+    renderControl("draft", true, { dueDate: null, dueDateFixed: true });
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    expect(screen.queryByLabelText("Due date")).toBeNull();
+    expect(screen.getByText("No due date. To add one, void this draft and prepare it again under Billing.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    expect(sentBody(request)).toEqual({ workspaceId: WORKSPACE_ID, status: "sent", sentDate: "2026-12-24", dueDate: null });
+  });
+
+  it("says when it could not check for contract billing, and still asks for a due date", () => {
+    renderControl("draft", true, { dueDate: null, dueDateFixed: "unreadable" });
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    expect(screen.getByLabelText("Due date")).toBeRequired();
+    expect(screen.getByText("Could not check whether this invoice was billed from a contract. If it was, choose No due date.")).toBeInTheDocument();
   });
 
   it("asks for the sent date before sending anything, starting on the workspace's day", async () => {

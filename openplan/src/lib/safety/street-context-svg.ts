@@ -1,6 +1,6 @@
 import type { CorridorGeojson } from "@/lib/models/run-launch";
 import { highInjuryNetworkSegmentAnchor } from "@/lib/safety/high-injury-network";
-import type { SafetyRoadContextFeature } from "@/lib/safety/road-context";
+import { wrapLongitude, type SafetyRoadContextFeature } from "@/lib/safety/road-context";
 
 type Position = [number, number];
 
@@ -106,19 +106,18 @@ export function renderSafetyStreetContextSvg(input: {
   // Fit the shortest circular longitude interval so local date-line crossings
   // stay local. One latitude-adjusted scale fits BOTH axes, as in the packet's
   // geography figure; independent x/y fitting would stretch the ground itself.
-  const normalizeLon = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180;
-  const longitudes = positions.map(([lon]) => normalizeLon(lon)).sort((a, b) => a - b);
+  const longitudes = positions.map(([lon]) => wrapLongitude(lon)).sort((a, b) => a - b);
   let largestGap = -1;
   let startLon = longitudes[0];
   for (let i = 0; i < longitudes.length; i++) {
     const next = i + 1 < longitudes.length ? longitudes[i + 1] : longitudes[0] + 360;
     if (next - longitudes[i] > largestGap) {
       largestGap = next - longitudes[i];
-      startLon = normalizeLon(next);
+      startLon = longitudes[(i + 1) % longitudes.length];
     }
   }
   const fittedLon = (lon: number) => {
-    const normalized = normalizeLon(lon);
+    const normalized = wrapLongitude(lon);
     return normalized < startLon ? normalized + 360 : normalized;
   };
   let minLat = 90;

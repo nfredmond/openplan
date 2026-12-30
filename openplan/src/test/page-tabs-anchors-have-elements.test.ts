@@ -47,7 +47,6 @@ const NO_CAMPAIGN_FAILURES = {
   reportSectionLinksUnreadable: false,
   rtpCycleUnreadable: false,
   rtpChapterUnreadable: false,
-  crashCorroborationUnreadable: false,
 };
 
 const NO_CYCLE_FAILURES = {
@@ -213,7 +212,7 @@ describe("every anchor a tab claims has an element to scroll to", () => {
  */
 describe("every deep link in the product has an element with that exact id", () => {
   const ROUTE_SEGMENTS = ["projects", "engagement", "rtp", "reports"] as const;
-  const links = ROUTE_SEGMENTS.flatMap((segment) => anchorLinks(segment));
+  const links = anchorLinks(ROUTE_SEGMENTS);
 
   it("is reading the links it is meant to be checking", () => {
     // A walk that found nothing would pass the two cases below in silence.

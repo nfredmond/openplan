@@ -662,6 +662,61 @@ describe("per-period results", () => {
     }
   });
 
+  /*
+    A plan base year later than the first period's spending year kept $1,000 of
+    2030 dollars at $1,000 in 2026, called it year-of-expenditure dollars and
+    counted it in the balance.
+  */
+  it("leaves out an amount priced after its period spends it, names it, and keeps the other amounts", () => {
+    const plan = {
+      ...BASE, annualInflationRate: 0.03,
+      bands: [{ ...BAND, escalationTargetYear: 2026 }, { ...BAND, id: "late", label: "Later", startYear: 2036, endYear: 2045, escalationTargetYear: 2036 }],
+      lines: [revenue(5000), revenue(5000, { horizonBandId: "late" }), operations(), operations(0, { horizonBandId: "late" })],
+      projects: [
+        project(400),
+        project(1000, { projectName: "Main Street", costBasisYear: 2030 }),
+        // The same price year before its own period's spending year is compared as always.
+        project(100, { projectId: "ok", horizonBandId: "late", costBasisYear: 2030 }),
+        project(70, { projectName: "Ideas only", costBasisYear: 2030, portfolioRole: "illustrative" }),
+      ],
+    };
+    const summary = buildRtpFiscalConstraint(plan);
+    expect(summary.blockers.map((blocker) => blocker.code)).toEqual(["price_year_after_spending"]);
+    expect([summary.verdict, ...summary.bands.map((band) => band.verdict)]).toEqual(["not_determined", "not_determined", "constrained"]);
+    expect(summary.bands.map((band) => band.capitalCost)).toEqual([400, 119.41]);
+    expect(rtpPeriodCells(summary.bands[0])).toEqual(["$5,000", "Not comparable", "$0", "$0", "Not comparable", "Unknown", "Not determined"]);
+    for (const audience of ["public", "staff"] as const) {
+      const words = describeRtpFiscalConstraint(summary, { audience });
+      expect(words).toContain("Main Street (2030 dollars, spent in 2026) is priced in dollars of a later year than the year the money is spent, so it is not counted.");
+      expect(words).not.toMatch(/\$|year-of-expenditure/);
+    }
+    const [reason] = summary.bands[0].blockers;
+    expect(reason.detail).toBe("Main Street (2030 dollars) is priced in dollars of a later year than this period's spending year, 2026, so it is not counted.");
+    expect(reason.publicDetail).toBe(reason.detail);
+    expect(summary.unresolvedProjects).toEqual([expect.objectContaining({
+      projectName: "Main Street", reason: "priced_after_spending", detail: "not counted, because it is priced in 2030 dollars and spent in 2026",
+    })]);
+
+    // Revenue the same, under a public name, and a period with nothing else in the column never prints $0.
+    const revenueSide = buildRtpFiscalConstraint({ ...plan, projects: [], lines: [revenue(5000, { amountBasisYear: 2031 }), ...plan.lines.slice(1)] });
+    expect(rtpPeriodCells(revenueSide.bands[0])).toEqual(["Not comparable", "$0", "$0", "$0", "$0", "Unknown", "Not determined"]);
+    expect(describeRtpFiscalConstraint(revenueSide)).toContain("Programme revenue (2031 dollars, spent in 2026) is priced");
+    expect(describeRtpFiscalConstraint(revenueSide, { audience: "public" })).toContain("yet. Revenue (2031 dollars, spent in 2026) is priced");
+
+    // The plan's own base year counts when an amount names none.
+    expect(buildRtpFiscalConstraint({ ...plan, cycleFinancialBasisYear: 2030, projects: [project(1, { costBasisYear: null })] }).verdict).toBe("not_determined");
+
+    // The spending year itself, a zero amount, a zero rate and constant dollars each need nothing more.
+    for (const answered of [
+      { ...plan, projects: [project(1000, { costBasisYear: 2026 })] },
+      { ...plan, projects: [project(0, { costBasisYear: 2030 })] },
+      { ...plan, annualInflationRate: 0 },
+      { ...plan, annualInflationRate: null, lines: plan.lines.map((line) => ({ ...line, amountBasisYear: 2030 })), projects: [project(1000, { costBasisYear: 2030 })] },
+    ]) {
+      expect(buildRtpFiscalConstraint(answered).verdict).toBe("constrained");
+    }
+  });
+
   it("reads a plan with no inflation rate and no price years as it always has", () => {
     const summary = buildRtpFiscalConstraint({
       ...BASE,
@@ -790,6 +845,12 @@ describe("the public wording of what is missing", () => {
       lines: [revenue(500)],
       projects: [project(100, { costBasisYear: null })],
     }),
+    "an amount priced after it is spent": buildRtpFiscalConstraint({
+      ...BASE,
+      annualInflationRate: 0.03,
+      lines: [revenue(500)],
+      projects: [project(100, { costBasisYear: 2040 })],
+    }),
     "a horizon its periods do not cover": buildRtpFiscalConstraint({
       ...BASE,
       cycleHorizonStartYear: 2026,
@@ -821,6 +882,7 @@ describe("the public wording of what is missing", () => {
       "no_horizon_bands",
       "no_operations_cost_recorded",
       "no_revenue_recorded",
+      "price_year_after_spending",
       "unbanded_constrained_project",
       "unpriced_constrained_project",
     ]);
@@ -831,7 +893,7 @@ describe("the public wording of what is missing", () => {
     expect(rtpFinancialElementIsUnpublished(empty)).toBe(true);
     expect(describeRtpFiscalConstraint(empty, { audience: "public" })).toBe(RTP_FINANCIAL_ELEMENT_UNPUBLISHED);
     // Staff still read what to do about it.
-    expect(describeRtpFiscalConstraint(empty)).toMatch(/Add the periods this plan programs money across/);
+    expect(describeRtpFiscalConstraint(empty)).toMatch(/no planning periods.*Add its periods first/);
   });
 
   it("does not call a plan with periods or revenue unpublished", () => {

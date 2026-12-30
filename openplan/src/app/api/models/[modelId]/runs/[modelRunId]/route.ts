@@ -1,3 +1,4 @@
+import { attachAnalysisRun, replacementSchema } from "@/lib/scenarios/attach-analysis-run";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -9,6 +10,7 @@ import {
   markScenarioLinkedReportsBasisStale,
   type ScenarioReportWritebackSupabaseLike,
 } from "@/lib/reports/scenario-writeback";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({
   modelId: z.string().uuid(),
@@ -17,6 +19,7 @@ const paramsSchema = z.object({
 
 const patchSchema = z.object({
   scenarioEntryId: z.string().uuid(),
+  replaceAttachment: replacementSchema.optional(),
 });
 
 type RouteContext = {
@@ -112,17 +115,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Scenario entry does not belong to this model's scenario set" }, { status: 400 });
     }
 
-    const nextScenarioStatus = entryRow.status === "draft" ? "ready" : entryRow.status;
     const now = new Date().toISOString();
-
-    const { error: scenarioUpdateError } = await supabase
-      .from("scenario_entries")
-      .update({ attached_run_id: runRow.source_analysis_run_id, status: nextScenarioStatus })
-      .eq("id", entryRow.id);
+    const { accepted, error: scenarioUpdateError } = await attachAnalysisRun(
+      supabase, entryRow, runRow.source_analysis_run_id, parsed.data.replaceAttachment
+    );
 
     if (scenarioUpdateError) {
       audit.error("scenario_entry_update_failed", { message: scenarioUpdateError.message, code: scenarioUpdateError.code ?? null });
-      return NextResponse.json({ error: "Failed to update scenario entry attachment" }, { status: 500 });
+      return linkedRecordRefusal(scenarioUpdateError) ?? NextResponse.json({ error: "Failed to update scenario entry attachment" }, { status: 500 });
+    }
+
+    if (!accepted) {
+      return NextResponse.json({ error: "Could not confirm the attachment. Reload the scenario entry and check its evidence." }, { status: 409 });
     }
 
     const staleReason = `Linked model run ${runRow.run_title} promoted to scenario entry`;
@@ -152,20 +156,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       });
     }
 
-    const { error: modelRunUpdateError } = await supabase
-      .from("model_runs")
-      .update({
-        scenario_entry_id: entryRow.id,
-        scenario_set_id: entryRow.scenario_set_id,
-        updated_at: now,
-      })
-      .eq("id", runRow.id);
-
-    if (modelRunUpdateError) {
-      audit.error("model_run_relink_failed", { message: modelRunUpdateError.message, code: modelRunUpdateError.code ?? null });
-      return NextResponse.json({ error: "Scenario entry updated, but model run relink failed" }, { status: 500 });
-    }
-
+    // The entry owns its current evidence. The run keeps its launch entry, set and snapshots.
     audit.info("model_run_promoted", {
       modelId: access.model.id,
       modelRunId: runRow.id,
@@ -178,6 +169,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       {
         modelRunId: runRow.id,
         scenarioEntryId: entryRow.id,
+        launchScenarioEntryId: runRow.scenario_entry_id,
         sourceAnalysisRunId: runRow.source_analysis_run_id,
       },
       { status: 200 }

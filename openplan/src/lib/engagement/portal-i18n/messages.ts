@@ -97,7 +97,7 @@ export const EN_PORTAL_MESSAGES = {
   "language.current": "Currently showing {language}",
   "language.switchTo": "Show this page in {language}",
   "language.partialNotice":
-    "This page is only partly available in {language}. Anything not yet translated is shown in English.",
+    "This page is only partly available in {language}. Anything not yet translated is shown in its original language.",
   "language.unsupportedNotice":
     "This page was opened with a language ({requested}) that is not available here, so it is showing {language}.",
   "language.shareHint": "The language is part of this page's web address, so a link you share opens in it too.",
@@ -174,6 +174,13 @@ export const EN_PORTAL_MESSAGES = {
   "portal.submit": "Send what I wrote",
   "portal.submitting": "Sending…",
   "portal.submitFailed": "We could not send what you wrote. Nothing has been lost. Please try again.",
+  // The campaign takes comments only from inside its area, and the mark is outside it.
+  "portal.placeOutside": "The place you marked is outside the area for this project.",
+  "portal.movePlace": "Move the mark",
+  "portal.sendWithoutPlace": "Send without the mark",
+  // Heads a resident's own words on a page that no longer takes comments, with the button that removes them from the browser.
+  "portal.notSent": "Your comment was not sent",
+  "recovery.clearSaved": "Clear the saved copy",
   "portal.received": "Thank you. We have your comment.",
   "portal.receivedDetail": "What you wrote has gone to the project team.",
   "portal.whatHappensNext": "What happens next",
@@ -317,6 +324,8 @@ export const EN_PORTAL_MESSAGES = {
     from resident-facing copy by its own guard.
   */
   "portal.mapMissingTitle": "Map unavailable",
+  "portal.mapRetry": "Try again",
+  "portal.mapLoading": "Loading the map…",
   "portal.mapMissingBody":
     "You can still tell us what you think. Answer the questions below, and describe the place in your own words.",
 
@@ -505,6 +514,7 @@ export const EN_PORTAL_MESSAGES = {
   "survey.required": "Required",
   "survey.optional": "Optional",
   "survey.closed": "Survey closed",
+  "survey.submitAnother": "Submit another response",
   "survey.unavailable": "This survey could not be loaded. Try again in a few minutes.",
   "survey.submit": "Submit survey",
   "survey.submitting": "Submitting…",
@@ -512,9 +522,10 @@ export const EN_PORTAL_MESSAGES = {
   "survey.received": "Thank you. Your survey response has been received.",
   "survey.selectOne": "Choose one",
   "survey.selectMany": "Choose all that apply",
-  "survey.rankHint": "Drag or number the options from most to least important.",
+  "survey.rankHint": "Number the options from most to least important.",
   "survey.budgetRemaining": "{amount} left to allocate",
   "survey.mapHint": "Tap the map to place your answer.",
+  "survey.receiptPlace": "Latitude {latitude}, longitude {longitude}",
   "survey.requiredMissing": "Please answer the required questions before submitting.",
   // Field labels a screen reader announces. A placeholder is not a label: it
   // disappears on the first keystroke and many screen readers never read it.
@@ -533,6 +544,35 @@ export const EN_PORTAL_MESSAGES = {
   "survey.savingDraft": "Saving…",
   "survey.draftDeviceOnly":
     "Your answers stay in this browser on this device. “{save}” also keeps a draft on this site for {days} days.",
+  "survey.changed": "The survey changed. We brought back the answers that still fit, so check them before sending.",
+  "survey.other": "Other",
+  "survey.otherPlaceholder": "Please specify",
+  "survey.notRated": "Not rated",
+  "survey.textPlaceholder": "Type your response",
+  "survey.mapZoomHint": "Zoom to your neighborhood before dropping a pin.",
+  "survey.fileRetry": "We could not add your photo. Please try again.",
+  "survey.fileRemove": "Remove",
+  "survey.noAnswers": "Please answer at least one question.",
+  "survey.reviewAnswer": "Please review this answer.",
+  "survey.rankEvery": "Rank every option.",
+  "survey.budgetUnitPoints": "pts",
+  "survey.selectAtLeast": "Select at least {count}.",
+  "survey.selectAtMost": "Select at most {count}.",
+  "survey.selectBetween": "Select at least {min} and at most {max}.",
+  "survey.ratingValue": "{value} of {max}",
+  "survey.rankUpTo": "Rank up to {count} options, and leave the rest unranked.",
+  "survey.budgetAllocate": "Allocate {amount} across the options.",
+  "survey.budgetAllocateAll": "Allocate the full {amount} across the options.",
+  "survey.budgetAllocated": "Allocated {allocated} of {total}.",
+  "survey.budgetOver": "{allocated} is {over} more than the total of {total}.",
+  "survey.budgetUnreadable": "Check the dollar amounts.",
+  "survey.textMinLength": "Enter at least {count} characters.",
+  "survey.fileHint": "Up to {count} JPEG, PNG, or WebP files, each resized to fit {limit}.",
+  "survey.fileTooMany": "Maximum of {count} attachments.",
+  "survey.rankOne": "Rank just one option.",
+  "survey.notSent": "Answers that will not be sent",
+  "survey.copyAnswers": "Copy",
+  "survey.answersCopied": "Copied",
   "survey.answersRestored": "We brought back your saved answers.",
   "survey.notYours": "If they are not yours, start a new draft.",
   "survey.sharedComputer":
@@ -553,6 +593,7 @@ export const EN_PORTAL_MESSAGES = {
     "Your answers could not be saved just now. Nothing you have typed has been lost. You can try again.",
   "survey.draftFilesNotSaved":
     "Files you attached are not saved with your answers. You will need to attach them again.",
+  "survey.answerWithoutWords": "We can’t show a saved answer because the original wording is missing.",
   "survey.draftOpen": "Open saved answers",
   "survey.draftDiscard": "Discard saved answers",
   "survey.draftDiscarded": "Your saved answers have been discarded.",
@@ -611,7 +652,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "language.current": "Mostrando actualmente en {language}",
   "language.switchTo": "Ver esta página en {language}",
   "language.partialNotice":
-    "Esta página solo está disponible parcialmente en {language}. Lo que aún no está traducido se muestra en inglés.",
+    "Esta página solo está disponible parcialmente en {language}. Lo que aún no está traducido se muestra en su idioma original.",
   "language.unsupportedNotice":
     "Esta página se abrió con un idioma ({requested}) que no está disponible aquí, por lo que se muestra en {language}.",
   "language.shareHint":
@@ -679,6 +720,11 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.submitting": "Enviando…",
   "portal.submitFailed":
     "No pudimos enviar lo que escribió. No se ha perdido nada: inténtelo otra vez, por favor.",
+  "portal.placeOutside": "El lugar que marcó está fuera del área de este proyecto.",
+  "portal.movePlace": "Mover la marca",
+  "portal.sendWithoutPlace": "Enviar sin la marca",
+  "portal.notSent": "Su comentario no se envió",
+  "recovery.clearSaved": "Borrar la copia guardada",
   "portal.received": "Gracias. Recibimos su comentario.",
   "portal.receivedDetail": "Lo que escribió ha llegado al equipo del proyecto.",
   "portal.whatHappensNext": "Qué ocurre después",
@@ -878,6 +924,8 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.hideForm": "Ocultar",
 
   "portal.mapMissingTitle": "Mapa no disponible",
+  "portal.mapRetry": "Volver a intentarlo",
+  "portal.mapLoading": "Cargando el mapa…",
   "portal.mapMissingBody":
     "Aun así puede contarnos qué opina. Responda las preguntas de abajo y describa el lugar con sus propias palabras.",
 
@@ -886,6 +934,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Obligatorio",
   "survey.optional": "Opcional",
   "survey.closed": "Encuesta cerrada",
+  "survey.submitAnother": "Enviar otra respuesta",
   "survey.unavailable": "No se pudo cargar esta encuesta. Inténtelo de nuevo en unos minutos.",
   "survey.submit": "Enviar encuesta",
   "survey.submitting": "Enviando…",
@@ -896,6 +945,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.rankHint": "Ordene las opciones de más a menos importante.",
   "survey.budgetRemaining": "Queda {amount} por asignar",
   "survey.mapHint": "Toque el mapa para situar su respuesta.",
+  "survey.receiptPlace": "Latitud {latitude}, longitud {longitude}",
   "survey.requiredMissing": "Responda las preguntas obligatorias antes de enviar.",
   "survey.otherAnswerLabel": "Su otra respuesta",
   "survey.mapNoteLabel": "Nota sobre este lugar (opcional)",
@@ -904,6 +954,35 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "Guardando…",
   "survey.draftDeviceOnly":
     "Sus respuestas se quedan en este navegador y en este dispositivo. «{save}» también guarda un borrador en este sitio durante {days} días.",
+  "survey.changed": "La encuesta cambió. Recuperamos las respuestas que todavía corresponden, así que revíselas antes de enviarlas.",
+  "survey.other": "Otra opción",
+  "survey.otherPlaceholder": "Especifique",
+  "survey.notRated": "Sin calificar",
+  "survey.textPlaceholder": "Escriba su respuesta",
+  "survey.mapZoomHint": "Acerque el mapa a su barrio antes de marcar un lugar.",
+  "survey.fileRetry": "No pudimos añadir su foto. Vuelva a intentarlo.",
+  "survey.fileRemove": "Quitar",
+  "survey.noAnswers": "Responda al menos una pregunta.",
+  "survey.reviewAnswer": "Revise esta respuesta.",
+  "survey.rankEvery": "Ordene todas las opciones.",
+  "survey.budgetUnitPoints": "pts.",
+  "survey.selectAtLeast": "Elija al menos {count}.",
+  "survey.selectAtMost": "Elija como máximo {count}.",
+  "survey.selectBetween": "Elija entre {min} y {max}.",
+  "survey.ratingValue": "{value} de {max}",
+  "survey.rankUpTo": "Ordene hasta {count} opciones y deje las demás sin ordenar.",
+  "survey.budgetAllocate": "Distribuya {amount} entre las opciones.",
+  "survey.budgetAllocateAll": "Distribuya el total de {amount} entre las opciones.",
+  "survey.budgetAllocated": "Ha asignado {allocated} de {total}.",
+  "survey.budgetOver": "Ha asignado {allocated}, que supera el total de {total} en {over}.",
+  "survey.budgetUnreadable": "Revise los montos en dólares.",
+  "survey.textMinLength": "Mínimo de caracteres: {count}.",
+  "survey.fileHint": "Hasta {count} archivos JPEG, PNG o WebP, ajustados a {limit} cada uno.",
+  "survey.fileTooMany": "Límite de archivos: {count}.",
+  "survey.rankOne": "Elija solo una opción.",
+  "survey.notSent": "Respuestas que no se enviarán",
+  "survey.copyAnswers": "Copiar",
+  "survey.answersCopied": "Copiado",
   "survey.answersRestored": "Hemos recuperado sus respuestas guardadas.",
   "survey.notYours": "Si no son suyas, empiece un nuevo borrador.",
   "survey.sharedComputer":
@@ -925,6 +1004,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
     "No se pudieron guardar sus respuestas en este momento. No se ha perdido nada de lo que escribió: puede intentarlo de nuevo.",
   "survey.draftFilesNotSaved":
     "Los archivos que adjuntó no se guardan con sus respuestas. Tendrá que adjuntarlos otra vez.",
+  "survey.answerWithoutWords": "No podemos mostrar una respuesta guardada porque falta el texto original.",
   "survey.draftOpen": "Abrir las respuestas guardadas",
   "survey.draftDiscard": "Descartar las respuestas guardadas",
   "survey.draftDiscarded": "Se han descartado sus respuestas guardadas.",

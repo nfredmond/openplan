@@ -37,7 +37,7 @@ export type ProjectMilestoneRecordLike = {
   phase_code?: string | null;
   milestone_type?: string | null;
   /** The award's current terms no longer hold it, or the funder rescinded the award: on record, never counted. */
-  withdrawn?: boolean | "rescinded";
+  withdrawn?: boolean | "rescinded" | "closed";
 };
 
 export type ProjectSubmittalRecordLike = {
@@ -287,8 +287,8 @@ export function buildProjectControlsSummary(
     reportPackets: {
       count: reportAttentionCount,
       detail: reportSummary?.reviewedReportCount === 0
-        ? "No recent reports were reviewed for evidence, freshness, missing packets or governance holds before delivery review."
-        : `${reportScope}review flagged evidence, freshness, missing packets and governance holds before delivery review.`,
+        ? "No recent reports were reviewed for evidence, freshness, missing packets or reports awaiting sign-off before delivery review."
+        : `${reportScope}review flagged evidence, freshness, missing packets and reports awaiting sign-off before delivery review.`,
       targetId: PROJECT_CONTROL_TARGET_IDS.report,
       targetRowId: recommendedReportRowId,
     },
@@ -358,7 +358,7 @@ export function buildProjectControlsSummary(
               }
           : reportRefreshRecommendedCount > 0
             ? {
-                label: comparisonBackedCount > 0 ? "Refresh comparison-backed packet" : "Refresh report packet",
+                label: comparisonBackedCount > 0 ? "Refresh packet with comparisons" : "Refresh report packet",
                 detail: `${reportScope}${reportRefreshRecommendedCount} report packet${reportRefreshRecommendedCount === 1 ? " needs" : "s need"} regeneration. ${reportSummary?.recommendedReportTitle ? `${reportSummary.recommendedReportTitle} is the first report to reopen.` : "Reopen the first flagged report and regenerate its packet."}`,
                 tone: "warning" as const,
                 targetId: PROJECT_CONTROL_TARGET_IDS.report,
@@ -374,8 +374,8 @@ export function buildProjectControlsSummary(
                 }
               : reportGovernanceHoldCount > 0
                 ? {
-                    label: "Review report governance hold",
-                    detail: `${reportScope}${reportGovernanceHoldCount} report packet${reportGovernanceHoldCount === 1 ? " has" : "s have"} a blocked governance gate in the latest evidence snapshot. ${reportSummary?.recommendedReportTitle ? `${reportSummary.recommendedReportTitle} is the first report to review.` : "Open the first held packet and clear or document the hold before reuse."}`,
+                    label: "Review report awaiting sign-off",
+                    detail: `${reportScope}${reportGovernanceHoldCount} report packet${reportGovernanceHoldCount === 1 ? " is" : "s are"} awaiting sign-off. ${reportSummary?.recommendedReportTitle ? `${reportSummary.recommendedReportTitle} is the first report to review.` : "Get sign-off or document why it is pending before using the packet."}`,
                     tone: "warning" as const,
                     targetId: PROJECT_CONTROL_TARGET_IDS.report,
                     targetRowId: recommendedReportRowId,
@@ -390,7 +390,7 @@ export function buildProjectControlsSummary(
                   }
               : comparisonBackedCount > 0
                 ? {
-                    label: "Review comparison-backed packet",
+                    label: "Review packet with comparisons",
                     detail: `${reportScope}${comparisonBackedCount} report${comparisonBackedCount === 1 ? " carries" : "s carry"} saved comparison context that can support grant planning language or prioritization framing. ${reportSummary?.recommendedReportTitle ? `Start with ${reportSummary.recommendedReportTitle} before creating another revision.` : "Start in Reports and confirm the saved comparison is still current."} Treat it as planning support, not proof of award likelihood or a replacement for funding-source review.`,
                     tone: "info" as const,
                     targetId: PROJECT_CONTROL_TARGET_IDS.report,
@@ -398,7 +398,7 @@ export function buildProjectControlsSummary(
                   }
               : returned
                 ? {
-                    label: "Revise and resubmit",
+                    label: "Revise and send again",
                     detail: `${returned.title} was returned for revision. Revise it and send it again.`,
                     tone: "warning" as const,
                     targetId: PROJECT_CONTROL_TARGET_IDS.submittal,

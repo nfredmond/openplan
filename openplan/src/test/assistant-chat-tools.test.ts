@@ -282,7 +282,22 @@ describe("buildAssistantChatTools", () => {
     expect(query!.columns).toContain("target_date");
     expect(query!.filters).toContainEqual(["projects.workspace_id", WORKSPACE_ID]);
     expect(query!.filters).toContainEqual(["neq:status", "complete"]);
-    expect(query!.limit).toBe(ASSISTANT_CHAT_TOOL_LIST_LIMIT);
+  });
+
+  it("list_milestones fills its list with open milestones when ended obligations come first", async () => {
+    const milestone = (id: string, obligatedOn: string | null) => ({
+      id, project_id: "p1", title: id, milestone_type: "obligation", status: "scheduled", target_date: "2026-09-30", actual_date: null,
+      funding_awards: { obligated_on: obligatedOn }, projects: { id: "p1", name: "Main St Bridge", workspace_id: WORKSPACE_ID },
+    });
+    const list = async (open: number) => {
+      const rows = [
+        ...Array.from({ length: ASSISTANT_CHAT_TOOL_LIST_LIMIT }, (_, index) => milestone(`ended-${index}`, "2026-04-10")),
+        ...Array.from({ length: open }, (_, index) => milestone(`open-${index}`, null)),
+      ];
+      return toolExecute(buildTools({ supabase: createSupabaseMock({ active_project_milestones: rows }) }).tools, "list_milestones")({}, CALL_OPTIONS);
+    };
+    expect(await list(3)).toMatchObject({ milestoneCount: 3, truncated: false });
+    expect(await list(40)).toMatchObject({ milestoneCount: ASSISTANT_CHAT_TOOL_LIST_LIMIT, truncated: true });
   });
 
   it("list_milestones treats an obligated award's milestone as complete, and leaves out a rescinded award's", async () => {
@@ -333,6 +348,7 @@ describe("buildAssistantChatTools", () => {
           updated_at: "2026-07-01T00:00:00Z",
           fit_notes: "must not leak",
         },
+        { id: "f2", title: "Listing", opportunity_status: "open", decision_state: "monitor", closes_at: "2026-09-01T23:59:59+00:00", decision_due_at: "2026-08-20T23:59:59+00:00" },
       ],
     });
     const { tools } = buildTools({ supabase });
@@ -353,6 +369,8 @@ describe("buildAssistantChatTools", () => {
         decisionDueAt: null,
         updatedAt: "2026-07-01T00:00:00Z",
       },
+      // A listing's closing is a day, not a time. The decision keeps its time.
+      expect.objectContaining({ id: "f2", closesAt: "2026-09-01", decisionDueAt: "2026-08-20T23:59:59+00:00" }),
     ]);
 
     const query = supabase.queries.find((entry) => entry.table === "funding_opportunities");

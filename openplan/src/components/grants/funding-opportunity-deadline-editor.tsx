@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { canAccessWorkspaceAction, normalizeWorkspaceRole } from "@/lib/auth/role-matrix";
@@ -14,6 +15,7 @@ import {
   fundingOpening,
   grantDeadlineDraft,
   grantDeadlinePatch,
+  type GrantDeadlineDraft,
   type RecordedGrantDeadlines,
 } from "@/lib/grants/deadline-edit";
 import { UTC_TIME_ZONE, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -32,25 +34,29 @@ type Props = RecordedGrantDeadlines & {
 };
 
 /** One record at one set of saved dates, on one clock. */
-function sessionOf(record: Pick<Props, "opportunityId" | "workspaceId" | "calendar">, dates: RecordedGrantDeadlines) {
+function snapshotOf(record: Pick<Props, "opportunityId" | "workspaceId" | "calendar">, dates: RecordedGrantDeadlines) {
   return JSON.stringify([record.opportunityId, record.workspaceId, dates.opensAt, dates.closesAt, dates.decisionDueAt, record.calendar?.timeZone]);
 }
 
 export function FundingOpportunityDeadlineEditor(props: Props) {
-  const session = sessionOf(props, props);
-  const [current, setCurrent] = useState(session);
+  const record = `${props.workspaceId}/${props.opportunityId}`;
+  const snapshot = snapshotOf(props, props);
+  const [current, setCurrent] = useState({ record, snapshot });
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [recorded, setRecorded] = useState<RecordedGrantDeadlines | null>(null);
   // The page refresh that follows a save brings the saved dates back as a new
-  // session. The confirmation belongs to both, so it does not vanish with the old one.
-  const [saved, setSaved] = useState<{ sessions: string[]; message: string } | null>(null);
-  // A changed record or refreshed date snapshot starts a separate editing session.
-  if (current !== session) {
-    setCurrent(session);
-    setOpen(false);
-    setBusy(false);
+  // snapshot. The confirmation belongs to both, so it does not vanish with the old one.
+  const [saved, setSaved] = useState<{ snapshots: string[]; message: string } | null>(null);
+  // Another record starts over. The same one refreshed keeps an open form: its
+  // dates take over from the last save, and the form keeps what was typed.
+  if (current.snapshot !== snapshot) {
+    setCurrent({ record, snapshot });
     setRecorded(null);
+    if (current.record !== record) {
+      setOpen(false);
+      setBusy(false);
+    }
   }
   // Closing the form removes the button that had focus, so hand it to the summary.
   const summary = useRef<HTMLElement>(null);
@@ -65,50 +71,82 @@ export function FundingOpportunityDeadlineEditor(props: Props) {
           event.preventDefault();
           if (!busy) { setSaved(null); setOpen(!open); }
         }}>Edit recorded dates</summary>
-        {open ? <DeadlineForm key={session} {...props} {...recorded} onBusy={setBusy} onCancel={close} onSaved={(values) => {
+        {open ? <DeadlineForm key={record} {...props} {...recorded} onBusy={setBusy} onCancel={close} onSaved={(values) => {
           setRecorded(values); setBusy(false); close();
           setSaved({
-            sessions: [session, sessionOf(props, values)],
+            snapshots: [snapshot, snapshotOf(props, values)],
             message: decisionFallsAfterClosing(grantDeadlineDraft(values, props.calendar?.timeZone ?? UTC_TIME_ZONE), props.decisionState)
               ? `Recorded dates saved. ${DECISION_AFTER_CLOSING_NOTE}`
               : "Recorded dates saved.",
           });
         }} /> : null}
       </details>
-      {saved?.sessions.includes(session) ? <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">{saved.message}</p> : null}
+      {saved?.snapshots.includes(snapshot) ? <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">{saved.message}</p> : null}
     </>
   );
 }
 
-function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt, decisionDueAt, decisionState, onBusy, onCancel, onSaved }: Props & {
+/** A box the planner changed: what it holds, and the saved date it started from. */
+type DeadlineEdit = { text: string; was: string | null; incomplete: boolean };
+type DeadlineEdits = Partial<Record<keyof RecordedGrantDeadlines, DeadlineEdit>>;
+
+/**
+ * The dates the form stands on. A changed box keeps the saved date it started
+ * from, so a refresh cannot pass off a colleague's save as the one replaced.
+ * The rest follow the page.
+ */
+function formDates(page: RecordedGrantDeadlines, edits: DeadlineEdits, timeZone: string) {
+  const recorded: RecordedGrantDeadlines = { opensAt: page.opensAt, closesAt: page.closesAt, decisionDueAt: page.decisionDueAt };
+  for (const { name } of GRANT_DEADLINE_FIELDS) if (edits[name]) recorded[name] = edits[name].was;
+  let shown: GrantDeadlineDraft = { opensAt: "", closesAt: "", decisionDueAt: "" };
+  let unreadable: string | null = null;
+  try {
+    shown = grantDeadlineDraft(recorded, timeZone);
+  } catch (error) {
+    unreadable = error instanceof Error ? error.message : "Recorded dates could not be read.";
+  }
+  const draft = { ...shown };
+  for (const { name } of GRANT_DEADLINE_FIELDS) draft[name] = edits[name]?.text ?? shown[name];
+  return { recorded, shown, draft, unreadable };
+}
+
+function DeadlineForm({ opportunityId, workspaceId, calendar: pageCalendar, opensAt, closesAt, decisionDueAt, decisionState, onBusy, onCancel, onSaved }: Props & {
   onBusy: (busy: boolean) => void;
   onCancel: () => void;
   onSaved: (recorded: RecordedGrantDeadlines) => void;
 }) {
   const router = useRouter();
   const alive = useRef(true);
+  // Typed times are read on the clock they were typed on, whatever the page brings next.
+  const [typed, setTyped] = useState<{ calendar: WorkspaceCalendar | null; edits: DeadlineEdits } | null>(null);
+  const calendar = typed ? typed.calendar : pageCalendar;
+  const edits = typed?.edits ?? {};
+  const changed = typed !== null;
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   const zoneLabel = workspaceZoneLabel(calendar);
-  const [initial] = useState(() => {
-    try {
-      return { draft: grantDeadlineDraft({ opensAt, closesAt, decisionDueAt }, timeZone), error: null };
-    } catch (error) {
-      return { draft: { opensAt: "", closesAt: "", decisionDueAt: "" }, error: error instanceof Error ? error.message : "Recorded dates could not be read." };
-    }
-  });
-  const [draft, setDraft] = useState(initial.draft);
-  const [error, setError] = useState<string | null>(initial.error);
+  const { recorded, shown, draft, unreadable } = formDates({ opensAt, closesAt, decisionDueAt }, edits, timeZone);
+  useLeaveWarning(changed);
+  const [saveError, setError] = useState<string | null>(null);
+  const error = unreadable ?? saveError;
   // The box the message is about, when it is about one.
   const [errorField, setErrorField] = useState<keyof RecordedGrantDeadlines | null>(null);
   const fieldId = (name: string) => `grant-deadline-${opportunityId}-${name}`;
-  const [access, setAccess] = useState<"checking" | "write" | "readOnly" | "unavailable">(initial.error ? "unavailable" : "checking");
+  const [permission, setAccess] = useState<"checking" | "write" | "readOnly" | "unavailable">("checking");
+  const access = unreadable ? "unavailable" : permission;
   const [saving, setSaving] = useState(false);
-  const [badInput, setBadInput] = useState({ opensAt: false, closesAt: false, decisionDueAt: false });
+
+  function enter(name: keyof RecordedGrantDeadlines, text: string, incomplete: boolean) {
+    const next = { ...edits };
+    if (text === shown[name] && !incomplete) delete next[name];
+    else next[name] = { text, was: recorded[name], incomplete };
+    setTyped(Object.keys(next).length > 0 ? { calendar, edits: next } : null);
+    setError(null); setErrorField(null);
+  }
 
   useEffect(() => {
     alive.current = true;
     let cancelled = false;
-    if (!initial.error) void (async () => {
+    if (!unreadable) void (async () => {
       try {
         const response = await fetch("/api/workspaces/current", { cache: "no-store" });
         const body = await response.json().catch(() => null) as { workspaceId?: unknown; role?: unknown; error?: unknown } | null;
@@ -122,19 +160,19 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
       }
     })();
     return () => { cancelled = true; alive.current = false; };
-  }, [initial.error, workspaceId]);
+  }, [unreadable, workspaceId]);
 
   async function save() {
     if (access !== "write" || saving) return;
     setError(null); setErrorField(null);
     try {
-      const incomplete = GRANT_DEADLINE_FIELDS.find(({ name }) => badInput[name]);
+      const incomplete = GRANT_DEADLINE_FIELDS.find(({ name }) => edits[name]?.incomplete);
       if (incomplete) throw new GrantDeadlineEntryError(incomplete.name, "Complete the date and time, or clear the whole field.");
-      const patch = grantDeadlinePatch({ opensAt, closesAt, decisionDueAt }, draft, timeZone);
+      const patch = grantDeadlinePatch(recorded, draft, timeZone);
       if (Object.keys(patch).length === 0) return;
       setSaving(true); onBusy(true);
       const response = await fetch(`/api/funding-opportunities/${encodeURIComponent(opportunityId)}`, {
-        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(patch),
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...patch, replaces: recorded }),
       });
       const body = await response.json().catch(() => null) as { error?: unknown; opportunity?: { id?: unknown; workspace_id?: unknown; cadence_label?: string | null; summary?: string | null; opens_at?: unknown; closes_at?: unknown; decision_due_at?: unknown } } | null;
       if (!alive.current) return;
@@ -149,9 +187,9 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
         !(row.decision_due_at === null || typeof row.decision_due_at === "string")) {
         throw new Error("Saved dates could not be confirmed for this opportunity. Your entries remain here.");
       }
-      const recorded = { opensAt: fundingOpening({ ...row, opens_at: row.opens_at }), closesAt: row.closes_at, decisionDueAt: row.decision_due_at };
-      grantDeadlineDraft(recorded, timeZone);
-      router.refresh(); onSaved(recorded);
+      const saved = { opensAt: fundingOpening({ ...row, opens_at: row.opens_at }), closesAt: row.closes_at, decisionDueAt: row.decision_due_at };
+      grantDeadlineDraft(saved, timeZone);
+      router.refresh(); onSaved(saved);
     } catch (cause) {
       if (!alive.current) return;
       setError(cause instanceof Error ? cause.message : "The save could not be confirmed. Your entries remain here.");
@@ -164,7 +202,6 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
     }
   }
 
-  const changed = GRANT_DEADLINE_FIELDS.some(({ name }) => draft[name] !== initial.draft[name]);
   return (
     <div className="mt-3 space-y-3 rounded-[0.5rem] border border-border p-4">
       <p className="text-sm text-muted-foreground">Check the funder’s notice for official deadlines. A repeated hour uses its first occurrence.</p>
@@ -181,10 +218,7 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
             <label htmlFor={fieldId(name)} className="text-sm font-semibold">{label} ({zoneLabel})</label>
             <Input id={fieldId(name)} type="datetime-local" step="60" value={draft[name]}
               aria-invalid={errorField === name || undefined} aria-describedby={errorField === name ? `${fieldId(name)}-error` : undefined}
-              disabled={access !== "write" || saving} onChange={(event) => {
-                setDraft({ ...draft, [name]: event.target.value });
-                setBadInput({ ...badInput, [name]: event.target.validity.badInput }); setError(null); setErrorField(null);
-              }} />
+              disabled={access !== "write" || saving} onChange={(event) => enter(name, event.target.value, event.target.validity.badInput)} />
             {error && errorField === name ? <p id={`${fieldId(name)}-error`} role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
           </div>
         ))}

@@ -258,7 +258,7 @@ function fixtures() {
         workspace_id: WORKSPACE_ONE,
         project_id: PROJECT_TWO,
         title: "Closed-out award",
-        obligation_due_at: "2026-08-16T00:00:00.000Z",
+        obligation_due_at: "2026-08-09T00:00:00.000Z",
         // The same row retains obligation review while expenditure reminders
         // continue to use the existing spending filter.
         expenditure_deadline_at: "2026-08-16T00:00:00.000Z",
@@ -504,6 +504,116 @@ describe("the daily deadline sweep", () => {
     expect(db.outbox).toHaveLength(1);
   });
 
+  it("uses a full sentence for an overdue obligation even when an old reminder used a clause", async () => {
+    const row = { id: "a", workspace_id: WORKSPACE_ONE, project_id: PROJECT_ONE, obligation_due_at: "2026-08-01T12:00:00Z",
+      created_by: ALICE, title: "Bridge", spending_status: "active" };
+    const db = new FakeWorkDb({ tables: { funding_awards: [row], workspaces: [{ id: WORKSPACE_ONE, time_zone: "UTC" }] } });
+    await run(db, { loadRoster: async () => ({ ok: true, members: [{ userId: ALICE, email: null }] }) });
+    expect(db.notifications[0].body).toContain("Obligation deadline was due Aug 1, 2026 and is now overdue.");
+    Object.assign(db.notifications[0], { is_read: false, body: "Award funds must be obligated was due Aug 1, 2026." });
+    const inbox = await loadWorkNotifications(db, ALICE);
+    expect(inbox.ok && inbox.rows[0].body).toContain("Obligation deadline was due Aug 1, 2026 and is now overdue.");
+  });
+
+  it("takes 200,000 eligible records through bounded writes and a single local digest", async () => {
+    const db = new FakeWorkDb({ tables: { workspaces: [{ id: WORKSPACE_ONE, time_zone: "UTC" }] } });
+    const source = WORK_SWEEP_SOURCES.find(item => item.kind === "deliverable_due")!;
+    const candidate = {
+      kind: "deliverable_due" as const, workspace_id: WORKSPACE_ONE, recipient_user_id: ALICE,
+      subject_table: "project_deliverables", project_id: PROJECT_ONE, due_on: "2026-08-01", body: "Due", isOverdue: true,
+    };
+    const produce = vi.spyOn(source, "toCandidates").mockImplementation(() =>
+      Array.from({ length: 200000 }, (_, index) => ({ ...candidate, subject_id: String(index), title: `Draft ${index}` })));
+    const rpc = db.rpc.bind(db);
+    let writes = 0;
+    db.rpc = async (name, args) => {
+      if (!args) return rpc(name, args);
+      const rows = args.p_rows;
+      expect(rows.length).toBeLessThanOrEqual(500);
+      expect(rows[0].subject_id).toBe(String(writes));
+      writes += rows.length;
+      expect(rows.at(-1)?.subject_id).toBe(String(writes - 1));
+      return { error: null, data: { protocol: "work_reminder_batch_v1", requested_count: rows.length, inserted_count: rows.length,
+        duplicate_count: 0, deferred_count: 0, outcomes: rows.map(row => ({ ...row, classification: "inserted", blocking_kind: null })) } };
+    };
+    try {
+      const result = await run(db, { loadRoster: async () => ({ ok: true, members: [{ userId: ALICE, email: "test@example.invalid" }] }) });
+      expect(result.writeError).toBeNull();
+      expect(result.notificationsCreated).toBe(200000);
+      expect(writes).toBe(200000);
+      expect(result.emailsDelivered).toBe(0);
+      expect(db.outbox).toHaveLength(1);
+      expect(String(db.outbox[0].body)).toContain("Draft 199999");
+    } finally {
+      produce.mockRestore();
+    }
+  });
+
+  it("keeps a disabled digest disabled when the previous settings row disappears", async () => {
+    let page = 0;
+    const tables = fixtures();
+    const first = { workspace_id: WORKSPACE_ONE, advance_days: 7, email_digest_enabled: true };
+    const second = { workspace_id: WORKSPACE_TWO, advance_days: 1, email_digest_enabled: false };
+    tables.project_deliverables.find(row => row.id === "d-other-workspace")!.due_date = "2026-08-10";
+    const db = new FakeWorkDb({ tables: { ...tables, get workspace_reminder_preferences() {
+      return ++page === 1 ? [first, second] : [second];
+    } } });
+    db.emails.set(CAROL, "carol@example.gov");
+    const result = await run(db, { pageSize: 1 });
+    expect(result.reminderPreferencesUnavailable).toBe(false);
+    expect(result.emailDigestsDisabled).toBe(1);
+    expect(db.outbox.some(row => JSON.stringify(row).includes("carol@example.gov"))).toBe(false);
+    expect(db.notifications.some(row => row.subject_id === "d-other-workspace")).toBe(true);
+    expect(db.reads.filter(r => r.table === "workspace_reminder_preferences")[1].filters)
+      .toContainEqual({ kind: "gt", column: "workspace_id", value: WORKSPACE_ONE });
+  });
+
+  it("sends and stores nothing for a workspace whose settings could not be read, then does so next time", async () => {
+    const { db, tables } = makeDbWithFixtures();
+    tables.workspace_reminder_preferences.push(
+      { workspace_id: WORKSPACE_ONE, advance_days: 7, email_digest_enabled: true },
+      { workspace_id: WORKSPACE_TWO, advance_days: 1, email_digest_enabled: false },
+    );
+    const from = db.from.bind(db);
+    let down = true;
+    db.from = ((table: string) => {
+      const opened = from(table);
+      if (table !== "workspace_reminder_preferences") return opened;
+      return { ...opened, select: (columns: string) => {
+        const query = opened.select(columns);
+        const range = query.range.bind(query);
+        // The second page fails, so only the first workspace's settings arrive.
+        query.range = ((start: number, end: number) => down && db.reads.filter(read => read.table === table).length === 2
+          ? Promise.resolve({ data: null, error: { message: "connection reset" } })
+          : range(start, end)) as unknown as typeof query.range;
+        return query;
+      } };
+    }) as typeof db.from;
+
+    const first = await run(db, { pageSize: 1 });
+    expect(first.reminderPreferencesUnavailable).toBe(true);
+    expect(db.notifications.filter((row) => row.workspace_id === WORKSPACE_ONE)).toHaveLength(9);
+    expect(db.notifications.filter((row) => row.workspace_id === WORKSPACE_TWO)).toEqual([]);
+    const mailed = db.outbox.length;
+
+    down = false;
+    tables.project_deliverables.find((row) => row.id === "d-other-workspace")!.due_date = "2026-08-10";
+    const second = await run(db, { pageSize: 1 });
+    expect(second.reminderPreferencesUnavailable).toBe(false);
+    // Reminded in OpenPlan, and not by email, as the saved settings say.
+    expect(db.notifications.filter((row) => row.workspace_id === WORKSPACE_TWO).map((row) => row.subject_id)).toEqual(["d-other-workspace"]);
+    expect(db.outbox).toHaveLength(mailed);
+  });
+
+  it("uses the defaults for a workspace with no saved settings only when the settings were read", async () => {
+    const db = new FakeWorkDb({ tables: fixtures(), errors: { workspace_reminder_preferences: { message: "connection reset" } } });
+    db.emails.set(ALICE, "alice@agency.example.gov");
+    const result = await run(db);
+    expect(result).toMatchObject({ reminderPreferencesUnavailable: true, notificationsCreated: 0, digestsComposed: 0 });
+    expect(db.notifications).toEqual([]);
+    expect((await run(makeDb())).notificationsCreated).toBeGreaterThan(0);
+  });
+
   it("refuses a recipient who is not a member of THAT workspace, though they are of another", async () => {
     // THE DECOY, and the binding varied: one fixture, one person, two
     // workspaces, opposite answers. A membership check that asked "is this a
@@ -729,13 +839,15 @@ describe("the daily deadline sweep", () => {
       expect(String(reminder?.body)).not.toContain("overdue");
     });
 
-    it("is listed for review, not as due, when the date is ahead", async () => {
-      const { db } = makeDbWithFixtures();
+    it("has no upcoming deadline or reminder when the closure date is missing", async () => {
+      const { db, tables } = makeDbWithFixtures();
+      tables.legacy_calendar_funding_awards.find((row) => row.id === "fa-spent")!.obligation_due_at = "2026-08-16T00:00:00.000Z";
       await run(db);
 
       const body = String(bobDigest(db)?.body);
       expect(section(body, "Due in the next 7 days (4):")).not.toContain("Closed-out award");
-      expect(section(body, "Closed awards to review (1):")).toContain("Closed-out award, obligation deadline Aug 16, 2026");
+      expect(body).not.toContain("Closed-out award");
+      expect(db.notifications.some(row => row.subject_id === "fa-spent")).toBe(false);
     });
 
     // The rule My Work uses: only the recorded closure time varies here.
@@ -826,10 +938,10 @@ describe("the daily deadline sweep", () => {
     expect(lapse?.due_on).toBe("2026-08-15");
     expect(lapse?.title).toBe("Corridor construction award");
     expect(lapse?.body).toBe(
-      "Funds on Corridor construction award must be expended, due Aug 15, 2026. " +
+      "The spend-by deadline is Aug 15, 2026. " +
         // The ISO code, not "$": this line is the whole reminder, and a bare
         // dollar sign is the same glyph for a dozen different currencies.
-        "USD\u00a0136,666.67 of this award is authorized and not yet claimed. " +
+        "USD\u00a0136,666.67 of this award remains unclaimed. " +
         "You recorded this award; expenditure deadlines carry no assignee."
     );
     expect(result.perSource.award_expenditure_due.candidates).toBe(1);
@@ -839,7 +951,7 @@ describe("the daily deadline sweep", () => {
     // a planner told the wrong one of the two acts on the wrong deadline.
     const obligation = db.notifications.find((row) => row.subject_id === "fa-1");
     expect(obligation?.kind).toBe("award_obligation_due");
-    expect(String(obligation?.body)).toContain("must be obligated");
+    expect(String(obligation?.body)).toContain("Obligation deadline");
     expect(String(lapse?.body)).not.toContain("obligated");
   });
 
@@ -856,7 +968,7 @@ describe("the daily deadline sweep", () => {
     const lapse = db.notifications.find((row) => row.subject_id === "fa-lapse");
     expect(lapse, "the reminder is worth more than its figure").toBeDefined();
     expect(lapse?.body).toBe(
-      "Funds on Corridor construction award must be expended, due Aug 15, 2026. " +
+      "The spend-by deadline is Aug 15, 2026. " +
         "OpenPlan could not read this award's invoices, so the amount at risk is not stated here. " +
         "You recorded this award; expenditure deadlines carry no assignee."
     );
@@ -881,13 +993,33 @@ describe("the daily deadline sweep", () => {
     expect(lapse?.body).toBe(whole.notifications.find((row) => row.subject_id === "fa-lapse")?.body);
   });
 
+  it("still reminds the last to join a team larger than a screen lists", async () => {
+    const tables = fixtures();
+    tables.workspace_members.unshift(...Array.from({ length: 205 }, (_, index) => ({
+      workspace_id: WORKSPACE_ONE, user_id: `colleague-${index}`, role: "member",
+    })) as typeof tables.workspace_members);
+    const result = await run(new FakeWorkDb({ tables }));
+    const usual = await run(makeDb());
+    expect(result.departedRecipients).toBe(usual.departedRecipients);
+    expect(result.notificationsCreated).toBe(usual.notificationsCreated);
+  });
+
+  it("counts two invoices for the same amount as two, one row at a time", async () => {
+    const tables = fixtures();
+    const claim = tables.billing_invoice_records.find((row) => row.id === "bi-lapse-approved")!;
+    tables.billing_invoice_records.push({ ...claim, id: "bi-lapse-approved-2" });
+    const db = new FakeWorkDb({ tables, maxRows: 1 });
+    await run(db);
+    expect(db.notifications.find((row) => row.subject_id === "fa-lapse")?.body).toMatch(/USD\s103,333\.34/);
+  });
+
   it("writes the lapse reminder once when the sweep runs twice", async () => {
     const db = makeDb();
     await run(db);
     await run(db);
 
     // The new kind inherits the unique index rather than a check of its own:
-    // (subject_table, subject_id, recipient_user_id, due_on) is the same key
+    // (subject_table, subject_id, recipient_user_id, due_on, kind) is the key
     // the other six are de-duplicated by.
     expect(db.notifications.filter((row) => row.subject_id === "fa-lapse")).toHaveLength(1);
     // One digest mentioned it, on the first day only. The second run wrote no
@@ -943,14 +1075,24 @@ describe("the daily deadline sweep", () => {
     expect(result.perSource.deliverable_due.failed).toBe(false);
   });
 
-  it("says when the page ceiling stopped a read, and only then", async () => {
-    const result = await run(makeDb(), { paging: { pageSize: 2, maxPages: 2 } });
-    expect(result.perSource.deliverable_due.truncated).toBe(true);
-    // One row: its page is followed by an empty one, inside the ceiling.
-    expect(result.perSource.milestone_due.truncated).toBe(false);
-    // Pages that come back full are not a stopped read when nothing follows them.
-    const whole = await run(makeDb(), { paging: { pageSize: 1 } });
-    expect(Object.values(whole.perSource).some((outcome) => outcome.truncated)).toBe(false);
+  it("calls a read that could not finish failed, and sends nothing from its part of the list", async () => {
+    const db = makeDb();
+    const from = db.from.bind(db);
+    // A server that ignores the range answers every page with the first one.
+    db.from = ((table: string) => {
+      const opened = from(table);
+      if (table !== "project_deliverables") return opened;
+      return { ...opened, select: (columns: string) => {
+        const query = opened.select(columns);
+        const range = query.range.bind(query);
+        query.range = (start: number, end: number) => range(0, end - start);
+        return query;
+      } };
+    }) as typeof db.from;
+    const result = await run(db);
+    expect(result.perSource.deliverable_due).toMatchObject({ failed: true, candidates: 0, message: "the database kept returning the same page" });
+    expect(result.perSource.milestone_due.failed).toBe(false);
+    expect(db.notifications.some((row) => row.subject_table === "project_deliverables")).toBe(false);
   });
 
   it("never writes when a workspace's roster cannot be read", async () => {
@@ -1107,7 +1249,7 @@ describe("the reminder window on each workspace's calendar", () => {
     expect(reminded(db)).toEqual(["honolulu-nov-8", "pacific-nov-8"]);
   });
 
-  it("reads every calendar in one projection-checked query", async () => {
+  it("reads every calendar in one projection-checked read, to its last page", async () => {
     const { db } = calendarDb({ one: "Asia/Tokyo", two: null }, [
       { id: "a", workspace: "one", due: "2026-10-16" },
       { id: "b", workspace: "two", due: "2026-10-16" },
@@ -1116,7 +1258,8 @@ describe("the reminder window on each workspace's calendar", () => {
     const calendarReads = db.reads.filter(
       (read) => read.table === "workspaces" && read.select === "id, time_zone, home_country_code"
     );
-    expect(calendarReads).toHaveLength(1);
+    // The second page is the empty one that ends the read.
+    expect(calendarReads).toHaveLength(2);
     const inFilter = calendarReads[0].filters.find((filter) => filter.kind === "in");
     expect(inFilter && "values" in inFilter ? [...inFilter.values].sort() : null).toEqual(
       [WORKSPACE_ONE, WORKSPACE_TWO].sort()
@@ -1274,19 +1417,19 @@ describe("the reminder window on each workspace's calendar", () => {
     const due = awardDb(zone, { expenditure_deadline_at: spendBy });
     await run(due.db, { now: new Date(Date.parse(ends) - 1) });
     const stored = due.db.notifications[0];
-    expect(stored.body).toContain("must be expended, due Dec 28, 2026.");
+    expect(stored.body).toContain("The spend-by deadline is Dec 28, 2026.");
     const late = awardDb(zone, { expenditure_deadline_at: spendBy });
     await run(late.db, { now: new Date(ends) });
-    expect(late.db.notifications[0].body).toContain("was due Dec 28, 2026 and is now overdue");
+    expect(late.db.notifications[0].body).toContain("The spend-by deadline was Dec 28, 2026. It is overdue.");
 
-    // The inbox says the date again as it stands and keeps the stored amount.
+    // The inbox states the current date without repeating an old balance.
     due.all.funding_awards = [due.row];
     due.all.work_notifications = [{ ...stored, is_read: false, created_at: ends }];
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(ends) });
     try {
       const inbox = await loadWorkNotifications(due.db, ALICE);
-      expect(inbox.ok && inbox.rows.map((row) => row.body)).toEqual([late.db.notifications[0].body]);
-      expect(inbox.ok && inbox.rows[0].body).toMatch(/USD\s1,000\.00/);
+      expect(inbox.ok && inbox.rows.map((row) => row.body)).toEqual(["The spend-by deadline was Dec 28, 2026. It is overdue."]);
+      expect(inbox.ok && inbox.rows[0].body).not.toMatch(/USD|authorized|claimed/);
 
       // My Work leaves these awards out, so the inbox must not call them overdue.
       for (const done of [{ spending_status: "fully_spent" }, { current_handoff_revision_id: "notice-1" }]) {
@@ -1310,28 +1453,64 @@ describe("the reminder window on each workspace's calendar", () => {
     const first = awardDb(from, { title, expenditure_deadline_at: dueAt });
     await run(first.db, { now: new Date("2026-12-27T20:00:00Z") });
     const stored = first.db.notifications[0];
-    const early = `Funds on ${title} must be expended, due ${sent}.`;
+    const early = `The spend-by deadline is ${sent}.`;
     expect(stored.body).toContain(early);
     const kept = String(stored.body).slice(early.length);
     expect(kept).toMatch(/USD\s1,000\.00/);
     // Every wording the sweep has stored, on time and late.
-    const sentences = [early, `Funds on ${title} must be expended was due ${sent} and is now overdue.`,
+    const sentences = [early, `Funds on ${title} must be expended, due ${sent}.`, `Funds on ${title} must be expended was due ${sent} and is now overdue.`,
       `Funds on ${title} must be expended \u2014 due ${sent}.`, `Funds on ${title} must be expended \u2014 was due ${sent} and is now overdue.`];
-    for (const [time, says] of [["2026-12-29T02:59:00Z", `, due ${now}.`], ["2026-12-29T03:00:00Z", ` was due ${now} and is now overdue.`]]) {
+    for (const [time, says] of [["2026-12-29T02:59:00Z", `The spend-by deadline is ${now}.`], ["2026-12-29T03:00:00Z", `The spend-by deadline was ${now}. It is overdue.`]]) {
       const swept = awardDb(to, { title, expenditure_deadline_at: dueAt });
       await run(swept.db, { now: new Date(time) });
-      const live = `Funds on ${title} must be expended${says}${kept}`;
+      const live = says + kept;
       expect(swept.db.notifications[0]).toMatchObject({ due_on: stored.due_on, body: live });
       vi.useFakeTimers({ toFake: ["Date"], now: new Date(time) });
       try {
         for (const sentence of sentences) {
           swept.db.notifications.splice(0, Infinity, { ...stored, body: sentence + kept, is_read: false, created_at: time });
           const inbox = await loadWorkNotifications(swept.db, ALICE);
-          expect(inbox.ok && inbox.rows.map((row) => [row.dueOn, row.body])).toEqual([[now === "Dec 28, 2026" ? "2026-12-28" : "2026-12-29", live]]);
+          expect(inbox.ok && inbox.rows.map((row) => [row.dueOn, row.body])).toEqual([[now === "Dec 28, 2026" ? "2026-12-28" : "2026-12-29", says]]);
         }
       } finally {
         vi.useRealTimers();
       }
+    }
+  });
+
+  it("keeps the earliest overdue work first across two separately stamped RPC writes", async () => {
+    const now = new Date("2026-10-14T20:00:00Z");
+    const { db, all } = calendarDb({ one: "America/Los_Angeles", two: null },
+      Array.from({ length: 500 }, (_, index) => ({
+        id: `d-${index}`, workspace: "one", due: index < 50 ? "2026-10-01" : "2026-10-08",
+      })));
+    for (let i = 0; i < 50; i++) {
+      all.active_project_milestones.push({
+        ...fixtures().active_project_milestones[0], id: `m-${i}`, project_id: PROJECT_ONE,
+        assignee_user_id: ALICE, projects: projectOne(), target_date: "2026-10-16",
+      });
+    }
+    vi.useFakeTimers({ toFake: ["Date"] }).setSystemTime(now);
+    try {
+      const write = db.rpc.bind(db);
+      db.rpc = async (name, args) => {
+        const start = db.notifications.length;
+        const result = await write(name, args);
+        for (const row of db.notifications.slice(start)) {
+          row.created_at = new Date(+now + db.reminderWriteCalls.length * 1000).toISOString();
+          row.is_read = false;
+        }
+        return result;
+      };
+      expect(await run(db, { now })).toMatchObject({ notificationsCreated: 550, writeError: null });
+      expect(db.reminderWriteCalls.map(call => call.rows.length)).toEqual([500, 50]);
+      const inbox = await loadWorkNotifications(db, ALICE, { limit: 50 });
+      if (!inbox.ok) throw new Error(inbox.message);
+      expect(inbox.truncated).toBe(true);
+      expect(inbox.rows).toHaveLength(50);
+      expect(new Set(inbox.rows.map(row => row.dueOn))).toEqual(new Set(["2026-10-01"]));
+    } finally {
+      vi.useRealTimers();
     }
   });
 
@@ -1348,7 +1527,7 @@ describe("the reminder window on each workspace's calendar", () => {
     ]);
     const result = await run(db, { now: new Date("2026-10-14T20:00:00Z") });
 
-    expect(result.perSource.deliverable_due).toMatchObject({ scanned: 2101, truncated: false, failed: false });
+    expect(result.perSource.deliverable_due).toMatchObject({ scanned: 2101, failed: false });
     expect(result.writeError).toBeNull();
     expect(result.notificationsCreated).toBe(2101);
     expect(new Set(reminded(db))).toContain("due-soon");
@@ -1356,15 +1535,19 @@ describe("the reminder window on each workspace's calendar", () => {
     expect(db.reminderWriteCalls.map((call) => call.rows.length)).toEqual([500, 500, 500, 500, 101]);
   });
 
-  it("leaves out the oldest rows, not the coming ones, if the page ceiling is ever reached", async () => {
-    const { db } = calendarDb({ one: null, two: null }, [
-      { id: "old-1", workspace: "one", due: "2025-01-15" },
-      { id: "old-2", workspace: "one", due: "2025-01-16" },
-      { id: "due-soon", workspace: "one", due: "2026-10-16" },
-    ]);
-    const result = await run(db, { now: new Date("2026-10-14T20:00:00Z"), paging: { pageSize: 1, maxPages: 2 } });
-    expect(reminded(db)).toEqual(["due-soon", "old-2"]);
-    expect(result.perSource.deliverable_due).toMatchObject({ truncated: true, failed: false });
+  it("reaches every record when the server returns two rows at a time, and mails each once", async () => {
+    const items = Array.from({ length: 401 }, (_, index) => ({ id: `d-${index}`, workspace: "one" as const, due: "2026-10-01" }));
+    const { all } = calendarDb({ one: "America/Los_Angeles", two: null }, items);
+    const db = new FakeWorkDb({ tables: all, maxRows: 2 });
+    db.emails.set(ALICE, "alice@agency.example.gov");
+    const now = new Date("2026-10-14T20:00:00Z");
+    const result = await run(db, { now });
+    expect(result.perSource.deliverable_due).toMatchObject({ scanned: 401, failed: false });
+    expect(new Set(reminded(db)).size).toBe(401);
+    expect(result.workspaceCalendarsUnavailable).toBe(false);
+    expect(db.outbox).toHaveLength(1);
+    expect(await run(db, { now })).toMatchObject({ notificationsCreated: 0, notificationsAlreadyPresent: 401 });
+    expect(db.outbox).toHaveLength(1);
   });
 
   it("still mails the reminders already stored when a later write fails", async () => {
@@ -1490,7 +1673,7 @@ describe("what the lapse reminder says is at risk", () => {
 
   it("states the amount still claimable, naming the currency", () => {
     expect(expenditureAtRiskSentence(ledgerWithRemaining(136666.67), false, "USD")).toBe(
-      "USD 136,666.67 of this award is authorized and not yet claimed."
+      "USD 136,666.67 of this award remains unclaimed."
     );
   });
 
@@ -1518,7 +1701,7 @@ describe("what the lapse reminder says is at risk", () => {
     // the amount, and the unit it is in.
     const sentence = expenditureAtRiskSentence(ledgerWithRemaining(1000), false, "NOTACODE");
     expect(sentence.replace(/\s/g, " ")).toContain("NOTACODE 1,000.00");
-    expect(sentence).toContain("authorized and not yet claimed");
+    expect(sentence).toContain("remains unclaimed");
   });
 
   /** BRANCH 1 — the invoice register could not be read. */
@@ -1557,7 +1740,7 @@ describe("what the lapse reminder says is at risk", () => {
   it("distinguishes a genuine zero from an unknown one", () => {
     const claimedOut = expenditureAtRiskSentence(ledgerWithRemaining(0), false);
 
-    expect(claimedOut).toBe("Every authorized dollar on this award has already been claimed.");
+    expect(claimedOut).toBe("The full award amount has been claimed.");
     // The whole point of the branch: this is a FINDING, and it must not read
     // like either of the two "we could not tell" sentences above.
     expect(claimedOut).not.toContain("could not read");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { GeoJSONSource, Map as MapboxMap, MapboxGeoJSONFeature, MapMouseEvent } from "mapbox-gl";
 import type {
   CrashSeverityFilter,
@@ -70,8 +70,22 @@ export function useExploreMapLayerEffects({
   setHoveredTract,
   setHoveredCrash,
 }: UseExploreMapLayerEffectsParams): void {
+  /*
+    `mapReady` IS IN EVERY EFFECT BELOW. The library arrives after the first
+    effects run, so an area, a result or a filter chosen before then, or while a
+    failed map waited for a retry, is applied when the map loads.
+
+    The camera angle goes first: `easeTo` cancels a move already under way, so
+    after the framing effect it would leave the map on the whole country.
+  */
+  const angleRef = useRef({ pitch: 34, bearing: -10 });
   useEffect(() => {
-    if (!mapRef.current) {
+    angleRef.current = cameraMode === "cinematic" ? { pitch: 54, bearing: -18 } : { pitch: 34, bearing: -10 };
+    if (mapReady) mapRef.current?.easeTo({ ...angleRef.current, duration: 700 });
+  }, [cameraMode, mapReady, mapRef]);
+
+  useEffect(() => {
+    if (!mapRef.current || !mapReady) {
       return;
     }
 
@@ -85,7 +99,7 @@ export function useExploreMapLayerEffects({
           (corridorGeojson
             ? {
                 type: "FeatureCollection",
-                features: [{ type: "Feature", properties: { preview: true }, geometry: corridorGeojson }],
+                features: [{ type: "Feature", properties: { preview: true, kind: "analysis_corridor" }, geometry: corridorGeojson }],
               }
             : { type: "FeatureCollection", features: [] })
       );
@@ -94,13 +108,13 @@ export function useExploreMapLayerEffects({
     if (corridorGeojson) {
       const bounds = getBoundsFromGeometry(corridorGeojson);
       if (bounds) {
-        mapRef.current.fitBounds(bounds, { padding: 56, duration: 650, pitch: cameraMode === "cinematic" ? 54 : 34 });
+        mapRef.current.fitBounds(bounds, { padding: 56, duration: 650, ...angleRef.current });
       }
     }
-  }, [analysisResult, cameraMode, corridorGeojson, mapRef]);
+  }, [analysisResult, corridorGeojson, mapReady, mapRef]);
 
   useEffect(() => {
-    if (!mapRef.current) {
+    if (!mapRef.current || !mapReady) {
       return;
     }
 
@@ -115,10 +129,10 @@ export function useExploreMapLayerEffects({
     if (mapRef.current.getLayer("analysis-outline-highlight")) {
       mapRef.current.setLayoutProperty("analysis-outline-highlight", "visibility", showPolygonFill ? "visible" : "none");
     }
-  }, [mapRef, showPolygonFill]);
+  }, [mapReady, mapRef, showPolygonFill]);
 
   useEffect(() => {
-    if (!mapRef.current) {
+    if (!mapRef.current || !mapReady) {
       return;
     }
 
@@ -133,18 +147,18 @@ export function useExploreMapLayerEffects({
     if (!showTracts) {
       setHoveredTract(null);
     }
-  }, [mapRef, setHoveredTract, showTracts]);
+  }, [mapReady, mapRef, setHoveredTract, showTracts]);
 
   useEffect(() => {
-    if (!mapRef.current || !mapRef.current.getLayer("analysis-points")) {
+    if (!mapRef.current || !mapReady || !mapRef.current.getLayer("analysis-points")) {
       return;
     }
 
     mapRef.current.setLayoutProperty("analysis-points", "visibility", showPoints ? "visible" : "none");
-  }, [mapRef, showPoints]);
+  }, [mapReady, mapRef, showPoints]);
 
   useEffect(() => {
-    if (!mapRef.current) {
+    if (!mapRef.current || !mapReady) {
       return;
     }
 
@@ -159,10 +173,10 @@ export function useExploreMapLayerEffects({
     if (!showCrashes) {
       setHoveredCrash(null);
     }
-  }, [mapRef, setHoveredCrash, showCrashes]);
+  }, [mapReady, mapRef, setHoveredCrash, showCrashes]);
 
   useEffect(() => {
-    if (!mapRef.current || !mapRef.current.getLayer("crash-points-core")) {
+    if (!mapRef.current || !mapReady || !mapRef.current.getLayer("crash-points-core")) {
       return;
     }
 
@@ -174,7 +188,7 @@ export function useExploreMapLayerEffects({
     }
 
     setHoveredCrash(null);
-  }, [crashSeverityFilter, crashUserFilter, mapRef, setHoveredCrash]);
+  }, [crashSeverityFilter, crashUserFilter, mapReady, mapRef, setHoveredCrash]);
 
   useEffect(() => {
     if (!mapRef.current || !mapReady || !mapRef.current.getLayer("crash-points-core")) {
@@ -216,7 +230,7 @@ export function useExploreMapLayerEffects({
   }, [mapReady, mapRef, setHoveredCrash]);
 
   useEffect(() => {
-    if (!mapRef.current) {
+    if (!mapRef.current || !mapReady) {
       return;
     }
 
@@ -226,27 +240,15 @@ export function useExploreMapLayerEffects({
       analysisResult,
       corridorGeojson,
     });
-  }, [activeDatasetOverlayId, analysisContext, analysisResult, corridorGeojson, mapRef]);
+  }, [activeDatasetOverlayId, analysisContext, analysisResult, corridorGeojson, mapReady, mapRef]);
 
   useEffect(() => {
-    if (!mapRef.current) {
-      return;
-    }
-
-    mapRef.current.easeTo({
-      pitch: cameraMode === "cinematic" ? 54 : 34,
-      bearing: cameraMode === "cinematic" ? -18 : -10,
-      duration: 700,
-    });
-  }, [cameraMode, mapRef]);
-
-  useEffect(() => {
-    if (!mapRef.current || !mapRef.current.getLayer("tract-fill")) {
+    if (!mapRef.current || !mapReady || !mapRef.current.getLayer("tract-fill")) {
       return;
     }
 
     mapRef.current.setPaintProperty("tract-fill", "fill-color", buildTractMetricPaintExpression(tractMetric));
-  }, [mapRef, tractMetric]);
+  }, [mapReady, mapRef, tractMetric]);
 
   useEffect(() => {
     if (!mapRef.current || !mapReady || !mapRef.current.getLayer("tract-fill")) {

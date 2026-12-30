@@ -86,7 +86,7 @@ describe("project controls, a sent submittal past its due date", () => {
     const summary = withSubmittal("revise_and_resubmit", [], { submitted_at });
     expect(summary).toMatchObject({ pendingSubmittalCount: 1, overdueSubmittalCount: 0, nextSubmittal: null, controlHealth: "active" });
     expect(summary.attentionSummary.overdueSubmittals).toMatchObject({ count: 0, targetRowId: undefined });
-    expect(summary.recommendedNextAction).toMatchObject({ label: "Revise and resubmit", targetRowId: "project-submittal-packet" });
+    expect(summary.recommendedNextAction).toMatchObject({ label: "Revise and send again", targetRowId: "project-submittal-packet" });
     expect(summary.recommendedNextAction.detail).toBe("Authorization packet was returned for revision. Revise it and send it again.");
     expect(summary.deadlineSummary).toMatchObject({ totalCount: 1, overdueCount: 0, nextDeadline: { title: "Design review" } });
   });
@@ -304,7 +304,7 @@ describe("project controls summary", () => {
 
     expect(summary.controlHealth).toBe("attention");
     expect(summary.attentionSummary.reportPackets.count).toBe(1);
-    expect(summary.recommendedNextAction.label).toBe("Refresh comparison-backed packet");
+    expect(summary.recommendedNextAction.label).toBe("Refresh packet with comparisons");
     expect(summary.recommendedNextAction.targetId).toBe("project-reporting");
     expect(summary.recommendedNextAction.targetRowId).toBe("project-report-report-123");
   });
@@ -327,8 +327,8 @@ describe("project controls summary", () => {
 
     expect(summary.controlHealth).toBe("attention");
     expect(summary.attentionSummary.reportPackets.count).toBe(1);
-    expect(summary.recommendedNextAction.label).toBe("Review report governance hold");
-    expect(summary.recommendedNextAction.detail).toContain("blocked governance gate");
+    expect(summary.recommendedNextAction.label).toBe("Review report awaiting sign-off");
+    expect(summary.recommendedNextAction.detail).toContain("awaiting sign-off");
     expect(summary.recommendedNextAction.detail).toContain("Council packet is the first report to review");
     expect(summary.recommendedNextAction.targetId).toBe("project-reporting");
     expect(summary.recommendedNextAction.targetRowId).toBe("project-report-report-held");
@@ -417,7 +417,7 @@ describe("project controls summary", () => {
     );
 
     expect(summary.controlHealth).toBe("active");
-    expect(summary.recommendedNextAction.label).toBe("Review comparison-backed packet");
+    expect(summary.recommendedNextAction.label).toBe("Review packet with comparisons");
     expect(summary.recommendedNextAction.detail).toContain(
       "saved comparison context that can support grant planning language or prioritization framing"
     );
@@ -462,10 +462,10 @@ describe("shared report advice controls", () => {
 
 describe("report review scope wording", () => {
   it.each([
-    { reviewedReportCount: undefined, prefix: "", attentionDetail: "review flagged evidence, freshness, missing packets and governance holds before delivery review." },
-    { reviewedReportCount: 0, prefix: "No recent reports were reviewed. ", attentionDetail: "No recent reports were reviewed for evidence, freshness, missing packets or governance holds before delivery review." },
-    { reviewedReportCount: 1, prefix: "In the most recent report, ", attentionDetail: "In the most recent report, review flagged evidence, freshness, missing packets and governance holds before delivery review." },
-    { reviewedReportCount: 4, prefix: "Among the 4 most recent reports, ", attentionDetail: "Among the 4 most recent reports, review flagged evidence, freshness, missing packets and governance holds before delivery review." },
+    { reviewedReportCount: undefined, prefix: "", attentionDetail: "review flagged evidence, freshness, missing packets and reports awaiting sign-off before delivery review." },
+    { reviewedReportCount: 0, prefix: "No recent reports were reviewed. ", attentionDetail: "No recent reports were reviewed for evidence, freshness, missing packets or reports awaiting sign-off before delivery review." },
+    { reviewedReportCount: 1, prefix: "In the most recent report, ", attentionDetail: "In the most recent report, review flagged evidence, freshness, missing packets and reports awaiting sign-off before delivery review." },
+    { reviewedReportCount: 4, prefix: "Among the 4 most recent reports, ", attentionDetail: "Among the 4 most recent reports, review flagged evidence, freshness, missing packets and reports awaiting sign-off before delivery review." },
   ])("labels control report scope for $reviewedReportCount reviewed reports", ({ reviewedReportCount, prefix, attentionDetail }) => {
     const summary = buildProjectControlsSummary([], [], [], { reviewedReportCount, unassessedCount: 1,
       recommendedReportId: "unknown", comparisonBackedCount: 1 });
@@ -478,8 +478,8 @@ describe("report review scope wording", () => {
   it.each([
     { counts: { refreshRecommendedCount: 1 }, label: "Refresh report packet", sentence: "1 report packet needs regeneration." },
     { counts: { noPacketCount: 1 }, label: "Generate first report packet", sentence: "1 report record is missing a packet artifact." },
-    { counts: { governanceHoldCount: 1 }, label: "Review report governance hold", sentence: "1 report packet has a blocked governance gate in the latest evidence snapshot." },
-    { counts: { comparisonBackedCount: 1 }, label: "Review comparison-backed packet", sentence: "1 report carries saved comparison context that can support grant planning language or prioritization framing." },
+    { counts: { governanceHoldCount: 1 }, label: "Review report awaiting sign-off", sentence: "1 report packet is awaiting sign-off." },
+    { counts: { comparisonBackedCount: 1 }, label: "Review packet with comparisons", sentence: "1 report carries saved comparison context that can support grant planning language or prioritization framing." },
   ])("keeps singular control advice scoped for $label", ({ counts, label, sentence }) => {
     const summary = buildProjectControlsSummary([], [], [], { ...counts, reviewedReportCount: 1, recommendedReportId: "report-one" });
     expect(summary.recommendedNextAction).toMatchObject({ label, targetId: "project-reporting", targetRowId: "project-report-report-one" });

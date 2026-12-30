@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { MyWorkBoard } from "@/components/my-work/my-work-board";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
-import { loadMyWork, loadOtherWorkspaceDecisionPackageWork } from "@/lib/my-work/query";
+import { cappedSourceLabels, loadMyWork, loadOtherWorkspaceDecisionPackageWork } from "@/lib/my-work/query";
 import { normalizeMyWorkScope } from "@/lib/my-work/types";
 import { buildWeekAhead } from "@/lib/my-work/week-ahead";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
@@ -107,6 +107,7 @@ export default async function MyWorkPage({
       items={work.items}
       perSource={work.perSource}
       limitPerSource={work.limitPerSource}
+      mayHaveMore={cappedSourceLabels(work)}
       readFailureSummary={reads.describe()}
       roster={roster}
       departedIncludedInUnassigned={work.departedIncludedInUnassigned}

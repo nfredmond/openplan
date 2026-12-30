@@ -32,11 +32,7 @@ import type {
   WorkspaceGisVersion,
 } from "./types";
 
-export const WORKSPACE_GIS_LAYERS_TABLE = "workspace_gis_layers";
-export const WORKSPACE_GIS_VERSIONS_TABLE = "workspace_gis_layer_versions";
-export const WORKSPACE_GIS_FEATURES_TABLE = "workspace_gis_features";
-export const WORKSPACE_GIS_REFERENCES_TABLE = "workspace_gis_layer_references";
-
+const WORKSPACE_GIS_VERSIONS_TABLE = "workspace_gis_layer_versions";
 /**
  * Every column a VERSION contributes to the contract.
  *

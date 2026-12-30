@@ -550,6 +550,17 @@ describe("the answer export carries what the community actually said", () => {
     }
   });
 
+  it("keeps the dollar amounts from the answer in the CSV", async () => {
+    const { validateSurveyAnswer } = await import("@/lib/engagement/survey");
+    const saved = validateSurveyAnswer({
+      id: "q-ba", question_type: "budget_allocation", required: true, config: { total: 100, unit: "usd" },
+      optionIds: ["opt-a", "opt-b"], optionLabelById: new Map([["opt-a", "Lights"], ["opt-b", "Paving"]]),
+    }, { allocations: [{ option_id: "opt-a", amount: 33.5 }, { option_id: "opt-b", amount: 66.5 }] });
+    if (!saved.ok) throw new Error(saved.message);
+    answerRows = [answer({ question_id: "q-ba", question_type: "budget_allocation", answer_json: saved.answer, answer_text: saved.answerText })];
+    expect(await (await GET(answersRequest(), context)).text()).toContain("Lights: $33.50; Paving: $66.50");
+  });
+
   it("flattens every question type sensibly", async () => {
     answerRows = [
       answer({ question_id: "q-sc", question_type: "single_choice", answer_json: { option_id: "opt-a" }, answer_text: "Bike lanes" }),

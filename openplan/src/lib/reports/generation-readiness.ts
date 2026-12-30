@@ -86,11 +86,11 @@ function fundingCheck(
   if (fundingSnapshotIncomplete) {
     return {
       id: "funding_profile",
-      label: "Funding profile scan",
+      label: "Project funding",
       status: "unknown",
       statusLabel: "Funding figures not recorded",
       detail:
-        "The saved funding snapshot is missing some dollar figures, so funding readiness is not assessed.",
+        "The saved report is missing some dollar figures, so funding was not checked.",
       nextAction: "Regenerate the packet to save the current funding figures.",
     };
   }
@@ -98,19 +98,19 @@ function fundingCheck(
   if (!fundingProfileScan) {
     return {
       id: "funding_profile",
-      label: "Funding profile scan",
+      label: "Project funding",
       status: "not_started",
       statusLabel: "No funding profile",
       detail:
-        "No project funding posture is visible yet, so packet language cannot cite funding need, match, award, or reimbursement readiness.",
+        "No funding need, match, award or reimbursement is recorded for this project.",
       nextAction:
-        "Record the project funding need or confirm that this packet does not need funding-backed language before generation.",
+        "Set the funding need, or leave funding out of this report.",
     };
   }
 
   return {
     id: "funding_profile",
-    label: "Funding profile scan",
+    label: "Project funding",
     status: fundingProfileScan.status,
     statusLabel: fundingProfileScan.label,
     detail: fundingProfileScan.lanes
@@ -205,7 +205,7 @@ function comparisonContextCheck(
       status: "unknown",
       statusLabel: "No saved comparisons",
       detail:
-        "No comparison snapshot source context is attached to this report yet. This is acceptable for non-modeling packets, but grant pursue language needs a separate evidence source.",
+        "This report has no saved comparison. Use separate evidence for grant recommendations.",
       nextAction:
         "Attach a current comparison snapshot before using this report as modeling-backed grant evidence.",
     };
@@ -257,6 +257,7 @@ export function buildReportGenerationReadiness(input: {
    */
   refreshLogNote?: string | null;
   now?: Date | string;
+  timeZone?: string;
 }): ReportGenerationReadiness {
   const fundingSnapshot = input.fundingSnapshot ?? null;
   // A saved snapshot missing a dollar figure is not scanned: the scan would
@@ -267,6 +268,7 @@ export function buildReportGenerationReadiness(input: {
     fundingSnapshot !== null && isCompleteFundingSnapshot(fundingSnapshot)
       ? buildProjectFundingProfileScan({
           summary: fundingSnapshot,
+          timeZone: input.timeZone,
           hasComparisonEvidence: Boolean(
             input.comparisonAggregate && input.comparisonAggregate.comparisonSnapshotCount > 0
           ),
@@ -291,7 +293,7 @@ export function buildReportGenerationReadiness(input: {
           ? "Legacy packet context"
           : "First packet needed",
         detail: input.hasGeneratedArtifact
-          ? "The latest artifact exists, but no compact source context was captured with it. Treat this as legacy evidence until regenerated."
+          ? "The last packet did not save its sources. Generate it again before relying on it."
           : "No generated artifact exists yet, so the packet has not captured report origin, linked evidence, funding, or lineage snapshots.",
         nextAction: "Generate a packet after reviewing funding, comparison, and dataset lineage posture.",
       }
@@ -302,7 +304,7 @@ export function buildReportGenerationReadiness(input: {
           status: "attention",
           statusLabel: `${driftedSourceCount} source change${driftedSourceCount === 1 ? "" : "s"}`,
           detail:
-            "The latest artifact has compact source context, but live source state has changed since generation.",
+            "Sources have changed since the packet was generated.",
           nextAction:
             "Review changed source areas and regenerate before using the packet outside supervised draft review.",
         }
@@ -324,7 +326,7 @@ export function buildReportGenerationReadiness(input: {
           status: "ready",
           statusLabel: "Context captured",
           detail:
-            "The latest packet carries compact source context and no live source drift is visible right now.",
+            "The sources checked match the latest packet.",
           nextAction:
             "Keep this source-context check in the release review before external reuse.",
         };
@@ -338,7 +340,7 @@ export function buildReportGenerationReadiness(input: {
     } : input.guidedComparison?.selected ? {
       id: "comparison_context" as const, label: "Selected guided comparison", status: "unknown" as const,
       statusLabel: "Saved binding checked; live evidence unassessed",
-      detail: "The saved snapshot binds four separate worker outputs. This page does not recheck live artifact bytes or custody. Analysis Studio attachments are not required.",
+      detail: "The saved snapshot binds four separate worker outputs. This page does not recheck live artifact bytes or custody. Corridor analysis attachments are not required.",
       nextAction: "Review the retained assumptions and scientific caveats. Save and generation verify the exact files and custody before accepting the comparison.",
     } : comparisonContextCheck(input.comparisonAggregate),
     fundingCheck(fundingProfileScan, fundingSnapshotIncomplete),
@@ -382,7 +384,7 @@ export function buildReportGenerationReadiness(input: {
           : hasUnassessedGuidedComparison || hasUnassessedSources
             ? "Generation readiness unassessed"
             : "Generation readiness reviewed",
-    detail: `${checks.filter((check) => check.status === "ready").length}/${checks.length} checks ready; ${attentionCount} need operator attention before release use.${hasUnassessedGuidedComparison ? " Selected comparison live artifact bytes and custody remain unassessed." : ""}`,
+    detail: `${checks.filter((check) => check.status === "ready").length}/${checks.length} checks ready. ${attentionCount} ${attentionCount === 1 ? "needs" : "need"} review before sharing.${hasUnassessedGuidedComparison ? " Selected comparison live artifact bytes and custody remain unassessed." : ""}`,
     nextAction:
       firstAction?.nextAction ??
       "Review source context, funding, and dataset lineage before generating or releasing this packet.",

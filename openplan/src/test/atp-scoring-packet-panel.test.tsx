@@ -112,7 +112,7 @@ describe("ATP scoring packet panel", () => {
   it("dates the corridor analysis on the workspace clock with the zone named", async () => {
     await openWith(["project-narrative", "need-and-safety", "disadvantaged-communities", "budget-narrative"], { timeZone: "Pacific/Auckland", source: "workspace_setting" });
     // 17:00 UTC on September 2 is already the 3rd in Auckland.
-    expect(await screen.findByText("Screening scores from Main Street corridor, September 3, 2026 at 05:00 (Pacific/Auckland). They are not CTC scores.")).toBeInTheDocument();
+    expect(await screen.findByText("Screening scores from Main Street corridor, Sep 3, 2026, 5:00 AM GMT+12. They are not CTC scores.")).toBeInTheDocument();
   });
 
   it("reloads the scores when the opportunity's linked project changes", async () => {

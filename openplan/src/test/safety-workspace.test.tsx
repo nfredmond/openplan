@@ -674,7 +674,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const failure = await screen.findByTestId("safety-retrieval-failed");
     expect(failure).toHaveTextContent("Crash data could not be retrieved.");
     expect(failure).toHaveTextContent("data.ca.gov unreachable");
-    expect(failure).toHaveTextContent("Tried December 20, 2026 at 12:30 (America/Chicago).");
+    expect(failure).toHaveTextContent("Tried Dec 20, 2026, 12:30 PM CST.");
     const sidebar = screen.getByTestId("safety-sidebar");
     expect(sidebar).not.toHaveTextContent(/\b0 reported/);
     expect(sidebar).not.toHaveTextContent(/Fatal \(0\)/);
@@ -720,7 +720,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const failure = within(coverage).getByTestId("safety-retrieval-failed");
     expect(failure).toHaveTextContent("FARS 2023 did not arrive within 40 seconds");
     expect(failure).toHaveTextContent(
-      "Still showing the crashes retrieved November 2, 2026 at 09:00 (America/Chicago)."
+      "Still showing the crashes retrieved Nov 2, 2026, 9:00 AM CST."
     );
     expect(coverage).not.toHaveTextContent(/\b0 reported/);
     // The crashes on the map are the earlier acquisition's, by id.
@@ -846,10 +846,10 @@ describe("SafetyWorkspace coverage disclosure", () => {
       const coverage = screen.getByLabelText("Crash data coverage");
       const note = within(coverage).getByTestId("safety-retrieval-unfinished");
       expect(note).toHaveTextContent(
-        "A retrieval started December 20, 2026 at 12:30 (America/Chicago) and has not finished."
+        "A retrieval started Dec 20, 2026, 12:30 PM CST and has not finished."
       );
       expect(note).toHaveTextContent(
-        "Still showing the crashes retrieved November 2, 2026 at 09:00 (America/Chicago)."
+        "Still showing the crashes retrieved Nov 2, 2026, 9:00 AM CST."
       );
       expect(within(coverage).getByText(/1,180 reported ·/)).toBeInTheDocument();
       expect(coverage).not.toHaveTextContent(/\b0 reported/);
@@ -924,6 +924,13 @@ describe("SafetyWorkspace coverage disclosure", () => {
     await waitFor(() => expect(screen.getByText("Ask an editor to retrieve and save the crashes.")).toHaveFocus());
   });
 
+  it("recognizes saved crashes returned for a viewer without an initial import", async () => {
+    vi.stubGlobal("fetch", routedFetch(mockCrashResponse([], 4)));
+    render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+    expect(await screen.findByText("See the saved crash results below.")).toBeInTheDocument();
+    expect(screen.queryByText("Ask an editor to retrieve and save the crashes.")).toBeNull();
+  });
+
   it("offers a read-only member no retrieval, because the server would refuse it", async () => {
     vi.stubGlobal("fetch", routedFetch() as unknown as typeof fetch);
     const view = render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
@@ -940,7 +947,8 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const own = render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={stored("ready")} studyArea={seededStudyArea()} />);
     expect(screen.queryByRole("button", { name: /Retrieve crash data|Try again/i })).toBeNull();
     expect(screen.queryByLabelText("Years of crashes to retrieve")).toBeNull();
-    expect(screen.getByText("Ask an editor to retrieve and save the crashes.")).toBeInTheDocument();
+    expect(screen.queryByText("Ask an editor to retrieve and save the crashes.")).toBeNull();
+    expect(screen.getByText("See the saved crash results below.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "pick-far-county" }));
     expect(screen.queryByRole("button", { name: /Retrieve crash data/i })).toBeNull();
     own.unmount();
@@ -949,6 +957,15 @@ describe("SafetyWorkspace coverage disclosure", () => {
     render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={stored("no_coverage")} studyArea={seededStudyArea()} />);
     expect(screen.queryByRole("button", { name: /Retrieve crash data/i })).toBeNull();
     expect(screen.queryByText("Ask an editor to retrieve and save the crashes.")).toBeNull();
+  });
+
+  it("tells a read-only member to choose an area for its saved crashes, never to retrieve them", async () => {
+    vi.stubGlobal("fetch", routedFetch() as unknown as typeof fetch);
+    render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={null} />);
+    expect(screen.getByText("Choose a study area above to see its saved crashes.")).toBeInTheDocument();
+    const sidebar = screen.getByTestId("safety-sidebar");
+    expect(sidebar).toHaveTextContent("Choose a study area first.");
+    expect(document.body.textContent).not.toMatch(/to retrieve reported crashes|retrieve crashes first|Retrieve crashes/);
   });
 
   // KI-2026-11-02-025: the window was fixed at four years.

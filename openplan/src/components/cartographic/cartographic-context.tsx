@@ -190,7 +190,12 @@ type CartographicContextValue = {
    * if that were true. Null means the last read succeeded.
    */
   workspaceCatalogError: string | null;
-  registerWorkspaceCatalogError: (message: string | null) => void;
+  /**
+   * Reads the list again. Set by a failed read and kept until a read succeeds,
+   * so with no error beside it the retry is still running.
+   */
+  workspaceCatalogRetry: (() => void) | null;
+  registerWorkspaceCatalogError: (message: string | null, retry?: () => void) => void;
   workspaceLayerVisibility: WorkspaceLayerVisibility;
   toggleWorkspaceLayer: (layerId: string) => void;
   setWorkspaceLayer: (layerId: string, on: boolean) => void;
@@ -280,6 +285,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
   const [visibilityWorkspaceId, setVisibilityWorkspaceId] = useState<string | null>(null);
   const [workspaceViewOpen, setWorkspaceViewOpen] = useState(false);
   const [workspaceCatalogError, setWorkspaceCatalogError] = useState<string | null>(null);
+  const [workspaceCatalogRetry, setWorkspaceCatalogRetry] = useState<(() => void) | null>(null);
   const [mapReading, setMapReadingState] = useState(false);
   const [mapFocus, setMapFocus] = useState<FitInstruction | null>(null);
 
@@ -326,8 +332,9 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
     setMapFocus(null);
   }, []);
 
-  const registerWorkspaceCatalogError = useCallback((message: string | null) => {
+  const registerWorkspaceCatalogError = useCallback((message: string | null, retry?: () => void) => {
     setWorkspaceCatalogError(message);
+    if (retry) setWorkspaceCatalogRetry(() => retry);
   }, []);
 
   const registerLayerStatus = useCallback((key: LayerKey, status: MapLayerStatus) => {
@@ -355,6 +362,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
       // set from the same place so they cannot drift into "failed, and here are
       // your layers".
       setWorkspaceCatalogError(null);
+      setWorkspaceCatalogRetry(null);
       const stored = readStoredWorkspaceLayerVisibility(workspaceId);
       setWorkspaceLayerVisibility(() => {
         const next: WorkspaceLayerVisibility = {};
@@ -440,6 +448,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
       workspaceViewOpen,
       registerWorkspaceLayers,
       workspaceCatalogError,
+      workspaceCatalogRetry,
       registerWorkspaceCatalogError,
       workspaceLayerVisibility,
       toggleWorkspaceLayer,
@@ -469,6 +478,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
       workspaceViewOpen,
       registerWorkspaceLayers,
       workspaceCatalogError,
+      workspaceCatalogRetry,
       registerWorkspaceCatalogError,
       workspaceLayerVisibility,
       toggleWorkspaceLayer,
@@ -548,7 +558,8 @@ export function useWorkspaceMapLayers() {
       workspaceViewOpen: false,
       registerWorkspaceLayers: NOOP as CartographicContextValue["registerWorkspaceLayers"],
       workspaceCatalogError: null,
-      registerWorkspaceCatalogError: NOOP as (message: string | null) => void,
+      workspaceCatalogRetry: null,
+      registerWorkspaceCatalogError: NOOP as CartographicContextValue["registerWorkspaceCatalogError"],
       workspaceLayerVisibility: EMPTY_WORKSPACE_VISIBILITY,
       toggleWorkspaceLayer: NOOP as (layerId: string) => void,
       setWorkspaceLayer: NOOP as (layerId: string, on: boolean) => void,
@@ -562,6 +573,7 @@ export function useWorkspaceMapLayers() {
     workspaceViewOpen: ctx.workspaceViewOpen,
     registerWorkspaceLayers: ctx.registerWorkspaceLayers,
     workspaceCatalogError: ctx.workspaceCatalogError,
+    workspaceCatalogRetry: ctx.workspaceCatalogRetry,
     registerWorkspaceCatalogError: ctx.registerWorkspaceCatalogError,
     workspaceLayerVisibility: ctx.workspaceLayerVisibility,
     toggleWorkspaceLayer: ctx.toggleWorkspaceLayer,

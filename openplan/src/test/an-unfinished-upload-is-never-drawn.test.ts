@@ -222,11 +222,6 @@ describe("POST /api/workspace-gis/ingests/[versionId]/finalize", () => {
     expect(capturedLayerUpdate).toMatchObject({ current_version_id: VERSION_ID });
   });
 
-  /**
-   * A FAILURE IS RECORDED FROM A FIXED VOCABULARY. The client may say THAT it
-   * failed; it may not author the explanation a planner reads, which is written
-   * from the reason code in `describeIngestFailure`.
-   */
   it("records a failure only from the known reasons", async () => {
     versionMaybeSingleMock.mockResolvedValue({ data: versionRow(), error: null });
 

@@ -1,4 +1,5 @@
 import { titleize } from "@/lib/ui/value-label";
+import { counted } from "@/lib/text/words";
 
 export const PLAN_TYPE_OPTIONS = [
   { value: "corridor", label: "Corridor Plan" },
@@ -140,7 +141,7 @@ export function buildPlanReadiness({
       detail:
         reportCount > 0
           ? `${reportCount} report${reportCount === 1 ? "" : "s"} linked or inherited from the project.`
-          : "No linked report records yet.",
+          : "No linked reports yet.",
     },
     {
       key: "geography_label",
@@ -168,7 +169,7 @@ export function buildPlanReadiness({
     return {
       status: "ready",
       label: "Foundation ready",
-      reason: "Core metadata and linked planning artifacts are present.",
+      reason: "Every item is done.",
       tone: "success",
       ready,
       readyCheckCount,
@@ -185,7 +186,7 @@ export function buildPlanReadiness({
   return {
     status: "incomplete",
     label: readyCheckCount >= 3 ? "In progress" : "Needs setup",
-    reason: firstMissing?.detail ?? "Add metadata and linked artifacts before treating this as planning-ready.",
+    reason: firstMissing?.detail ?? "Some items are still missing.",
     tone: readyCheckCount === 0 ? "neutral" : "warning",
     ready,
     readyCheckCount,
@@ -213,7 +214,7 @@ export function buildPlanArtifactCoverage({
   if (hasScenarioEvidence && hasEngagementInput && hasReportOutput) {
     return {
       label: "Inputs and outputs linked",
-      detail: "Scenario evidence, engagement intake, and report output are all visible on this plan record.",
+      detail: "Scenarios, engagement and reports are all linked.",
       tone: "success",
       hasScenarioEvidence,
       hasEngagementInput,
@@ -224,7 +225,7 @@ export function buildPlanArtifactCoverage({
   if ((hasScenarioEvidence || hasEngagementInput) && !hasReportOutput) {
     return {
       label: "Inputs linked, output pending",
-      detail: "The planning basis is connected, but no linked report output is visible yet.",
+      detail: "No report is linked yet.",
       tone: "warning",
       hasScenarioEvidence,
       hasEngagementInput,
@@ -234,8 +235,8 @@ export function buildPlanArtifactCoverage({
 
   if (!hasScenarioEvidence && !hasEngagementInput && hasReportOutput) {
     return {
-      label: "Output linked, inputs thin",
-      detail: "A report exists, but supporting scenarios and engagement input are still missing from the plan basis.",
+      label: "Report linked, inputs missing",
+      detail: "No scenarios or engagement are linked yet.",
       tone: "warning",
       hasScenarioEvidence,
       hasEngagementInput,
@@ -245,8 +246,8 @@ export function buildPlanArtifactCoverage({
 
   if (hasScenarioEvidence || hasEngagementInput || hasReportOutput) {
     return {
-      label: "Partial artifact coverage",
-      detail: "Some linked planning artifacts are present, but the basis is still uneven.",
+      label: "Partly linked",
+      detail: "Some supporting records are still missing.",
       tone: "warning",
       hasScenarioEvidence,
       hasEngagementInput,
@@ -255,8 +256,8 @@ export function buildPlanArtifactCoverage({
   }
 
   return {
-    label: "No linked artifacts yet",
-    detail: "Attach scenarios, engagement campaigns, or reports before treating this plan as operationally reviewable.",
+    label: "Nothing linked yet",
+    detail: "Link scenarios, engagement campaigns or reports.",
     tone: "neutral",
     hasScenarioEvidence,
     hasEngagementInput,
@@ -297,26 +298,26 @@ export function buildPlanWorkflowSummary({
 
   const planningOutput = hasGeneratedOutput
     ? {
-        label: "Planning outputs on record",
-        detail: `${generatedReportCount} generated report${generatedReportCount === 1 ? "" : "s"} and ${reportArtifactCount} stored artifact${reportArtifactCount === 1 ? "" : "s"} are traceable from this plan.`,
+        label: "Reports on record",
+        detail: `${counted(generatedReportCount, "generated report")} and ${counted(reportArtifactCount, "saved file")}.`,
         tone: "success" as const,
       }
     : reportCount > 0
       ? {
-          label: "Report records linked",
-          detail: "Reports are linked, but no generated packet or stored artifact is visible yet.",
+          label: "Reports linked",
+          detail: "None has been generated yet.",
           tone: "warning" as const,
         }
       : {
-          label: "No planning outputs linked",
-          detail: "This plan record is still missing a visible planning output trail.",
+          label: "No reports linked",
+          detail: "Link a report when drafting starts.",
           tone: "neutral" as const,
         };
 
   const actionItems = [
     ...readiness.nextSteps,
-    !reportCount ? "Link a report record when packet drafting starts." : null,
-    reportCount > 0 && !hasGeneratedOutput ? "Generate or attach a report artifact so the planning output trail is explicit." : null,
+    !reportCount ? "Link a report when drafting starts." : null,
+    reportCount > 0 && !hasGeneratedOutput ? "Generate one of the linked reports." : null,
     scenarioCount > 0 && readyScenarioCount === 0 ? "Mark at least one scenario alternative ready before relying on scenario evidence." : null,
     flaggedEngagementItemCount > 0
       ? `Resolve ${flaggedEngagementItemCount} flagged engagement item${flaggedEngagementItemCount === 1 ? "" : "s"} before formal review.`
@@ -325,10 +326,10 @@ export function buildPlanWorkflowSummary({
 
   const reviewNotes = [
     linkedProjectCount > 0 && explicitLinkCount > 0
-      ? "This plan mixes primary-project inheritance with explicit plan links; review both sources during operator check."
+      ? "Some records come from the primary project and some were linked here. Check both."
       : null,
     relatedProjectCount > 1
-      ? `${relatedProjectCount} project records are attached, so confirm the primary project still represents the main planning anchor.`
+      ? `${relatedProjectCount} projects are linked. Check that the primary project is still the right one.`
       : null,
     engagementCampaignCount > 0 && pendingEngagementItemCount > 0
       ? `${pendingEngagementItemCount} engagement item${pendingEngagementItemCount === 1 ? "" : "s"} are still pending review.`
@@ -340,10 +341,10 @@ export function buildPlanWorkflowSummary({
 
   if (planStatus === "adopted") {
     return {
-      label: "Formal record retained",
+      label: "Adopted",
       reason: hasGeneratedOutput
-        ? "Treat this plan as an adopted record with linked supporting outputs."
-        : "This plan is marked adopted, but the supporting output trail still looks thin.",
+        ? "Adopted, with reports on record."
+        : "Adopted, but no generated report is on record.",
       tone: hasGeneratedOutput ? "success" : "warning",
       planningOutputLabel: planningOutput.label,
       planningOutputDetail: planningOutput.detail,
@@ -355,8 +356,8 @@ export function buildPlanWorkflowSummary({
 
   if (readiness.ready && hasGeneratedOutput) {
     return {
-      label: "Ready for operator review",
-      reason: "Core record fields are present and linked planning outputs are traceable.",
+      label: "Ready for review",
+      reason: "Every item is done and a report is on record.",
       tone: "success",
       planningOutputLabel: planningOutput.label,
       planningOutputDetail: planningOutput.detail,
@@ -368,8 +369,8 @@ export function buildPlanWorkflowSummary({
 
   if (readiness.ready && reportCount > 0) {
     return {
-      label: "Ready for output check",
-      reason: "The planning basis is in place; the next operator step is validating report generation and packet history.",
+      label: "Ready to generate a report",
+      reason: "Every item is done. Generate a linked report next.",
       tone: "info",
       planningOutputLabel: planningOutput.label,
       planningOutputDetail: planningOutput.detail,
@@ -381,8 +382,8 @@ export function buildPlanWorkflowSummary({
 
   if (readiness.ready) {
     return {
-      label: "Ready for packet assembly",
-      reason: "The planning basis is visible, but output generation is still the next workflow step.",
+      label: "Ready to write a report",
+      reason: "Every item is done. Create a report next.",
       tone: "info",
       planningOutputLabel: planningOutput.label,
       planningOutputDetail: planningOutput.detail,
@@ -394,8 +395,8 @@ export function buildPlanWorkflowSummary({
 
   if (reportCount > 0) {
     return {
-      label: "Backfill record basis",
-      reason: "Outputs are linked, but the formal plan record still has checklist gaps to close.",
+      label: "Items still missing",
+      reason: "A report is linked, but other items are still missing.",
       tone: "warning",
       planningOutputLabel: planningOutput.label,
       planningOutputDetail: planningOutput.detail,
@@ -406,8 +407,8 @@ export function buildPlanWorkflowSummary({
   }
 
   return {
-    label: "Assemble planning basis",
-    reason: "This plan still needs explicit metadata and linked records before it is ready for review.",
+    label: "Not ready for review",
+    reason: "Some items are still missing.",
     tone: readiness.readyCheckCount === 0 ? "neutral" : "warning",
     planningOutputLabel: planningOutput.label,
     planningOutputDetail: planningOutput.detail,

@@ -157,6 +157,33 @@ describe("PublicLandingPage", () => {
     expect(document.body).not.toHaveTextContent(/internal prototype|modeling runtime/i);
   });
 
+  it.each([PrivacyPage, TermsPage, LegalPage])("names the local operator in %s and the footer", (Page) => {
+    vi.stubEnv("OPENPLAN_OPERATOR_NAME", "  Example Transit  ");
+    vi.stubEnv("OPENPLAN_OPERATOR_CONTACT", "service@example.org");
+    try {
+      render(<PublicLayout><Page /></PublicLayout>);
+      for (const region of [screen.getByRole("main"), screen.getByRole("contentinfo")]) {
+        expect(region).toHaveTextContent("Example Transit");
+        expect(region).toHaveTextContent("service@example.org");
+        expect(region).not.toHaveTextContent("Nat Ford Planning");
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps the original operator text with blank settings", () => {
+    vi.stubEnv("OPENPLAN_OPERATOR_NAME", " ");
+    vi.stubEnv("OPENPLAN_OPERATOR_CONTACT", "");
+    try {
+      render(<PublicLayout><LegalPage /></PublicLayout>);
+      expect(screen.getByRole("main")).toHaveTextContent("Nat Ford Planning builds and operates OpenPlan.");
+      expect(screen.getByRole("contentinfo")).toHaveTextContent("Free, open-source planning software from Nat Ford Planning");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it.each([
     ["home", PublicLandingPage],
     ["contact", ContactPage],

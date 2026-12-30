@@ -140,6 +140,27 @@ function blockedContext(): ReportAerialEvidenceSourceContext {
   return context;
 }
 
+describe("ReportProvenanceAudit project records", () => {
+  it.each([
+    ["2026-12-10", "December 10, 2026"],
+    ["2026-12-10T20:00:00Z", "Dec 11, 2026, 5:00 AM GMT+9"],
+  ])("shows an outcome after the workspace moves from Pacific time to Tokyo (%s)", (latestAt, expected) => {
+    render(<ReportProvenanceAudit {...baseProps(null)} calendar={{ timeZone: "Asia/Tokyo", source: "workspace_setting" }}
+      projectRecordsSnapshot={[{ key: "decisions", label: "Decisions", anchor: "project-decisions", value: { count: 1, latestTitle: "Extension", latestAt } }]} />);
+    expect(screen.getByText("Latest: Extension · " + expected)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["2026-12-02", "Latest: Trail committee · December 2, 2026"],
+    ["2026-12-02T06:00:00+00:00", "Latest: Trail committee · Dec 2, 2026, 12:00 AM CST"],
+    ["2026-12-02T00:00:00+00:00", "Latest: Trail committee · Dec 1, 2026, 6:00 PM CST"],
+  ])("prints a day saved without a time as the day, and a real evening time as the time", (latestAt, text) => {
+    render(<ReportProvenanceAudit {...baseProps(null)} calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
+      projectRecordsSnapshot={[{ key: "meetings", label: "Meetings", anchor: "project-meetings", value: { count: 1, latestTitle: "Trail committee", latestAt } }]} />);
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+});
+
 describe("ReportProvenanceAudit aerial evidence display", () => {
   it("does not call a freshly generated source packet unaudited merely because it cites no model run", () => {
     render(<ReportProvenanceAudit {...baseProps(null)} />);

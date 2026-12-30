@@ -1,8 +1,9 @@
-import type { PlanningFields } from "@/lib/scenarios/comparison-source-context";
+import { countPlanningFields, type PlanningFields } from "@/lib/scenarios/comparison-source-context";
 
 /** Saved assumptions by their planning names, with a count of any that have none. */
-export function RecordedFields({ title, fields: { listed, blank, other } }: { title: string; fields: PlanningFields }) {
-  const count = listed.size + other.size;
+export function RecordedFields({ title, fields }: { title: string; fields: PlanningFields }) {
+  const { listed, blank, other } = fields;
+  const count = countPlanningFields(fields);
   if (!count && !blank.size) return null;
   const rows = [
     ...Array.from(listed, ([key, { label, value }]) => ({ key, label, value })),

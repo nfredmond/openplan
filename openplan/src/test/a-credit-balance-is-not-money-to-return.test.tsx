@@ -137,6 +137,7 @@ describe("the same balance on every screen", () => {
 
   it("asks before a credit larger than the invoice is saved, in the same words", async () => {
     const state = contract([]);
+    state.originalDocumentIds = [id(3)];
     state.documents = [{ id: id(3), title: "Bank notice", checksum: "a".repeat(64) }];
     render(<ContractManagement userId="planner" initial={state} />);
     fireEvent.click(screen.getByRole("button", { name: "Settlement" }));

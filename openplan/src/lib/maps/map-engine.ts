@@ -109,71 +109,128 @@ export function loadMapLibre(): Promise<MapLibrary> {
   return mapLibreLoad;
 }
 
-type BuildMap = (gl: MapLibrary) => () => void;
-type OnCannotStart = (error: unknown) => void;
+type BuildMap = (gl: MapLibrary, drawn: () => void) => () => void;
+type OnCannotStart = (cannotStart: boolean) => void;
+type MapStartup = OnCannotStart | {
+  onCannotStart: OnCannotStart;
+  onDelayed: (delayed: boolean) => void;
+};
+
+export const MAP_ARRIVAL_LIMIT_MS = 15_000;
 
 /**
- * Build a map with whichever engine this deployment has, and say so if it
- * cannot start.
- *
- * The library is fetched first, so neither one is in the page's own code. A
- * map-first screen that already imports Mapbox may pass it as `mapbox`, and
- * then it is built at once. `build` constructs the map and returns its teardown.
- *
- * A construction failure goes to `onCannotStart` instead of the error boundary.
- * Both libraries throw from `new Map()` when the browser has no usable WebGL
- * (MapLibre 5 needs WebGL2), and a notice that says so is better than a broken
- * map or a crashed page. So does a library chunk that never arrives.
- *
- * Returns the teardown for the effect that called it.
+ * A map with an onDelayed handler keeps its canvas mounted through a slow
+ * library or background. Call drawn() when the first usable view is ready.
+ * Legacy callers manage their own style wait and only time the library here.
  */
-export function startMap(engine: MapEngine, build: BuildMap, onCannotStart: OnCannotStart): () => void;
+export function startMap(engine: MapEngine, build: BuildMap, startup: MapStartup): () => void;
+export function startMap(engine: MapEngine, mapbox: MapLibrary, build: BuildMap, startup: MapStartup): () => void;
 export function startMap(
   engine: MapEngine,
-  mapbox: MapLibrary,
-  build: BuildMap,
-  onCannotStart: OnCannotStart,
-): () => void;
-export function startMap(
-  engine: MapEngine,
-  ...rest: [BuildMap, OnCannotStart] | [MapLibrary, BuildMap, OnCannotStart]
+  ...rest: [BuildMap, MapStartup] | [MapLibrary, BuildMap, MapStartup]
 ): () => void {
-  const [mapbox, build, onCannotStart] = rest.length === 3 ? rest : ([null, ...rest] as const);
+  const [mapbox, build, startup] = rest.length === 3 ? rest : ([null, ...rest] as const);
   if (engine.kind === "none") return () => undefined;
+  const onCannotStart = typeof startup === "function" ? startup : startup.onCannotStart;
+  const onDelayed = typeof startup === "function" ? null : startup.onDelayed;
+  let cancelled = false;
+  let late = false;
+  let stop: (() => void) | undefined;
+  const limit = setTimeout(() => {
+    late = true;
+    if (onDelayed) onDelayed(true);
+    else onCannotStart(true);
+  }, MAP_ARRIVAL_LIMIT_MS);
 
-  const attempt = (gl: MapLibrary): (() => void) | null => {
+  const drawn = () => {
+    clearTimeout(limit);
+    if (!cancelled) onDelayed?.(false);
+    late = false;
+  };
+  const fail = (error: unknown) => {
+    clearTimeout(limit);
+    if (cancelled) return;
+    console.error("[map] the map could not start", error);
+    onCannotStart(true);
+  };
+  const attempt = (gl: MapLibrary) => {
+    if (!onDelayed) {
+      clearTimeout(limit);
+      // Legacy notices unmount the container on timeout. Restore it first.
+      if (late) return onCannotStart(false);
+    }
+    if (cancelled) return;
     try {
-      return build(gl);
+      if (engine.kind === "mapbox") gl.accessToken = engine.token;
+      stop = build(gl, drawn);
     } catch (error) {
-      console.error("[map] the map could not start", error);
-      onCannotStart(error);
-      return null;
+      fail(error);
     }
   };
+  if (engine.kind === "mapbox" && mapbox) attempt(mapbox);
+  else (engine.kind === "mapbox" ? loadMapbox() : loadMapLibre()).then(attempt, fail);
 
-  if (engine.kind === "mapbox" && mapbox) {
-    mapbox.accessToken = engine.token;
-    const stop = attempt(mapbox);
-    return () => stop?.();
-  }
-
-  let cancelled = false;
-  let stop: (() => void) | null = null;
-  (engine.kind === "mapbox" ? loadMapbox() : loadMapLibre()).then(
-    (gl) => {
-      if (cancelled) return;
-      if (engine.kind === "mapbox") gl.accessToken = engine.token;
-      stop = attempt(gl);
-    },
-    (error) => {
-      if (cancelled) return;
-      console.error("[map] the map library could not load", error);
-      onCannotStart(error);
-    },
-  );
   return () => {
     cancelled = true;
+    clearTimeout(limit);
     stop?.();
+  };
+}
+
+export type MapViewState = "loading" | "switching" | "loaded" | "failed" | "switchFailed";
+
+/**
+ * Install layers on style.load, but wait for the map's first frame and sources
+ * before allowing interaction. load fires once per map. On later backgrounds
+ * wait for idle after the new style has installed, even if the old map was idle.
+ * startMap owns the initial deadline. A failed switch can still arrive late.
+ */
+export function trackMapView(map: mapboxgl.Map, firstDraw: () => void, report: (state: MapViewState) => void) {
+  let installed = false;
+  let loadedOnce = false;
+  let ready = false;
+  let disposed = false;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+
+  const fail = () => {
+    if (disposed || ready) return;
+    clearTimeout(deadline);
+    report(loadedOnce ? "switchFailed" : "failed");
+  };
+  const finish = () => {
+    if (disposed || !installed || ready) return;
+    clearTimeout(deadline);
+    if (!loadedOnce) firstDraw();
+    loadedOnce = true;
+    ready = true;
+    report("loaded");
+  };
+  map.on("style.load", () => { installed = true; });
+  map.on("load", () => { if (!loadedOnce) finish(); });
+  map.on("idle", () => { if (loadedOnce) finish(); });
+  map.on("error", fail);
+
+  return {
+    get ready() { return ready && !disposed; },
+    get installed() { return installed && !disposed; },
+    switchStyle(url: string) {
+      ready = false;
+      installed = false;
+      clearTimeout(deadline);
+      report(loadedOnce ? "switching" : "loading");
+      if (loadedOnce) deadline = setTimeout(fail, MAP_ARRIVAL_LIMIT_MS);
+      try {
+        // A diff can finish without style.load. Mapbox types require font keys,
+        // but passing undefined overrides the map's fonts. Both engines accept their omission.
+        map.setStyle(url, { diff: false } as Parameters<typeof map.setStyle>[1]);
+      } catch {
+        fail();
+      }
+    },
+    dispose() {
+      disposed = true;
+      clearTimeout(deadline);
+    },
   };
 }
 

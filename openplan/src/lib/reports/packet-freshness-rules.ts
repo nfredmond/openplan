@@ -7,17 +7,6 @@ export type PacketArtifact = {
   metadata_json: Record<string, unknown> | null;
 };
 
-/** Newest-first crash acquisition rows, reduced to the latest acquisition time per project. */
-export function latestSafetyAtByProject(
-  rows: ReadonlyArray<{ project_id: string | null; created_at: string }>
-): Map<string, string> {
-  const latest = new Map<string, string>();
-  for (const row of rows) {
-    if (row.project_id && !latest.has(row.project_id)) latest.set(row.project_id, row.created_at);
-  }
-  return latest;
-}
-
 /** What a packet's freshness means for work: one of four answers, never a blank. */
 export type PacketFreshnessStanding =
   | { state: "no_packet" }

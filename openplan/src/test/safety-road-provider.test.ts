@@ -26,6 +26,13 @@ describe("road-provider capability retained with crash sources", () => {
     })], ["acquisition"])).toBe("us-census-tiger-line");
   });
 
+  it("is the same on both sides of 180 degrees, where the Aleutians are", () => {
+    for (const [min_lon, max_lon] of [[179.98, 180], [-180, -179.98], [-176.7, -176.6]]) {
+      expect(retainedCrashRoadProvider([ingest({ source_id: "fars-national", min_lon, max_lon, min_lat: 51.8, max_lat: 52.1 })], ["acquisition"]), `${min_lon}`)
+        .toBe("us-census-tiger-line");
+    }
+  });
+
   it.each([
     { source_id: undefined }, { source_id: null }, { source_id: "unknown" },
     { source_id: "" }, { source_id: 6 }, { min_lon: undefined }, { min_lon: null },

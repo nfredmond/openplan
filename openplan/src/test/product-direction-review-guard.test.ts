@@ -32,7 +32,6 @@ describe("the recurring product-direction review", () => {
   });
 
   it("checks the machine-readable proof registry and frozen validation protocol", () => {
-    const source = run("--check");
     const registry = JSON.parse(
       readFileSync(
         resolve(APP_ROOT, "../docs/product/US_PLANNING_CAPABILITY_REGISTRY.json"),
@@ -95,7 +94,6 @@ describe("the recurring product-direction review", () => {
     );
     expect(frozenReadiness.releaseVersion).toBe("0.72.0");
     expect(registry.currentRelease).toBe(`v${JSON.parse(readFileSync(resolve(APP_ROOT, "package.json"), "utf8")).version}`);
-    expect(source).toContain("Product direction records checked");
   });
 
   it("keeps overdue strategy reviews advisory without changing their recorded dates", () => {

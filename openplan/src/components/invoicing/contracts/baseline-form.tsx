@@ -1,6 +1,7 @@
 "use client";
 import type { ContractBaseline, ContractState } from "@/lib/invoicing/contracts/schema";
 import { Field, inputClass, NoteField, TextField, draftName, useRetainedDraft, type CommandSender } from "./fields";
+import { budgetGaps } from "@/lib/invoicing/contracts/baseline-budget";
 import { ChangedSince } from "./changed-since";
 import { Button } from "@/components/ui/button";
 export function BaselineForm({state,send,busy}:{state:ContractState;send:CommandSender;busy:boolean}) {
@@ -36,6 +37,10 @@ export function BaselineForm({state,send,busy}:{state:ContractState;send:Command
  <Button type="button" variant="outline" onClick={()=>task(i,{staff:[...t.staff,{staffId:"",hours:null,cost:null}]})}>Add a person</Button>
  <Button type="button" variant="outline" onClick={()=>set("tasks",value.tasks.filter((_,n)=>n!==i))}>Remove task</Button>
  </fieldset>)}
+ <BudgetGaps baseline={value}/>
  <div className="flex flex-wrap gap-3"><Button variant="outline" type="button" onClick={()=>set("tasks",[...value.tasks,{id:crypto.randomUUID(),title:"",scope:"",fee:null,cost:null,hours:null,deadline:null,deliverableId:null,staff:[]}])}>Add task</Button><Button disabled={busy||draft.ahead||!value.tasks.length}>Save proposed baseline</Button></div>
  </form>;
 }
+
+/** Where this baseline's amounts do not add up. */
+export function BudgetGaps({baseline}:{baseline:ContractBaseline}){return budgetGaps(baseline).map((gap,i)=><p key={i}>{gap}</p>);}

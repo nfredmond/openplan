@@ -20,7 +20,7 @@ import {
 } from "@/lib/plans/catalog";
 import {
   CURRENT_TERMS_SELECT, checkedFundingRead, comparableAwardFunding, comparableFundingTotals, isRescindedAward,
-  type AwardsLeftOut, type ComparableAward,
+  type AwardsLeftOut, type ComparableAward, type ComparableFunding,
 } from "@/lib/grants/award-handoff";
 import type { RequestAward } from "@/lib/grants/award-currency";
 import { requestTotals } from "@/lib/grants/reimbursement-summary";
@@ -36,6 +36,7 @@ import {
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
+  planReviewNow,
   RTP_CHAPTER_TEMPLATES,
 } from "@/lib/rtp/catalog";
 import {
@@ -47,6 +48,7 @@ import {
   type RtpFinancialElementSupabaseLike,
 } from "@/lib/rtp/financial-element-queries";
 import { readPlanCampaigns, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
+import type { PublicPortalCampaignLike } from "@/lib/engagement/public-portal";
 import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { createPacketReader, type PacketReader } from "./packet-reader";
 import { compareRtpPacketPostureForCycle, unknownPacket } from "@/lib/assistant/rtp-packet-posture";
@@ -62,7 +64,7 @@ import {
   buildScenarioComparisonBoard,
 } from "@/lib/scenarios/comparison-board";
 import {
-  buildScenarioComparisonSummary,
+  buildScenarioComparisonSummary, comparisonRefusalFor,
   buildScenarioLinkedReports,
 } from "@/lib/scenarios/catalog";
 import { extractEngagementCampaignId } from "@/lib/reports/engagement";
@@ -362,6 +364,8 @@ export type GrantsAssistantLaneSummary = {
     total: number;
     /** One total for each currency, never added together. */
     awarded: Array<{ amount: ExactMoneyAmount; currency: string }>;
+    /** What closeouts took off those totals. */
+    released?: ComparableFunding["released"];
     /** The awards in none of those totals, such as one the funder rescinded. */
     leftOut: AwardsLeftOut[];
     activeSpending: number;
@@ -539,7 +543,7 @@ export type AssistantModuleLaneSummary =
 export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
   "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)";
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
-  `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
+  `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, closure_basis, closure_released_amount, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
   "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)";
 export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, currency_code, due_date";
@@ -1152,12 +1156,14 @@ export type RunAssistantContext = {
     summary: string | null;
     createdAt: string;
     queryText: string | null;
+    corridor_geojson?: unknown;
     metrics: Record<string, unknown>;
   };
   baselineRun: {
     id: string;
     title: string;
     createdAt: string;
+    corridor_geojson?: unknown;
     metrics: Record<string, unknown>;
   } | null;
   /** Reads that failed while this context loaded — see `AssistantContextReadFailure`. */
@@ -1199,8 +1205,8 @@ type AssistantFundingOpportunity = {
 };
 
 // Keep historical decisions in the register. A new decision needs an unissued call whose window has not closed.
-function currentFundingCalls(opportunities: AssistantFundingOpportunity[], now: Date) {
-  return opportunities.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now));
+function currentFundingCalls(opportunities: AssistantFundingOpportunity[], now: Date, calendar: WorkspaceCalendar | null) {
+  return opportunities.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now, calendar));
 }
 
 function isAwardedCall(row: AssistantFundingOpportunity) {
@@ -1538,7 +1544,7 @@ async function loadWorkspaceContext(
   const runDetailsResult = runIds.length
     ? await supabase
         .from("runs")
-        .select("id, title, summary_text, created_at, query_text, metrics")
+        .select("id, title, summary_text, created_at, query_text, metrics, corridor_geojson")
         .eq("workspace_id", workspace.id)
         .in("id", runIds)
     : { data: [], error: null };
@@ -1554,6 +1560,7 @@ async function loadWorkspaceContext(
     summary_text: string | null;
     created_at: string;
     query_text: string | null;
+    corridor_geojson: unknown;
     metrics: Record<string, unknown> | null;
   }>;
   const runMap = new Map(typedRunDetails.map((run) => [run.id, run]));
@@ -1564,6 +1571,7 @@ async function loadWorkspaceContext(
         id: currentRunRecord.id,
         title: currentRunRecord.title,
         summary: presentedSummaryText(currentRunRecord),
+        corridor_geojson: currentRunRecord.corridor_geojson,
         createdAt: currentRunRecord.created_at,
         queryText: currentRunRecord.query_text ?? null,
         metrics:
@@ -1576,6 +1584,7 @@ async function loadWorkspaceContext(
     ? {
         id: baselineRunRecord.id,
         title: baselineRunRecord.title,
+        corridor_geojson: baselineRunRecord.corridor_geojson,
         createdAt: baselineRunRecord.created_at,
         metrics:
           baselineRunRecord.metrics && typeof baselineRunRecord.metrics === "object"
@@ -1644,9 +1653,10 @@ function readEveryLaneRow(
 async function loadGrantsLaneSummary(
   supabase: SupabaseLike,
   reads: ReadFailureLog,
-  workspaceId: string
+  workspaceId: string,
+  grantCalendar: WorkspaceCalendar | null
 ): Promise<GrantsAssistantLaneSummary> {
-  const [rawOpportunities, awardsResult, calendar] = await Promise.all([
+  const [rawOpportunities, awardsResult] = await Promise.all([
     readEveryLaneRow((from, to) =>
       supabase
         .from("funding_opportunities")
@@ -1663,7 +1673,6 @@ async function loadGrantsLaneSummary(
         .order("id", { ascending: true })
         .range(from, to)
     ),
-    loadWorkspaceCalendar(supabase, workspaceId),
   ]);
 
   const opportunitiesResult = checkedAssistantOpportunities({
@@ -1685,11 +1694,11 @@ async function loadGrantsLaneSummary(
   const awardFunding = comparableAwardFunding(awardRows);
 
   const now = new Date();
-  const currentCalls = currentFundingCalls(opportunityRows, now);
-  const closing = currentCalls.filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now));
+  const currentCalls = currentFundingCalls(opportunityRows, now, grantCalendar);
+  const closing = currentCalls.filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now, grantCalendar));
   // A call under review has usually closed, and the funder's answer is still to come.
   const decisionsToCome = opportunityRows.filter((row) => isFundingDecisionOutstanding(fundingDeadlineFacts(row)));
-  const { lead, upcoming, overdueCount } = fundingDeadlineQueue(opportunityRows, fundingDeadlineFacts, now);
+  const { lead, upcoming, overdueCount } = fundingDeadlineQueue(opportunityRows, fundingDeadlineFacts, now, grantCalendar);
   const deadline = (entry: typeof lead): GrantDeadline | null => entry && {
     id: entry.call.id,
     title: entry.call.title,
@@ -1723,11 +1732,12 @@ async function loadGrantsLaneSummary(
       : {
           total: awardRows.length,
           awarded: comparableFundingTotals(awardFunding, "ceiling"),
+          ...(awardFunding.released ? { released: awardFunding.released } : {}),
           leftOut: awardFunding.leftOut ?? [],
           activeSpending: awardRows.filter((row) => row.spending_status === "active" && !isRescindedAward(row)).length,
           riskFlagged: awardRows.filter((row) => Boolean(row.risk_flag) && row.risk_flag !== "none").length,
         },
-    calendar: verifiedCalendar(calendar),
+    calendar: grantCalendar,
   };
 }
 
@@ -2221,7 +2231,7 @@ async function loadModuleLaneContext(
   const moduleLane = await (() => {
     switch (kind) {
       case "grants":
-        return loadGrantsLaneSummary(supabase, reads, workspaceId);
+        return loadGrantsLaneSummary(supabase, reads, workspaceId, base.operationsSummary.calendar ?? null);
       case "invoicing":
         return loadInvoicingLaneSummary(supabase, reads, workspaceId);
       case "engagement":
@@ -2339,6 +2349,7 @@ async function loadProjectContext(
     rawInvoices,
     reimbursementSubmittalsResult,
     projectReportsResult,
+    calendar,
   ] = await Promise.all([
     supabase.from("project_deliverables").select("id").eq("project_id", project.id),
     supabase.from("project_risks").select("id, status, severity").eq("project_id", project.id),
@@ -2391,6 +2402,7 @@ async function loadProjectContext(
       .eq("project_id", project.id),
     supabase.from("project_submittals").select("id").eq("project_id", project.id).eq("submittal_type", "reimbursement"),
     assistantPackets(readPackets, workspace.id, reads, ASSISTANT_READ_SUBJECTS.linkedReports),
+    loadWorkspaceCalendar(supabase, workspace.id),
   ]);
 
   const fundingOpportunitiesResult = checkedAssistantOpportunities(rawOpportunities);
@@ -2469,7 +2481,8 @@ async function loadProjectContext(
       ? "Review currencies separately before reporting a dollar balance." : null,
   });
   const nowForDecisions = new Date();
-  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);
+  const grantCalendar = verifiedCalendar(calendar);
+  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions, grantCalendar);
   const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);
   const leadAwardOpportunity = [...fundingOpportunities]
     .filter(
@@ -2489,7 +2502,7 @@ async function loadProjectContext(
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
   const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
-    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions)
+    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions, grantCalendar)
   );
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {
     const leftDueRaw = left.closes_at ?? left.decision_due_at;
@@ -3006,6 +3019,7 @@ async function loadRtpContext(
     packetReportsResult,
     financialElement,
     defaultModelingCountyRunId,
+    calendar,
   ] = await Promise.all([
     readEveryPageAsResult<{ id: string; status: string }>(
       (from, to) => supabase.from("rtp_cycle_chapters").select("id, status", { count: "exact" })
@@ -3014,7 +3028,9 @@ async function loadRtpContext(
     ),
     // The page's own readers, so the assistant counts and prices the same rows.
     readPlanProjectLinks<RtpAssistantProjectLinkRow>(supabase, [cycle.id], RTP_CYCLE_LINK_ASSISTANT_COLUMNS),
-    readPlanCampaigns<{ id: string }>(supabase, cycle, "id"),
+    readPlanCampaigns<{ id: string } & PublicPortalCampaignLike>(
+      supabase, cycle, "id, status, share_token, allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at"
+    ),
     assistantPackets(readPackets, workspace.id, reads, ASSISTANT_READ_SUBJECTS.packetReports),
     // THE SHARED LOADER, NOT THREE HAND-WRITTEN READS. The cycle page, the
     // export route and the report-generate route all go through this one
@@ -3025,6 +3041,7 @@ async function loadRtpContext(
     // the page's without either side being wrong on its own terms.
     loadRtpFinancialElement(supabase as unknown as RtpFinancialElementSupabaseLike, cycle.id),
     loadDefaultAssignmentModelingCountyRunId(supabase, workspace.id, reads),
+    loadWorkspaceCalendar(supabase, workspace.id),
   ]);
 
   // THE TEMPLATE FALLBACK IS FOR ONE FAILURE ONLY. A deployment without the
@@ -3138,6 +3155,7 @@ async function loadRtpContext(
     workflow: buildRtpCycleWorkflowSummary({
       status: cycle.status,
       readiness,
+      reviewNow: planReviewNow(cycle, { calendar: verifiedCalendar(calendar), campaigns: campaignsResult.error ? null : campaigns }),
     }),
     counts: {
       chapters: chapters.length,
@@ -3333,9 +3351,10 @@ async function loadProgramContext(
     ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")
   ).length;
   const nowForDecisions = new Date();
-  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);
+  const grantCalendar = operationsSummary.calendar ?? null;
+  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions, grantCalendar);
   const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
-    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions)
+    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions, grantCalendar)
   );
   const fundingClosingSoonCount = closingSoonFundingOpportunities.length;
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {
@@ -3571,7 +3590,7 @@ async function loadScenarioContext(
     .map((entry: any) => entry.attached_run_id)
     .filter((value: unknown): value is string => Boolean(value));
   const attachedRunsResult = runIds.length
-    ? await supabase.from("runs").select("id, title, summary_text, metrics, created_at").in("id", runIds)
+    ? await supabase.from("runs").select("id, title, summary_text, metrics, corridor_geojson, created_at").in("id", runIds)
     : { data: [], error: null };
   reads.check(ASSISTANT_READ_SUBJECTS.attachedRuns, attachedRunsResult);
 
@@ -3593,17 +3612,19 @@ async function loadScenarioContext(
     null;
   const alternativeEntries = entries.filter((entry) => entry.entry_type === "alternative");
 
-  const comparisonSummary = buildScenarioComparisonSummary({
-    baselineEntryId: baselineEntry?.id,
-    baselineRunId: baselineEntry?.attached_run_id ?? null,
-    candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id),
-  });
-
   const comparisonBoard = buildScenarioComparisonBoard({
     scenarioSetId: scenarioSet.id,
     baselineEntry,
     alternativeEntries,
   });
+  const comparisonRefusal = comparisonRefusalFor(comparisonBoard);
+  const comparisonSummary = buildScenarioComparisonSummary({
+    baselineEntryId: baselineEntry?.id,
+    baselineRunId: baselineEntry?.attached_run_id ?? null,
+    refusals: alternativeEntries.map(comparisonRefusal),
+    candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id),
+  });
+
 
   const linkedReports = buildScenarioLinkedReports({
     reports: (reportsData ?? []) as Array<{
@@ -3998,7 +4019,7 @@ async function loadRunContext(
   const reads = new ReadFailureLog();
   const runResult = await supabase
     .from("runs")
-    .select("id, workspace_id, title, summary_text, created_at, query_text, metrics")
+    .select("id, workspace_id, title, summary_text, created_at, query_text, metrics, corridor_geojson")
     .eq("id", runId)
     .maybeSingle();
 
@@ -4016,7 +4037,7 @@ async function loadRunContext(
   const baselineRunResult = baselineRunId
     ? await supabase
         .from("runs")
-        .select("id, title, created_at, metrics")
+        .select("id, title, created_at, metrics, corridor_geojson")
         .eq("workspace_id", run.workspace_id)
         .eq("id", baselineRunId)
         .maybeSingle()
@@ -4034,6 +4055,7 @@ async function loadRunContext(
       id: run.id,
       title: run.title,
       summary: presentedSummaryText(run),
+      corridor_geojson: run.corridor_geojson,
       createdAt: run.created_at,
       queryText: run.query_text,
       metrics: run.metrics && typeof run.metrics === "object" ? presentRunMetrics(run.metrics as Record<string, unknown>) : {},
@@ -4042,6 +4064,7 @@ async function loadRunContext(
       ? {
           id: baselineRun.id,
           title: baselineRun.title,
+          corridor_geojson: baselineRun.corridor_geojson,
           createdAt: baselineRun.created_at,
           metrics:
             baselineRun.metrics && typeof baselineRun.metrics === "object"

@@ -114,6 +114,22 @@ async function uploadThroughTheWizard(catalog: WorkspaceGisLayerListing[]) {
 }
 
 describe("an uploaded layer starts visible", () => {
+  it("lets the data hub retry a failed list and keeps the empty state out until it answers", async () => {
+    fetchWorkspaceGisLayers.mockRejectedValueOnce(new Error("Layer list unavailable.")).mockResolvedValueOnce([]);
+    render(<WorkspaceGisManager readOnly />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Layer list unavailable.");
+    expect(screen.queryByText(/No map layers yet/)).toBeNull();
+    const retry = screen.getByRole("button", { name: "Try again" });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading map layers");
+    expect(retry).toHaveFocus();
+    expect(retry).toBeEnabled();
+    expect(await screen.findByText(/No map layers yet/)).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("region", { name: "Map layers" })).toHaveFocus();
+  });
+
   beforeEach(() => {
     createWorkspaceGisLayer.mockReset();
     fetchWorkspaceGisLayers.mockReset();

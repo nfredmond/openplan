@@ -801,6 +801,15 @@ describe("public RTP document page — a resident is never left guessing whether
     expect(screen.getByText("Main Street complete street")).toBeTruthy();
   });
 
+  it("prints the deadline on the agency's own clock", async () => {
+    Object.assign(tableData.rtp_cycles as object, { public_review_open_at: LAST_MONTH, public_review_close_at: "2099-04-01T01:00:00Z" });
+    tableData.workspaces = { time_zone: "America/Los_Angeles", home_country_code: "US" };
+
+    await renderPage();
+
+    expect(screen.getByText(/and close Mar 31, 2099, 6:00 PM PDT\./)).toBeTruthy();
+  });
+
   it("says NO DATES ARE PUBLISHED rather than guessing that review is closed", async () => {
     (tableData.rtp_cycles as Record<string, unknown>).public_review_open_at = null;
     (tableData.rtp_cycles as Record<string, unknown>).public_review_close_at = null;
@@ -995,6 +1004,15 @@ describe("public RTP document page: a resident can send a comment while review i
   function setCycle(fields: Record<string, unknown>) {
     Object.assign(tableData.rtp_cycles as Record<string, unknown>, fields);
   }
+
+  it("does not invite comments on a draft during its planned review dates", async () => {
+    setCycle({ status: "draft" });
+    tableData.engagement_campaigns = [campaign()];
+    await renderPage();
+    expect(screen.queryByText("Public review is open")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Send a comment" })).toBeNull();
+    expect(screen.getByText("This plan is still a draft")).toBeTruthy();
+  });
 
   it("links the live campaign's page from the open review box", async () => {
     tableData.engagement_campaigns = [campaign()];

@@ -24,7 +24,7 @@ const forms: Array<[string, (calendar: WorkspaceCalendar) => ReactElement, strin
   ["a program", (calendar) => (
     <ProgramDetailControls
       program={{
-        id: ID, title: "2027 RTIP", summary: null, status: "draft", program_type: "rtip", cycle_name: "2027", project_id: null, sponsor_agency: null,
+        id: ID, title: "2027 RTIP", summary: null, status: "draft", program_type: "rtip", cycle_name: "2027", project_id: null, sponsor_agency: null, funding_classification: null, owner_label: null, cadence_label: null,
         fiscal_year_start: 2027, fiscal_year_end: 2032, nomination_due_at: STORED, adoption_target_at: null,
       }}
       projects={[]} projectsUnreadable={false} plans={[]} reports={[]} engagementCampaigns={[]} linksUnreadable={false} calendar={calendar}
@@ -43,7 +43,7 @@ const forms: Array<[string, (calendar: WorkspaceCalendar) => ReactElement, strin
   ["an award", (calendar) => (
     <AwardDetailsEditor
       award={{
-        id: ID, updated_at: STORED, title: "Ridge", awarded_amount: 1, match_amount: 0, match_posture: "partial", obligation_due_at: STORED,
+        id: ID, title: "Ridge", awarded_amount: 1, match_amount: 0, match_posture: "partial", obligation_due_at: STORED,
         spending_status: "active", risk_flag: "none", notes: null,
       }}
       calendar={calendar}

@@ -55,7 +55,7 @@ const authGetUserMock = vi.fn();
 const loadCurrentWorkspaceMembershipMock = vi.fn();
 
 const rtpCyclesOrderMock = vi.fn();
-const rtpCyclesEqMock = vi.fn(() => ({ order: rtpCyclesOrderMock }));
+const rtpCyclesEqMock = vi.fn(paged(rtpCyclesOrderMock));
 const rtpCyclesSelectMock = vi.fn(() => ({ eq: rtpCyclesEqMock }));
 
 const projectRtpLinksInMock = vi.fn();
@@ -68,12 +68,12 @@ const newestFilesMock = vi.fn();
 const newestFilesInMock = vi.fn((..._filter: unknown[]) => newestFilesQuery);
 const newestFilesQuery = {
   in: newestFilesInMock,
-  order: () => newestFilesQuery,
-  limit: () => newestFilesQuery,
+  order: vi.fn().mockReturnThis(),
+  limit: vi.fn().mockReturnThis(),
   range: async (from: number) => (from === 0 ? newestFilesMock() : { data: [], error: null }),
 };
 const reportsSelectMock = vi.fn((columns?: string) =>
-  columns?.startsWith("id, report_artifacts") ? newestFilesQuery : { in: reportsInMock });
+  columns?.includes("report_artifacts!") ? newestFilesQuery : { in: reportsInMock });
 
 const fundingProfilesInMock = vi.fn();
 const fundingProfilesSelectMock = vi.fn(() => ({ in: paged(fundingProfilesInMock) }));
@@ -157,6 +157,10 @@ const fromMock = vi.fn((table: string) => {
   if (table === "workspaces") {
     return { select: () => ({ eq: () => ({ maybeSingle: workspaceMaybeSingleMock }) }) };
   }
+  if (table === "engagement_campaigns") {
+    const none = { in: () => none, eq: () => none, order: () => none, range: async () => ({ data: [], error: null }) };
+    return { select: () => none };
+  }
   if (table === "rtp_extraction_candidates") {
     return { select: transcriptionCandidatesSelectMock };
   }
@@ -196,7 +200,7 @@ vi.mock("@/components/ui/state-block", () => ({
       <p>{description}</p>
     </div>
   ),
-  StateBlock: ({ title }: { title: string }) => <div role="alert">{title}</div>,
+  StateBlock: ({ title, description }: { title: string; description: string }) => <div role="alert">{title}<p>{description}</p></div>,
 }));
 
 vi.mock("@/components/rtp/rtp-cycle-creator", () => ({
@@ -468,6 +472,20 @@ describe("RtpPage", () => {
     expect(screen.getByRole("button", { name: "Update 2 board packets" })).toBeInTheDocument();
   });
 
+  it("starts the packet check while linked funding is still pending", async () => {
+    reportsOrderMock.mockResolvedValue({ data: [packet("rtp-1", "2026-04-14T07:00:00.000Z")], error: null });
+    let release!: () => void;
+    fundingProfilesInMock.mockReturnValueOnce(new Promise((resolve) => {
+      release = () => resolve({ data: [], error: null });
+    }));
+    const page = renderPage();
+    await vi.waitFor(() => expect(fundingProfilesInMock).toHaveBeenCalled());
+    const started = reportSectionsInMock.mock.calls.length;
+    release();
+    await page;
+    expect(started).toBe(1);
+  });
+
   it("does not reset a layout it could not read", async () => {
     plansNeedingPackets();
     reportSectionsInMock.mockResolvedValue({ data: null, error: { message: "permission denied for table report_sections" } });
@@ -569,7 +587,7 @@ describe("RtpPage", () => {
     const owner = await renderPage();
     expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Set the time zone" })).toHaveAttribute("href", "/workspace#workspace-time-zone");
-    expect(screen.getByText("Made April 14, 2026 at 07:00 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("Made Apr 14, 2026, 7:00 AM UTC")).toBeInTheDocument();
     owner.unmount();
 
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
@@ -601,7 +619,7 @@ describe("RtpPage", () => {
     });
     const dated = await renderPage();
     expect(screen.getByText("October 1, 2026")).toBeInTheDocument();
-    expect(screen.getByText("May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("May 1, 2026, 9:00 AM PDT to Jun 15, 2026, 11:00 PM PDT")).toBeInTheDocument();
     dated.unmount();
 
     rtpCyclesOrderMock.mockResolvedValue({ data: [plan("b", "Two", "draft")], error: null });
@@ -668,21 +686,15 @@ describe("RtpPage", () => {
   });
 
   it("counts a linked project's saved comparison from its report's newest file", async () => {
-    reportsOrderMock.mockResolvedValue({
-      data: [{
-        id: "report-project-1", project_id: "project-1", title: "Corridor comparison",
-        updated_at: "2026-04-14T18:00:00.000Z", generated_at: "2026-04-14T18:00:00.000Z", latest_artifact_kind: "html",
-      }],
-      error: null,
-    });
     newestFilesMock.mockResolvedValue({
       data: [{
-        id: "report-project-1",
+        id: "report-project-1", project_id: "project-1", title: "Corridor comparison",
+        updated_at: "2026-04-14T18:00:00.000Z",
         report_artifacts: [{
           generated_at: "2026-04-14T18:00:00.000Z",
-          sourceContext: JSON.stringify({ scenarioSetLinks: [{ comparisonSnapshots: [
+          scenarioSetLinks: [{ comparisonSnapshots: [
             { status: "ready", indicatorDeltaCount: 3, updatedAt: "2026-04-14T17:30:00.000Z" },
-          ] }] }),
+          ] }],
         }],
       }],
       error: null,
@@ -690,10 +702,21 @@ describe("RtpPage", () => {
 
     await renderPage();
 
+    expect(newestFilesInMock).toHaveBeenCalledWith("project_id", ["project-1"]);
+    expect(reportsSelectMock).toHaveBeenCalledWith(expect.stringContaining("scenarioSetLinks:metadata_json->sourceContext->scenarioSetLinks"));
+    const child = { referencedTable: "report_artifacts" };
+    expect(newestFilesQuery.order.mock.calls.slice(0, 2)).toEqual([
+      ["generated_at", { ...child, ascending: false }], ["id", { ...child, ascending: false }],
+    ]);
+    expect(newestFilesQuery.limit).toHaveBeenCalledWith(1, child);
     expect(screen.getByText(/1 linked project has a saved comparison\./)).toBeInTheDocument();
-    expect(newestFilesInMock).toHaveBeenCalledWith("id", ["report-project-1"]);
-    // No request names the stored column whole, which also holds the report document.
-    for (const [columns] of reportsSelectMock.mock.calls) expect(columns).not.toMatch(/metadata_json(?!->sourceContext::text)/);
+  });
+
+  it("keeps the report read and discloses a failed comparison separately", async () => {
+    newestFilesMock.mockResolvedValue({ data: null, error: { message: "permission denied" } });
+    await renderPage();
+    expect(reportsInMock).toHaveBeenCalledWith("project_id", ["project-1"]);
+    expect(screen.getByText(/the generated report artifacts/)).toBeInTheDocument();
   });
 
   it("calls a packet out of date when a chapter changed, though the plan's own row did not move", async () => {
@@ -704,14 +727,14 @@ describe("RtpPage", () => {
     }] };
     savedChapters = [{ ...planTables.rtp_cycle_chapters[0], content_markdown: "Old text.", updated_at: "2026-04-14T05:00:00.000Z" }];
     const changed = await renderPage();
-    expect(screen.getByText(/^Out of date\. Made April 14, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/^Out of date\. Made Apr 14, 2026/)).toBeInTheDocument();
     changed.unmount();
 
     // A read that failed cannot say the packet is up to date, and says so.
     planTables = {};
     planReadErrors = { rtp_cycle_chapters: "permission denied" };
     await renderPage();
-    expect(screen.getByText(/^Made April 14, 2026 .* Could not be compared with the plan\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Made Apr 14, 2026, .* Could not be compared with the plan\.$/)).toBeInTheDocument();
     expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
@@ -737,7 +760,7 @@ describe("RtpPage", () => {
     const packetLink = screen.getByRole("link", { name: /Open board packet/i });
     expect(packetLink).toHaveAttribute("href", "/reports/report-1#packet-release-review");
     // 07:00 UTC is midnight in the workspace, and the time names its zone.
-    expect(screen.getByText("Made April 14, 2026 at 00:00 (America/Los_Angeles)")).toBeInTheDocument();
-    expect(screen.getByText("Updated April 13, 2026 at 23:30 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("Made Apr 14, 2026, 12:00 AM PDT")).toBeInTheDocument();
+    expect(screen.getByText("Updated Apr 13, 2026, 11:30 PM PDT")).toBeInTheDocument();
   });
 });

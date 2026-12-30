@@ -59,7 +59,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const show = () => render(<SurveyReviewQueue campaignId="campaign" calendar={CALENDAR} />);
 const cards = () => screen.getAllByRole("article");
-const card = (day: number) => screen.getByRole("heading", { name: new RegExp(`October ${day}, 2026`) }).closest("article") as HTMLElement;
+const card = (day: number) => screen.getByRole("heading", { name: new RegExp(`Oct ${day}, 2026`) }).closest("article") as HTMLElement;
 
 describe("survey response review", () => {
   it("opens on the responses still waiting, in words a person can read", async () => {
@@ -67,7 +67,7 @@ describe("survey response review", () => {
     await screen.findByRole("heading", { name: "Survey responses: 3 waiting for review" });
     expect(cards()).toHaveLength(3);
     expect(screen.queryByText("Approved")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Response received October 11, 2026 at 16:00 (America/Chicago)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Response received Oct 11, 2026, 4:00 PM CDT" })).toBeInTheDocument();
     expect(within(card(13)).getByText("Flagged")).toBeInTheDocument();
     expect(screen.getAllByText("How do you travel?")).toHaveLength(3);
     expect(screen.getAllByText("Bus")).toHaveLength(3);
@@ -113,14 +113,44 @@ describe("survey response review", () => {
     await screen.findByRole("heading", { name: /3 waiting/ });
     const first = within(card(11));
     fireEvent.click(first.getByRole("button", { name: "Review this response" }));
+    expect(first.getByLabelText("Review reason")).toHaveFocus();
     expect(first.getByRole("button", { name: "Approve" })).toBeDisabled();
     fireEvent.click(first.getByRole("checkbox", { name: "Replace this answer" }));
     fireEvent.change(first.getByLabelText("Replacement for: How do you travel?"), { target: { value: "[Name removed]" } });
     fireEvent.change(first.getByLabelText("Review reason"), { target: { value: "Read in full" } });
     fireEvent.click(first.getByRole("button", { name: "Approve" }));
     await screen.findByRole("heading", { name: /2 waiting/ });
+    const result = screen.getByText("Response approved.");
+    expect(result).toHaveFocus();
+    expect(result.parentElement?.nextElementSibling).toBe(cards()[0]);
+    expect(cards()[0].querySelector("input,button,summary")).toHaveAttribute("type", "checkbox");
     expect(patches).toEqual([{ sessionId: uuid(1), expectedUpdatedAt: "2026-10-11T21:00:00.123456+00:00", status: "approved", reason: "Read in full", redactions: { [uuid(501)]: "[Name removed]" } }]);
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a reviewer in the next response when the list reloads slowly", async () => {
+    show();
+    await screen.findByRole("heading", { name: /3 waiting/ });
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (!init?.method) await slow;
+      return route(url, init);
+    }));
+    const first = within(card(11));
+    fireEvent.click(first.getByRole("button", { name: "Review this response" }));
+    fireEvent.change(first.getByLabelText("Review reason"), { target: { value: "Read in full" } });
+    fireEvent.click(first.getByRole("button", { name: "Approve" }));
+    // Said at once, not when the list comes back.
+    expect(await screen.findByText("Response approved.")).toHaveFocus();
+    fireEvent.click(within(card(13)).getByRole("button", { name: "Review this response" }));
+    const reason = within(card(13)).getByLabelText("Review reason");
+    reason.focus();
+    fireEvent.change(reason, { target: { value: "Half a sen" } });
+    release();
+    await screen.findByRole("heading", { name: /2 waiting/ });
+    expect(reason).toHaveFocus();
+    expect(reason).toHaveValue("Half a sen");
   });
 
   it("keeps the typed reason when a review is refused", async () => {
@@ -163,7 +193,7 @@ describe("survey response review", () => {
 
 describe("one reason for several survey responses", () => {
   const REASON = "Reason for the selected responses";
-  const pick = (day: number) => fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(`October ${day}, 2026`) }));
+  const pick = (day: number) => fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(`Oct ${day}, 2026`) }));
   const giveReason = (value: string) => fireEvent.change(screen.getByLabelText(REASON), { target: { value } });
 
   it("sends each waiting response's own version with the shared reason, and nothing without a reason", async () => {
@@ -188,8 +218,8 @@ describe("one reason for several survey responses", () => {
   it("puts the shared decision above the responses, and ticks one by its heading", async () => {
     show();
     await screen.findByRole("heading", { name: /3 waiting/ });
-    fireEvent.click(screen.getByText(/^Response received October 13, 2026/));
-    expect(screen.getByRole("checkbox", { name: /October 13/ })).toBeChecked();
+    fireEvent.click(screen.getByText(/^Response received Oct 13, 2026/));
+    expect(screen.getByRole("checkbox", { name: /Oct 13/ })).toBeChecked();
     for (const control of [screen.getByRole("button", { name: "Select all 3 on this page" }), screen.getByLabelText(REASON), screen.getByRole("button", { name: "Approve 1 selected" })]) {
       expect(control.compareDocumentPosition(cards()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
@@ -203,10 +233,10 @@ describe("one reason for several survey responses", () => {
     giveReason("Off topic");
     fireEvent.click(screen.getByRole("button", { name: "Withhold 3 selected" }));
     expect(await screen.findByRole("status")).toHaveTextContent("2 responses withheld. 1 not saved.");
-    expect(screen.getByRole("list", { name: "Responses not saved" })).toHaveTextContent("Response received October 13, 2026 at 16:00 (America/Chicago): It changed after you opened it.");
+    expect(screen.getByRole("list", { name: "Responses not saved" })).toHaveTextContent("Response received Oct 13, 2026, 4:00 PM CDT: It changed after you opened it.");
     await screen.findByRole("heading", { name: /1 waiting/ });
     expect(cards()).toHaveLength(1);
-    expect(screen.getByRole("checkbox", { name: /October 13/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Oct 13/ })).not.toBeChecked();
   });
 
   it("leaves out a response being reviewed on its own", async () => {
@@ -215,7 +245,7 @@ describe("one reason for several survey responses", () => {
     pick(11);
     pick(13);
     fireEvent.click(within(card(11)).getByRole("button", { name: "Review this response" }));
-    expect(screen.getByRole("checkbox", { name: /October 11/ })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /Oct 11/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Approve 1 selected" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Select all 2 on this page" }));
     giveReason("Read");

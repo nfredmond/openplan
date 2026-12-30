@@ -117,7 +117,7 @@ function publicPageCounts(snapshot: EngagementReviewSnapshot): Counts {
     sourceItemIds: row.source_item_ids as string[],
   }));
   const { unmount } = render(
-    <PublicEngagementPortal
+    <PublicEngagementPortal campaignTitle={{ text: "Main Street" }}
       mapFraming={resolvePortalMapFraming({})}
       shareToken="share-token-counts"
       acceptingSubmissions={false}

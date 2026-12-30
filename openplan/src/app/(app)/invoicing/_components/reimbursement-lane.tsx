@@ -1,5 +1,5 @@
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
-import { withAwardObligation } from "@/lib/projects/award-obligation";
+import { MILESTONE_AWARD_SELECT, withAwardObligation } from "@/lib/projects/award-obligation";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
@@ -35,6 +35,7 @@ import {
 } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { buildInvoicingHref, buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { buildFocusedInvoiceHref } from "@/lib/operations/grants-links";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
@@ -96,7 +97,7 @@ export async function ReimbursementLane({
   // caltrans_posture stays selected as the legacy read fallback for rows that
   // predate the reimbursement-profile backfill (20260727000009).
   const invoiceRegisterSelectLegacy =
-    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, updated_at, funding_awards(id, title)";
+    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, original_terms:funding_award_handoff_revisions!award_handoff_revision_id(sequence), applicable_terms:funding_award_handoff_revisions!handoff_applicable_revision_id(sequence), supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, updated_at, funding_awards(id, title)";
   const invoiceRegisterSelect = invoiceRegisterSelectLegacy.replace(
     "caltrans_posture,",
     "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, paid_date, rejection_reason, resubmits_invoice_id,"
@@ -227,8 +228,8 @@ export async function ReimbursementLane({
       substantiationAwardIds,
       (batch, from, to) =>
         supabase
-          .from("project_milestones")
-          .select("funding_award_id, milestone_type, status, funding_awards(obligated_on)")
+          .from("active_project_milestones")
+          .select(`funding_award_id, milestone_type, status, ${MILESTONE_AWARD_SELECT}`)
           .in("funding_award_id", batch)
           .order("id", { ascending: true })
           .range(from, to),
@@ -520,7 +521,7 @@ export async function ReimbursementLane({
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>
                       {invoice.project_id ? `Project ${projectNameById.get(invoice.project_id) ?? "name unavailable"}` : "Workspace-level record"}
-                      {invoice.due_date ? ` · Due ${invoice.due_date}` : ""}
+                      {invoice.due_date ? ` · Due ${formatWorkDeadlineDate(invoice.due_date)}` : ""}
                     </span>
                     <span className="font-semibold text-foreground">{registerFigures([invoice], "unsettled", workspaceFundingAwards)}</span>
                   </div>
@@ -795,11 +796,11 @@ export async function ReimbursementLane({
                   )}
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/50 pt-3 text-xs text-muted-foreground">
                     {invoice.period_start || invoice.period_end ? (
-                      <span>Period {invoice.period_start ?? "start not recorded"} to {invoice.period_end ?? "end not recorded"}</span>
+                      <span>Period {formatWorkDeadlineDate(invoice.period_start) ?? "start not recorded"} to {formatWorkDeadlineDate(invoice.period_end) ?? "end not recorded"}</span>
                     ) : null}
-                    {invoice.invoice_date ? <span>Invoice date {invoice.invoice_date}</span> : null}
-                    {invoice.due_date ? <span>Due {invoice.due_date}</span> : null}
-                    {invoice.status === "paid" ? <span>Paid {invoice.paid_date ?? "date not recorded"}</span> : null}
+                    {invoice.invoice_date ? <span>Invoice date {formatWorkDeadlineDate(invoice.invoice_date)}</span> : null}
+                    {invoice.due_date ? <span>Due {formatWorkDeadlineDate(invoice.due_date)}</span> : null}
+                    {invoice.status === "paid" ? <span>Paid {formatWorkDeadlineDate(invoice.paid_date) ?? "date not recorded"}</span> : null}
                     {invoice.resubmits_invoice_id ? (
                       <span>Resubmits {invoiceNumberById.get(invoice.resubmits_invoice_id) ?? "a rejected request"}</span>
                     ) : null}
@@ -811,7 +812,7 @@ export async function ReimbursementLane({
                       <StatusBadge tone={toneForSubstantiationReadiness(awardSubstantiationSummary.readiness)}>
                         {substantiationReadinessLabel(awardSubstantiationSummary.readiness)}
                       </StatusBadge>
-                      <span className="text-xs text-muted-foreground">{describeAwardSubstantiation(awardSubstantiationSummary)}</span>
+                      <span className="text-xs text-muted-foreground">{describeAwardSubstantiation(awardSubstantiationSummary, calendar.timeZone)}</span>
                       {substantiationProjectId ? (
                         <Link href={`/projects/${substantiationProjectId}`} className="openplan-inline-label">
                           Open project milestones and submittals
@@ -860,6 +861,7 @@ export async function ReimbursementLane({
                     projectId={invoice.project_id}
                     isFocusedRow={isFocusedRow}
                     currentFundingAwardId={invoice.funding_award_id}
+                    hasRecordedTerms={Boolean(invoice.award_handoff_revision_id)}
                     requestStatus={invoice.status}
                     exactMatchFundingAwardId={exactMatchFundingAward?.id ?? null}
                     autoSelectExactMatch={isFocusedRow}

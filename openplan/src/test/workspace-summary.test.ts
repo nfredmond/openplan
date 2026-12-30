@@ -1,3 +1,4 @@
+import { comparableAwardFunding } from "@/lib/grants/award-handoff";
 import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
@@ -168,7 +169,7 @@ describe("workspace summary RTP funding review", () => {
       expect(preview.facts.join(" ")).toContain("could not be read in full");
       expect(chat).toContain("financial records could not be read in full");
       expect(funding.findings.join(" ")).toContain("financial records could not be read in full");
-      expect(JSON.stringify({ preview, funding, chat })).not.toMatch(/queue is (currently )?clear|no suggested next step|No project shows a funding gap/i);
+      expect(JSON.stringify({ preview, funding, chat })).not.toMatch(/queue is (currently )?clear|nothing needs attention|No project shows a funding gap/i);
     }
     expect(summary.headline).not.toBe("Workspace command queue is clear");
     if (count === 200) {
@@ -198,9 +199,9 @@ describe("workspace summary RTP funding review", () => {
     });
     expect(review?.needsAttention).toBe(value !== 0);
     expect(summary.counts.rtpFundingReviewPackets).toBe(value === 0 ? 0 : 1);
-    if (value === 0) expect(review?.label).toBe("Funding posture aligned");
+    if (value === 0) expect(review?.label).toBe("No funding gap");
     else {
-      expect(review?.label).toBe("Reimbursement availability unassessed");
+      expect(review?.label).toBe("Reimbursements not checked");
       expect(summary.nextCommand?.href).toBe("/grants#grants-awards-reimbursement");
       expect(summary.nextCommand?.detail).toMatch(/unassessed.*closeout/i);
     }
@@ -214,6 +215,24 @@ describe("workspace summary RTP funding review", () => {
     expect(detail(12345, 0)).toMatch(/^\$12,345 was/);
   });
 
+  it.each([{ currencies: ["USD"] }, { currencies: ["USD", "USD"] }, { currencies: ["USD", "CAD"] }])(
+    "does not infer why project coverage is unknown for $currencies awards", ({ currencies }) => {
+      const comparableFunding = comparableAwardFunding(currencies.map((currency_code, index) => ({
+        id: String(index), current_handoff_revision_id: "rev-" + index, latest_handoff_revision_id: "rev-" + index,
+        currency_code, awarded_amount: "500.00", match_amount: "0.00",
+      })));
+      expect(comparableFunding.versions).toHaveLength(currencies.length);
+      const review = parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: { comparableFunding } } });
+      expect(review).toEqual({ label: "Funding coverage unknown", needsAttention: true,
+        detail: "The packet does not establish whether the awards cover project costs." });
+    });
+
+  it("says a packet had no projects in plain words", () => {
+    expect(parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: {
+      linkedProjectCount: 0, outstandingReimbursementAmount: 0, uninvoicedAwardAmount: 0,
+    } } })?.detail).toBe("No projects were linked to the plan when this packet was generated.");
+  });
+
   it("does not call stored funding aligned when a linked project had no funding need set", () => {
     const stored = (fundedProjectCount: number) => parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: {
       linkedProjectCount: 3, fundedProjectCount, gapProjectCount: 0, likelyCoveredProjectCount: 0,
@@ -225,7 +244,7 @@ describe("workspace summary RTP funding review", () => {
       needsAttention: false,
     });
     expect(stored(2)?.detail).toContain("1 linked project had no funding need set");
-    expect(stored(3)?.label).toBe("Funding posture aligned");
+    expect(stored(3)?.label).toBe("No funding gap");
   });
 
   it("counts current RTP packets that still need funding-backed release review", () => {
@@ -574,6 +593,7 @@ describe("workspace summary RTP funding review", () => {
       (item) => item.key === "review-comparison-backed-reports"
     );
 
+    expect(comparisonCommand?.badges).toContainEqual(expect.objectContaining({ label: "With comparisons" }));
     expect(comparisonCommand?.detail).toContain(
       "saved comparison context that can support grant planning language or prioritization framing"
     );

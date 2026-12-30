@@ -32,7 +32,7 @@ export const PUBLIC_COMMENT_CAMPAIGN_COLUMNS =
   "title, workspace_id, rtp_cycle_id, rtp_cycle_chapter_id, status, share_token, " +
   "allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at";
 
-type CampaignRow = {
+export type CampaignRow = {
   title: string | null;
   workspace_id: string | null;
   rtp_cycle_id: string | null;

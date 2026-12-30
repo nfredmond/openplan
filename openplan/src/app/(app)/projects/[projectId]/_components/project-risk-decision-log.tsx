@@ -8,7 +8,7 @@ import {
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
 import { RecordEditControl } from "@/components/projects/record-edit-control";
 import { DecisionOutcomeControl } from "@/components/projects/decision-outcome-control";
-import { dateTimeInputOf, todayIn, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { dateTimeInputOf, isDateOnly, todayIn, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   fmtDateTime,
@@ -329,7 +329,7 @@ export function ProjectRiskAndDecisionLog({
                       recordType="meeting"
                       values={{
                         title: meeting.title,
-                        meetingAt: dateTimeInputOf(meeting.meeting_at, timeZone),
+                        meetingAt: isDateOnly(meeting.meeting_at) ? meeting.meeting_at : dateTimeInputOf(meeting.meeting_at, timeZone),
                         attendeesSummary: meeting.attendees_summary,
                         notes: meeting.notes,
                       }}

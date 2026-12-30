@@ -2,7 +2,7 @@ import {
   resolveTransitMethod,
   transitComparabilityRefusal,
 } from "@/lib/data-sources/transit/method";
-import { crashEvidenceState } from "@/lib/analysis/estimated-source";
+import { crashEvidenceState, sourceName } from "@/lib/analysis/estimated-source";
 import { absentFigureLabel, presentRunMetrics } from "@/lib/analysis/run-evidence";
 
 export type MetricDelta = {
@@ -26,7 +26,7 @@ export type MetricDelta = {
    * nothing, because a reader has no way to tell the two apart.
    */
   incomparable: boolean;
-  /** Why, in one sentence a planner can act on. Null when comparable. */
+  /** One sentence per reason. Null when comparable. */
   incomparableReason: string | null;
 };
 
@@ -150,7 +150,7 @@ const CRASH_METRICS = new Set(["totalFatalCrashes", "safetyScore", "overallScore
 function crashCoverage(metrics: MetricsRecord) {
   const snapshot = (metrics.sourceSnapshots as MetricsRecord | undefined)?.crashes as MetricsRecord | undefined;
   const quality = metrics.dataQuality as MetricsRecord | undefined;
-  const source = typeof snapshot?.source === "string" ? snapshot.source.trim() : "";
+  const source = sourceName(snapshot?.source) ?? "";
   const severity = snapshot?.severityCompleteness;
   const scope = severity === "kabco_full" ? "all severities" : severity === "fatal_injury_only"
     ? "fatal and injury" : severity === "fatal_only" ? "fatal only" : null;
@@ -168,47 +168,49 @@ function crashCoverage(metrics: MetricsRecord) {
     : `${unclassified === 1 ? "1 crash has" : `${unclassified} crashes have`} no severity` +
       (!possiblyFatal ? "" : possiblyFatal < unclassified ? `, ${possiblyFatal} could be fatal` : " and could be fatal");
   // Why the read cannot stand for every crash of any severity.
-  const readGap = quality?.crashDataAvailable === false ? "no crash data was available"
-    : snapshot?.truncated === true || quality?.crashDataComplete === false ? "not every crash record was read"
-    : skipped ? `crash year ${skipped - 1} is missing`
-    : typeof through === "string" && lastYear && through < lastYear + "-12-31" ? `crash records stop at ${through}`
-    : null;
-  const unrecorded = !source || ["unknown", "source-unavailable", "out-of-coverage"].includes(source) ? "no crash source recorded"
+  const gaps: string[] = [];
+  if (quality?.crashDataAvailable === false) gaps.push("no crash data was available");
+  else if (snapshot?.truncated === true || quality?.crashDataComplete === false) gaps.push("not every crash record was read");
+  if (skipped) gaps.push(`crash year ${skipped - 1} is missing`);
+  if (typeof through === "string" && lastYear && through < lastYear + "-12-31") gaps.push(`crash records stop at ${through}`);
+  const unrecorded = !source ? "no crash source recorded"
     : !scope ? "crash severities covered not recorded"
     : !years.length ? "crash years not recorded"
-    : snapshot?.truncated !== false ? "not recorded whether every crash was read"
+    : typeof snapshot?.truncated !== "boolean" ? "not recorded whether every crash was read"
     : null;
-  const label = typeof snapshot?.label === "string" && snapshot.label.trim() ? snapshot.label : source;
+  const label = sourceName(snapshot?.label) ?? source;
   // A completed extract says what was read, never that every crash was reported.
-  const status = estimated ? "estimated from area" : readGap ?? severityGap ?? (unrecorded ? "coverage unknown" : "complete read");
+  const status = estimated ? "estimated from area" : gaps[0] ?? severityGap ?? (unrecorded ? "coverage unknown" : "complete read");
+  if (unrecorded) gaps.push(unrecorded);
+  const allGaps = severityGap ? [...gaps, severityGap] : gaps;
   return {
-    source, severity, years: years.join(", "), estimated, gap: readGap ?? severityGap ?? unrecorded,
+    source, severity: scope, years: years.join(", "), estimated, gap: allGaps,
     // A crash with no severity still leaves the fatal count whole when the source says nobody died in it.
-    fatalGap: readGap ?? (possiblyFatal === 0 ? null : severityGap) ?? unrecorded,
+    fatalGap: possiblyFatal === 0 ? gaps : allGaps,
     description: [label || "Source unknown", years.join(", ") || "years unknown", scope, status].filter(Boolean).join(" · "),
   };
-}
-
-/** One short line saying which run falls short, and how. */
-function crashGapReason(what: string, current: string | null, baseline: string | null): string | null {
-  if (current === baseline) return current && `${what} not compared. Both runs: ${current}.`;
-  return `${what} not compared. ${[current && `This run: ${current}.`, baseline && `Baseline: ${baseline}.`].filter(Boolean).join(" ")}`;
 }
 
 export function compareCrashCoverage(currentMetrics: MetricsRecord, baselineMetrics: MetricsRecord) {
   const current = crashCoverage(currentMetrics);
   const baseline = crashCoverage(baselineMetrics);
-  const refusal = (what: string, currentGap: string | null, baselineGap: string | null) => current.estimated || baseline.estimated
-    ? "Crash figures not compared: " + (current.estimated && baseline.estimated ? "both runs estimated them from area."
-      : (current.estimated ? "this run" : "the baseline") + " estimated its crash figures from area and the other run does not say it did.")
-    : currentGap || baselineGap ? crashGapReason(what, currentGap, baselineGap)
-    : current.source !== baseline.source ? "The runs use different crash sources."
-    : current.years !== baseline.years ? "The runs cover different crash years."
-    : current.severity !== baseline.severity ? "The crash sources cover different severities." : null;
-  const fatalReason = refusal("Crash counts", current.fatalGap, baseline.fatalGap);
+  const differences = [
+    current.source && baseline.source && current.source !== baseline.source && "The runs use different crash sources.",
+    current.years && baseline.years && current.years !== baseline.years && "The runs cover different crash years.",
+    current.severity && baseline.severity && current.severity !== baseline.severity && "The crash sources cover different severities.",
+    current.estimated && baseline.estimated ? "Both runs estimated crashes from area."
+      : current.estimated ? "This run estimated crashes from area."
+      : baseline.estimated ? "The baseline estimated its crash figures from area." : null,
+  ];
+  const refusal = (a: string[], b: string[]) => [
+    ...differences,
+    ...a.map(gap => `${b.includes(gap) ? "Both runs" : "This run"}: ${gap}.`),
+    ...b.filter(gap => !a.includes(gap)).map(gap => `Baseline: ${gap}.`),
+  ].filter(Boolean).join(" ") || null;
   return {
-    current: current.description, baseline: baseline.description, fatalReason,
-    reason: refusal(fatalReason ? "Crash counts" : "Safety score", current.gap, baseline.gap),
+    current: current.description, baseline: baseline.description,
+    fatalReason: refusal(current.fatalGap, baseline.fatalGap),
+    reason: refusal(current.gap, baseline.gap),
   };
 }
 
@@ -220,10 +222,55 @@ function readMetric(metrics: MetricsRecord, key: string): { value: number | null
   return { value, label: value === null ? absentFigureLabel(metrics, key) : `${value}` };
 }
 
+// Compare the saved footprint exactly. A different first vertex, winding,
+// hole order or multipart order does not change the area. Never round a point.
+function ringKey(ring: unknown): string | null {
+  if (!Array.isArray(ring) || ring.length < 4) return null;
+  const points: string[] = [];
+  for (const point of ring) {
+    if (!Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null;
+    const key = `${point[0]},${point[1]}`;
+    if (points.at(-1) !== key) points.push(key);
+  }
+  if (points.pop() !== points[0] || points.length < 3) return null;
+  const start = points.reduce((best, point, i) => point < points[best] ? i : best, 0);
+  const rotated = points.slice(start).concat(points.slice(0, start));
+  const tail = rotated.slice(1);
+  return rotated[0] + "|" + [tail.join("|"), tail.reverse().join("|")].sort()[0];
+}
+
+function areaKey(value: unknown) {
+  const shape = value as { type?: string; coordinates?: unknown } | null;
+  const parts = shape?.type === "Polygon" ? [shape.coordinates]
+    : shape?.type === "MultiPolygon" ? shape.coordinates : null;
+  if (!Array.isArray(parts) || !parts.length) return null;
+  const polygons: string[] = [];
+  for (const polygon of parts) {
+    if (!Array.isArray(polygon) || !polygon.length) return null;
+    const [outer, ...holes] = polygon.map(ringKey);
+    if (!outer || holes.includes(null)) return null;
+    polygons.push([outer, ...holes.sort()].join("/"));
+  }
+  return polygons.sort().join(";");
+}
+
+export function studyAreaRefusal(current: unknown, baseline: unknown): string | null {
+  const a = areaKey(current);
+  const b = areaKey(baseline);
+  if (!a || !b) return "Cannot tell whether the study areas match. A saved boundary is missing or incomplete.";
+  return a === b ? null : "The study areas differ.";
+}
+
 export function buildMetricDeltas(
   currentStored: MetricsRecord,
-  baselineStored: MetricsRecord
+  baselineStored: MetricsRecord,
+  areaRefusal: string | null = null
 ): MetricDelta[] {
+  return buildMetricComparison(currentStored, baselineStored, areaRefusal).deltas;
+}
+
+/** Keep the same ordered reasons on the card, above the table and in exports. */
+export function buildMetricComparison(currentStored: MetricsRecord, baselineStored: MetricsRecord, areaRefusal: string | null) {
   const currentMetrics = presentRunMetrics(currentStored);
   const baselineMetrics = presentRunMetrics(baselineStored);
   // Read once per comparison rather than once per metric: both runs record their
@@ -235,17 +282,20 @@ export function buildMetricDeltas(
   const censusRefusal = censusAreaRefusal(currentMetrics, baselineMetrics);
   const crash = compareCrashCoverage(currentMetrics, baselineMetrics);
 
-  return COMPARISON_METRICS.map(({ key, label }) => {
+  const used = new Set<string>();
+  const deltas = COMPARISON_METRICS.map(({ key, label }) => {
     const { value: current, label: currentLabel } = readMetric(currentMetrics, key);
     const { value: baseline, label: baselineLabel } = readMetric(baselineMetrics, key);
     // A score that carries both kinds of figure can be refused for both reasons,
     // and the reader is owed each one.
     const reasons = [
-      transitRefusal !== null && TRANSIT_SENSITIVE_METRIC_KEYS.has(key) ? transitRefusal : null,
-      censusRefusal !== null && CENSUS_SENSITIVE_METRIC_KEYS.has(key) ? censusRefusal : null,
+      areaRefusal,
       CRASH_METRICS.has(key) && [currentMetrics[key], baselineMetrics[key]].some(value => asNumber(value) !== null)
         ? key === "totalFatalCrashes" ? crash.fatalReason : crash.reason : null,
+      TRANSIT_SENSITIVE_METRIC_KEYS.has(key) ? transitRefusal : null,
+      CENSUS_SENSITIVE_METRIC_KEYS.has(key) ? censusRefusal : null,
     ].filter((reason): reason is string => reason !== null);
+    for (const reason of reasons) used.add(reason);
     const incomparableReason = reasons.length > 0 ? reasons.join(" ") : null;
 
     if (current === null || baseline === null || incomparableReason !== null) {
@@ -279,6 +329,12 @@ export function buildMetricDeltas(
       incomparableReason: null,
     } satisfies MetricDelta;
   });
+
+  // The safety refusal also covers every reason for withholding a fatal count.
+  const crashReason = crash.reason && used.has(crash.reason) ? crash.reason : crash.fatalReason;
+  const refusal = [areaRefusal, crashReason, transitRefusal, censusRefusal]
+    .filter(reason => reason && used.has(reason)).join(" ") || null;
+  return { deltas, refusal, crashCoverage: crash };
 }
 
 /**

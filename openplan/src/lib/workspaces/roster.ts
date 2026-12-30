@@ -23,7 +23,7 @@
  * you see", and this module refuses to say that when it does not know it.
  */
 
-import { inBatches, readEveryPage } from "@/lib/supabase/paged-read";
+import { inBatches, readEveryPage, type PagedReadPage } from "@/lib/supabase/paged-read";
 
 /** The departed-member sentence, shared so every surface says the same thing. */
 export const DEPARTED_ASSIGNEE_SENTENCE = "Unassigned, previously a member";
@@ -66,6 +66,7 @@ type RosterQuery = {
   maybeSingle(): PromiseLike<RosterReadResult>;
   order(column: string, options: { ascending: boolean }): RosterQuery;
   limit(count: number): PromiseLike<RosterReadResult>;
+  range(from: number, toInclusive: number): PromiseLike<RosterReadResult>;
 };
 
 export type RosterServiceClient = {
@@ -84,6 +85,11 @@ export type LoadWorkspaceRosterOptions = {
    * teammate link) pass `false` and get `email: null` throughout.
    */
   resolveEmails?: boolean;
+  /**
+   * Read the whole team, past the {@link WORKSPACE_ROSTER_LIMIT} a screen shows.
+   * For a caller that treats anyone not on the list as having left.
+   */
+  everyMember?: boolean;
 };
 
 export async function loadWorkspaceRoster(
@@ -115,22 +121,26 @@ export async function loadWorkspaceRoster(
     return { ok: false, reason: "caller_not_member", message: null };
   }
 
-  const { data: rows, error: rosterError } = await service
-    .from("workspace_members")
-    .select("user_id, role")
-    .eq("workspace_id", workspaceId)
-    .order("joined_at", { ascending: true })
-    .limit(WORKSPACE_ROSTER_LIMIT);
-
-  if (rosterError) {
+  const team = () => service.from("workspace_members").select("user_id, role").eq("workspace_id", workspaceId);
+  let memberRows: MemberRow[];
+  if (options.everyMember) {
+    const read = await readEveryPage<MemberRow, { message?: string | null }>((from, to) =>
+      team().order("user_id", { ascending: true }).range(from, to) as PromiseLike<PagedReadPage<MemberRow, { message?: string | null }>>,
+      { untilEnd: true });
+    if (!read.complete) return { ok: false, reason: "roster_read_failed", message: read.error?.message ?? null };
+    memberRows = read.rows;
+  } else {
+    const { data: rows, error: rosterError } = await team()
+      .order("joined_at", { ascending: true })
+      .limit(WORKSPACE_ROSTER_LIMIT);
     // Never degrade a failed read into an empty team.
-    return { ok: false, reason: "roster_read_failed", message: rosterError.message ?? null };
+    if (rosterError) return { ok: false, reason: "roster_read_failed", message: rosterError.message ?? null };
+    memberRows = (rows ?? []) as MemberRow[];
   }
 
-  const memberRows = (rows ?? []) as Array<{ user_id: string; role: string }>;
-
-  const members: RosterMember[] = await Promise.all(
-    memberRows.map(async (row) => {
+  const members: RosterMember[] = [];
+  for (const batch of inBatches(memberRows, EMAIL_LOOKUP_BATCH_SIZE)) members.push(...await Promise.all(
+    batch.map(async (row) => {
       let email: string | null = null;
       if (resolveEmails) {
         // A failed auth lookup yields a null email rather than failing the
@@ -144,10 +154,12 @@ export async function loadWorkspaceRoster(
       }
       return { userId: row.user_id, email, role: row.role };
     })
-  );
+  ));
 
   return { ok: true, members };
 }
+
+type MemberRow = { user_id: string; role: string };
 
 type MemberIdPage = { data: Array<{ user_id: string }> | null; error: { message: string } | null };
 

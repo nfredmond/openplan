@@ -1,8 +1,11 @@
 "use client";
+import { clearSuccessOnEdit, useEntryRefusal } from "@/components/ui/entry-refusal";
 
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { changedFields } from "@/lib/api/changed-fields";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,6 +87,16 @@ function emptyLine(): LineDraft {
     sourceTimeEntryIds: [],
     rateGap: null,
   };
+}
+
+/** Anything on this line that a planner typed, chose or pulled. */
+function isStarted(line: LineDraft) {
+  return Boolean(line.source || line.description.trim() || line.amount || line.unitAmount || line.quantity || line.unitLabel || line.deliverableId);
+}
+
+/** A line with nothing in it is left out of the save. */
+function isSent(line: LineDraft) {
+  return Boolean(line.description.trim() || line.amount || line.unitAmount || line.quantity || line.sourceTimeEntryIds.length > 0);
 }
 
 /** Quantity and rate together set the amount, so there is none to type. */
@@ -169,9 +182,18 @@ export function ClientInvoiceComposer({
   const [pullNotice, setPullNotice] = useState<string | null>(null);
   const [isPulling, setIsPulling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const refusal = useEntryRefusal();
   const [message, setMessage] = useState<string | null>(null);
   const [nteNotice, setNteNotice] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  // These stay in the form after a save, ready for the next invoice.
+  const reused = { clientId, engagementId, projectId, currencyCode, retentionPercent, paymentTerms };
+  const [savedReused, setSavedReused] = useState(reused);
+  useLeaveWarning(
+    [invoiceNumber, invoiceDate, periodStart, periodEnd, dueDate, notes].some((value) => value.trim()) ||
+      lineItems.some(isStarted) ||
+      Object.keys(changedFields(savedReused, reused)).length > 0
+  );
 
   const visibleEngagements = useMemo(
     () => engagements.filter((engagement) => !clientId || engagement.clientId === clientId),
@@ -318,9 +340,7 @@ export function ClientInvoiceComposer({
         };
       });
 
-      const kept = lineItems.filter(
-        (line) => line.source || line.description.trim() || line.amount || line.unitAmount || line.quantity || line.deliverableId
-      );
+      const kept = lineItems.filter(isStarted);
       const added = pulledLines.slice(0, 200 - kept.length);
       setLineItems([...kept, ...added]);
       const count = added.reduce((total, line) => total + line.sourceTimeEntryIds.length, 0);
@@ -335,16 +355,17 @@ export function ClientInvoiceComposer({
     }
   }
 
+  const activeLines = lineItems.filter(isSent);
+  const sentIndex = new Map(activeLines.map((line, index) => [line.key, index]));
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    refusal.clear();
     setMessage(null);
     setNteNotice(null);
 
     if (isPulling || isSaving || hasTimeProblem) return;
-    const activeLines = lineItems.filter(
-      (line) => line.description.trim() || line.amount || line.unitAmount || line.quantity || line.sourceTimeEntryIds.length > 0
-    );
     if (activeLines.length === 0) {
       setError("Add at least one line item before saving the invoice.");
       return;
@@ -409,12 +430,15 @@ export function ClientInvoiceComposer({
       const payload = (await response.json()) as {
         error?: string;
         details?: string;
+        problem?: string;
+        field?: string;
         timeLine?: number;
         nteWarning?: EngagementNteWarning;
         ntePositionSource?: { state: "complete" | "pending" | "unavailable" };
         nteNotCompared?: EngagementNteNotCompared;
       };
       if (!response.ok) {
+        if (payload.field && refusal.refuse(payload)) return;
         const stale = payload.timeLine === undefined ? null : activeLines[payload.timeLine];
         if (stale?.source) updateLine(stale.key, { staleTime: true });
         throw new Error(payload.details || payload.error || "Failed to save client invoice");
@@ -431,6 +455,7 @@ export function ClientInvoiceComposer({
         );
       }
 
+      setSavedReused(reused);
       setInvoiceNumber("");
       setInvoiceDate("");
       setPeriodStart("");
@@ -472,8 +497,8 @@ export function ClientInvoiceComposer({
             </div>
           </div>
 
-          <form className="mt-5" onSubmit={handleSubmit}>
-          <fieldset disabled={isPulling || isSaving} className="min-w-0 space-y-5">
+          <form className="mt-5" onSubmit={handleSubmit} {...refusal.pressed}>
+          <fieldset disabled={isPulling || isSaving} {...clearSuccessOnEdit(() => { setMessage(null); setNteNotice(null); })} className="min-w-0 space-y-5">
             <div className="grid gap-4 md:grid-cols-3">
               <div className="space-y-2">
                 <label htmlFor="client-invoice-client" className="text-sm font-medium">
@@ -481,6 +506,7 @@ export function ClientInvoiceComposer({
                 </label>
                 <select
                   id="client-invoice-client"
+                  name="clientId"
                   className="module-select"
                   value={clientId}
                   onChange={(event) => handleClientChange(event.target.value)}
@@ -500,6 +526,7 @@ export function ClientInvoiceComposer({
                 </label>
                 <select
                   id="client-invoice-engagement"
+                  name="engagementId"
                   className="module-select"
                   value={engagementId}
                   onChange={(event) => handleEngagementChange(event.target.value)}
@@ -518,6 +545,7 @@ export function ClientInvoiceComposer({
                 </label>
                 <select
                   id="client-invoice-project"
+                  name="projectId"
                   className="module-select"
                   value={projectId}
                   onChange={(event) => setProjectId(event.target.value)}
@@ -534,7 +562,7 @@ export function ClientInvoiceComposer({
 
             <div className="space-y-2">
               <label htmlFor="client-invoice-currency" className="text-sm font-medium">Invoice currency code</label>
-              <Input id="client-invoice-currency" value={currencyCode} onChange={event=>setCurrencyCode(event.target.value.trim().toUpperCase())} required maxLength={3} pattern="[A-Z]{3}" placeholder="Three-letter code from the agreement"/>
+              <Input id="client-invoice-currency" name="currencyCode" value={currencyCode} onChange={event=>setCurrencyCode(event.target.value.trim().toUpperCase())} required maxLength={3} pattern="[A-Z]{3}" placeholder="Three-letter code from the agreement"/>
               <p className="text-xs text-muted-foreground">State the currency agreed with the client. Amounts and rates are not converted. Previously issued invoices keep their original currency; correct them by voiding and reissuing.</p>
             </div>
             <div className="grid gap-4 md:grid-cols-3">
@@ -544,6 +572,7 @@ export function ClientInvoiceComposer({
                 </label>
                 <Input
                   id="client-invoice-number"
+                  name="invoiceNumber"
                   value={invoiceNumber}
                   onChange={(event) => setInvoiceNumber(event.target.value)}
                   placeholder="INV-2026-001"
@@ -554,13 +583,13 @@ export function ClientInvoiceComposer({
                 <label htmlFor="client-invoice-date" className="text-sm font-medium">
                   Invoice date
                 </label>
-                <Input id="client-invoice-date" type="date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} />
+                <Input id="client-invoice-date" name="invoiceDate" type="date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} />
               </div>
               <div className="space-y-2">
                 <label htmlFor="client-invoice-due-date" className="text-sm font-medium">
                   Due date
                 </label>
-                <Input id="client-invoice-due-date" type="date" min={invoiceDate || undefined} value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+                <Input id="client-invoice-due-date" name="dueDate" type="date" min={invoiceDate || undefined} value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
               </div>
             </div>
 
@@ -569,13 +598,13 @@ export function ClientInvoiceComposer({
                 <label htmlFor="client-invoice-period-start" className="text-sm font-medium">
                   Period start
                 </label>
-                <Input id="client-invoice-period-start" type="date" value={periodStart} onChange={(event) => { resetPull(); setPeriodStart(event.target.value); }} />
+                <Input id="client-invoice-period-start" name="periodStart" type="date" value={periodStart} onChange={(event) => { resetPull(); setPeriodStart(event.target.value); }} />
               </div>
               <div className="space-y-2">
                 <label htmlFor="client-invoice-period-end" className="text-sm font-medium">
                   Period end
                 </label>
-                <Input id="client-invoice-period-end" type="date" min={periodStart || undefined} value={periodEnd} onChange={(event) => { resetPull(); setPeriodEnd(event.target.value); }} />
+                <Input id="client-invoice-period-end" name="periodEnd" type="date" min={periodStart || undefined} value={periodEnd} onChange={(event) => { resetPull(); setPeriodEnd(event.target.value); }} />
               </div>
               <div className="space-y-2">
                 <label htmlFor="client-invoice-retention" className="text-sm font-medium">
@@ -583,6 +612,7 @@ export function ClientInvoiceComposer({
                 </label>
                 <Input
                   id="client-invoice-retention"
+                  name="retentionPercent"
                   type="number"
                   min="0"
                   max="100"
@@ -630,7 +660,7 @@ export function ClientInvoiceComposer({
                 </label>
               ) : null}
               {engagementId && !readyToPull ? (
-                <p className="text-xs text-muted-foreground">Enter both period dates to pull time, including the first and last day.</p>
+                <p className="text-xs text-muted-foreground">{periodStart && periodEnd && periodEnd < periodStart ? "The end date is before the start date." : "Enter both period dates to pull time, including the first and last day."}</p>
               ) : null}
               <div role="status" className="space-y-1 text-xs text-muted-foreground">
                 {pullNotice && <p>{pullNotice}</p>}
@@ -656,7 +686,9 @@ export function ClientInvoiceComposer({
               ) : null}
 
               <ul className="space-y-3">
-                {lineItems.map((line, index) => (
+                {lineItems.map((line, index) => {
+                  const sent = `lineItems.${sentIndex.get(line.key) ?? -1}`;
+                  return (
                   <li
                     key={line.key}
                     className={`space-y-2 border px-3 py-3 ${
@@ -675,6 +707,7 @@ export function ClientInvoiceComposer({
                         </label>
                         <Input
                           id={`line-description-${line.key}`}
+                          name={`${sent}.description`}
                           value={line.description}
                           onChange={(event) => updateLine(line.key, { description: event.target.value })}
                           placeholder="Task, deliverable, or labor line"
@@ -686,6 +719,7 @@ export function ClientInvoiceComposer({
                         </label>
                         <Input
                           id={`line-quantity-${line.key}`}
+                          name={`${sent}.quantity`}
                           type="number"
                           min="0"
                           step="0.01"
@@ -699,6 +733,7 @@ export function ClientInvoiceComposer({
                         </label>
                         <Input
                           id={`line-unit-amount-${line.key}`}
+                          name={`${sent}.unitAmount`}
                           type="text"
                           inputMode="decimal"
                           value={line.unitAmount}
@@ -711,6 +746,7 @@ export function ClientInvoiceComposer({
                         </label>
                         <Input
                           id={`line-amount-${line.key}`}
+                          name={`${sent}.amount`}
                           type="text"
                           inputMode="decimal"
                           readOnly={hasWorkedOutAmount(line)}
@@ -726,6 +762,7 @@ export function ClientInvoiceComposer({
                       <div className="flex flex-wrap items-center gap-2">
                         <select
                           aria-label={`Deliverable for line ${index + 1}`}
+                          name={`${sent}.deliverableId`}
                           className="module-select max-w-56"
                           value={shownDeliverableId(line)}
                           onChange={(event) => updateLine(line.key, { deliverableId: event.target.value })}
@@ -770,7 +807,8 @@ export function ClientInvoiceComposer({
                       </div>
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </div>
 
@@ -781,6 +819,7 @@ export function ClientInvoiceComposer({
                 </label>
                 <Input
                   id="client-invoice-terms"
+                  name="paymentTerms"
                   value={paymentTerms}
                   onChange={(event) => setPaymentTerms(event.target.value)}
                   placeholder="Net 30"
@@ -792,6 +831,7 @@ export function ClientInvoiceComposer({
                 </label>
                 <Textarea
                   id="client-invoice-notes"
+                  name="notes"
                   rows={2}
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}

@@ -11,7 +11,7 @@
  * decides what was read and what failed.
  */
 import Link from "next/link";
-import { Coins, ScrollText, Target } from "lucide-react";
+import { Coins, ScrollText } from "lucide-react";
 import { RtpFinancialLedgerEditor } from "@/components/rtp/rtp-financial-ledger-editor";
 import { RtpHorizonBandEditor } from "@/components/rtp/rtp-horizon-band-editor";
 import { RtpPerformanceMeasureEditor } from "@/components/rtp/rtp-performance-measure-editor";
@@ -47,6 +47,7 @@ export function RtpFinancialElementSection({
   measures,
   measuresReadFailed,
   canWrite,
+  basisEditor,
   lineTranscriptions,
   measureTranscriptions,
 }: {
@@ -59,6 +60,7 @@ export function RtpFinancialElementSection({
   measures: MeasureProp;
   measuresReadFailed: boolean;
   canWrite: boolean;
+  basisEditor?: React.ReactNode;
   lineTranscriptions: TranscriptionProp;
   measureTranscriptions: TranscriptionProp;
 }) {
@@ -123,9 +125,10 @@ export function RtpFinancialElementSection({
             </StatusBadge>
             <span className="text-xs text-muted-foreground">
               {constraint.dollarBasis === "year_of_expenditure"
-                ? "Year-of-expenditure dollars"
+                ? `Year-of-expenditure dollars at ${Number(((constraint.inflationRate ?? 0) * 100).toFixed(3))}% a year`
                 : "Constant dollars: no inflation rate recorded"}
             </span>
+            <span className="text-xs text-muted-foreground">Plan base year: {constraint.basisYear ?? "Not set"}</span>
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
             {describeRtpFiscalConstraint(constraint)}
@@ -134,14 +137,14 @@ export function RtpFinancialElementSection({
             <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
               {constraint.unresolvedProjects.map((item) => (
                 <li key={item.linkId}>
-                  {item.projectName ?? "An unnamed project"}:{" "}
-                  {item.reason === "unpriced" ? "no cost recorded" : "not assigned to a period"}
+                  {item.projectName ?? "An unnamed project"}: {item.detail}
                 </li>
               ))}
             </ul>
           ) : null}
         </div>
 
+        {canWrite ? basisEditor : null}
         <RtpFinancialTable bands={constraint.bands} audience="staff" />
 
         <RtpHorizonBandEditor
@@ -150,6 +153,7 @@ export function RtpFinancialElementSection({
           canWrite={canWrite}
         />
         <RtpFinancialLedgerEditor
+          planBasisYear={constraint.basisYear}
           rtpCycleId={rtpCycleId}
           bands={bands}
           lines={lines}
@@ -160,34 +164,20 @@ export function RtpFinancialElementSection({
     )}
   </article>
 
-  <article className="module-section-surface">
-    <div className="module-section-header">
-      <div className="module-section-heading">
-        <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Performance measures</h2>
-        <p className="module-section-description">
-          Baselines and targets, with the source each baseline came from.
-        </p>
-      </div>
-      <span className="flex h-11 w-11 items-center justify-center rounded-[0.6rem] border border-border/70 bg-muted/40 text-muted-foreground">
-        <Target className="h-5 w-5" />
-      </span>
-    </div>
-
-    {measuresReadFailed ? (
-      <StateBlock
-        tone="danger"
-        title="Performance measures unavailable"
-        description="This plan's performance measures could not be loaded, so none are listed. This is not a finding that the plan has none."
-      />
-    ) : (
-      <RtpPerformanceMeasureEditor
-        rtpCycleId={rtpCycleId}
-        measures={measures}
-        canWrite={canWrite}
-        transcriptions={measureTranscriptions}
-      />
-    )}
-  </article>
+  {measuresReadFailed ? (
+    <StateBlock
+      tone="danger"
+      title="Performance measures unavailable"
+      description="This plan's performance measures could not be loaded, so none are listed. This is not a finding that the plan has none."
+    />
+  ) : (
+    <RtpPerformanceMeasureEditor
+      rtpCycleId={rtpCycleId}
+      measures={measures}
+      canWrite={canWrite}
+      transcriptions={measureTranscriptions}
+    />
+  )}
 
     </>
   );

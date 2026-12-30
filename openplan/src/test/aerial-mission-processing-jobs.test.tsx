@@ -275,6 +275,35 @@ describe("aerial mission processing jobs are visible", () => {
   beforeEach(installMissionPageMocks);
   afterEach(restoreEnv);
 
+  it("puts Edit details beside the mission status", async () => {
+    const page = await renderMissionPage("map");
+    expect(page.querySelector("header")).toHaveTextContent("Edit details");
+  });
+
+  it("tells viewers what imagery is available without editing instructions", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: WORKSPACE_ID, role: "viewer" },
+    });
+    const page = await renderMissionPage("map");
+    expect(page).toHaveTextContent("No imagery is ready to attach to a report yet.");
+    expect(page).not.toHaveTextContent(/Edit details|Record at least|downstream|source-backed|Link the mission|Draw or attach/);
+  });
+
+  it("tells a viewer once that no area is drawn and offers no editing link", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: WORKSPACE_ID, role: "viewer" },
+    });
+    const tab = await renderMissionPage("plan");
+    expect(tab.querySelector('a[href*="/edit"]')).toBeNull();
+    expect(tab).toHaveTextContent("No mission area has been drawn yet.");
+    expect(tab).not.toHaveTextContent(/Draw area|No area drawn yet|Mission area required|Set the camera/i);
+  });
+
+  it("keeps the area link for an editor", async () => {
+    expect(await renderMissionPage("plan")).toHaveTextContent("Draw area");
+    expect(screen.getByRole("link", { name: "Draw area" })).toHaveAttribute("href", `/aerial/missions/${MISSION_ID}/edit`);
+  });
+
   it("shows a planned mission without a processing failure and dates the project summary on its clock", async () => {
     workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Denver", home_country_code: "US" }, error: null });
     const projectId = "44444444-4444-4444-8444-444444444444";
@@ -298,7 +327,7 @@ describe("aerial mission processing jobs are visible", () => {
     expect(text).not.toContain("ortho_preview");
     expect(text).toContain("0 ready · 1 mission");
     expect(text).not.toContain("No missions yet");
-    expect(text).toContain("December 28, 2026 at 18:18 (America/Denver)");
+    expect(text).toContain("Dec 28, 2026, 6:18 PM MST");
   });
 
   it("counts every package even when a mission has more than 1,000", async () => {

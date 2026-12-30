@@ -20,6 +20,7 @@ import {
   type PlanLinkType,
 } from "@/lib/plans/catalog";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const PLAN_TYPES = PLAN_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
 const PLAN_STATUSES = PLAN_STATUS_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -869,7 +870,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           message: saved.result.error?.message,
           code: saved.result.error?.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to update plan. Nothing was saved." }, { status: 500 });
+        return linkedRecordRefusal(saved.result.error) ?? NextResponse.json({ error: "Failed to update plan. Nothing was saved." }, { status: 500 });
       }
       if (writeMatchedNoRows(saved.result)) {
         audit.error("plan_update_matched_no_rows", { planId: plan.id, updatedFields });

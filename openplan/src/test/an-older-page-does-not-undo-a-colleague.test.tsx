@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { cloneElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CampaignAccessibilityEditor } from "@/components/engagement/campaign-accessibility-editor";
 import { EngagementCampaignControls } from "@/components/engagement/engagement-campaign-controls";
@@ -23,6 +23,7 @@ import { ScenarioEntryRegistry } from "@/components/scenarios/scenario-entry-reg
 import { ScenarioSetControls } from "@/components/scenarios/scenario-set-controls";
 import { resolvePortalMapFraming } from "@/lib/engagement/public-portal-data";
 import { EMPTY_PLACE_OF_RECORD } from "@/lib/geographies/place-of-record";
+import { mayHaveUnsavedWork } from "@/lib/ui/unsaved-work";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }) }));
@@ -73,8 +74,10 @@ afterEach(() => {
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 let typedIn: HTMLElement;
+let was: string;
 const type = (label: string | RegExp, value: string) => {
   typedIn = screen.getByLabelText(label);
+  was = (typedIn as HTMLInputElement).value;
   fireEvent.change(typedIn, { target: { value } });
 };
 
@@ -90,7 +93,7 @@ const plan = (
 const program = (
   <ProgramDetailControls
     program={{
-      id: ID, title: "2027 RTIP", summary: null, status: "draft", program_type: "rtip", cycle_name: "2027", project_id: null, sponsor_agency: null,
+      id: ID, title: "2027 RTIP", summary: null, status: "draft", program_type: "rtip", cycle_name: "2027", project_id: null, sponsor_agency: null, funding_classification: "formula", owner_label: null, cadence_label: "Biennial",
       fiscal_year_start: 2027, fiscal_year_end: 2032, nomination_due_at: null, adoption_target_at: null,
     }}
     projects={[]} projectsUnreadable={false} plans={[]} reports={[]} engagementCampaigns={[]} linksUnreadable={false} calendar={null}
@@ -132,7 +135,7 @@ const accessibility = (
 );
 const planDetails = (
   <RtpCycleDetailsEditor
-    rtpCycleId={ID} initialTitle="2050 plan" initialGeographyLabel="Countywide" initialHorizonStartYear={2025} initialHorizonEndYear={2050}
+    rtpCycleId={ID} initialTitle="2050 plan" initialGeographyLabel="Countywide" initialHorizonStartYear={2025} initialHorizonEndYear={2050} initialFinancialBasisYear={null} initialAnnualInflationRate={null}
     initialAdoptionTargetDate="2026-10-01" initialPublicReviewOpenAt="2026-05-01T15:00:37+00:00" initialPublicReviewCloseAt={null}
     initialSummary="Saved summary" initialAnchorLatitude={39.2} initialAnchorLongitude={-121} calendar={null}
   />
@@ -205,12 +208,60 @@ it("lets the period totals and Add a line wrap together in a narrow card", () =>
   expect(row).toHaveClass("flex-wrap", "[overflow-wrap:anywhere]");
 });
 
+it("shows an empty side of a period as missing and a zero line as zero", () => {
+  render(<RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[{ ...LINE, amount: "0" }]} canWrite />);
+  expect(screen.getByText("Revenue as entered").parentElement).toHaveTextContent("$0");
+  expect(screen.getByText("Costs as entered").parentElement).toHaveTextContent("Not recorded");
+});
+
+it("names the price year to use only when the plan has one", () => {
+  const view = render(moneyLine);
+  press("Add a line");
+  const year = () => screen.getByLabelText(/^Base year of this amount/);
+  expect(year()).not.toHaveAttribute("placeholder", "Leave blank to use the plan's base year");
+  view.rerender(<RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[LINE]} canWrite planBasisYear={2025} />);
+  expect(year().getAttribute("placeholder")).toContain("2025");
+});
+
+it("marks the base year and keeps the line on an invalid year", () => {
+  render(moneyLine);
+  press("Add a line");
+  type("Source or cost name", "Local tax");
+  type("Amount (US dollars)", "12.34");
+  const year = screen.getByLabelText(/^Base year of this amount/);
+  fireEvent.change(year, { target: { value: "1200" } });
+  press("Add line");
+  expect(year).toHaveFocus();
+  expect(year).toHaveAttribute("aria-invalid", "true");
+  expect(year).toHaveAccessibleDescription(/1900.*2200/);
+  expect(screen.getByDisplayValue("Local tax")).toBeInTheDocument();
+});
+
+it("marks a bad amount beside the field and returns focus on add and edit", () => {
+  for (const adding of [true, false]) {
+    const view = render(moneyLine);
+    press(adding ? "Add a line" : "Edit Sales tax");
+    if (adding) type("Source or cost name", "Local tax");
+    type("Amount (US dollars)", "12abc");
+    press(adding ? "Add line" : "Save line");
+    const amount = screen.getByLabelText("Amount (US dollars)");
+    expect(amount).toHaveFocus();
+    expect(amount).toHaveAttribute("aria-invalid", "true");
+    expect(amount).toHaveAccessibleDescription(/Give the amount in dollars and cents/);
+    expect(amount.parentElement).toContainElement(screen.getByRole("alert"));
+    expect(amount).toHaveValue("12abc");
+    type("Amount (US dollars)", "12.00");
+    expect(amount).not.toHaveAttribute("aria-invalid", "true");
+    view.unmount();
+  }
+});
+
 const moneyLineNow = <RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[{ ...LINE, amount: 6000000 }]} canWrite />;
 const measure = (
   <RtpPerformanceMeasureEditor
     rtpCycleId={ID} canWrite
     measures={[{
-      id: "measure", measureKey: "fatalities", label: "Traffic deaths", unit: "people", baselineValue: "0.0000", baselineYear: 2024,
+      id: "measure", label: "Traffic deaths", unit: "people", baselineValue: "0.0000", baselineYear: 2024,
       targetValue: "0.0000", targetYear: 2050, dataSource: "State records", notes: null, sortOrder: 0,
     }]}
   />
@@ -223,7 +274,10 @@ type Case = [name: string, form: ReactElement, edit: () => void, save: string | 
 
 const oneField: Case[] = [
   ["a plan", plan, () => type("Title", "ATP"), /save/i, { title: "ATP", replaces: { title: "Active transportation plan" } }],
-  ["a program", program, () => type("Title", "2029 RTIP"), "Save program record", { title: "2029 RTIP" }],
+  ["a program", program, () => type("Title", "2029 RTIP"), "Save program record", { title: "2029 RTIP", replaces: { title: "2027 RTIP" } }],
+  ["a program's lead", program, () => type("Program lead", "Ana Ortiz"), "Save program record", { ownerLabel: "Ana Ortiz", replaces: { ownerLabel: null } }],
+  ["a program's emptied frequency", program, () => type("Program frequency", ""), "Save program record", { cadenceLabel: null, replaces: { cadenceLabel: "Biennial" } }],
+  ["a program's funding type", program, () => type("Funding type", "mixed"), "Save program record", { fundingClassification: "mixed", replaces: { fundingClassification: "formula" } }],
   ["a scenario set", scenarioSet, () => type("Planning question", "How fast?"), /save/i, { planningQuestion: "How fast?" }],
   ["a scenario", scenarioEntry, () => type("Label", "Existing"), "Save entry", { label: "Existing" }],
   ["a campaign", campaign, () => type("Title", "Open house"), "Save campaign", { title: "Open house" }],
@@ -233,7 +287,7 @@ const oneField: Case[] = [
   ["a funding need", fundingNeed, () => type("Funding need", "3,000,000"), "Save funding profile", { fundingNeedAmount: 3000000 }],
   ["a cost in a plan", planCost, () => { press("Edit cost"); type("Cost is in dollars of year", "2027"); }, "Save cost", { linkId: CYCLE, costBasisYear: 2027 }],
   ["a funding decision", decision, () => type("Fit notes", "Strong fit"), "Save decision", { fitNotes: "Strong fit" }],
-  ["a report", report, () => type("Title", "Safety report"), "Save metadata", { title: "Safety report" }],
+  ["a report", report, () => type("Title", "Safety report"), "Save details", { title: "Safety report", replaces: { title: "Safety packet" } }],
   ["a time entry", timeEntry, () => { press("Correct"); type("Corrected hours", "3"); }, "Save correction", { workspaceId: ID, hours: 3 }],
   ["a staff record", invoicing, () => { press("Edit"); type("Title for Sam", "Lead"); }, "Save staff record", { workspaceId: ID, title: "Lead" }],
   ["a billing client", billingClient, () => { press("Edit client"); type("Contact name", "Ben"); }, "Save client", { workspaceId: ID, contactName: "Ben" }],
@@ -276,12 +330,71 @@ describe("a save from an older page names only what was changed", () => {
   const sameValue: Case[] = [
     ["a plan", plan, () => { type("Title", "Active transportation plan "); type("Horizon year", "2045.0"); type("Summary", "New"); }, /save/i, { summary: "New", replaces: { summary: "Saved summary" } }],
     ["a regional plan's details", planDetails, () => { press("Edit plan details"); type("Geography label", " Countywide"); type("Map pin latitude", "39.20"); type("Summary", "New"); }, "Save details", { summary: "New", replaces: { summary: "Saved summary" } }],
-    ["a program", program, () => { type(/^Fiscal year start/i, "2027.0"); type("Title", "2029 RTIP"); }, "Save program record", { title: "2029 RTIP" }],
+    ["a program", program, () => { type(/^Fiscal year start/i, "2027.0"); type("Title", "2029 RTIP"); }, "Save program record", { title: "2029 RTIP", replaces: { title: "2027 RTIP" } }],
     ["a project", project, () => { press("Edit project"); type("Summary", "Saved summary "); type(/name/i, "Main St"); }, /^save/i, { name: "Main St" }],
     ["a cost in a plan", planCost, () => { press("Edit cost"); type("Programmed cost in this plan", "40,000,000"); type("Cost is in dollars of year", "2027"); }, "Save cost", { linkId: CYCLE, costBasisYear: 2027 }],
     ["a funding decision", decision, () => { type("Likely award amount", "250,000.00"); type("Fit notes", "Strong fit"); }, "Save decision", { fitNotes: "Strong fit" }],
     ["a scenario", scenarioEntry, () => { type("Sort order", "00"); type("Label", "Existing"); }, "Save entry", { label: "Existing" }],
   ];
+  it.each([
+    ["plan", plan, "Summary"], ["campaign", campaign, "Summary"], ["funding", fundingNeed, "Notes"],
+  ] as const)("warns about unsaved %s text until it is undone", async (_, form, label) => {
+    render(form);
+    const field = screen.getByLabelText(label) as HTMLTextAreaElement;
+    const original = field.value;
+    const canLeave = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(canLeave()).toBe(true);
+    fireEvent.change(field, { target: { value: "Unfinished" } });
+    expect(canLeave()).toBe(false);
+    fireEvent.change(field, { target: { value: original } });
+    await waitFor(() => expect(canLeave()).toBe(true));
+  });
+
+  // A question asked with nothing to lose teaches people to dismiss it.
+  it.each(oneField)("counts typing in %s as unsaved only until it is undone or saved", async (_name, form, edit, save) => {
+    render(form);
+    expect(mayHaveUnsavedWork()).toBe(false);
+    edit();
+    expect(mayHaveUnsavedWork()).toBe(true);
+    const typed = (typedIn as HTMLInputElement).value;
+    fireEvent.change(typedIn, { target: { value: was } });
+    expect(mayHaveUnsavedWork()).toBe(false);
+    fireEvent.change(typedIn, { target: { value: typed } });
+    press(save);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    await waitFor(() => expect(mayHaveUnsavedWork()).toBe(false));
+  });
+
+  it("saves another field of a contract whose stored dates are reversed, and still checks a changed date", async () => {
+    render(
+      <EngagementComposer
+        workspaceId={ID} canWrite clients={[{ id: "client", name: "City" }]} projects={[]}
+        engagement={{
+          id: "contract", clientId: "client", projectId: null, title: "On-call", referenceCode: null, engagementKind: "on_call", billingBasis: null,
+          notToExceedAmount: null, startDate: "2026-12-31", endDate: "2026-01-01", status: "active", notes: null,
+        }}
+      />
+    );
+    press("Edit contract");
+    expect(screen.getByLabelText("End date")).toHaveAccessibleDescription(/before the start date/);
+    type("End date", "2026-02-01");
+    press("Save contract");
+    expect(writes).toHaveLength(0);
+    type("End date", "2026-01-01");
+    type("Notes", "Closed out");
+    press("Save contract");
+    await waitFor(() => expect(writes).toEqual([{ workspaceId: ID, notes: "Closed out" }]));
+  });
+
+  it("explains a reversed contract beside the end date", () => {
+    render(contract);
+    press("Edit contract");
+    type("End date", "2025-12-30");
+    press("Save contract");
+    expect(screen.getByLabelText("End date")).toHaveAccessibleDescription(/before the start date/);
+    expect(writes).toHaveLength(0);
+  });
+
   it.each(sameValue)("does not send an unchanged value retyped on %s", async (_name, form, edit, save, sent) => {
     render(form);
     edit();
@@ -306,7 +419,7 @@ describe("a save from an older page names only what was changed", () => {
   // Fields one check reads together are sent together, so a pair cannot be half stale.
   const pairs: Case[] = [
     ["a plan's horizon", planDetails, () => { press("Edit plan details"); type("Horizon end year", "2055"); }, "Save details", { horizonStartYear: 2025, horizonEndYear: 2055, replaces: { horizonStartYear: 2025, horizonEndYear: 2050 } }],
-    ["a scenario's evidence", scenarioEntry, () => type(/evidence|run/i, `model:${MODEL_RUN}`), "Save entry", { attachedRunId: null, attachedModelRunId: MODEL_RUN }],
+    ["a scenario's evidence", scenarioEntry, () => type(/evidence|run/i, `model:${MODEL_RUN}`), "Save entry", { attachedRunId: null, attachedModelRunId: MODEL_RUN, replaceAttachment: { kind: "analysis", id: RUN } }],
   ];
   it.each(pairs)("keeps %s together", async (_name, form, edit, save, sent) => {
     render(form);
@@ -314,6 +427,30 @@ describe("a save from an older page names only what was changed", () => {
     press(save);
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toEqual(sent);
+  });
+
+  it("retains the observed evidence when a launch refreshes the page during an edit", async () => {
+    const { rerender } = render(scenarioEntry);
+    type("Attached run", "");
+    const newer = { ...scenarioEntry.props.entries[0], attached_run_id: ID, attachedRun: { id: ID, title: "Newer launch" } };
+    rerender(cloneElement(scenarioEntry, { entries: [newer] }));
+    press("Save entry");
+    await waitFor(() => expect(writes).toEqual([{
+      attachedRunId: null, attachedModelRunId: null, replaceAttachment: { kind: "analysis", id: RUN },
+    }]));
+  });
+
+  it.each(["entry", "other"])("labels an older model option by its actual launch from %s", origin => {
+    const entry = {
+      ...scenarioEntry.props.entries[0], attached_run_id: null, attachedRun: null, attached_model_run_id: MODEL_RUN,
+      attachedModelRun: { id: MODEL_RUN, run_title: "Older model", engine_key: "aequilibrae", status: "succeeded", scenario_entry_id: origin },
+    };
+    render(cloneElement(scenarioEntry, { entries: [entry], modelRunOptions: [] }));
+    const option = screen.getByRole("option", { name: /Older model/ });
+    expect(option.textContent?.includes("launched from this entry")).toBe(origin === "entry");
+    type("Attached run", "");
+    press("Save entry");
+    expect(writes[0]).toEqual({ attachedRunId: null, attachedModelRunId: null, replaceAttachment: { kind: "model", id: MODEL_RUN } });
   });
 
   it("keeps a campaign's plan and chapter together", async () => {
@@ -327,7 +464,7 @@ describe("a save from an older page names only what was changed", () => {
   it.each([
     ["a plan", plan, /save/i], ["a scenario set", scenarioSet, /save/i], ["a scenario", scenarioEntry, "Save entry"],
     ["a campaign", campaign, "Save campaign"], ["a funding need", fundingNeed, "Save funding profile"],
-    ["a funding decision", decision, "Save decision"], ["a report", report, "Save metadata"],
+    ["a funding decision", decision, "Save decision"], ["a report", report, "Save details"],
   ] as Array<[string, ReactElement, string | RegExp]>)("says so and sends nothing when nothing changed on %s", async (_name, form, save) => {
     render(form);
     press(save);
@@ -353,6 +490,77 @@ describe("a save from an older page names only what was changed", () => {
     press("Save");
     expect(screen.getByText("No changes to save.")).toBeInTheDocument();
     expect(writes).toEqual([]);
+  });
+
+  // A settings form is filled when its page opens and stays on screen, so a
+  // refresh after a save used to leave it showing what a colleague had replaced.
+  const renamed = (form: ReactElement<Record<string, object>>, record: string) =>
+    cloneElement(form, { [record]: { ...form.props[record], title: "Renamed by a colleague" } });
+  const settings: Array<[string, ReactElement<Record<string, object>>, string, string | RegExp, string]> = [
+    ["a plan", plan, "plan", /save/i, "Active transportation plan"],
+    ["a program", program, "program", "Save program record", "2027 RTIP"],
+    ["a report", report, "report", "Save details", "Safety packet"],
+  ];
+  it.each(settings)("shows a colleague's new title on %s and keeps the words typed here", async (_name, form, record, save) => {
+    const { rerender } = render(form);
+    type("Summary", "My words");
+    rerender(renamed(form, record));
+    expect(screen.getByLabelText("Title")).toHaveValue("Renamed by a colleague");
+    expect(screen.getByLabelText("Summary")).toHaveValue("My words");
+    press(save);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ summary: "My words" });
+    expect(writes[0]).not.toHaveProperty("title");
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+
+    // The new title is now the starting point for the next edit.
+    type("Title", "Agreed title");
+    press(save);
+    await waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes[1]).toEqual({ title: "Agreed title", replaces: { title: "Renamed by a colleague" } });
+  });
+
+  it.each(settings)("never replaces a title typed on %s", async (_name, form, record, save, opened) => {
+    const { rerender } = render(form);
+    type("Title", "My title");
+    rerender(renamed(form, record));
+    expect(screen.getByLabelText("Title")).toHaveValue("My title");
+    press(save);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ title: "My title" });
+    // The save still names the title this form opened on, so the route can refuse it.
+    expect(writes[0].replaces).toEqual({ title: opened });
+  });
+
+  it.each([
+    ...settings.map(([name, form, , save]) => [name, form, () => type("Title", "My title"), save] as const),
+    ["a regional plan's details", planDetails, () => { press("Edit plan details"); type("Plan title", "My title"); }, "Save details"] as const,
+  ])("explains a lost connection or a web page answer on %s in plain words", async (_name, form, edit, save) => {
+    const load = fetch;
+    let answer = async (): Promise<Response> => { throw new TypeError("Failed to fetch"); };
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => init?.method === "PATCH" ? answer() : load(url, init)));
+    render(form);
+    edit();
+    press(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^OpenPlan did not receive a response while trying to save the /);
+    answer = async () => new Response("<html>oops</html>", { status: 502 });
+    press(save);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/not saved\. Try again\.$/));
+    expect(typedIn).toHaveValue("My title");
+  });
+
+  it.each(settings)("keeps the draft on %s and gives the reason when the save changed nothing", async (_name, form, _record, save) => {
+    const load = fetch;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => init?.method === "PATCH"
+      ? Promise.resolve(new Response(JSON.stringify({ error: "The record was not saved", details: "Nothing was saved. The record may have been removed." }), { status: 500 }))
+      : load(url, init)));
+    render(form);
+    type("Title", "My title");
+    press(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The record may have been removed.");
+    expect(screen.getByLabelText("Title")).toHaveValue("My title");
+    expect(screen.queryByText("Saved.")).toBeNull();
+    expect(mayHaveUnsavedWork()).toBe(true);
   });
 
   it("opens a billing client as the page now shows it", async () => {
@@ -403,4 +611,28 @@ describe("a save from an older page names only what was changed", () => {
     press("Save correction");
     await waitFor(() => expect(writes).toEqual([{ workspaceId: ID, hours: 2 }]));
   });
+});
+
+it.each([
+ [contract,"Edit contract","Contract title","Save contract","Edit contract"],
+ [timeEntry,"Correct","Corrected date","Save correction","Correct"],
+ [invoicing,"Edit","Name for Sam","Save staff record","Edit"],
+ [invoicing,"Reprice","Name for 2026 rates","Save rate table","Reprice"]
+] as const)("returns focus after an invoice edit %#", async (view,trigger,field,save,back)=>{
+ render(view);
+ press(trigger);
+ expect(screen.getByLabelText(field)).toHaveFocus();
+ if(trigger==="Correct") type("Corrected hours","3");
+ else if(trigger==="Edit contract")type("Status","closed");
+ else type(field,"New name");
+ press(save);
+ expect(await screen.findByText("Saved.")).toBeTruthy();
+ expect(screen.getByRole("button",{name:back})).toHaveFocus();
+});
+it.each([["Add staff","Name"],["Add rate table","Table name"]])("focuses %s", (trigger,placeholder)=>{
+ render(invoicing);
+ press(trigger);
+ expect(screen.getByPlaceholderText(placeholder)).toHaveFocus();
+ press("Cancel");
+ expect(screen.getByRole("button",{name:trigger})).toHaveFocus();
 });

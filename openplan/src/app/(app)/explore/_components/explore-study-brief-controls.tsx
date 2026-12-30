@@ -137,7 +137,7 @@ export function ExploreStudyBriefControls({
       {
         id: "project",
         title: "Project association",
-        hint: "Optional. Attaching it means the run shows up on that project's page instead of only here.",
+        hint: selectedProjectId ? "Changing projects clears the current study area." : "Optional. Attach this run to a project.",
         fields: [{ name: "projectId", label: "a project" }],
         render: (flow) => (
           <GuidedFlowRow flow={flow} name="projectId" label="Project">
@@ -193,7 +193,7 @@ export function ExploreStudyBriefControls({
         ),
       },
     ],
-    [isSubmitting, projects]
+    [isSubmitting, projects, selectedProjectId]
   );
 
   const flow = useGuidedFlow<BriefValues>({
@@ -209,6 +209,10 @@ export function ExploreStudyBriefControls({
       onQueryTextChange(values.queryText);
       onSelectedProjectIdChange?.(values.projectId);
       onReportTemplateChange(values.reportTemplate);
+      // The request would still see the old geometry until the next render.
+      if (selectedProjectId && selectedProjectId !== values.projectId) {
+        return "Project changed. Close setup and check the new study area before running.";
+      }
 
       /*
         JUDGE THE VALUES THIS SHEET COLLECTED, not the props from the last render.

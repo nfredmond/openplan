@@ -1,3 +1,4 @@
+import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { CURRENT_TERMS_SELECT, checkedFundingRead } from "@/lib/grants/award-handoff";
 import { buildAerialProjectPosture, type AerialProjectPosture } from "@/lib/aerial/public";
 import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
@@ -437,6 +438,8 @@ export type WorkspaceModuleObservations = {
 };
 
 export type WorkspaceOperationsSummary = {
+  /** Reuse the same verified calendar for grant details beside the queue. */
+  calendar?: WorkspaceCalendar | null;
   readNotice?: string | null;
   /** Preserve a withheld reimbursement decision even if another command leads. */
   reimbursementNotice?: string | null;
@@ -583,7 +586,13 @@ export function parseStoredRtpFundingReview(
     return null;
   }
 
-  if(snapshot.comparableFunding) return {label:"Recorded award ceilings; coverage unassessed",detail:"Retained version/currency funding snapshot is available. Target cost comparability and reimbursement coverage remain unassessed.",needsAttention:true};
+  if (snapshot.comparableFunding) {
+    return {
+      label: "Funding coverage unknown",
+      detail: "The packet does not establish whether the awards cover project costs.",
+      needsAttention: true,
+    };
+  }
   const gapProjectCount = asNumber(snapshot.gapProjectCount) ?? 0;
   const likelyCoveredProjectCount = asNumber(snapshot.likelyCoveredProjectCount) ?? 0;
   const outstandingReimbursementAmount = asNumber(snapshot.outstandingReimbursementAmount);
@@ -593,30 +602,30 @@ export function parseStoredRtpFundingReview(
   if (gapProjectCount > 0) {
     return {
       label: "Funding gap review",
-      detail: `${snapshot.gapAtMost === true ? "At most " : ""}${gapProjectCount} linked RTP project${gapProjectCount === 1 ? " still carried" : "s still carried"} an uncovered funding gap when this packet was generated.`,
+      detail: `${snapshot.gapAtMost === true ? "At most " : ""}${gapProjectCount} linked project${gapProjectCount === 1 ? "" : "s"} still had a funding gap when this packet was generated.`,
       needsAttention: true,
     };
   }
 
   if (outstandingReimbursementAmount === null || uninvoicedAwardAmount === null) {
     return {
-      label: "Reimbursement availability unassessed",
-      detail: "Verify award terms, request links and closeout records before relying on this packet.",
+      label: "Reimbursements not checked",
+      detail: "Reimbursement amounts could not be worked out. Check the award terms, requests and closeout records before you rely on this packet.",
       needsAttention: true,
     };
   }
 
   if (uninvoicedAwardAmount > 0) {
     return {
-      label: "Award follow-through pending",
-      detail: `${formatCurrency(uninvoicedAwardAmount)} of awarded funding was still uninvoiced across the linked RTP project stack at generation time.`,
+      label: "Award funds not invoiced",
+      detail: `${formatCurrency(uninvoicedAwardAmount)} of awarded funding had not been invoiced when this packet was generated.`,
       needsAttention: true,
     };
   }
 
   if (outstandingReimbursementAmount > 0) {
     return {
-      label: "Reimbursement in flight",
+      label: "Payment pending",
       detail: `${formatCurrency(outstandingReimbursementAmount)} was still outstanding in reimbursement requests when this packet was generated.`,
       needsAttention: true,
     };
@@ -624,8 +633,8 @@ export function parseStoredRtpFundingReview(
 
   if (likelyCoveredProjectCount > 0) {
     return {
-      label: "Pipeline-backed review",
-      detail: `${likelyCoveredProjectCount} linked RTP project${likelyCoveredProjectCount === 1 ? " depended" : "s depended"} on pursued funding pipeline rather than fully committed dollars at generation time.`,
+      label: "Some funding not yet awarded",
+      detail: `${likelyCoveredProjectCount} linked project${likelyCoveredProjectCount === 1 ? "" : "s"} relied on funding still being pursued when this packet was generated.`,
       needsAttention: true,
     };
   }
@@ -646,11 +655,11 @@ export function parseStoredRtpFundingReview(
   }
 
   return {
-    label: linkedProjectCount > 0 ? "Funding posture aligned" : "No linked projects",
+    label: linkedProjectCount > 0 ? "No funding gap" : "No linked projects",
     detail:
       linkedProjectCount > 0
-        ? "Stored RTP funding posture did not show a visible gap or reimbursement follow-through issue at generation time."
-        : "No linked RTP projects were present in the stored funding posture.",
+        ? "No funding gap or unpaid request was found when this packet was generated."
+        : "No projects were linked to the plan when this packet was generated.",
     needsAttention: false,
   };
 }
@@ -987,6 +996,7 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
   projectFundingProfiles = [],
   aerialPosture,
   moduleObservations,
+  calendar,
   now,
 }: {
   projects: WorkspaceOperationsProjectSourceRow[];
@@ -1001,6 +1011,7 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
   projectFundingProfiles?: WorkspaceOperationsProjectFundingProfileSourceRow[];
   aerialPosture?: AerialProjectPosture | null;
   moduleObservations?: WorkspaceModuleObservations;
+  calendar?: WorkspaceCalendar | null;
   now?: Date;
 }) {
   return buildWorkspaceOperationsSummary({
@@ -1016,6 +1027,7 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
     projectFundingProfiles,
     aerialPosture,
     moduleObservations,
+    calendar,
     now,
   });
 }
@@ -1023,7 +1035,8 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
 export async function loadWorkspaceOperationsSummaryForWorkspace(
   supabase: WorkspaceOperationsSupabaseLike,
   workspaceId: string,
-  readPackets?: (id: string) => Promise<import("@/lib/reports/packet-freshness-loader").ReportPacketFreshnessLoad>
+  readPackets?: (id: string) => Promise<import("@/lib/reports/packet-freshness-loader").ReportPacketFreshnessLoad>,
+  calendarRead = loadWorkspaceCalendar(supabase, workspaceId)
 ): Promise<WorkspaceOperationsSummary> {
   // Only the live loader needs the server-side jurisdiction and receipt readers.
   const { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } =
@@ -1055,6 +1068,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
     knowledgeDocumentsResult,
     clientInvoicesResult,
     { missions: aerialMissions, packages: aerialPackages },
+    calendar,
   ] = await Promise.all([
     supabase
       .from("projects")
@@ -1168,6 +1182,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .order("updated_at", { ascending: false })
       .limit(WORKSPACE_MODULE_ROW_CAP),
     loadWorkspaceAerialPostureInputs(supabase, workspaceId),
+    calendarRead,
   ]);
 
   const unreadable: WorkspaceModuleReadFailure[] = [];
@@ -1397,6 +1412,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
     projectSubmittals: projectSubmittals.rows,
     projectFundingProfiles: projectFundingProfiles.rows,
     aerialPosture: aerialProjectPosture,
+    calendar: verifiedCalendar(calendar),
     moduleObservations,
   });
 }
@@ -1414,6 +1430,7 @@ export function buildWorkspaceOperationsSummary({
   projectFundingProfiles = [],
   aerialPosture = null,
   moduleObservations,
+  calendar = null,
   now = new Date(),
 }: {
   projects: WorkspaceOperationsProjectRow[];
@@ -1428,6 +1445,7 @@ export function buildWorkspaceOperationsSummary({
   projectFundingProfiles?: WorkspaceOperationsProjectFundingProfileSourceRow[];
   aerialPosture?: AerialProjectPosture | null;
   moduleObservations?: WorkspaceModuleObservations;
+  calendar?: WorkspaceCalendar | null;
   now?: Date;
 }): WorkspaceOperationsSummary {
   const reportRows = reports.map((report) => {
@@ -1514,13 +1532,13 @@ export function buildWorkspaceOperationsSummary({
     awardRecorded: fundingAwardOpportunityIds.has(row.id),
   }));
   const openFundingOpportunities = fundingOpportunities.filter((item) => !item.awardRecorded && ["open", "upcoming"].includes(item.opportunityStatus ?? "")).length;
-  const currentCalls = fundingOpportunities.filter((item) => isCurrentFundingCall(item, now));
+  const currentCalls = fundingOpportunities.filter((item) => isCurrentFundingCall(item, now, calendar));
   // A closing date and a decision date are counted apart. A call under review
   // has usually closed, so decisions to come are read from every call.
-  const closingCalls = currentCalls.filter((item) => isFundingWindowClosingSoon(item, now));
+  const closingCalls = currentCalls.filter((item) => isFundingWindowClosingSoon(item, now, calendar));
   const decisionSoonCalls = fundingOpportunities.filter((item) => isFundingDecisionDueSoon(item, now));
   const closingSoonFundingOpportunities = closingCalls.length;
-  const { overdueCount, overdue, upcoming } = fundingDeadlineQueue(fundingOpportunities, (item) => item, now);
+  const { overdueCount, overdue, upcoming } = fundingDeadlineQueue(fundingOpportunities, (item) => item, now, calendar);
 
   const fundingOpportunitiesByProjectId = new Map<string, WorkspaceOperationsFundingOpportunityRow[]>();
   fundingOpportunities.forEach((opportunity) => {
@@ -1643,7 +1661,7 @@ export function buildWorkspaceOperationsSummary({
       const project = projects.find((item) => item.id === projectId);
       if (!project) return null;
       const closingSoonCount = opportunities.filter((opportunity) =>
-        isCurrentFundingCall(opportunity, now) && isFundingWindowClosingSoon(opportunity, now)
+        isCurrentFundingCall(opportunity, now, calendar) && isFundingWindowClosingSoon(opportunity, now, calendar)
       ).length;
       const openCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && ["open", "upcoming"].includes(opportunity.opportunityStatus ?? "")).length;
       return {
@@ -1750,7 +1768,7 @@ export function buildWorkspaceOperationsSummary({
       if (!project) return null;
       const opportunities = fundingOpportunitiesByProjectId.get(profile.project_id) ?? [];
       const awards = fundingAwardsByProjectId.get(profile.project_id) ?? [];
-      const actionableOpportunities = opportunities.filter((opportunity) => isCurrentFundingCall(opportunity, now));
+      const actionableOpportunities = opportunities.filter((opportunity) => isCurrentFundingCall(opportunity, now, calendar));
       const pending = actionableOpportunities.filter(isPendingFundingDecision);
       const summary = buildProjectFundingStackSummary(
         profile,
@@ -1770,7 +1788,7 @@ export function buildWorkspaceOperationsSummary({
       // about likely money and leaves out a pursued call once an award is recorded for it.
       const hasPursueDecision = opportunities.some(
         (opportunity) =>
-          opportunity.decisionState === "pursue" && isCurrentFundingCall({ ...opportunity, awardRecorded: false }, now)
+          opportunity.decisionState === "pursue" && isCurrentFundingCall({ ...opportunity, awardRecorded: false }, now, calendar)
       );
       if (!summary.hasTargetNeed || pending.length === 0 || hasPursueDecision) {
         return null;
@@ -2204,7 +2222,7 @@ export function buildWorkspaceOperationsSummary({
           label: "Lead awarded",
           value: firstFundingAwardRecordProject
             ? formatMoney(firstFundingAwardRecordProject.awardedOpportunity.expectedAwardAmount, {
-                precision: "whole",
+                precision: "auto",
                 absent: "Not set",
               })
             : null,
@@ -2220,7 +2238,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Start reimbursement packets",
-      detail: `${reimbursementStartProjects.length} project funding stack${reimbursementStartProjects.length === 1 ? " has" : "s have"} committed awards with uninvoiced dollars but no reimbursement packet started yet.${firstReimbursementStartProject ? ` Start with ${firstReimbursementStartProject.project.name}: start the packet against ${formatCurrency(firstReimbursementStartProject.summary.uninvoicedAwardAmount)} still uninvoiced.` : ""}`,
+      detail: `${reimbursementStartProjects.length} project${reimbursementStartProjects.length === 1 ? " has" : "s have"} awards with nothing claimed yet. Start with ${firstReimbursementStartProject.project.name} (${formatCurrency(firstReimbursementStartProject.summary.uninvoicedAwardAmount)} uninvoiced).`,
       href: firstReimbursementStartProject
         ? `/projects/${firstReimbursementStartProject.project.id}#project-submittals`
         : "/projects",
@@ -2412,7 +2430,7 @@ export function buildWorkspaceOperationsSummary({
       tone: "info",
       priority: 9,
       badges: [
-        { label: "Comparison-backed", value: comparisonBackedReports },
+        { label: "With comparisons", value: comparisonBackedReports },
         { label: "Ready comparisons", value: firstComparisonBackedReport?.comparisonAggregate?.readyComparisonSnapshotCount ?? null },
         ...(grantModelingOpportunityBreakdownSummary
           ? [
@@ -2596,6 +2614,7 @@ export function buildWorkspaceOperationsSummary({
       : "Create the next project, plan, program, or report record to start tracking work here.");
 
   return {
+    calendar,
     posture,
     headline,
     detail: [commandDetail, readNotice, reimbursementNotice].filter(Boolean).join(" "),

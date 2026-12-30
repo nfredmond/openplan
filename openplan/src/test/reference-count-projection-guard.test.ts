@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import ts from "typescript";
@@ -126,31 +126,68 @@ const COLUMN_PARAMETER_READERS: Record<string, string> = {
   readPlanCampaigns: "engagement_campaigns",
 };
 
-/** The columns each call passes: the last argument, as a string or a const string in the same file. */
-function callerProjections(file: string, text: string): Array<{ site: string; table: string; projection: string | null }> {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const constants = new Map<string, string>();
-  const calls: Array<{ site: string; table: string; argument: ts.Expression | undefined }> = [];
+/** Each const in a file by name. A name declared twice is null, because this does not follow scopes. */
+function fileConstants(source: ts.SourceFile): Map<string, ts.Expression | null> {
+  const constants = new Map<string, ts.Expression | null>();
   const visit = (node: ts.Node) => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isStringLiteral(node.initializer)
-      && (node.parent.flags & ts.NodeFlags.Const)) constants.set(node.name.text, node.initializer.text);
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text in COLUMN_PARAMETER_READERS) {
-      calls.push({
-        site: `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`,
-        table: COLUMN_PARAMETER_READERS[node.expression.text],
-        argument: node.arguments.at(-1),
-      });
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      const constant = node.initializer && node.parent.flags & ts.NodeFlags.Const ? node.initializer : null;
+      constants.set(node.name.text, constants.has(node.name.text) ? null : constant);
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return calls.map(({ site, table, argument }) => ({
-    site,
-    table,
-    projection: argument && ts.isStringLiteral(argument) ? argument.text
-      : argument && ts.isIdentifier(argument) ? constants.get(argument.text) ?? null
-      : null,
-  }));
+  return constants;
+}
+
+// A `.ts` generic arrow read as TSX turns the rest of its file into text, which would hide the calls below it.
+const parseSource = (file: string, text: string) =>
+  ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+
+/** Every string this expression can be: literals, consts here or imported from "@/", joins, choices and fixed slices. Null when unknown. */
+function possibleStrings(node: ts.Expression | null | undefined, source: ts.SourceFile): string[] | null {
+  if (!node) return null;
+  if (ts.isStringLiteral(node)) return [node.text];
+  if (ts.isConditionalExpression(node)) {
+    const [yes, no] = [node.whenTrue, node.whenFalse].map((side) => possibleStrings(side, source));
+    return yes && no && [...yes, ...no];
+  }
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const [left, right] = [node.left, node.right].map((side) => possibleStrings(side, source));
+    return left && right && left.flatMap((start) => right.map((end) => start + end));
+  }
+  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "slice") {
+    const limits = node.arguments.map((argument) => Number(argument.getText(source)));
+    return limits.every(Number.isInteger) ? possibleStrings(node.expression.expression, source)?.map((text) => text.slice(...limits)) ?? null : null;
+  }
+  if (!ts.isIdentifier(node)) return null;
+  const constants = fileConstants(source);
+  if (constants.has(node.text)) return possibleStrings(constants.get(node.text), source);
+  const from = source.statements.find((statement): statement is ts.ImportDeclaration => {
+    const names = ts.isImportDeclaration(statement) ? statement.importClause?.namedBindings : undefined;
+    return !!names && ts.isNamedImports(names) && names.elements.some((name) => name.name.text === node.text && !name.propertyName);
+  })?.moduleSpecifier;
+  if (!from || !ts.isStringLiteral(from) || !from.text.startsWith("@/")) return null;
+  const file = [".ts", ".tsx"].map((extension) => from.text.replace("@/", "src/") + extension).find((name) => existsSync(name));
+  if (!file) return null;
+  const imported = parseSource(file, readFileSync(file, "utf8"));
+  return possibleStrings(fileConstants(imported).get(node.text), imported);
+}
+
+/** The columns each call passes: every string its last argument can be, or one null when that is not known. */
+function callerProjections(file: string, text: string): Array<{ site: string; table: string; projection: string | null }> {
+  const source = parseSource(file, text);
+  const calls: Array<{ site: string; table: string; projection: string | null }> = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text in COLUMN_PARAMETER_READERS) {
+      const site = `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
+      const table = COLUMN_PARAMETER_READERS[node.expression.text];
+      for (const projection of possibleStrings(node.arguments.at(-1), source) ?? [null]) calls.push({ site, table, projection });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return calls;
 }
 
 /**
@@ -483,6 +520,11 @@ describe("reference count projections", () => {
       'readPlanProjectLinks(db, ids, "id, estimated_costs"); readPlanCampaigns(db, plan, makeColumns());');
     expect(missingProjectionColumns([wrong.table], wrong.projection as string)).toEqual(["project_rtp_cycle_links.estimated_costs"]);
     expect(unknown.projection).toBeNull();
+    // Columns joined or chosen below a generic arrow in a `.ts` file are read too.
+    expect(callerProjections("reader.ts", 'const each = <Row>(rows: Row[]) => rows; const columns = wide ? "id, wide" : "id, slim";'
+      + ' readPlanProjectLinks(db, ids, columns + ", updated_at");').map((call) => call.projection))
+      .toEqual(["id, wide, updated_at", "id, slim, updated_at"]);
+    expect(new Set(calls.filter((call) => call.site.startsWith("src/lib/reports/rtp-packet-plan-reads.ts")).map((call) => call.site)).size).toBe(2);
   });
 
   it("never names a column on a table it cannot see", () => {

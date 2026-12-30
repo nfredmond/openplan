@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
+import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import type { Bbox } from "@/lib/geo/crs/area-of-use";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
@@ -58,8 +59,8 @@ export function ExtentPreviewMap({
 }: {
   bbox: Bbox;
   label: string;
-  /** The browser could not start MapLibre; the caller says so in words. */
-  onCannotStart: () => void;
+  /** The browser could not start MapLibre; the caller says so in words. False when it arrives late. */
+  onCannotStart: (cannotStart: boolean) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
@@ -78,7 +79,7 @@ export function ExtentPreviewMap({
     const style = styleForEngine(MAP_ENGINE, "");
     if (!container || !style) return;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style,
@@ -114,7 +115,7 @@ export function ExtentPreviewMap({
         mapRef.current = null;
         setMapReady(false);
       };
-    }, () => onCannotStartRef.current());
+    }, (cannotStart) => onCannotStartRef.current(cannotStart));
   }, []);
 
   // A different coordinate system moves the extent. Waits for the style rather
@@ -130,12 +131,15 @@ export function ExtentPreviewMap({
   }, [bbox, mapReady]);
 
   return (
-    <div
-      ref={containerRef}
-      role="img"
-      aria-label={label}
-      className="op-gis-preview__live-map"
-      data-testid="gis-preview-extent-map"
-    />
+    <div className="relative max-w-[480px]">
+      <div
+        ref={containerRef}
+        role="img"
+        aria-label={label}
+        className="op-gis-preview__live-map"
+        data-testid="gis-preview-extent-map"
+      />
+      {mapReady ? null : <MapUnavailableNotice cause="loading" />}
+    </div>
   );
 }

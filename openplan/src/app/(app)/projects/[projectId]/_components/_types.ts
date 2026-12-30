@@ -1,6 +1,7 @@
 import type { ProjectRtpPosture } from "@/lib/projects/rtp-posture-writeback";
 import type { RtpEvidenceRunDisclosure, RtpModelingEvidence } from "@/lib/rtp/modeling-evidence";
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
+import type { RunCitation } from "@/lib/stage-gates/summary";
 
 export type AvailableModelRun = {
   id: string;
@@ -70,6 +71,8 @@ export type TimelineItem = {
   description: string;
   /** Where the whole run is, when the description is a short form of its summary. */
   runHref?: string;
+  /** The run a gate decision cites. */
+  citedRun?: RunCitation | null;
   /** The figures the run did not measure, in words. */
   notMeasured?: string | null;
   at: string | null;
@@ -137,10 +140,12 @@ export type MilestoneRow = {
   target_date: string | null;
   actual_date: string | null;
   notes: string | null;
+  funding_award_id?: string | null;
+  funding_awards?: SubmittalRow["funding_awards"];
   /** Set when an award's terms made this row: the award owns its title and dates. */
   handoff_origin_revision_id?: string | null;
   /** Made by award terms that have since changed and no longer hold it, or by an award the funder rescinded. */
-  withdrawn?: boolean | "rescinded";
+  withdrawn?: boolean | "rescinded" | "closed";
   created_at: string;
   /** What is stored, when the award's obligated date is what completes this milestone. */
   recorded?: { status: string; actual_date: string | null };

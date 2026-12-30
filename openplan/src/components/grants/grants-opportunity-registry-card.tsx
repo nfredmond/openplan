@@ -39,7 +39,8 @@ import {
   opportunityDecisionTiming,
   resolveOpportunityPursuitKind,
 } from "@/lib/grants/page-helpers";
-import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { fundingClosing, isApplicationOutstanding } from "@/lib/operations/funding-decision-status";
+import { isDeadlinePast, formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 type NormalizedOpportunity = FundingOpportunityRow & {
   program: { id: string; title: string; funding_classification: string | null } | null;
@@ -97,7 +98,12 @@ export function GrantsOpportunityRegistryCard({
   const programHref = opportunity.program
     ? `/programs/${opportunity.program.id}#program-funding-opportunities`
     : null;
-  const closesSoon = isOpportunityClosingSoon(opportunity);
+  const now = new Date();
+  const closesSoon = isOpportunityClosingSoon(opportunity, now, calendar);
+  const overdue = isApplicationOutstanding({
+    decisionState: opportunity.decision_state, opportunityStatus: opportunity.opportunity_status,
+    awardRecorded: opportunity.awardRecorded, has_source_backed_issuance: opportunity.has_source_backed_issuance,
+  }) && isDeadlinePast(fundingClosing(opportunity.closes_at), now, calendar ?? null);
   const decisionTiming = opportunityDecisionTiming(opportunity);
   const pursuitKind = resolveOpportunityPursuitKind(opportunity);
   const formatRules = pursuitKind === "proposal" ? opportunity.submission_format_note : null;
@@ -137,10 +143,11 @@ export function GrantsOpportunityRegistryCard({
           <StatusBadge tone={pursuitKind === "proposal" ? "info" : "neutral"}>
             {PURSUIT_KIND_LABELS[pursuitKind]}
           </StatusBadge>
-          {fundingOpportunityBadges(opportunity).map((badge) => (
+          {fundingOpportunityBadges(overdue ? { ...opportunity, opportunity_status: "closed" } : opportunity).map((badge) => (
             <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
           ))}
           {isFocused ? <StatusBadge tone="info">Selected</StatusBadge> : null}
+          {overdue ? <StatusBadge tone="danger">Application overdue</StatusBadge> : null}
           {closesSoon ? <StatusBadge tone="warning">Closing soon</StatusBadge> : null}
           {decisionTiming === "soon" ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
           {decisionTiming === "overdue" ? <StatusBadge tone="danger">Decision overdue</StatusBadge> : null}
@@ -170,7 +177,7 @@ export function GrantsOpportunityRegistryCard({
           <span className="module-record-chip">Agency {opportunity.agency_name ?? "Not set"}</span>
           <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
           <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
-          <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
+          <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "auto", absent: "Not set" })}</span>
           <span className="module-record-chip">Opens {formatDeadline(fundingOpening(opportunity), "opens", timeZone)}</span>
           <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>
           <span className="module-record-chip">{opportunity.awardRecorded ? "Decision date" : "Decision due"} {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
@@ -261,7 +268,7 @@ export function GrantsOpportunityRegistryCard({
               </StatusBadge>
               {projectGrantModelingEvidence.comparisonBackedCount > 1 ? (
                 <StatusBadge tone="neutral">
-                  {projectGrantModelingEvidence.comparisonBackedCount} comparison-backed packets
+                  {projectGrantModelingEvidence.comparisonBackedCount} packets with comparisons
                 </StatusBadge>
               ) : null}
             </div>

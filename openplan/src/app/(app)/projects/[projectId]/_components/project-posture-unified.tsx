@@ -1,5 +1,6 @@
-import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
-import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { GAP_LEAVES_OUT, fundingWords, type ProjectFundingStackSummary } from "@/lib/projects/funding";
+import { planAwardAmounts } from "@/lib/grants/award-currency";
+import { releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { Compass, Plane } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -13,6 +14,7 @@ import { fmtCurrency, fmtDateTime, type Tone } from "./_helpers";
 
 type ProjectPostureUnifiedProps = {
   rtpPosture: ProjectRtpPosture | null;
+  currentFunding?: ProjectFundingStackSummary;
   rtpPostureUpdatedAt: string | null;
   aerialPosture: AerialProjectPosture | null;
   aerialPostureUpdatedAt: string | null;
@@ -37,12 +39,16 @@ function toneForFundingStackStatus(status: string): Tone {
 }
 
 export function ProjectPostureUnified({
-  rtpPosture,
+  rtpPosture: saved,
+  currentFunding,
   rtpPostureUpdatedAt,
   aerialPosture,
   aerialPostureUpdatedAt,
   timeZone,
 }: ProjectPostureUnifiedProps) {
+  // Older saved totals include money given back. Keep the record intact and show the live calculation here.
+  const live = saved && currentFunding && (currentFunding.committedReleasedAmount || currentFunding.comparableFunding?.released?.length);
+  const rtpPosture = live ? currentFunding : saved;
   const hasRtp = rtpPosture !== null;
   const hasAerial = aerialPosture !== null;
 
@@ -68,7 +74,8 @@ export function ProjectPostureUnified({
           <div className="module-section-heading">
             <h2 className="module-section-title">Recorded funding and aerial evidence</h2>
             <p className="module-section-description">
-              Saved by the last closeout, invoice update or evidence package. Not recalculated when you open this page.
+              {live ? "Funding reflects current awards. Aerial evidence is shown as saved."
+                : "Saved by the last closeout, invoice update or evidence package. Not recalculated when you open this page."}
             </p>
           </div>
         </div>
@@ -78,19 +85,19 @@ export function ProjectPostureUnified({
         {hasRtp && rtpPosture ? (
           <div className={rtpRowClass}>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                 <p className="text-label font-semibold text-muted-foreground">Funding</p>
-                <StatusBadge tone={toneForFundingStackStatus(rtpPosture.status)}>{rtpPosture.label}</StatusBadge>
-                <StatusBadge tone={toneForReimbursementStatus(rtpPosture.reimbursementStatus)}>
-                  {rtpPosture.reimbursementLabel}
+                <StatusBadge className="max-w-full whitespace-normal" tone={toneForFundingStackStatus(rtpPosture.status)}>{fundingWords(rtpPosture.label)}</StatusBadge>
+                <StatusBadge className="max-w-full whitespace-normal" tone={toneForReimbursementStatus(rtpPosture.reimbursementStatus)}>
+                  {fundingWords(rtpPosture.reimbursementLabel)}
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">
-                Last updated {fmtDateTime(rtpPostureUpdatedAt, timeZone)}
+                {live ? "Current funding" : `Last updated ${fmtDateTime(rtpPostureUpdatedAt, timeZone)}`}
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">
-              {rtpPosture.comparableFunding ? comparableFundingDisclosure(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)} ·{" "}
+              {rtpPosture.comparableFunding ? planAwardAmounts(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)}{releasedAtCloseoutAside(rtpPosture)} ·{" "}
               {rtpPosture.fundingNeedAmount ? (
                 <>
                   remaining gap{" "}
@@ -104,8 +111,8 @@ export function ProjectPostureUnified({
               )}{" "}
               · {rtpPosture.awardCount} award{rtpPosture.awardCount === 1 ? "" : "s"} on record</>}
             </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{rtpPosture.reason}</p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{rtpPosture.reimbursementReason}</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{fundingWords(rtpPosture.reason)}</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{fundingWords(rtpPosture.reimbursementReason)}</p>
           </div>
         ) : (
           <div className="rounded-[0.75rem] border border-dashed border-border/60 bg-background/60 px-5 py-4 text-sm text-muted-foreground">
@@ -117,12 +124,12 @@ export function ProjectPostureUnified({
         {hasAerial && aerialPosture ? (
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 px-5 py-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                 <span className="flex h-7 w-7 items-center justify-center rounded-[0.4rem] bg-sky-500/10 text-sky-700 dark:text-sky-300">
                   <Plane className="h-3.5 w-3.5" />
                 </span>
                 <p className="text-label font-semibold text-muted-foreground">Aerial evidence</p>
-                <StatusBadge tone={aerialVerificationReadinessTone(aerialPosture.verificationReadiness)}>
+                <StatusBadge className="max-w-full whitespace-normal" tone={aerialVerificationReadinessTone(aerialPosture.verificationReadiness)}>
                   {formatAerialVerificationReadinessLabel(aerialPosture.verificationReadiness)}
                 </StatusBadge>
               </div>

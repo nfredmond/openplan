@@ -122,6 +122,12 @@ beforeEach(() => {
 });
 
 describe("mission AOI edit page seeds the editor from project geometry", () => {
+  it("describes the shape that can be drawn today", async () => {
+    const view = await renderPage();
+    expect(view.getByText("Draw one area as a single shape without holes.")).toBeInTheDocument();
+    expect(view.container).not.toHaveTextContent(/Authoring|GeoJSON|outer ring|future release|polygon|vert(?:ex|ices)|double-click/i);
+  });
+
   it("asks the mission row for project_id — the column the whole seed path hangs on", async () => {
     await renderPage();
     expect(selectByTable["aerial_missions"]?.[0]).toContain("project_id");

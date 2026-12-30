@@ -22,7 +22,9 @@ import { engagementSummaryFor, loadEngagementBilledSummaries } from "@/lib/invoi
 import { readEveryRateTable } from "@/lib/invoicing/rate-table-read";
 import { summarizeUnbilledTime, type TimeEntryLike } from "@/lib/invoicing/time-billing";
 import { createClient } from "@/lib/supabase/server";
+import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   insetClass,
   looksLikePendingSchema,
@@ -203,15 +205,28 @@ export async function ReceivablesLane({
   // Deliverables hang off projects, not the workspace; fetch them for the
   // pickers only when the workspace has projects at all.
   const projectIds = projects.map((project) => project.id);
-  const deliverablesRead =
+  // A draft billed from contract entries keeps the due date it was prepared with. When this read
+  // fails, Mark sent says so beside the due date.
+  const undatedDraftIds = canWriteInvoices
+    ? invoices.filter((invoice) => invoice.status === "draft" && !invoice.due_date).map((invoice) => invoice.id)
+    : [];
+  const [deliverablesRead, contractBilledRead] = await Promise.all([
     projectIds.length > 0
-      ? ((await supabase
+      ? (supabase
           .from("project_deliverables")
           .select("id, project_id, title")
           .in("project_id", projectIds)
           .order("updated_at", { ascending: false })
-          .limit(500)) as LaneQueryResult)
-      : ({ data: [], error: null } as LaneQueryResult);
+          .limit(500) as PromiseLike<LaneQueryResult>)
+      : ({ data: [], error: null } as LaneQueryResult),
+    readEveryPageByIds<{ invoice_id: string }>(
+      undatedDraftIds,
+      (batch, from, to) =>
+        supabase.from("contract_billing_sources").select("id, invoice_id").in("invoice_id", batch).order("id").range(from, to),
+      "Contract billing sources could not be read."
+    ),
+  ]);
+  const contractBilled = contractBilledRead.error ? "unreadable" : new Set(contractBilledRead.data?.map((source) => source.invoice_id));
   const deliverables = deliverablesRead.error
     ? []
     : ((deliverablesRead.data ?? []) as Array<{ id: string; project_id: string; title: string }>);
@@ -303,7 +318,7 @@ export async function ReceivablesLane({
             </div>
 
             <div className="mt-4">
-              <p className="mb-2 text-sm text-muted-foreground">Status counts describe the loaded register rows. Financial balances below read every issued invoice.</p>
+              <p className="mb-2 text-sm text-muted-foreground">Status counts cover the invoices listed here. Balances include only invoices you can review.</p>
               <ContractCashPosition workspaceId={workspaceId} details/>
             </div>
           </>
@@ -325,12 +340,6 @@ export async function ReceivablesLane({
             />
           </div>
         </div>
-
-        {!canWriteInvoices ? (
-          <p className="mt-3 text-xs text-muted-foreground">
-            Members review this register; owner or admin role is required to write clients, contracts, invoices, or time.
-          </p>
-        ) : null}
 
         {clients.length === 0 ? (
           <p className="mt-4 text-sm text-muted-foreground">
@@ -445,10 +454,10 @@ export async function ReceivablesLane({
                             </p>
                           </div>
                           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                            {invoice.invoice_date ? <span>Invoice date {invoice.invoice_date}</span> : null}
-                            {invoice.due_date ? <span>Due {invoice.due_date}</span> : null}
-                            {invoice.sent_date ? <span>Sent {invoice.sent_date}</span> : null}
-                            {invoice.paid_date ? <span>Paid {invoice.paid_date}</span> : null}
+                            {invoice.invoice_date ? <span>Invoice date {formatWorkDeadlineDate(invoice.invoice_date)}</span> : null}
+                            {invoice.due_date ? <span>Due {formatWorkDeadlineDate(invoice.due_date)}</span> : <span>No due date</span>}
+                            {invoice.sent_date ? <span>Sent {formatWorkDeadlineDate(invoice.sent_date)}</span> : null}
+                            {invoice.paid_date ? <span>Paid {formatWorkDeadlineDate(invoice.paid_date)}</span> : null}
                             {invoice.payment_terms ? <span>{invoice.payment_terms}</span> : null}
                           </div>
                           {invoice.engagement_id && <InvoiceBalance engagementId={invoice.engagement_id} invoiceId={invoice.id}/>}
@@ -461,6 +470,8 @@ export async function ReceivablesLane({
                               canWrite={canWriteInvoices}
                               workspaceCalendar={statusCalendar}
                               invoiceDate={invoice.invoice_date}
+                              dueDate={invoice.due_date}
+                              dueDateFixed={contractBilled === "unreadable" ? contractBilled : contractBilled.has(invoice.id)}
                               sentDate={invoice.sent_date}
                             />
                           </div>
@@ -567,7 +578,7 @@ export async function ReceivablesLane({
                             </th>
                             <td role="cell" className={`${STACKED_CELL} text-muted-foreground`}>
                               <StackedCellLabel>Date</StackedCellLabel>
-                              <span className="whitespace-nowrap">{entry.entry_date ?? "N/A"}</span>
+                              <span className="whitespace-nowrap">{formatWorkDeadlineDate(entry.entry_date) ?? "N/A"}</span>
                             </td>
                             <td role="cell" className={`${STACKED_CELL} text-foreground`}>
                               <StackedCellLabel>Hours</StackedCellLabel>

@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -156,6 +157,8 @@ function DetailsForm({
   const [calendar] = useState(pageCalendar);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   const [initial] = useState(() => toDraft(details, timeZone));
+  // A page refresh can bring a newer date while the form still shows this one.
+  const [openedQuestionsDueAt] = useState(details.questionsDueAt);
   const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -163,6 +166,7 @@ function DetailsForm({
   const changedFields = (Object.keys(draft) as Array<keyof Draft>).filter(
     (name) => draft[name].trim() !== initial[name].trim()
   );
+  useLeaveWarning(changedFields.length > 0);
   const losesTemplate = fromCatalog && (changedFields.includes("title") || changedFields.includes("agencyName"));
   const leavesCatalog =
     catalogProgramName !== null && draft.title.trim().toLowerCase() !== catalogProgramName.trim().toLowerCase();
@@ -193,11 +197,12 @@ function DetailsForm({
       const response = await fetch(`/api/funding-opportunities/${encodeURIComponent(opportunityId)}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(
-          Object.fromEntries(
+        body: JSON.stringify({
+          ...Object.fromEntries(
             changedFields.map((name) => [name, name === "questionsDueAt" ? questionsDueAt : draft[name].trim() || null])
-          )
-        ),
+          ),
+          ...(changedFields.includes("questionsDueAt") ? { replaces: { questionsDueAt: openedQuestionsDueAt } } : {}),
+        }),
       });
       const body = (await response.json().catch(() => null)) as {
         error?: unknown;

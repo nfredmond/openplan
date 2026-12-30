@@ -8,7 +8,7 @@ import { ENGAGEMENT_CAMPAIGN_STATUSES, ENGAGEMENT_TYPES } from "@/lib/engagement
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { placeGeoidStringSchema, placeKindSchema, refinePlaceReference } from "@/lib/api/place-geographies";
 import { corridorGeojsonSchema } from "@/lib/models/run-launch";
 import { resolvePlaceBoundary } from "@/lib/geographies/place-resolver";
@@ -18,7 +18,7 @@ import {
   projectPlaceFromPlaceBoundary,
 } from "@/lib/projects/project-place";
 import { loadPortalPlaceCandidates, resolvePortalMapFraming } from "@/lib/engagement/public-portal-data";
-import { participationDateClosure } from "@/lib/engagement/public-portal";
+import { participationDateClosure, participationWindowProblem } from "@/lib/engagement/public-portal";
 import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   geofenceUpdateRefusal,
@@ -572,6 +572,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
     }
 
+    const { participationStartsAt = access.campaign.participation_starts_at,
+      participationEndsAt = access.campaign.participation_ends_at } = parsed.data;
+    const windowSent = parsed.data.participationStartsAt !== undefined || parsed.data.participationEndsAt !== undefined;
+    const windowProblem = windowSent ? participationWindowProblem(participationStartsAt, participationEndsAt) : null;
+    if (windowProblem) return NextResponse.json({ error: windowProblem }, { status: 400 });
+
     let nextProjectId = access.campaign.project_id;
     if (parsed.data.projectId !== undefined) {
       if (parsed.data.projectId === null) {
@@ -741,10 +747,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       PATCH that also sets a later end date reopens.
     */
     if (parsed.data.submissionsClosed === false) {
-      const endsAt =
-        parsed.data.participationEndsAt !== undefined
-          ? parsed.data.participationEndsAt
-          : (access.campaign.participation_ends_at ?? null);
+      const endsAt = participationEndsAt ?? null;
       if (participationDateClosure({ participation_ends_at: endsAt })?.reason === "ended") {
         const { timeZone } = await loadWorkspaceCalendar(supabase, access.campaign.workspace_id);
         const sentence =
@@ -967,7 +970,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           message: updateError?.message ?? "unknown",
           code: updateError?.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to update engagement campaign" }, { status: 500 });
+        return linkedRecordRefusal(updateError) ?? NextResponse.json({ error: "Failed to update engagement campaign" }, { status: 500 });
       }
 
       if (writeMatchedNoRows({ data: updated, error: updateError })) {

@@ -3,6 +3,8 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { sourceName } from "@/lib/analysis/estimated-source";
+import { crashFiguresMissingReason } from "@/lib/analysis/run-evidence";
 import { formatSourceToken } from "./_helpers";
 import type { AnalysisResult } from "./_types";
 import type { GeospatialSourceCard, PlanningSignal } from "./explore-results-types";
@@ -10,6 +12,7 @@ import type { GeospatialSourceCard, PlanningSignal } from "./explore-results-typ
 type ExploreGeospatialBriefingProps = {
   planningSignals: PlanningSignal[];
   geospatialSourceCards: GeospatialSourceCard[];
+  censusAvailable?: boolean;
   sourceSnapshots: AnalysisResult["metrics"]["sourceSnapshots"];
 };
 
@@ -17,8 +20,12 @@ export function ExploreGeospatialBriefing({
   planningSignals,
   geospatialSourceCards,
   sourceSnapshots,
+  censusAvailable,
 }: ExploreGeospatialBriefingProps) {
   const stamp = useRecordStamp();
+  const crashes = sourceSnapshots?.crashes;
+  const crashSource = sourceName(crashes?.source);
+  const missingReason = crashFiguresMissingReason({ sourceSnapshots });
   return (
     <Card className="analysis-explore-surface">
       <CardHeader className="gap-3 border-b border-border px-6 py-5">
@@ -89,9 +96,9 @@ export function ExploreGeospatialBriefing({
                 <p className="mt-1 text-xs text-muted-foreground">
                   {sourceSnapshots?.census?.retrievalUrl ?? "Census retrieval URL not captured for this run."}
                 </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Fetched: {sourceSnapshots?.census?.fetchedAt ? stamp(sourceSnapshots.census.fetchedAt) : "Unknown"}
-                </p>
+                {censusAvailable && sourceSnapshots?.census?.fetchedAt ? (
+                  <p className="mt-2 text-xs text-muted-foreground">Fetched: {stamp(sourceSnapshots.census.fetchedAt)}</p>
+                ) : null}
               </div>
               <div className="rounded-[0.5rem] border border-border/80 bg-card p-3.5">
                 <p className="text-sm font-medium text-foreground">Crash data</p>
@@ -103,12 +110,12 @@ export function ExploreGeospatialBriefing({
                   plainly when nothing did.
                 */}
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {sourceSnapshots?.crashes?.source
-                    ? `Crash coverage for this run came from ${
-                        sourceSnapshots.crashes.label ?? formatSourceToken(sourceSnapshots.crashes.source)
-                      }.`
-                    : "This run has no crash figures. That is not a finding that no crashes occurred."}
-                  {sourceSnapshots?.crashes?.note ? ` ${sourceSnapshots.crashes.note}` : ""}
+                  {crashSource
+                    ? `Crash coverage for this run came from ${sourceName(crashes?.label) ?? formatSourceToken(crashSource)}.`
+                    : missingReason ?? (crashes?.source
+                      ? "The crash source was not recorded for this run."
+                      : "This run has no crash figures. That is not a finding that no crashes occurred.")}
+                  {crashes?.note && (crashSource || !missingReason) ? ` ${crashes.note}` : ""}
                 </p>
               </div>
             </div>

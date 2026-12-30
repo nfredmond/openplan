@@ -43,7 +43,7 @@ describe("EngagementNotificationsInbox", () => {
         process.env.TZ = zone;
         return renderToStaticMarkup(<EngagementNotificationsInbox canWrite calendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }} campaignId="c1" initialNotifications={[notif()]} />);
       });
-      expect(markups[0]).toContain("July 21, 2026 at 17:00 (America/Los_Angeles)");
+      expect(markups[0]).toContain("Jul 21, 2026, 5:00 PM PDT");
       expect(markups[1]).toBe(markups[0]);
       expect(markups[2]).toBe(markups[0]);
     } finally {
@@ -54,7 +54,7 @@ describe("EngagementNotificationsInbox", () => {
 
   it("says a time is UTC when the workspace calendar could not be read", () => {
     render(<EngagementNotificationsInbox canWrite calendar={null} campaignId="c1" initialNotifications={[notif()]} />);
-    expect(screen.getByText("July 22, 2026 at 00:00 (UTC, workspace calendar unavailable)")).toBeTruthy();
+    expect(screen.getByText("Jul 22, 2026, 12:00 AM UTC (workspace calendar unavailable)")).toBeTruthy();
   });
 
   it("shows an empty state when there is no activity", () => {

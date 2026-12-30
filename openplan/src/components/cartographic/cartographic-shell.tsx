@@ -6,7 +6,8 @@ import { AppCopilot } from "@/components/assistant/app-copilot";
 import { buildRailGroups } from "@/components/nav/nav-registry";
 import { NavigationProgress } from "@/components/nav/navigation-progress";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
-import { ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
+import { LeftWorkspaceRefresh, ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
+import { WorkspaceFollower } from "@/components/workspaces/workspace-follower";
 import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import { getRenderWorkspace } from "@/lib/workspaces/render";
@@ -85,9 +86,9 @@ export async function CartographicShell({
   supabase: Awaited<ReturnType<typeof createClient>>;
   user: User | null;
 }) {
-  const { membership, workspace, options: workspaceOptions } = user
+  const { membership, workspace, options: workspaceOptions, refusal: leftWorkspace } = user
     ? await getRenderWorkspace(supabase, user.id)
-    : { membership: undefined, workspace: null, options: [] };
+    : { membership: undefined, workspace: null, options: [], refusal: null };
 
   const shellState = resolveWorkspaceShellState({
     membership,
@@ -140,7 +141,7 @@ export async function CartographicShell({
         key={membership?.workspace_id ?? "no-workspace"}
         workspaceId={membership?.workspace_id ?? null}
       >
-      <div className="op-cart-shell">
+      <div className="op-cart-shell" data-page-workspace={membership?.workspace_id}>
         <NavigationProgress />
         <CartographicMapBackdropLoader
           homeMapView={homeMapView}
@@ -161,7 +162,9 @@ export async function CartographicShell({
 
         <CartographicOverviewSurface>
           <ReaderWorkspacesProvider currentWorkspaceId={membership?.workspace_id ?? null} workspaces={workspaceOptions}>
-            {showOnboarding ? <OnboardingWizard defaultWorkspaceName={orgNameHint} /> : children}
+            <WorkspaceFollower currentWorkspaceId={membership?.workspace_id ?? null} workspaces={workspaceOptions}>
+              {leftWorkspace ? <LeftWorkspaceRefresh /> : showOnboarding ? <OnboardingWizard defaultWorkspaceName={orgNameHint} /> : children}
+            </WorkspaceFollower>
           </ReaderWorkspacesProvider>
         </CartographicOverviewSurface>
 
@@ -188,20 +191,9 @@ export async function CartographicShell({
           */}
           <div className="op-cart-mapdock">
             {/*
-              THE "READ THE MAP" CONTROL SITS IN THE DOCK, NOT IN THE LAYERS
-              PANEL'S HEADER.
-
-              The header was the obvious home for it and it cannot live there:
-              below 1100px the panel collapses to its coverage notes and hides
-              `__hd`, `__list` and `__ft`, and a workspace with no coverage
-              notes hides the panel outright. The control that gets the page out
-              of the way of the map would disappear on exactly the narrow
-              screens where the page covers the most of it — and it would take
-              keyboard focus with it. As a dock child it stands on its own.
-
-              It also comes FIRST, above the layers list: the planner's reading
-              order is "show me the map, then which layers", and it is the one
-              control here that changes the whole screen.
+              Keep the return button above both scrolling panels. On narrow
+              screens it is the only way to open their controls, even when
+              there are no coverage notes and the layers panel is hidden.
             */}
             <CartographicMapReadingToggle />
 

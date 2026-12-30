@@ -36,7 +36,10 @@ function chain(source: () => Row, values?: Row) {
       filters.push([column, value]);
       return self;
     },
-    select: () => self,
+    select: (columns: string) => {
+      if (values?.decided_at) expect(columns).toBe("id, title, rationale, status, impact_summary, decided_at, created_at");
+      return self;
+    },
     single: answer,
     maybeSingle: answer,
   };
@@ -51,7 +54,11 @@ const fromMock = vi.fn((table: string) => {
     workspaces: { id: WORKSPACE_ID, time_zone: timeZone, home_country_code: null },
   };
   return {
-    select: () => chain(() => fixed[table] ?? row),
+    select: (projection: string) => {
+      if (table === "project_decisions") expect(projection).toBe("id, status, impact_summary, decided_at, updated_at");
+      if (table === "project_meetings") expect(projection).toBe("id, notes, meeting_at, updated_at");
+      return chain(() => fixed[table] ?? row);
+    },
     update: (values: Row) => chain(() => row, values),
   };
 });
@@ -95,7 +102,7 @@ beforeEach(() => {
   betweenReadAndWrite = () => {};
   row = {
     id: RECORD_ID, project_id: PROJECT_ID, title: "Preferred alternative", rationale: "Lowest cost", status: "proposed",
-    impact_summary: null, decided_at: null,
+    impact_summary: null, decided_at: null, updated_at: "2026-11-01T12:00:00Z",
   };
 });
 
@@ -106,14 +113,28 @@ describe("recording a proposed decision's outcome", () => {
     const response = await patch(APPROVED);
 
     expect(response.status).toBe(200);
-    // Noon on December 10 in Los Angeles.
-    expect(row).toMatchObject({ status: "approved", decided_at: "2026-12-10T20:00:00.000Z", rationale: "Lowest cost", impact_summary: null });
+    expect((await response.json()).record).toMatchObject({ status: "approved", decided_at: "2026-12-10", rationale: "Lowest cost", impact_summary: null });
+    expect(row.decided_at).toBe("2026-12-10T20:00:00.000Z");
+    expect(row.impact_summary).toBe(`[OpenPlan decision v1 ${RECORD_ID} 2026-12-10 ${Date.parse(String(row.decided_at))}]\n`);
   });
 
   it("saves edited wording with the outcome", async () => {
-    await patch({ ...APPROVED, status: "rejected", rationale: "Cost doubled", impactSummary: "Study two other options" });
+    const response = await patch({ ...APPROVED, status: "rejected", rationale: "Cost doubled", impactSummary: "Study two other options" });
+    expect((await response.json()).record).toMatchObject({ status: "rejected", rationale: "Cost doubled", impact_summary: "Study two other options" });
+    expect(row.impact_summary).toMatch(/\nStudy two other options$/);
+  });
 
-    expect(row).toMatchObject({ status: "rejected", rationale: "Cost doubled", impact_summary: "Study two other options" });
+  it("retains the proposed impact and protects another person's edit during an outcome", async () => {
+    row.impact_summary = "Extend the route";
+    betweenReadAndWrite = () => {
+      row.impact_summary = "Add a stop";
+      row.updated_at = "2026-12-20T12:00:00Z";
+    };
+    expect((await patch(APPROVED)).status).toBe(409);
+    expect(row.impact_summary).toBe("Add a stop");
+    betweenReadAndWrite = () => {};
+    const response = await patch(APPROVED);
+    expect((await response.json()).record).toMatchObject({ impact_summary: "Add a stop", decided_at: "2026-12-10" });
   });
 
   it("refuses a second outcome and keeps the first", async () => {
@@ -176,8 +197,37 @@ describe("correcting meeting notes", () => {
   beforeEach(() => {
     row = {
       id: RECORD_ID, project_id: PROJECT_ID, title: "Design sync", notes: "Short", meeting_at: "2026-12-10T22:00:00+00:00",
-      attendees_summary: "City staff",
+      attendees_summary: "City staff", updated_at: "2026-12-20T00:00:00Z",
     };
+  });
+
+  it("preserves a date-only meeting through a notes edit and a clock change until a time is supplied", async () => {
+    row = { id: RECORD_ID, project_id: PROJECT_ID, updated_at: "2026-12-20T10:00:00Z", notes: "Text", meeting_at: null };
+    timeZone = "UTC";
+    const saved = await patch({ recordType: "meeting", meetingAt: "2026-12-02" });
+    expect(saved.status).toBe(200);
+    expect((await saved.json()).record).toMatchObject({ meeting_at: "2026-12-02", notes: "Text" });
+    timeZone = "America/Chicago";
+    const edited = await patch({ recordType: "meeting", notes: "Changed" });
+    expect((await edited.json()).record).toMatchObject({ meeting_at: "2026-12-02", notes: "Changed" });
+    const timed = await patch({ recordType: "meeting", meetingAt: "2026-12-02T00:00:00Z" });
+    expect((await timed.json()).record).toMatchObject({ meeting_at: "2026-12-02T00:00:00Z", notes: "Changed" });
+    expect(row.notes).toBe("Changed");
+  });
+
+  it("treats a matching day marker pasted as notes as literal text", async () => {
+    const notes = "[OpenPlan meeting v1 " + RECORD_ID + " 2026-12-10 " + Date.parse(String(row.meeting_at)) + "]\nAgenda";
+    const response = await patch({ recordType: "meeting", notes });
+    expect((await response.json()).record).toMatchObject({ meeting_at: "2026-12-10T22:00:00+00:00", notes });
+  });
+
+  it("does not overwrite a concurrent notes correction while saving a day", async () => {
+    row.updated_at = "2026-12-20T00:00:00Z";
+    betweenReadAndWrite = () => { row.notes = "Other edit"; row.updated_at = "2026-12-21T00:00:00Z"; };
+    const response = await patch({ recordType: "meeting", meetingAt: "2026-12-02" });
+    expect(response.ok).toBe(false);
+    expect(row.notes).toBe("Other edit");
+    expect(row.meeting_at).toBe("2026-12-10T22:00:00+00:00");
   });
 
   it("writes only what was sent, and clears what was emptied", async () => {

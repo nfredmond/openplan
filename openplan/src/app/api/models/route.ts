@@ -15,6 +15,7 @@ import {
   MODEL_STATUS_OPTIONS,
   type ModelLinkType,
 } from "@/lib/models/catalog";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const MODEL_FAMILIES = MODEL_FAMILY_OPTIONS.map((option) => option.value) as [string, ...string[]];
 const MODEL_STATUSES = MODEL_STATUS_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -70,6 +71,7 @@ type WorkspaceContextResult = {
   error: { message: string; code?: string | null } | null;
   allowed: boolean;
   missing?: "project" | "scenario_set";
+  refusal?: string | null;
 };
 
 async function resolveWorkspaceContext(
@@ -170,10 +172,10 @@ async function resolveWorkspaceContext(
     };
   }
 
-  const { membership } = await loadCurrentWorkspaceMembership(supabase, userId);
+  const { membership, refusal } = await loadCurrentWorkspaceMembership(supabase, userId);
 
   if (!membership) {
-    return { workspaceId: null, projectId: null, scenarioSetId: null, error: null, allowed: false };
+    return { workspaceId: null, projectId: null, scenarioSetId: null, error: null, allowed: false, refusal };
   }
 
   return {
@@ -372,7 +374,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!workspaceContext.allowed) {
-      return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+      return NextResponse.json({ error: workspaceContext.refusal ?? "Workspace access denied" }, { status: 403 });
     }
 
     const validatedLinks = await validateModelLinks(supabase, workspaceContext.workspaceId, parsed.data.links ?? []);
@@ -421,7 +423,7 @@ export async function POST(request: NextRequest) {
         message: insertError?.message ?? "unknown",
         code: insertError?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to create model" }, { status: 500 });
+      return linkedRecordRefusal(insertError) ?? NextResponse.json({ error: "Failed to create model" }, { status: 500 });
     }
 
     const preparedLinks = validatedLinks.preparedLinks ?? [];
@@ -441,7 +443,7 @@ export async function POST(request: NextRequest) {
           message: linkInsertError.message,
           code: linkInsertError.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to create model links" }, { status: 500 });
+        return linkedRecordRefusal(linkInsertError, "The model was created without its links. ") ?? NextResponse.json({ error: "Failed to create model links" }, { status: 500 });
       }
     }
 

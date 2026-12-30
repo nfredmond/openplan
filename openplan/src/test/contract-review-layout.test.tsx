@@ -98,12 +98,19 @@ it("pages shared warnings and expands their exact dates and affected tasks on de
  expect(screen.getByText("Staff: Synthetic planner")).toBeInTheDocument();
 });
 
-it("clears a returned-invoice form when recovered submission changes the retained version",()=>{
+it.each([true,false])("recovers a returned invoice without losing later edits (%s)",(edited)=>{
  const f=deliveryFixture();f.state.role="consultant";f.state.openForWork=true;
  const returned={id:"returned-version",invoice_id:"invoice",version:2,state:"returned" as const,created_at:"2026-09-08",content:{number:"SYNTHETIC-RECOVER",date:"2026-09-08",currency:"USD",total:"25.00",fileId:"synthetic-file",lines:[]},review_note:"Synthetic return"};f.state.receivedInvoices=[returned];
  const send=vi.fn(),view=render(<ReceivedInvoicePanel state={f.state} send={send} busy={false}/>);
  fireEvent.click(screen.getByRole("button",{name:"Correct returned invoice"}));expect(screen.getByRole("heading",{name:"Correct returned invoice SYNTHETIC-RECOVER"})).toBeInTheDocument();
+ if(edited)fireEvent.change(screen.getByLabelText("Direct cost amount, blank if none"),{target:{value:"$7,000.52"}});
  view.rerender(<ReceivedInvoicePanel state={{...f.state,receivedInvoices:[returned,{...returned,id:"submitted-version",version:3,state:"submitted"}]}} send={send} busy={false}/>);
+ if(edited){
+  expect(screen.getByLabelText("Direct cost amount, blank if none")).toHaveValue("$7,000.52");
+  expect(screen.getByRole("button",{name:"Submit invoice"})).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Your changes");
+  return;
+ }
  expect(screen.queryByRole("heading",{name:"Correct returned invoice SYNTHETIC-RECOVER"})).toBeNull();expect(screen.getByRole("heading",{name:"New received invoice"})).toBeInTheDocument();expect(screen.getByLabelText("Invoice number")).toHaveValue("");
 });
 it("offers finance approval only after the project manager review is recorded",()=>{

@@ -43,7 +43,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!parsed.success) return NextResponse.json({ error: "Invalid resume request" }, { status: 400 });
 
     const supabase = createServiceRoleClient();
-    const campaignResult = await loadOpenSurveyCampaign(supabase, parsedParams.data.shareToken);
+    const campaignResult = await loadOpenSurveyCampaign(supabase, parsedParams.data.shareToken, { evenWhenClosed: true });
     if (!campaignResult.ok) {
       return NextResponse.json({ error: campaignResult.error }, { status: campaignResult.status });
     }
@@ -68,8 +68,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
+    const answers = readSurveyDraftPayload(read.draft.answers_json);
+    // Only the resident's copy can name an earlier question. Its current row may be private.
     return NextResponse.json({
-      answers: readSurveyDraftPayload(read.draft.answers_json),
+      answers,
       savedAt: read.draft.updated_at,
       expiresAt: read.draft.expires_at,
       retentionDays: SURVEY_DRAFT_RETENTION_DAYS,

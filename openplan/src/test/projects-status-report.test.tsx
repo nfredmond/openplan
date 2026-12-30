@@ -66,7 +66,11 @@ function fakeClient(db: Db, failures: Record<string, string> = {}, user: { id: s
         };
       };
       const query = {
-        select: (columns: string) => { embedsProject = columns.includes("projects!inner("); return query; },
+        select: (columns: string) => {
+          if (table === "project_decisions") expect(columns).toBe("id, title, status, impact_summary, decided_at, projects!inner(id, name, workspace_id)");
+          embedsProject = columns.includes("projects!inner(");
+          return query;
+        },
         eq: (column: string, value: unknown) => { tests.push((row) => valueOf(row, column) === value); return query; },
         in: (column: string, values: unknown[]) => { tests.push((row) => values.includes(valueOf(row, column))); return query; },
         order: (column: string) => { orders.push(column); return query; },
@@ -312,6 +316,9 @@ describe("project status report", () => {
       { ...decision, id: "d3", title: "Drop the detour", status: "rejected", decided_at: "2026-11-10T02:00:00+00:00" },
       { ...decision, id: "d4", title: "Accept the memo", created_at: "2026-11-20T12:00:00+00:00" },
       { ...decision, id: "d5", title: "Foreign decision", project_id: "foreign" },
+      // A decision recorded as a day on a UTC calendar remains in the period in New York.
+      { ...decision, id: "d6", title: "Extend the route", decided_at: "2026-11-10T00:00:00Z",
+        impact_summary: `[OpenPlan decision v1 d6 2026-11-10 ${Date.parse("2026-11-10T00:00:00Z")}]\nPrivate` },
     ];
     use(db);
     await renderReport("2026-11-10");
@@ -320,6 +327,7 @@ describe("project status report", () => {
     expect(items("Waiting for a decision")).toEqual(["Choose the crossing typeProject 04"]);
     expect(items("Decided since Nov 10, 2026")).toEqual([
       "Adopt the scopeProject 04 · Approved · Nov 10, 2026",
+      "Extend the routeProject 04 · Approved · Nov 10, 2026",
       "Accept the memoProject 04 · Approved · Date not recorded",
     ]);
     expect(document.body.textContent).not.toContain("Internal reasoning");

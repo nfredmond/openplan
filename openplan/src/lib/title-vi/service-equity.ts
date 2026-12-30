@@ -22,7 +22,7 @@
 
 import { WORKSPACE_SETUP_PAGE_LABEL } from "@/lib/geographies/census-tract-scope";
 
-import type { TitleViPolicy } from "./policy";
+import { thresholdMeasureNotes, type ThresholdMeasure, type TitleViPolicy } from "./policy";
 
 /* -------------------------------------------------------------------------- */
 /* Inputs                                                                      */
@@ -196,6 +196,9 @@ export interface MeasureComparison {
    * which direction the underlying measure improves in.
    */
   relativeDifferencePct: number | null;
+  thresholdMeasure: ThresholdMeasure;
+  /** To one decimal, or to as many as it takes to stay on its own side of the adopted threshold. */
+  thresholdDifference: number | null;
   /** Tracts that could not take part, and why, per group. */
   focusTractsCompared: number;
   comparisonTractsCompared: number;
@@ -268,6 +271,20 @@ function round(value: number, places = 1): number {
   return Math.round(value * factor) / factor;
 }
 
+/**
+ * One decimal, like the values beside it. A difference of -20.04 against a threshold of 20 would then read
+ * as -20, a tie, beside "Exceeds the adopted threshold", so it keeps the decimals that show why.
+ */
+function roundBesideThreshold(difference: number, thresholdPct: number | null): number {
+  if (thresholdPct === null) return round(difference);
+  const side = (value: number) => Math.sign(-value - thresholdPct);
+  for (let places = 1; places < 9; places += 1) {
+    const shown = round(difference, places);
+    if (side(shown) === side(difference)) return shown;
+  }
+  return difference;
+}
+
 /** Population-weighted mean of a per-tract value. Null when nothing qualified. */
 function weightedMean(
   rows: Array<{ value: number | null; weight: number }>
@@ -324,14 +341,15 @@ function relativeDifference(
     return focus === 0 ? 0 : null;
   }
   const raw = ((focus - comparison) / comparison) * 100;
-  return round(direction === "lower_is_better" ? -raw : raw);
+  return direction === "lower_is_better" ? -raw : raw;
 }
 
 function compareMeasure(
   measure: ServiceMeasureDescriptor,
   focusTracts: Array<{ tract: TractServiceRow; weight: number }>,
   comparisonTracts: Array<{ tract: TractServiceRow; weight: number }>,
-  thresholdPct: number | null
+  thresholdPct: number | null,
+  adoptedMeasure?: ThresholdMeasure | null
 ): MeasureComparison {
   const eligible = (entries: Array<{ tract: TractServiceRow; weight: number }>) =>
     entries
@@ -340,13 +358,26 @@ function compareMeasure(
 
   const focus = weightedMean(eligible(focusTracts));
   const comparison = weightedMean(eligible(comparisonTracts));
-  const difference = relativeDifference(focus.value, comparison.value, measure.direction);
+  const relative = relativeDifference(focus.value, comparison.value, measure.direction);
+  const relativeDifferencePct = relative === null ? null : round(relative);
+  const thresholdMeasure = adoptedMeasure ?? "relative_percent";
+  // The earlier comparison used the rounded percentage. Keep it reproducible
+  // for an unconfirmed record. Compare explicit measures before display
+  // rounding, without binary noise that would push an exact tie over the line.
+  const exact = thresholdMeasure === "percentage_points"
+    ? measure.key === "populationWithAnyService" && focus.value !== null && comparison.value !== null
+      ? focus.value - comparison.value
+      : null
+    : adoptedMeasure ? relative : relativeDifferencePct;
+  const difference = exact === null ? null : round(exact, 9);
 
   return {
     measure,
     focusValue: focus.value === null ? null : round(focus.value),
     comparisonValue: comparison.value === null ? null : round(comparison.value),
-    relativeDifferencePct: difference,
+    relativeDifferencePct,
+    thresholdMeasure,
+    thresholdDifference: difference === null ? null : roundBesideThreshold(difference, thresholdPct),
     focusTractsCompared: focus.tracts,
     comparisonTractsCompared: comparison.tracts,
     // Only a difference AGAINST the focus group can exceed an equity threshold.
@@ -566,6 +597,7 @@ export function compareServiceEquity(input: ServiceEquityInput): ServiceEquityRe
   }
 
   const disclosures = [
+    ...thresholdMeasureNotes(policy),
     "Tracts are matched to the feed's stops by the bounding envelope of every stop in it, which is " +
       "not the agency's adopted service-area boundary and includes area the agency may not serve.",
     "Service figures are population-weighted across tracts and cover the " +
@@ -636,7 +668,7 @@ export function compareServiceEquity(input: ServiceEquityInput): ServiceEquityRe
           measure,
           minorityFocusEntries,
           minorityComparisonEntries,
-          policy.disparateImpactThresholdPct
+          policy.disparateImpactThresholdPct, policy.disparateImpactMeasure
         )
       ),
       lowIncomeMeasures: SERVICE_MEASURES.map((measure) =>
@@ -644,7 +676,7 @@ export function compareServiceEquity(input: ServiceEquityInput): ServiceEquityRe
           measure,
           lowIncomeFocusEntries,
           lowIncomeComparisonEntries,
-          policy.disproportionateBurdenThresholdPct
+          policy.disproportionateBurdenThresholdPct, policy.disproportionateBurdenMeasure
         )
       ),
       tractsWithNoPopulationUniverse: withNoPopulation,

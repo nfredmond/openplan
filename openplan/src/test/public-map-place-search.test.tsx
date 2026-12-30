@@ -5,6 +5,7 @@
  * still answers in this shape. That was checked live in a browser on the day:
  * "125 Mill Street" returned Grass Valley first, in English and Spanish.
  */
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import type { ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -108,7 +109,7 @@ function text(value: string) {
   return resolveOperatorText(emptyPortalTranslationIndex("en"), { entity: "campaign", id: "c", field: "title" }, value);
 }
 
-async function renderShell(overrides: Partial<ShellProps> = {}) {
+async function mountShell(overrides: Partial<ShellProps> = {}) {
   const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
   const basemaps = resolvePublicBasemapConfig({ mapboxToken: "pk.test", env: {} });
   render(
@@ -131,6 +132,11 @@ async function renderShell(overrides: Partial<ShellProps> = {}) {
       {...overrides}
     />
   );
+}
+
+async function renderShell(overrides: Partial<ShellProps> = {}) {
+  await mountShell(overrides);
+  await mapLibraryLoaded();
   const map = lastFakeMap();
   act(() => map.loadStyle());
   return map;
@@ -158,6 +164,29 @@ describe("the search box on the map", () => {
   it("is not offered when the operator switched it off", async () => {
     await renderShell({ placeSearchAvailable: false });
     expect(screen.queryByRole("combobox", { name: "Find a street or place" })).not.toBeInTheDocument();
+  });
+
+  it("keeps its place above Comments while the map downloads, and waits for the map", async () => {
+    const { createMapboxGlModuleFake } = await import("@/test/helpers/mapbox-gl-fake");
+    const pending = Promise.withResolvers<void>();
+    vi.doMock("mapbox-gl", async () => {
+      await pending.promise;
+      return createMapboxGlModuleFake();
+    });
+    try {
+      await mountShell();
+      const box = screen.getByRole("combobox", { name: "Find a street or place" });
+      const above = () => screen.getByRole("button", { name: /Comments/ }).parentElement?.previousElementSibling;
+      const before = above();
+      expect(before).toContainElement(box);
+      expect(box).toBeDisabled();
+      pending.resolve();
+      await waitFor(() => expect(box).toBeEnabled());
+      expect(above()).toBe(before);
+    } finally {
+      pending.resolve();
+      vi.doMock("mapbox-gl", createMapboxGlModuleFake);
+    }
   });
 
   it("does not ask the geocoder about fewer than three letters", async () => {

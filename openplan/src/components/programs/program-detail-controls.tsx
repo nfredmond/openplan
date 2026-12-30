@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2, Save, Settings2 } from "lucide-react";
 import { ProgramProjectPicker } from "@/components/programs/program-project-picker";
 import { changedFields } from "@/lib/api/changed-fields";
@@ -9,7 +10,13 @@ import { changedLinks } from "@/lib/api/link-changes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { PROGRAM_STATUS_OPTIONS, PROGRAM_TYPE_OPTIONS } from "@/lib/programs/catalog";
+import { useRefreshedForm } from "@/components/ui/use-refreshed-form";
+import { describeRequestFailure } from "@/lib/http/request-failure";
+import {
+  PROGRAM_FUNDING_CLASSIFICATION_OPTIONS,
+  PROGRAM_STATUS_OPTIONS,
+  PROGRAM_TYPE_OPTIONS,
+} from "@/lib/programs/catalog";
 import {
   dateTimeInputOf,
   typedInstant,
@@ -37,7 +44,10 @@ type ProgramDetailControlsProps = {
     program_type: string;
     cycle_name: string;
     project_id: string | null;
+    funding_classification: string | null;
     sponsor_agency: string | null;
+    owner_label: string | null;
+    cadence_label: string | null;
     fiscal_year_start: number | null;
     fiscal_year_end: number | null;
     nomination_due_at: string | null;
@@ -69,7 +79,10 @@ function detailsOf(program: ProgramDetailControlsProps["program"], timeZone: str
     programType: program.program_type,
     cycleName: program.cycle_name,
     projectId: program.project_id ?? "",
+    fundingClassification: program.funding_classification ?? "",
     sponsorAgency: program.sponsor_agency ?? "",
+    ownerLabel: program.owner_label ?? "",
+    cadenceLabel: program.cadence_label ?? "",
     fiscalYearStart: program.fiscal_year_start ? String(program.fiscal_year_start) : "",
     fiscalYearEnd: program.fiscal_year_end ? String(program.fiscal_year_end) : "",
     nominationDueAt: dateTimeInputOf(program.nomination_due_at, timeZone),
@@ -100,6 +113,12 @@ type LinkKind = "plan" | "report" | "engagement_campaign";
 
 type Links = Record<LinkKind, string[]>;
 
+const DETAIL_KINDS = { fiscalYearStart: "number", fiscalYearEnd: "number" } as const;
+
+function linksOf(selected: ProgramDetailControlsProps["selectedLinks"]): Links {
+  return { plan: selected.plans, report: selected.reports, engagement_campaign: selected.engagementCampaigns };
+}
+
 export function ProgramDetailControls({
   program,
   projects,
@@ -118,16 +137,27 @@ export function ProgramDetailControls({
   const zoneLabel = workspaceZoneLabel(calendar);
   const [details, setDetails] = useState(() => detailsOf(program, timeZone));
   const [savedDetails, setSavedDetails] = useState(details);
-  const [links, setLinks] = useState<Links>({
-    plan: selectedLinks.plans,
-    report: selectedLinks.reports,
-    engagement_campaign: selectedLinks.engagementCampaigns,
+  useRefreshedForm({
+    stored: detailsOf(program, timeZone), form: details, opened: savedDetails, kinds: DETAIL_KINDS,
+    apply: (form, opened) => { setDetails(form); setSavedDetails(opened); },
   });
+  const [links, setLinks] = useState(() => linksOf(selectedLinks));
   const [savedLinks, setSavedLinks] = useState(links);
+  useRefreshedForm({
+    // Links that could not be read are not the same as no links.
+    stored: linksUnreadable ? savedLinks : linksOf(selectedLinks), form: links, opened: savedLinks,
+    apply: (form, opened) => { setLinks(form); setSavedLinks(opened); },
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, startRefresh] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  // Only what was changed here is sent. Anything another person saved since
+  // this page loaded stays, and so does a date's stored time to the second.
+  const changedDetails = changedFields(savedDetails, details, DETAIL_KINDS);
+  const linkChanges = changedLinks(savedLinks, links);
+  useLeaveWarning(Object.keys({ ...changedDetails, ...linkChanges }).length > 0);
 
   function setDetail(field: keyof Details, value: string) {
     setMessage(null);
@@ -150,34 +180,36 @@ export function ProgramDetailControls({
     setIsSaving(true);
 
     try {
-      // Only what was changed here is sent. Anything another person saved since
-      // this page loaded stays, and so does a date's stored time to the second.
-      const changes: Record<string, unknown> = changedLinks(savedLinks, links);
-      for (const [field, value] of Object.entries(changedFields(savedDetails, details, { fiscalYearStart: "number", fiscalYearEnd: "number" }))) {
-        changes[field] = storedValue(field as keyof Details, value, timeZone);
-      }
-      if (Object.keys(changes).length === 0) {
+      const changed = Object.keys(changedDetails) as Array<keyof Details>;
+      if (changed.length === 0 && Object.keys(linkChanges).length === 0) {
         setMessage("No changes to save.");
         return;
       }
 
+      const valuesOf = (from: Details) =>
+        Object.fromEntries(changed.map((field) => [field, storedValue(field, from[field], timeZone)]));
       const response = await fetch(`/api/programs/${program.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(changes),
+        // Each detail goes with what it showed before, so an older page cannot undo a colleague's edit.
+        body: JSON.stringify({
+          ...valuesOf(details),
+          ...(changed.length ? { replaces: valuesOf(savedDetails) } : {}),
+          ...linkChanges,
+        }),
       });
 
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; details?: string };
       if (!response.ok) {
-        throw new Error(payload.error || "Failed to update program");
+        throw new Error(payload.details || payload.error || "The program was not saved. Try again.");
       }
 
-      setSavedDetails(details);
+      setSavedDetails((current) => ({ ...current, ...changedDetails }));
       setSavedLinks(links);
       setMessage("Saved.");
       startRefresh(() => router.refresh());
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to update program");
+      setError(describeRequestFailure(submitError, "save the program"));
     } finally {
       setIsSaving(false);
     }
@@ -213,7 +245,7 @@ export function ProgramDetailControls({
             <label htmlFor="program-control-title" className="text-compact font-semibold">
               Title
             </label>
-            <Input id="program-control-title" value={details.title} onChange={(event) => setDetail("title", event.target.value)} required />
+            <Input id="program-control-title" value={details.title} onChange={(event) => setDetail("title", event.target.value)} maxLength={160} required />
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
@@ -221,7 +253,7 @@ export function ProgramDetailControls({
               <label htmlFor="program-control-cycle" className="text-compact font-semibold">
                 Cycle label
               </label>
-              <Input id="program-control-cycle" value={details.cycleName} onChange={(event) => setDetail("cycleName", event.target.value)} required />
+              <Input id="program-control-cycle" value={details.cycleName} onChange={(event) => setDetail("cycleName", event.target.value)} maxLength={160} required />
             </div>
 
             <div className="space-y-1.5">
@@ -232,7 +264,36 @@ export function ProgramDetailControls({
                 id="program-control-sponsor"
                 value={details.sponsorAgency}
                 onChange={(event) => setDetail("sponsorAgency", event.target.value)}
+                maxLength={160}
                 placeholder="Agency or MPO lead"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-lead" className="text-compact font-semibold">
+                Program lead
+              </label>
+              <Input
+                id="program-control-lead"
+                value={details.ownerLabel}
+                onChange={(event) => setDetail("ownerLabel", event.target.value)}
+                maxLength={160}
+                placeholder="Regional funding lead"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-frequency" className="text-compact font-semibold">
+                Program frequency
+              </label>
+              <Input
+                id="program-control-frequency"
+                value={details.cadenceLabel}
+                onChange={(event) => setDetail("cadenceLabel", event.target.value)}
+                maxLength={160}
+                placeholder="Biennial statewide cycle"
               />
             </div>
           </div>
@@ -275,23 +336,44 @@ export function ProgramDetailControls({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="program-control-project" className="text-compact font-semibold">
-              Primary project
-            </label>
-            <select
-              id="program-control-project"
-              className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-              value={details.projectId}
-              onChange={(event) => setDetail("projectId", event.target.value)}
-            >
-              <option value="">No primary project</option>
-              {projects.map((projectOption) => (
-                <option key={projectOption.id} value={projectOption.id}>
-                  {projectOption.name}
-                </option>
-              ))}
-            </select>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-funding" className="text-compact font-semibold">
+                Funding type
+              </label>
+              <select
+                id="program-control-funding"
+                className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                value={details.fundingClassification}
+                onChange={(event) => setDetail("fundingClassification", event.target.value)}
+              >
+                {savedDetails.fundingClassification ? null : <option value="">Not set</option>}
+                {PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-project" className="text-compact font-semibold">
+                Primary project
+              </label>
+              <select
+                id="program-control-project"
+                className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                value={details.projectId}
+                onChange={(event) => setDetail("projectId", event.target.value)}
+              >
+                <option value="">No primary project</option>
+                {projects.map((projectOption) => (
+                  <option key={projectOption.id} value={projectOption.id}>
+                    {projectOption.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
@@ -359,7 +441,7 @@ export function ProgramDetailControls({
               rows={4}
               value={details.summary}
               onChange={(event) => setDetail("summary", event.target.value)}
-              placeholder="Capture the package intent, cycle posture, and missing evidence plainly."
+              placeholder="What this program is for and what it still needs"
             />
           </div>
 

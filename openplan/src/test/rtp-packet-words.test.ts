@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hashFrozenRecord } from "@/lib/land-use-plans/versioning";
+import { fundingWords } from "@/lib/projects/funding";
 import { PACKET_WORDS } from "@/lib/reports/rtp-packet-plan";
 import { buildRtpExportParts, packetCountMarkup, packetHeader } from "@/lib/rtp/export";
 import { samplePackets } from "./helpers/rtp-packet-samples";
@@ -9,7 +10,7 @@ import { samplePackets } from "./helpers/rtp-packet-samples";
 /** The functions whose words reach a packet, by file. A sentence in one of them must appear in a sample plan. */
 const PRINTERS: Record<string, string[]> = {
   "src/lib/rtp/export.ts": ["buildRtpAdoptionRecordChecklist", "packetCountMarkup", "modelingEvidenceMarkup", "projectFundingMarkup", "buildRtpExportParts", "packetHeader"],
-  "src/lib/rtp/fiscal-constraint.ts": ["rtpFiscalVerdictLabel", "describeRtpFiscalConstraint", "rtpPeriodCells"],
+  "src/lib/rtp/fiscal-constraint.ts": ["rtpFiscalVerdictLabel", "describeRtpFiscalConstraint", "rtpPeriodCells", "latePricedText"],
   "src/lib/rtp/comment-response.ts": ["describeRtpCommentResponse"],
   "src/lib/rtp/priority-scoring.ts": ["buildNarrative", "buildPortfolioNarrative", "priorityAssessmentLabel", "priorityTierLabel"],
   "src/lib/projects/funding.ts": ["buildPortfolioFundingSnapshot"],
@@ -18,10 +19,14 @@ const PRINTERS: Record<string, string[]> = {
 
 /** Written for a caller that prints another audience's words, or behind a check the packet makes first. */
 const NOT_PRINTED = [
+  // Saved for narrative identity only. For awards with terms the packet prints the amounts by currency instead.
+  "Award limits recorded. Coverage unknown",
   "This project has not yet been scored against the RTP priority criteria (VMT, GHG, safety, equity, and local/state/federal alignment).",
   "No projects are linked to this cycle yet.", "No priority tiers or average are available.", "Claim tier not recorded",
   // A plan rated on every criterion scores at least 33, and this starts below 30.
   "Lower priority",
+  // The saved explanation paired with the award label above.
+  "Use exact version/currency totals. Target currency and cost basis remain unestablished.",
 ];
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -72,8 +77,12 @@ describe("the words that identify a packet", () => {
       return [packetHeader(input.cycle, parts.documentTitle), packetCountMarkup(parts.stats, input.chapters, input.linkedProjects as never, input.campaigns), ...Object.values(parts.bodies)].join(" ");
     }).join(" ");
     const printed = squash(html.replace(/<[^>]*>/g, " ").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
-    const missed = Object.entries(PRINTERS).flatMap(([file, names]) => sentences(file, names)).filter((text) => !printed.includes(text));
+    const missed = Object.entries(PRINTERS).flatMap(([file, names]) => sentences(file, names).map(fundingWords)).filter((text) => !printed.includes(text));
     expect([...new Set(missed)].sort()).toEqual([...NOT_PRINTED].sort());
+    // Written inside the balance itself, where most sentences are for the screen.
+    expect(printed).toContain("in recorded award limits before releases");
+    expect(printed).not.toContain("originally awarded");
+    expect(printed).toContain("not counted, because it is priced in 2030 dollars and spent in 2027");
   });
 
   it("change with a label or a number format, and not with a restyle", async () => {

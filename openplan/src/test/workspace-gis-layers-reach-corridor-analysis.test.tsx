@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import type { WorkspaceGisLayerListing } from "@/lib/workspace-gis/types";
 
 /**
@@ -199,7 +200,7 @@ function installFetch() {
       return jsonResponse({ workspaceId: "ws-1", name: "Test RTPA", role: "admin" });
     }
     if (url.startsWith("/api/workspace-gis/layers")) {
-      return jsonResponse({ layers: [listing()] });
+      return jsonResponse({ workspaceId: "ws-1", layers: [listing()] });
     }
     if (url.startsWith("/api/map-features/workspace-gis/")) {
       const bbox = new URL(url, "http://localhost").searchParams.get("bbox") ?? "";
@@ -240,6 +241,7 @@ async function renderWorkbench() {
     </CartographicProvider>,
   );
 
+  await mapLibraryLoaded();
   const instance = mapboxMocks.instances.at(-1) as MockMapInstance;
 
   // Explore creates the map in an effect and marks it ready on "load". Nothing
@@ -340,6 +342,29 @@ describe("workspace layers reach Corridor Analysis", () => {
     // the shell's dock — which is CSS-hidden on this route.
     expect(await screen.findByText(/too dense to draw/i)).toBeTruthy();
     expect(screen.getByText(/1 coverage note/i)).toBeTruthy();
+  });
+
+  it("keeps the layer list but shows the switches off without a map", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "");
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "");
+    vi.stubEnv("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL", "");
+    try {
+      vi.resetModules();
+      installFetch();
+      const { CartographicProvider } = await import("@/components/cartographic/cartographic-context");
+      const { ExploreWorkbench } = await import("@/app/(app)/explore/_components/explore-workbench");
+      render(<CartographicProvider>
+        <ExploreWorkbench projectPlace={null} openedForProject={null} projectAreaNotice={null} />
+      </CartographicProvider>);
+      const box = await screen.findByRole("checkbox", { name: /parcels/i });
+      expect(box).toBeDisabled();
+      expect(box).not.toBeChecked();
+      expect(screen.getByText("Unavailable")).toBeInTheDocument();
+      expect(screen.queryByText("Visible")).toBeNull();
+      expect(screen.getByRole("button", { name: /Corridor fill/ })).toBeDisabled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("lists the layer with a checkbox a planner can switch off", async () => {

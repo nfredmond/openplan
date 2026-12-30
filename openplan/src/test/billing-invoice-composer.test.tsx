@@ -56,7 +56,7 @@ const reviewProps = {
 function composerHandoff() {
   return {
     award: { id: handoffId(3), workspace_id: handoffId(1), project_id: handoffId(2), current_handoff_revision_id: handoffId(11) as string | null, latest_handoff_revision_id: handoffId(11) as string | null, currency_code: "USD" as string | null },
-    history: [{ id: handoffId(11), terms: awardTermsFixture() }],
+    history: [{ id: handoffId(11), sequence: 2, terms: awardTermsFixture() }],
   };
 }
 function openReview() {
@@ -347,8 +347,8 @@ describe("InvoiceRecordComposer", () => {
   });
 
   it("reviews readable effective terms and posts their exact version and currency", async () => {
-    const data = composerHandoff();
-    const pending = { id: handoffId(12), terms: { ...awardTermsFixture(), scope: "Pending widening must not appear", effective: false } };
+    const data = { ...composerHandoff(), titles: { [handoffId(9)]: "Award letter" } };
+    const pending = { id: handoffId(12), sequence: 3, terms: { ...awardTermsFixture(), scope: "Pending widening must not appear", effective: false } };
     data.award.latest_handoff_revision_id = pending.id;
     data.history.push(pending);
     const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => ({ ok: true, json: async () => url === "/api/invoicing/invoices" ? {} : data }));
@@ -356,7 +356,7 @@ describe("InvoiceRecordComposer", () => {
     render(<InvoiceRecordComposer {...reviewProps} />);
     openReview();
     const acknowledgement = await screen.findByLabelText(/I reviewed this exact current terms version/);
-    expect(screen.getByText(`Current version: ${handoffId(11)}. Currency: USD.`)).toBeInTheDocument();
+    expect(screen.getByText(`Current version: revision 2. Currency: USD.`)).toBeInTheDocument();
     for (const text of [
       "Recorded award ceiling: $100.01. Required match: $0.00.",
       "Scope: Source-entered scope", "Award applicability: Unresolved, no geographic default",
@@ -366,9 +366,9 @@ describe("InvoiceRecordComposer", () => {
       "Issuance decision: Award issued. Synthetic issued notice provision",
       "No existing invoices are named for this version.",
     ]) expect(screen.getByText(text)).toBeInTheDocument();
-    expect(screen.getByText(/Uploaded PDF\. Version: Synthetic notice v1\. Source date: 2026-10-18/)).toBeInTheDocument();
-    expect(screen.getByText("Calendar date: 2027-01-15.")).toBeInTheDocument();
-    expect(screen.getByText("Calendar date: 2027-04-15.")).toBeInTheDocument();
+    expect(screen.getByText(/Award letter\. Version: Synthetic notice v1\. Source date: Oct 18, 2026/)).toBeInTheDocument();
+    expect(screen.getByText("Due Jan 15, 2027.")).toBeInTheDocument();
+    expect(screen.getByText("Due Apr 15, 2027.")).toBeInTheDocument();
     expect(screen.queryByText(/Pending widening must not appear/)).not.toBeInTheDocument();
     expect(screen.getByRole("dialog").querySelector("pre")).toBeNull();
     expect(screen.getByRole("dialog").textContent).not.toMatch(/"(?:effectiveEvidence|currency_code|priorOccurrenceId|invoiceApplicability)"/);

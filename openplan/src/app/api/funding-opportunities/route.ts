@@ -16,6 +16,7 @@ import {
 } from "@/lib/programs/catalog";
 import { CLOSES_BEFORE_OPENS_MESSAGE, closesBeforeOpens } from "@/lib/grants/deadline-edit";
 import { PURSUIT_SCHEMA_PENDING_MESSAGE, looksLikePendingPursuitSchema } from "@/lib/grants/pursuit";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const FUNDING_OPPORTUNITY_STATUSES = FUNDING_OPPORTUNITY_STATUS_OPTIONS.map((option) => option.value) as [
   string,
@@ -182,7 +183,7 @@ async function resolveWorkspaceContext(
   const membership = workspaceId ? scopedMembership : currentMembershipResult?.membership ?? null;
 
   if (!membership) {
-    return { workspaceId: null, program, project, error: null, allowed: false };
+    return { workspaceId: null, program, project, error: null, allowed: false, refusal: currentMembershipResult?.refusal };
   }
 
   return {
@@ -373,7 +374,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!context.workspaceId || !context.allowed) {
-      return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+      return NextResponse.json({ error: context.refusal ?? "Workspace access denied" }, { status: 403 });
     }
 
     const assistantAction = {
@@ -478,7 +479,7 @@ export async function POST(request: NextRequest) {
         workspaceId: context.workspaceId,
         message,
       });
-      return NextResponse.json({ error: "Failed to create funding opportunity" }, { status: 500 });
+      return linkedRecordRefusal(insertError as Error) ?? NextResponse.json({ error: "Failed to create funding opportunity" }, { status: 500 });
     }
 
     audit.info("funding_opportunity_created", {

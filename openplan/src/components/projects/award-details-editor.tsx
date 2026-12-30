@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type RefObject } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { flushSync } from "react-dom";
 import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
+import { moneyCents, moneyTextFromCents } from "@/lib/money/optional-amount";
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
@@ -27,7 +28,6 @@ import {
 
 export type EditableAward = {
   id: string;
-  updated_at: string;
   title: string;
   awarded_amount: number | string | null;
   match_amount: number | string | null;
@@ -35,6 +35,7 @@ export type EditableAward = {
   obligation_due_at: string | null;
   spending_status: string | null;
   risk_flag: string | null;
+  currency_code?: string | null;
   notes: string | null;
   latest_handoff_revision_id?: string | null;
 };
@@ -59,8 +60,8 @@ type Props = {
 function toDraft(award: EditableAward, calendar: WorkspaceCalendar | null): Draft {
   return {
     title: award.title,
-    awardedAmount: String(moneyFromCents(moneyCents(award.awarded_amount ?? 0))),
-    matchAmount: String(moneyFromCents(moneyCents(award.match_amount ?? 0))),
+    awardedAmount: moneyTextFromCents(moneyCents(award.awarded_amount ?? 0)),
+    matchAmount: moneyTextFromCents(moneyCents(award.match_amount ?? 0)),
     matchPosture: award.match_posture ?? "",
     obligationDueAt: calendar ? dateTimeInputOf(award.obligation_due_at, calendar.timeZone) : "",
     spendingStatus: award.spending_status ?? "",
@@ -106,6 +107,29 @@ function changedFields(initial: Draft, draft: Draft, calendar: WorkspaceCalendar
   }
   if (draft.notes.trim() !== initial.notes.trim()) patch.notes = draft.notes.trim() || null;
   return patch;
+}
+
+const MONEY_TERMS = ["awardedAmount", "matchAmount", "matchPosture", "spendingStatus", "currencyCode"];
+
+/**
+ * What the changed fields showed when the form opened, so the route can keep
+ * another person's change to the rest. Changing one money term sends them all:
+ * none is saved beside terms this person did not see.
+ */
+function replacedValues(award: EditableAward, patch: Record<string, unknown>) {
+  const opened: Record<string, unknown> = {
+    title: award.title,
+    awardedAmount: award.awarded_amount,
+    matchAmount: award.match_amount,
+    matchPosture: award.match_posture,
+    spendingStatus: award.spending_status,
+    currencyCode: award.currency_code ?? null,
+    obligationDueAt: award.obligation_due_at,
+    riskFlag: award.risk_flag,
+    notes: award.notes,
+  };
+  const names = new Set([...Object.keys(patch), ...(MONEY_TERMS.some((name) => name in patch) ? MONEY_TERMS : [])]);
+  return Object.fromEntries([...names].map((name) => [name, opened[name]]));
 }
 
 /**
@@ -175,7 +199,7 @@ function AwardForm({
   const { confirm, confirmDialog } = useConfirmDialog();
   // The clock the form opened on, which is the one a typed date is read on.
   const [calendar] = useState(pageCalendar);
-  const [opened] = useState(() => ({ draft: toDraft(award, calendar), version: award.updated_at }));
+  const [opened] = useState(() => ({ draft: toDraft(award, calendar), award }));
   const initial = opened.draft;
   const [draft, setDraft] = useState(initial);
   const [dateIncomplete, setDateIncomplete] = useState(false);
@@ -187,24 +211,18 @@ function AwardForm({
   const fieldId = (name: keyof Draft) => `award-details-${award.id}-${name}`;
   const refusal = useFieldRefusal(fieldId);
   const unchanged = !dateIncomplete && (Object.keys(draft) as Array<keyof Draft>).every((name) => draft[name] === initial[name]);
-
-  // The version whose values this form started from. A change elsewhere on the
-  // page that left all of them alone, such as the lapse date, moves it forward.
-  const latest = toDraft(award, calendar);
-  const version = (Object.keys(latest) as Array<keyof Draft>).every((name) => latest[name] === initial[name])
-    ? award.updated_at
-    : opened.version;
+  useLeaveWarning(!unchanged);
 
   function update(name: keyof Draft, value: string) {
     setDraft((previous) => ({ ...previous, [name]: value }));
     setError(null);
   }
 
-  async function send(patch: Record<string, unknown>): Promise<{ warning: string | null } | null> {
+  async function send(patch: Record<string, unknown>, confirmed: { confirmedClaimedAmount?: number } = {}): Promise<{ warning: string | null } | null> {
     const response = await fetch(`/api/funding-awards/${encodeURIComponent(award.id)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...patch, expectedUpdatedAt: version }),
+      body: JSON.stringify({ ...patch, ...confirmed, replaces: replacedValues(opened.award, patch) }),
     });
     const body = (await response.json().catch(() => null)) as {
       code?: unknown;
@@ -223,7 +241,7 @@ function AwardForm({
         cancelLabel: "Keep editing",
         tone: "caution",
       });
-      return agreed ? send({ ...patch, confirmedClaimedAmount: body.claimedAmount }) : null;
+      return agreed ? send(patch, { confirmedClaimedAmount: body.claimedAmount }) : null;
     }
     throw new Error(
       [body?.error, body?.details].filter((part) => typeof part === "string" && part).join(" ") ||

@@ -1,10 +1,12 @@
 "use client";
 
+import { useMapStartup } from "@/lib/maps/use-map-startup";
+
 import { useEffect, useId, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MAP_LOADING_SENTENCE, MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StateBlock } from "@/components/ui/state-block";
@@ -17,6 +19,8 @@ import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
+import { counted } from "@/lib/text/words";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 /** Mapbox with a public key, else MapLibre with the operator's open style. */
 const MAP_ENGINE = deploymentMapEngine();
@@ -71,12 +75,17 @@ export function MissionAoiEditor({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   // The browser could not start the map library (no WebGL), or MapLibre never arrived.
-  const [cannotStart, setCannotStart] = useState(false);
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
+  const readyMap = useRef<mapboxgl.Map | null>(null);
+  const [mapReady, setMapReady] = useState(false);
   const [vertices, setVertices] = useState<[number, number][]>(() =>
     initialPolygon && initialPolygon.coordinates[0]
       ? dropClosingVertex(initialPolygon.coordinates[0])
       : []
   );
+  // The boundary as it was opened or last saved.
+  const [keptVertices, setKeptVertices] = useState(vertices);
+  useLeaveWarning(JSON.stringify(vertices) !== JSON.stringify(keptVertices));
   const [status, setStatus] = useState<EditorStatus>(() =>
     initialPolygon && initialPolygon.coordinates[0] ? "closed" : "idle"
   );
@@ -114,8 +123,8 @@ export function MissionAoiEditor({
   // Shared by map click and keyboard Enter at the crosshair.
   const commitVertex = (coord: [number, number]) => {
     if (statusRef.current === "closed") {
-      setError("Polygon is closed. Clear it (or press Escape) to draw a different area.");
-      announce("Polygon is already closed. Clear it to draw a different area.");
+      setError("The shape is closed. Clear it (or press Escape) to draw a different area.");
+      announce("The shape is already closed. Clear it to draw a different area.");
       return;
     }
     const nextCount = verticesRef.current.length + 1;
@@ -123,19 +132,19 @@ export function MissionAoiEditor({
     setStatus("drawing");
     setError(null);
     setSavedMessage(null);
-    announce(`Vertex ${nextCount} added at the map center.`);
+    announce(`Point ${nextCount} added.`);
   };
 
   const closePolygon = () => {
     if (statusRef.current === "closed") return;
     if (verticesRef.current.length < 3) {
-      setError("Draw at least 3 vertices before closing the polygon.");
-      announce("Add at least 3 vertices before closing the polygon.");
+      setError("Add at least 3 points before closing the shape.");
+      announce("Add at least 3 points before closing the shape.");
       return;
     }
     setStatus("closed");
     setError(null);
-    announce(`Polygon closed with ${verticesRef.current.length} vertices.`);
+    announce(`Shape closed with ${verticesRef.current.length} points.`);
   };
 
   const undo = () => {
@@ -145,7 +154,7 @@ export function MissionAoiEditor({
     setStatus(remaining > 0 ? "drawing" : "idle");
     setError(null);
     setSavedMessage(null);
-    announce(remaining > 0 ? "Last vertex removed." : "Last vertex removed. Polygon is empty.");
+    announce(remaining > 0 ? "Last point removed." : "Last point removed. No points left.");
   };
 
   const clear = () => {
@@ -155,7 +164,7 @@ export function MissionAoiEditor({
     setSavedMessage(null);
     setSeedNotes([]);
     if (verticesRef.current.length > 0) {
-      announce("Polygon cleared.");
+      announce("Shape cleared.");
     }
   };
 
@@ -179,7 +188,7 @@ export function MissionAoiEditor({
       }
       const buffered = bufferCorridorLineToRing(selectedSeed.line, meters);
       if (!buffered) {
-        setError("This corridor's line could not be widened into a polygon.");
+        setError("This corridor's line could not be widened into an area.");
         return;
       }
       ring = buffered.ring;
@@ -190,7 +199,7 @@ export function MissionAoiEditor({
     }
 
     if (ring.length < 3) {
-      setError("This shape does not have enough vertices to form a polygon.");
+      setError("This shape has too few points to form an area.");
       return;
     }
 
@@ -199,7 +208,7 @@ export function MissionAoiEditor({
     setError(null);
     setSavedMessage(null);
     setSeedNotes(notes);
-    announce(`Loaded ${selectedSeed.label} as the mission area (${ring.length} vertices).`);
+    announce(`Loaded ${selectedSeed.label} as the mission area (${ring.length} points).`);
 
     const map = mapRef.current;
     const bbox = polygonBbox(ring);
@@ -212,11 +221,9 @@ export function MissionAoiEditor({
     const container = mapContainerRef.current;
     if (!container || mapRef.current || MAP_ENGINE.kind === "none") return;
 
-    // An existing AOI seeds the first paint (the load handler then fits to its
-    // bbox); a mission without one opens neutral rather than on a guess.
-    const center = initialPolygon ? polygonCenter(initialPolygon.coordinates[0] ?? []) : null;
-
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl, firstDraw) => {
+      // Start at the saved shape. The load handler fits its full extent.
+      const center = polygonCenter(verticesRef.current);
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -235,6 +242,7 @@ export function MissionAoiEditor({
       map.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");
 
       map.on("load", () => {
+        if (mapRef.current !== map) return;
         const canvas = map.getCanvas();
         canvas.setAttribute("tabindex", "-1");
         canvas.setAttribute("aria-hidden", "true");
@@ -273,15 +281,16 @@ export function MissionAoiEditor({
           filter: ["==", ["geometry-type"], "Point"],
         });
 
-        if (initialPolygon && initialPolygon.coordinates[0]) {
-          const bbox = polygonBbox(initialPolygon.coordinates[0]);
-          if (bbox) {
-            map.fitBounds(bbox, { padding: 48, duration: 0 });
-          }
-        }
+        // Not a shape still being drawn: that would move the map mid-drawing.
+        const bbox = statusRef.current === "closed" ? polygonBbox(verticesRef.current) : null;
+        if (bbox) map.fitBounds(bbox, { padding: 48, duration: 0 });
+        readyMap.current = map;
+        firstDraw();
+        setMapReady(true);
       });
 
       map.on("click", (event) => {
+        if (readyMap.current !== map) return;
         commitVertex([
           Number(event.lngLat.lng.toFixed(6)),
           Number(event.lngLat.lat.toFixed(6)),
@@ -289,11 +298,13 @@ export function MissionAoiEditor({
       });
 
       map.on("dblclick", (event) => {
+        if (readyMap.current !== map) return;
         event.preventDefault();
         closePolygon();
       });
 
       map.on("contextmenu", (event) => {
+        if (readyMap.current !== map) return;
         event.preventDefault();
         undo();
       });
@@ -301,14 +312,16 @@ export function MissionAoiEditor({
       mapRef.current = map;
 
       return () => {
+        readyMap.current = null;
         stopSizing();
         map.remove();
         mapRef.current = null;
+        setMapReady(false);
       };
-    }, () => setCannotStart(true));
+    }, startup);
     // Handlers read state via refs, so a single registration is safe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [cannotStart, attempt, startup]);
 
   // Waits for the style rather than bailing: a vertex added while tiles still
   // streamed used to stay off the preview until the next change. Before `load`
@@ -328,7 +341,13 @@ export function MissionAoiEditor({
     // would commit a stray vertex while cancelling the button's activation.
     if (event.target !== event.currentTarget) return;
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || readyMap.current !== map) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        announce(MAP_LOADING_SENTENCE);
+      }
+      return;
+    }
     switch (event.key) {
       case "ArrowUp":
         map.panBy([0, -KEYBOARD_PAN_STEP_PX]);
@@ -397,7 +416,7 @@ export function MissionAoiEditor({
         : null;
 
     if (status === "drawing") {
-      setError("Double-click the map (or press C) to close the polygon before saving.");
+      setError("Double-click the map (or press C) to close the shape before saving.");
       return;
     }
 
@@ -417,6 +436,7 @@ export function MissionAoiEditor({
         const body = await response.json().catch(() => ({}));
         throw new Error(body?.error ?? `Save failed (${response.status})`);
       }
+      setKeptVertices(vertices);
       setSavedMessage(polygon ? "Area saved." : "Area cleared.");
       onSaved?.(polygon);
     } catch (err) {
@@ -426,15 +446,16 @@ export function MissionAoiEditor({
     }
   };
 
-  if (MAP_ENGINE.kind === "none" || cannotStart) {
-    return (
-      <MapUnavailableNotice
-        title="Mission area editor unavailable"
-        cause={cannotStart ? "cannot_start" : "not_set_up"}
-        unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
-      />
-    );
+  if (MAP_ENGINE.kind === "none") {
+    return <MapUnavailableNotice title="Mission area editor unavailable" unusableToken={MAP_ENGINE.unusableToken} />;
   }
+
+  const shapeStatus =
+    status === "closed"
+      ? `Shape closed (${counted(vertices.length, "point")})`
+      : status === "drawing"
+        ? counted(vertices.length, "point")
+        : "No points yet";
 
   return (
     <div className="space-y-3">
@@ -442,8 +463,7 @@ export function MissionAoiEditor({
         <div className="space-y-2 rounded-lg border border-border/70 bg-muted/20 p-3">
           <p className="text-sm font-medium text-foreground">Start from the project&apos;s area</p>
           <p className="text-xs text-muted-foreground">
-            Load the project&apos;s boundary or one of its corridors as the starting shape, then
-            adjust the vertices on the map. Drawing from scratch below still works as before.
+            Load the project&apos;s boundary or one of its corridors, or draw the area yourself.
           </p>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -479,14 +499,14 @@ export function MissionAoiEditor({
               type="button"
               variant="outline"
               onClick={loadSeed}
-              disabled={!selectedSeed || saving}
+              disabled={!mapReady || !selectedSeed || saving}
             >
               Load shape
             </Button>
           </div>
           {selectedSeed?.kind === "corridor" ? (
             <p className="text-label text-muted-foreground">
-              The corridor line is widened into a polygon covering this distance on each side of
+              The corridor line is widened into a shape covering this distance on each side of
               it. Starts at {DEFAULT_CORRIDOR_BUFFER_METERS} m; change it to match the flight.
             </p>
           ) : null}
@@ -495,42 +515,54 @@ export function MissionAoiEditor({
           ) : null}
         </div>
       ) : null}
-      <div className="relative overflow-hidden rounded-xl border border-border">
-        <div
-          ref={mapContainerRef}
-          role="application"
-          tabIndex={0}
-          aria-roledescription="Interactive area drawing map"
-          aria-label="Mission area-of-interest drawing map"
-          aria-describedby={instructionsId}
-          onKeyDown={handleMapKeyDown}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
-          className="h-[420px] w-full bg-muted/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        />
-        {isFocused ? (
-          <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2">
-            <span className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary/80 shadow" />
-            <span className="absolute left-1/2 top-1/2 h-4 w-px -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
-            <span className="absolute left-1/2 top-1/2 h-px w-4 -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
+      {cannotStart ? (
+        <MapUnavailableNotice cause="cannot_start">
+          <p className="mt-1.5">{shapeStatus}</p>
+          <MapRetryButton mapRef={mapContainerRef} onRetry={retry} />
+        </MapUnavailableNotice>
+      ) : (
+        <>
+          <div className="relative overflow-hidden rounded-xl border border-border">
+            <div
+              ref={mapContainerRef}
+              role="application"
+              tabIndex={0}
+              aria-roledescription="Interactive area drawing map"
+              aria-label="Mission area-of-interest drawing map"
+              aria-describedby={mapReady ? instructionsId : undefined}
+              onKeyDown={handleMapKeyDown}
+              onFocus={() => setIsFocused(true)}
+              onBlur={() => setIsFocused(false)}
+              className="h-[420px] w-full bg-muted/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            />
+            {mapReady ? null : delayed ? (
+              <MapUnavailableNotice cause="cannot_start" className="absolute inset-0 overflow-auto bg-background">
+                <MapRetryButton mapRef={mapContainerRef} onRetry={retry} />
+              </MapUnavailableNotice>
+            ) : <MapUnavailableNotice cause="loading" />}
+            {mapReady && isFocused ? (
+              <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2">
+                <span className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary/80 shadow" />
+                <span className="absolute left-1/2 top-1/2 h-4 w-px -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
+                <span className="absolute left-1/2 top-1/2 h-px w-4 -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
+              </div>
+            ) : null}
+            {mapReady || vertices.length > 0 ? (
+              <div className="absolute bottom-3 left-3 max-w-[85%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
+                {shapeStatus}
+              </div>
+            ) : null}
           </div>
-        ) : null}
-        <div className="absolute bottom-3 left-3 max-w-[85%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
-          {status === "idle" && vertices.length === 0
-            ? "Click the map or press Enter to add vertices. Double-click or press C to close. Right-click or Backspace removes the last vertex."
-            : null}
-          {status === "drawing"
-            ? `${vertices.length} vertex${vertices.length === 1 ? "" : "es"} · double-click or press C to close`
-            : null}
-          {status === "closed" ? `Polygon closed (${vertices.length} vertices).` : null}
-        </div>
-      </div>
 
-      <p id={instructionsId} className="text-xs text-muted-foreground">
-        Mouse: click to add vertices, double-click to close, right-click to remove the last vertex.
-        Keyboard: focus the map, use arrow keys to pan and +/− to zoom, Enter to add a vertex at the
-        center crosshair, Backspace to remove the last, C to close the polygon, Escape to clear.
-      </p>
+          {mapReady ? (
+            <p id={instructionsId} className="text-xs text-muted-foreground">
+              Mouse: click to add a point, double-click to close the shape, right-click to remove the last
+              point. Keyboard: focus the map, use arrow keys to pan and +/− to zoom, Enter to add a point at
+              the center crosshair, Backspace to remove the last, C to close the shape, Escape to clear.
+            </p>
+          ) : null}
+        </>
+      )}
 
       {error ? (
         <StateBlock title="Editor error" description={error} tone="danger" compact />
@@ -540,10 +572,10 @@ export function MissionAoiEditor({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={save} disabled={saving}>
-          {onApply ? "Use this boundary" : saving ? "Saving…" : status === "closed" ? "Save area" : "Save (closes polygon)"}
+        <Button type="button" onClick={save} disabled={!mapReady || saving}>
+          {onApply ? "Use this boundary" : saving ? "Saving…" : "Save area"}
         </Button>
-        <Button type="button" variant="outline" onClick={clear} disabled={saving}>
+        <Button type="button" variant="outline" onClick={clear} disabled={!mapReady || saving}>
           Clear
         </Button>
       </div>

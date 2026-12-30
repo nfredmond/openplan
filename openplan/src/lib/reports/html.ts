@@ -1,4 +1,5 @@
-import { comparableFundingText, COMPARISON_BASIS_NOT_ESTABLISHED } from "@/lib/grants/award-handoff";
+import { planAwardAmounts } from "@/lib/grants/award-currency";
+import { comparableFundingText, COMPARISON_BASIS_NOT_ESTABLISHED, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import type { AttemptInstrument } from "@/lib/models/attempt-instrument-read";
 import { formatProjectEstimateForReading } from "@/lib/projects/estimated-cost";
 import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
@@ -25,7 +26,7 @@ import {
   titleize,
 } from "@/lib/reports/catalog";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
-import { calendarDayOf, UTC_TIME_ZONE, wallClockTimeOf } from "@/lib/time/workspace-calendar";
+import { enteredDayOrTime, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { calendarDateInTimeZone } from "@/lib/work/deadlines";
 
 /**
@@ -83,7 +84,7 @@ import { SAFETY_KSI_COVERAGE_UNAVAILABLE, safetyEvidenceSeriousInjury, type Safe
 import type { SafetyKsiConcentration, SafetyKsiEquityTract } from "@/lib/safety/client-types";
 import type { SafetyRoadContextFeature } from "@/lib/safety/road-context";
 import { describeHighInjuryNetworkTie } from "@/lib/safety/high-injury-network";
-import { roadDisplayName } from "@/lib/safety/road-context";
+import { describeMissingRoadName, roadDisplayName } from "@/lib/safety/road-context";
 import { renderSafetyStreetContextSvg, SAFETY_STREET_CONTEXT_MOVED_MARK_NOTE, SAFETY_STREET_CONTEXT_PROJECTION_NOTE } from "@/lib/safety/street-context-svg";
 import {
   SAFETY_ACTION_PLAN_SECTION_TITLE,
@@ -429,29 +430,22 @@ function formatCurrency(value: number | null | undefined): string {
   return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
-/**
- * A date a planner entered on a project record. One saved with no time of day
- * sits at midnight on the agency's clock, and prints as the date alone.
- */
-function formatRecordDate(value: string | null | undefined): string {
-  const zone = reportTimeZone ?? UTC_TIME_ZONE;
-  const day = calendarDayOf(value, zone);
-  const onTheMinute = value ? new Date(value).getTime() % 60_000 === 0 : false;
-  return day && onTheMinute && wallClockTimeOf(value, zone) === "00:00" ? formatDateTime(day) : formatDateTime(value);
+function formatRecordDate(value: string | null | undefined, decision: boolean): string {
+  return formatDateTime(value && decision ? enteredDayOrTime(value, reportTimeZone ?? UTC_TIME_ZONE) : value);
 }
 
 /**
  * `total` is the count on the project. The report carries only the first few
  * rows of a long list, and says so above it.
  */
-function listMarkup(items: ProjectItem[], emptyMessage: string, total = items.length, order = "most recently updated first"): string {
+function listMarkup(items: ProjectItem[], emptyMessage: string, total = items.length, order = "most recently updated first", decision = false): string {
   if (items.length === 0) {
     return `<p class="empty">${esc(emptyMessage)}</p>`;
   }
 
   return `${total > items.length ? `<p>Showing ${items.length} of ${total}, ${esc(order)}.</p>` : ""}<ul class="record-list">${items
     .map((item) => {
-      const meta = [item.status ? titleize(item.status) : null, item.at ? formatRecordDate(item.at) : null]
+      const meta = [item.status ? titleize(item.status) : null, item.at ? formatRecordDate(item.at, decision) : null]
         .filter(Boolean)
         .join(" • ");
 
@@ -559,7 +553,7 @@ function timelineMarkup(data: ReportGenerationData): string {
   return `<ol class="timeline">${items
     .map(
       (item) => `<li>
-        <span class="meta">${esc(item.kind)} • ${esc(formatRecordDate(item.at))}</span>
+        <span class="meta">${esc(item.kind)} • ${esc(formatRecordDate(item.at, item.kind === "Decision"))}</span>
         <strong>${esc(item.title)}</strong>
         ${item.detail ? `<p>${esc(item.detail)}</p>` : ""}
       </li>`
@@ -1144,14 +1138,16 @@ function fundingSnapshotMarkup(snapshot: ProjectFundingSnapshot | null): string 
 
   if (snapshot.comparableFunding) {
     const facts = snapshot.comparableFunding;
+    const amounts = facts.released?.length ? planAwardAmounts(facts)
+      : `Recorded award ceilings: ${comparableFundingText(facts)}. Match: ${comparableFundingText(facts, "match")}.`;
     return `<div class="warning-box"><strong>Funding posture at generation</strong>
-      <p>Recorded award ceilings: ${esc(comparableFundingText(facts))}. Match: ${esc(comparableFundingText(facts, "match"))}.
+      <p>${esc(amounts)}
       ${COMPARISON_BASIS_NOT_ESTABLISHED} Target coverage and spending authorization remain unassessed.</p></div>`;
   }
   return `<div class="warning-box" style="margin-top: 18px;">
     <strong>Funding posture at generation</strong>
     <p>${esc(snapshot.label)} • ${esc(snapshot.pipelineLabel)} • ${esc(snapshot.reimbursementLabel)}</p>
-    <p>${snapshot.awardCount} award${snapshot.awardCount === 1 ? "" : "s"} • ${snapshot.pursuedOpportunityCount} pursued opportunit${snapshot.pursuedOpportunityCount === 1 ? "y" : "ies"} • ${esc(formatCurrency(snapshot.committedFundingAmount))} committed${snapshot.fundingNeedAmount !== null && snapshot.fundingNeedAmount > 0 ? ` • ${esc(formatCurrency(snapshot.fundingNeedAmount))} need` : ""}</p>
+    <p>${snapshot.awardCount} award${snapshot.awardCount === 1 ? "" : "s"} • ${snapshot.pursuedOpportunityCount} pursued opportunit${snapshot.pursuedOpportunityCount === 1 ? "y" : "ies"} • ${esc(formatCurrency(snapshot.committedFundingAmount))} committed${esc(releasedAtCloseoutAside(snapshot))}${snapshot.fundingNeedAmount !== null && snapshot.fundingNeedAmount > 0 ? ` • ${esc(formatCurrency(snapshot.fundingNeedAmount))} need` : ""}</p>
     <p>${snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0 ? `Uncovered after likely dollars, ${GAP_LEAVES_OUT}: ${esc(fundingGapText(formatCurrency(snapshot.unfundedAfterLikelyAmount), snapshot))}` : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0 ? `Current committed gap, ${GAP_LEAVES_OUT}: ${esc(formatCurrency(snapshot.remainingFundingGap))}` : snapshot.hasTargetNeed ? "No remaining funding gap was recorded in this snapshot." : "Funding need not set, so the remaining gap is not known."}${snapshot.uninvoicedAwardAmount !== null && snapshot.uninvoicedAwardAmount > 0 ? ` • Uninvoiced awards: ${esc(formatCurrency(snapshot.uninvoicedAwardAmount))}` : ""}</p>
     ${snapshot.latestSourceUpdatedAt ? `<p>Funding source records current through ${esc(formatDateTime(snapshot.latestSourceUpdatedAt))}.</p>` : ""}
   </div>`;
@@ -1189,7 +1185,7 @@ function projectRecordsProvenanceMarkup(data: ReportGenerationData): string {
   return `<h3>Project records</h3>
     <ul class="record-list">${entries.map(({ label, anchor, value }) =>
       `<li>${appLinkMarkup(`/projects/${data.project.id}#${anchor}`, label) || label}: ${value.count}.
-        ${value.latestTitle ? `Latest: ${esc(value.latestTitle)}${value.latestAt ? ` • ${esc(formatRecordDate(value.latestAt))}` : ""}` : ""}</li>`
+        ${value.latestTitle ? `Latest: ${esc(value.latestTitle)}${value.latestAt ? ` • ${esc(formatRecordDate(value.latestAt, anchor === "project-decisions"))}` : ""}` : ""}</li>`
     ).join("")}</ul>`;
 }
 
@@ -1424,7 +1420,7 @@ function packetSafetyBodyMarkup(data: ReportGenerationData): string {
     : concentrations.length > 0
       ? `<h3>Highest concentrations of killed or seriously injured (KSI) crashes</h3>
         <p>These ranks use every mapped fatal and serious-injury crash in the project-linked acquisitions. A concentration is two or more records within 150 meters. These are screening locations, not named intersections, corridors, rates, causal findings, or a High Injury Network.</p>
-        <ol>${concentrations.map((item) => `<li><strong>${esc(item.crashCount.toLocaleString("en-US"))} KSI crashes</strong> (${esc(item.fatalCrashCount.toLocaleString("en-US"))} fatal; ${esc(item.seriousInjuryCrashCount.toLocaleString("en-US"))} serious injury) near ${esc(item.latitude.toFixed(5))}, ${esc(item.longitude.toFixed(5))}. ${item.roadIdentity?.status === "matched" ? `Nearest named road: <strong>${esc(item.roadIdentity.name)}</strong>; ${esc(item.roadIdentity.matchQuality)} match at ${esc(item.roadIdentity.distanceMeters.toLocaleString("en-US"))} m; ${esc(item.roadIdentity.sourceLabel)} ${esc(item.roadIdentity.vintage)}.` : "Road identity unavailable; the coordinates remain the source location."}</li>`).join("")}</ol>`
+        <ol>${concentrations.map((item) => `<li><strong>${esc(item.crashCount.toLocaleString("en-US"))} KSI crashes</strong> (${esc(item.fatalCrashCount.toLocaleString("en-US"))} fatal; ${esc(item.seriousInjuryCrashCount.toLocaleString("en-US"))} serious injury) near ${esc(item.latitude.toFixed(5))}, ${esc(item.longitude.toFixed(5))}. ${item.roadIdentity?.status === "matched" ? `Nearest named road: <strong>${esc(item.roadIdentity.name)}</strong>; ${esc(item.roadIdentity.matchQuality)} match at ${esc(item.roadIdentity.distanceMeters.toLocaleString("en-US"))} m; ${esc(item.roadIdentity.sourceLabel)} ${esc(item.roadIdentity.vintage)}.` : esc(describeMissingRoadName(item.roadIdentity))}</li>`).join("")}</ol>`
       : `<h3>Highest concentrations of killed or seriously injured (KSI) crashes</h3><p>No pair of mapped fatal or serious-injury crash records fell within the 150-meter screening radius. That is not a finding that the project area is safe.</p>`;
 
   const equityTracts = data.safetyKsiEquityTracts;
@@ -1949,7 +1945,10 @@ function acceptedNarrativeMarkup(narrative: AcceptedSectionNarrative): string {
  * packet with its grounding stats — reviewers see at a glance which sections
  * carry accepted narrative and how grounded each draft was.
  */
-function acceptedNarrativeProvenanceMarkup(narratives: AcceptedSectionNarrative[]): string {
+function acceptedNarrativeProvenanceMarkup(
+  narratives: AcceptedSectionNarrative[],
+  sections: ReportGenerationData["sections"]
+): string {
   if (narratives.length === 0) {
     return "";
   }
@@ -1960,7 +1959,7 @@ function acceptedNarrativeProvenanceMarkup(narratives: AcceptedSectionNarrative[
     <ul class="record-list">${narratives
       .map(
         (narrative) => `<li>
-          <strong>${esc(titleize(narrative.sectionKey))}</strong>
+          <strong>${esc(sections.find((section) => section.section_key === narrative.sectionKey)?.title ?? titleize(narrative.sectionKey))}</strong>
           <p>${esc(acceptedNarrativeStatsLine(narrative))}${narrative.stale ? " • UNDERLYING DATA CHANGED SINCE ACCEPTANCE" : ""}</p>
         </li>`
       )
@@ -1997,7 +1996,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
     </div>
     ${data.projectFundingSnapshot ? `<div class="metrics-grid" style="margin-top: 14px;">
       <div><span class="metric-label">Funding posture</span><strong>${esc(data.projectFundingSnapshot.label)}</strong></div>
-      <div><span class="metric-label">Committed awards</span><strong>${esc(formatCurrency(data.projectFundingSnapshot.committedFundingAmount))}</strong></div>
+      <div><span class="metric-label">Committed awards</span><strong>${esc(formatCurrency(data.projectFundingSnapshot.committedFundingAmount))}${esc(releasedAtCloseoutAside(data.projectFundingSnapshot))}</strong></div>
       <div><span class="metric-label">Pipeline posture</span><strong>${esc(data.projectFundingSnapshot.pipelineLabel)}</strong></div>
       <div><span class="metric-label">Reimbursement</span><strong>${esc(data.projectFundingSnapshot.reimbursementLabel)}</strong></div>
     </div>` : ""}
@@ -2037,7 +2036,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
     return `<div class="two-col">
       <div>
         <h3>Decisions</h3>
-        ${listMarkup(data.decisions, "No project decisions recorded.", data.projectRecordsSnapshot.decisions.count)}
+        ${listMarkup(data.decisions, "No project decisions recorded.", data.projectRecordsSnapshot.decisions.count, undefined, true)}
       </div>
       <div>
         <h3>Meetings</h3>
@@ -2110,15 +2109,17 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
       Object.values(data.projectRecordsSnapshot).some((entry) => entry.count > 0) ||
       data.stageGateSnapshot.passCount > 0 ||
       data.stageGateSnapshot.holdCount > 0;
+    // No "project last updated": the database moves that time whenever a linked record changes,
+    // this report included, so it names the last generation and not a change a person made.
     return `<div class="warning-box">
       <strong>How to read this report</strong>
       <p>${hasEvidence
         ? "The cited records document the project as of the report date."
         : "This draft has no linked evidence to support a recommendation or decision."}</p>
-      <p>Generated on ${esc(formatDateTime(data.generatedAt))}. Project last updated ${esc(formatDateTime(data.project.updated_at))}.</p>
+      <p>Generated on ${esc(formatDateTime(data.generatedAt))}.</p>
       ${data.scenarioSetLinks.length > 0 ? `<p>Scenario sets linked: ${data.scenarioSetLinks.length}. Scenario records: ${scenarioRecordsText(scenarioSpineAggregate)}.</p>` : ""}
       ${(scenarioSpineAggregate.latestAssumptionSetUpdatedAt || scenarioSpineAggregate.latestDataPackageUpdatedAt || scenarioSpineAggregate.latestIndicatorSnapshotAt) ? `<p>Latest scenario records: ${scenarioSpineAggregate.latestAssumptionSetUpdatedAt ? `assumptions ${esc(formatDateTime(scenarioSpineAggregate.latestAssumptionSetUpdatedAt))}` : "assumptions unavailable"}${scenarioSpineAggregate.latestDataPackageUpdatedAt ? ` • packages ${esc(formatDateTime(scenarioSpineAggregate.latestDataPackageUpdatedAt))}` : ""}${scenarioSpineAggregate.latestIndicatorSnapshotAt ? ` • indicators ${esc(formatDateTime(scenarioSpineAggregate.latestIndicatorSnapshotAt))}` : ""}</p>` : ""}
-      ${acceptedNarrativeProvenanceMarkup(data.acceptedNarratives ?? [])}
+      ${acceptedNarrativeProvenanceMarkup(data.acceptedNarratives ?? [], data.sections)}
     </div>`;
   }
 
@@ -2262,6 +2263,13 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
 }
 
 /**
+ * On paper a heading, and up to two lines that introduce it, stay with the
+ * first of what follows. A line that ends its box is left out: the rule would
+ * reach past the box and tie it to the next one.
+ */
+export const KEEP_HEADINGS_WITH_CONTENT = `h1, h2, h3, h4, .eyebrow, :is(h1, h2, h3, h4) + p:not(:last-child), :is(h1, h2, h3, h4) + p + p:not(:last-child) { break-after: avoid; }`;
+
+/**
  * The one report stylesheet, shared by the project and campaign builders so
  * both packet families stay visually coherent.
  *
@@ -2311,7 +2319,7 @@ ${PACKET_GEOGRAPHY_SVG_STYLES}
       .geo-figure figcaption p { margin: 6px 0 0; }
       .safety-network-map { margin: 14px 0; break-inside: avoid; }
       .safety-network-map figcaption { margin-top: 8px; font-size: 13px; line-height: 1.5; color: #3b4952; }
-      h1, h2, h3, h4, .eyebrow { break-after: avoid; }
+      ${KEEP_HEADINGS_WITH_CONTENT}
       tr, .countermeasure-note, figure, .facts div, .metrics-grid div, .transparency-item, .metric-card, .run-card, .warning-box, .record-list li, .timeline li { break-inside: avoid; }
       p, li { orphans: 3; widows: 3; }
       th, td { text-align: left; vertical-align: top; padding: 6px 8px; }
@@ -2354,7 +2362,7 @@ ${PACKET_GEOGRAPHY_SVG_STYLES}
 function reportDocument(
   report: ReportGenerationData["report"],
   generatedAt: string,
-  target: { project: ProjectRecord; runs: number } | { campaign: string; runs: number },
+  target: { project: ProjectRecord; runs: number } | { campaign: { id: string; title: string }; runs: number },
   body: string,
 ): string {
   const isProject = "project" in target;
@@ -2374,8 +2382,8 @@ function reportDocument(
         <h1>${esc(report.title)}</h1>
         ${report.summary ? `<p>${esc(report.summary)}</p>` : ""}
         <dl class="facts" style="margin: 18px 0 0;">
-          <div><dt>${isProject ? "Project" : "Engagement Campaign"}</dt><dd>${esc(isProject ? target.project.name : target.campaign)}</dd></div>
-          <div><dt>Report Type</dt><dd>${esc(formatReportTypeLabel(report.report_type))}</dd></div>
+          <div><dt>${isProject ? "Project" : "Engagement Campaign"}</dt><dd>${esc(isProject ? target.project.name : target.campaign.title)}</dd></div>
+          <div><dt>Report Type</dt><dd>${esc(formatReportTypeLabel(report.report_type, isProject ? null : target.campaign.id))}</dd></div>
           <div><dt>Created</dt><dd>${esc(formatDateTime(report.created_at))}</dd></div>
           <div><dt>Generated</dt><dd>${esc(formatDateTime(generatedAt))}</dd></div>
           ${target.runs > 0 ? `<div><dt>${isProject ? "Linked Runs" : "Cited Runs"}</dt><dd>${target.runs}</dd></div>` : ""}
@@ -2489,7 +2497,7 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
         <p>${esc(campaign.summary || "No campaign summary recorded yet.")}</p>
       </div>
       <dl class="facts">
-        <div><dt>Report type</dt><dd>${esc(formatReportTypeLabel(data.report.report_type))}</dd></div>
+        <div><dt>Report type</dt><dd>${esc(formatReportTypeLabel(data.report.report_type, campaign.id))}</dd></div>
         <div><dt>Workspace</dt><dd>${esc(data.workspace?.name ?? "Unknown")}</dd></div>
         <div><dt>Campaign status</dt><dd>${esc(titleize(campaign.status))}</dd></div>
         <div><dt>Engagement type</dt><dd>${esc(titleize(campaign.engagement_type))}</dd></div>
@@ -2611,5 +2619,5 @@ function campaignReportHtml(input: CampaignReportGenerationData): string {
       </section>`;
     })
     .join("");
-  return reportDocument(data.report, generatedAt, { campaign: data.engagement.campaign.title, runs: citedRunCount }, body);
+  return reportDocument(data.report, generatedAt, { campaign: data.engagement.campaign, runs: citedRunCount }, body);
 }

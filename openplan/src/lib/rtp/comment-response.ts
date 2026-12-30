@@ -516,7 +516,7 @@ function isPublishedResponse(response: RtpCommentResponseEntryInput): boolean {
  * the tests over the three metadata markings fail rather than the record
  * quietly publishing a private note.
  */
-function isMarkedPrivate(comment: RtpPublicCommentInput): boolean {
+function isMarkedPrivate(comment: Pick<RtpPublicCommentInput, "id" | "metadata">): boolean {
   return isInternalOrPrivateEngagementNote({
     id: comment.id,
     source_type: "public",
@@ -531,9 +531,32 @@ function isMarkedPrivate(comment: RtpPublicCommentInput): boolean {
  * way — the safe direction, since the harm here is publishing a staff note as
  * though a resident said it.
  */
-function isStaffAuthored(comment: RtpPublicCommentInput): boolean {
+function isStaffAuthored(comment: Pick<RtpPublicCommentInput, "sourceType">): boolean {
   const source = (comment.sourceType ?? "").trim();
   return source === "" || source === "internal";
+}
+
+export type CountedComment = Pick<CommentRow, "id" | "campaign_id" | "category_id" | "status" | "source_type" | "created_at" | "updated_at"> & {
+  visibility: string | null; private_note: string | null; internal_note: string | null;
+};
+export const PUBLIC_COMMENT_FIELDS =
+  "id, campaign_id, category_id, status, source_type, created_at, updated_at, visibility:metadata_json->>visibility, private_note:metadata_json->>private_note, internal_note:metadata_json->>internal_note";
+
+/** Use the same publication rules as the response record, without reading anyone's text. */
+export function countPlanComments(items: readonly CountedComment[]) {
+  const counts = { pending: 0, flagged: 0, approved: 0, ready: 0, held: 0 };
+  for (const item of items) {
+    if (item.status === "pending" || item.status === "flagged") counts[item.status]++;
+    if (item.status !== RTP_PUBLISHABLE_COMMENT_STATUS) continue;
+    const metadata = { visibility: item.visibility, private_note: item.private_note, internal_note: item.internal_note };
+    if (isStaffAuthored({ sourceType: item.source_type }) || isMarkedPrivate({ id: item.id, metadata })) {
+      counts.held++;
+      continue;
+    }
+    counts.approved++;
+    if (item.category_id) counts.ready++;
+  }
+  return counts;
 }
 
 function compareByCreatedAt(a: { createdAt: string | null; id: string }, b: { createdAt: string | null; id: string }): number {

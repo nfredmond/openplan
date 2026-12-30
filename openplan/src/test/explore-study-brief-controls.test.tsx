@@ -124,6 +124,21 @@ describe("ExploreStudyBriefControls", () => {
     expect(screen.getByText(/collecting the corridor evidence now/i)).toBeInTheDocument();
   });
 
+  it("does not run with the old boundary after a project switch in setup", async () => {
+    const props = renderControls({
+      projects: [{ id: "new", name: "Main Street" }],
+      selectedProjectId: "previous",
+      onSelectedProjectIdChange: vi.fn(),
+    });
+    openTheBrief();
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "new" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Run the analysis" }));
+    await waitFor(() => expect(props.onSelectedProjectIdChange).toHaveBeenCalledWith("new"));
+    expect(props.onRunAnalysis).not.toHaveBeenCalled();
+  });
+
   it("launches with the project selected inside the sheet on the first click", async () => {
     const props = renderControls({
       projects: [{ id: "project-1", name: "Main Street" }],

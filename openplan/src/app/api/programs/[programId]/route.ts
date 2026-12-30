@@ -6,20 +6,23 @@ import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProgramAccess } from "@/lib/programs/api";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
+import { columnUpdates, type EditFields, replacesSchema, saveOverSeenValues } from "@/lib/api/replaced-fields";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import {
   buildProgramReadiness,
   buildProgramWorkflowSummary,
+  PROGRAM_FUNDING_CLASSIFICATION_OPTIONS,
   PROGRAM_LINK_TYPE_OPTIONS,
   PROGRAM_STATUS_OPTIONS,
   PROGRAM_TYPE_OPTIONS,
 } from "@/lib/programs/catalog";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
-import { addLinks, dedupeLinks, LINK_OWNERS, readLinkedRecords, removeLinks, type LinkOwner } from "@/lib/api/link-changes";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { changeProgramLinks, dedupeLinks, LINK_OWNERS, readLinkedRecords } from "@/lib/api/link-changes";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 
 const PROGRAM_TYPES = PROGRAM_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
 const PROGRAM_STATUSES = PROGRAM_STATUS_OPTIONS.map((option) => option.value) as [string, ...string[]];
+const PROGRAM_FUNDING_CLASSIFICATIONS = PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.map((option) => option.value) as [string, ...string[]];
 const PROGRAM_LINK_TYPES = PROGRAM_LINK_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
 
 const paramsSchema = z.object({
@@ -31,6 +34,9 @@ const programLinkInputSchema = z.object({
   linkedId: z.string().uuid(),
 });
 
+/** An emptied text clears the field. */
+const optionalText = (max: number) => z.string().trim().max(max).transform((text) => text || null).nullable().optional();
+
 // Strict: a field this route does not know is refused, never dropped from a save that reports success.
 const patchProgramSchema = z
   .strictObject({
@@ -39,19 +45,41 @@ const patchProgramSchema = z
     programType: z.enum(PROGRAM_TYPES).optional(),
     status: z.enum(PROGRAM_STATUSES).optional(),
     cycleName: z.string().trim().min(1).max(160).optional(),
-    sponsorAgency: z.union([z.string().trim().max(160), z.null()]).optional(),
+    fundingClassification: z.enum(PROGRAM_FUNDING_CLASSIFICATIONS).optional(),
+    sponsorAgency: optionalText(160),
+    ownerLabel: optionalText(160),
+    cadenceLabel: optionalText(160),
     fiscalYearStart: z.union([z.number().int().min(2000).max(2300), z.null()]).optional(),
     fiscalYearEnd: z.union([z.number().int().min(2000).max(2300), z.null()]).optional(),
     nominationDueAt: z.union([z.string().datetime(), z.null()]).optional(),
     adoptionTargetAt: z.union([z.string().datetime(), z.null()]).optional(),
-    summary: z.union([z.string().trim().max(4000), z.null()]).optional(),
+    summary: optionalText(4000),
     /** Links to add and links to take out. Every link not named here stays as stored. */
     addLinks: z.array(programLinkInputSchema).max(LINK_OWNERS.program.max).optional(),
     removeLinks: z.array(programLinkInputSchema).max(LINK_OWNERS.program.max).optional(),
+    /** What each changed field showed before the edit. A field that holds something else now refuses the save. */
+    replaces: replacesSchema,
   })
-  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+  .refine(({ replaces: _replaces, ...fields }) => Object.values(fields).some((item) => item !== undefined), {
     message: "At least one field must be updated",
   });
+
+const PROGRAM_FIELDS = {
+  projectId: { column: "project_id", label: "primary project" },
+  title: { column: "title", label: "title" },
+  programType: { column: "program_type", label: "program type" },
+  status: { column: "status", label: "status" },
+  cycleName: { column: "cycle_name", label: "cycle label" },
+  fundingClassification: { column: "funding_classification", label: "funding type" },
+  sponsorAgency: { column: "sponsor_agency", label: "sponsor agency" },
+  ownerLabel: { column: "owner_label", label: "program lead" },
+  cadenceLabel: { column: "cadence_label", label: "program frequency" },
+  fiscalYearStart: { column: "fiscal_year_start", label: "fiscal year start", kind: "number" },
+  fiscalYearEnd: { column: "fiscal_year_end", label: "fiscal year end", kind: "number" },
+  nominationDueAt: { column: "nomination_due_at", label: "nomination deadline", kind: "minute" },
+  adoptionTargetAt: { column: "adoption_target_at", label: "adoption target", kind: "minute" },
+  summary: { column: "summary", label: "summary" },
+} satisfies EditFields;
 
 type RouteContext = {
   params: Promise<{ programId: string }>;
@@ -537,37 +565,39 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       linked_id: link.linkedId,
     }));
 
-    const updatePayload: Record<string, unknown> = {};
-    if (parsed.data.title !== undefined) updatePayload.title = parsed.data.title.trim();
-    if (parsed.data.programType !== undefined) updatePayload.program_type = parsed.data.programType;
-    if (parsed.data.status !== undefined) updatePayload.status = parsed.data.status;
-    if (parsed.data.cycleName !== undefined) updatePayload.cycle_name = parsed.data.cycleName.trim();
-    if (parsed.data.projectId !== undefined) updatePayload.project_id = parsed.data.projectId;
-    if (parsed.data.sponsorAgency !== undefined) updatePayload.sponsor_agency = parsed.data.sponsorAgency?.trim() || null;
-    if (parsed.data.fiscalYearStart !== undefined) updatePayload.fiscal_year_start = parsed.data.fiscalYearStart;
-    if (parsed.data.fiscalYearEnd !== undefined) updatePayload.fiscal_year_end = parsed.data.fiscalYearEnd;
-    if (parsed.data.nominationDueAt !== undefined) updatePayload.nomination_due_at = parsed.data.nominationDueAt;
-    if (parsed.data.adoptionTargetAt !== undefined) updatePayload.adoption_target_at = parsed.data.adoptionTargetAt;
-    if (parsed.data.summary !== undefined) updatePayload.summary = parsed.data.summary?.trim() || null;
-
     // The program row goes first. A program deleted meanwhile stops the save before any link changes.
-    const updatedFields = Object.keys(updatePayload);
+    const { program } = access;
+    const programUpdate = columnUpdates(PROGRAM_FIELDS, parsed.data);
+    const updatedFields = Object.keys(programUpdate);
     if (updatedFields.length > 0) {
-      const update = await detailSupabase
-        .from("programs")
-        .update(updatePayload)
-        .eq("id", access.program.id)
-        .eq("workspace_id", access.program.workspace_id)
-        .select("id")
-        .maybeSingle();
+      const saved = await saveOverSeenValues({
+        fields: PROGRAM_FIELDS,
+        edit: parsed.data,
+        replaces: parsed.data.replaces,
+        stored: program,
+        write: (onlyAt) => {
+          const update = detailSupabase
+            .from("programs")
+            .update(programUpdate)
+            .eq("id", program.id)
+            .eq("workspace_id", program.workspace_id);
+          return (onlyAt ? update.eq("updated_at", onlyAt) : update).select("id").maybeSingle();
+        },
+        reread: () => loadProgramAccess(supabase, program.id, user.id, "programs.write").then((now) => ({ data: now.program })),
+      });
 
+      if (saved.refused !== null) {
+        audit.warn("program_update_conflict", { programId: program.id, updatedFields });
+        return NextResponse.json({ error: saved.refused }, { status: 409 });
+      }
+      const update = saved.result;
       if (isWriteFailure(update.error)) {
         audit.error("program_update_failed", {
           programId: access.program.id,
           message: update.error?.message ?? null,
           code: update.error?.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to update program. Nothing was saved." }, { status: 500 });
+        return linkedRecordRefusal(update.error) ?? NextResponse.json({ error: "Failed to update program. Nothing was saved." }, { status: 500 });
       }
       if (writeMatchedNoRows(update)) {
         audit.error("program_update_matched_no_rows", { programId: access.program.id, userId: user.id });
@@ -577,42 +607,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     // A refused link change says what the save already kept. Sending the same save again is safe.
     const detailsKept = updatedFields.length > 0 ? "The details were saved. " : "";
 
-    const owner: LinkOwner = { kind: "program", id: access.program.id };
-    const addition =
-      linksToAdd.length > 0
-        ? await addLinks(detailSupabase, {
-            owner,
-            userId: user.id,
-            links: linksToAdd,
-            removing: linksToRemove,
-          })
-        : { added: 0, failure: null };
-    if (addition.failure) {
-      const { status, message, cause } = addition.failure;
-      audit.error("program_links_add_failed", {
-        programId: access.program.id,
-        status,
-        message: cause?.message ?? message,
-        code: cause?.code ?? null,
-        updatedFields,
+    const { added, removed, failure } = await changeProgramLinks(detailSupabase, {
+      programId: access.program.id, userId: user.id, links: linksToAdd, removing: linksToRemove,
+    });
+    if (failure) {
+      const { status, message, cause } = failure;
+      audit.error("program_links_change_failed", {
+        programId: access.program.id, added, removed, status,
+        message: cause?.message ?? message, code: cause?.code ?? null, updatedFields,
       });
       return NextResponse.json({ error: `${detailsKept}${message}` }, { status });
-    }
-
-    const removal = await removeLinks(detailSupabase, { owner, links: linksToRemove });
-    if (removal.error) {
-      audit.error("program_links_remove_failed", {
-        programId: access.program.id,
-        added: addition.added,
-        removed: removal.removed,
-        message: removal.error.message,
-        code: removal.error.code ?? null,
-        updatedFields,
-      });
-      return NextResponse.json(
-        { error: `${detailsKept}Some linked records could not be removed. Save again to finish.` },
-        { status: 500 }
-      );
     }
 
     audit.info("program_updated", {
@@ -620,8 +624,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       programId: access.program.id,
       durationMs: Date.now() - startedAt,
       updatedFields,
-      linksAdded: addition.added,
-      linksRemoved: removal.removed,
+      linksAdded: added,
+      linksRemoved: removed,
     });
 
     return NextResponse.json({ ok: true }, { status: 200 });

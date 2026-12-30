@@ -17,12 +17,13 @@ import type { SafetyPlanSnapshot } from "@/lib/reports/safety-plan-snapshot";
 import { describeHighInjuryNetworkUnavailable } from "@/lib/safety/high-injury-network";
 import { buildHighInjuryNetworkForIngest, type HighInjuryNetworkSupabaseLike } from "@/lib/safety/high-injury-network-loader";
 import { readSafetyKsiBounds } from "@/lib/safety/ksi-concentrations";
-import { readCachedUsRoadContext } from "@/lib/safety/road-context";
+import { loadRoadView, type RoadView } from "@/lib/safety/road-cells";
+import { readCachedUsRoadContext, type SafetyRoadContextFeature } from "@/lib/safety/road-context";
 import { corridorGeojsonSchema } from "@/lib/models/run-launch";
 
 /** Seeded artifacts considered at once. More than this is refused rather than sampled. */
 const MAX_SEEDED_ARTIFACTS = 50;
-/** Matches the report generator's cached road read, so a recomputation sees the same lines. */
+/** The cap the report generator had when it ranked on whole lines, so a redraw sees the same ones. */
 const ROAD_CONTEXT_LIMIT = 2000;
 
 const SS4A_ARTIFACT_PROJECTION = "id, report_id, generated_at, metadata_json";
@@ -103,34 +104,47 @@ async function recomputeNetwork(
     : [];
   if (!bbox || years.length === 0 || typeof acquisition.id !== "string") return { status: "not_attempted" };
 
-  const roadResult = await client
-    .from("safety_road_context_features")
-    .select(SS4A_ROAD_CONTEXT_PROJECTION)
-    .eq("workspace_id", input.workspaceId)
-    .eq("project_id", input.projectId)
-    .limit(ROAD_CONTEXT_LIMIT);
-  if (roadResult.error || !Array.isArray(roadResult.data)) {
-    return { status: "unreadable", reason: "Cached road lines could not be read. That is a failed read, not an absence of roads." };
+  // Redraw from what the frozen rows were ranked on. Squares used no road.
+  // Rows from before road pieces were stored have 8-character line keys and use
+  // the lines kept from then. Later rows use the stored pieces of their edition.
+  const { rows, sourceLine } = snapshot.draft.network;
+  let roads: SafetyRoadContextFeature[] = [];
+  let view: RoadView | null = null;
+  const usesLines = rows.some((row) => /^road:[0-9a-f]{8}:/.test(row.segmentId));
+  const usesPieces = !usesLines && rows.some((row) => row.segmentId.startsWith("road:"));
+  if (usesLines) {
+    const roadResult = await client
+      .from("safety_road_context_features")
+      .select(SS4A_ROAD_CONTEXT_PROJECTION)
+      .eq("workspace_id", input.workspaceId)
+      .eq("project_id", input.projectId)
+      .limit(ROAD_CONTEXT_LIMIT);
+    if (roadResult.error || !Array.isArray(roadResult.data)) {
+      return { status: "unreadable", reason: "Cached road lines could not be read. That is a failed read, not an absence of roads." };
+    }
+    roads = readCachedUsRoadContext(
+      (roadResult.data as Array<Record<string, unknown>>).map((row) => ({
+        id: row.id,
+        name: row.road_name,
+        geometry_geojson: row.geometry_geojson,
+        source: row.source_id,
+        vintage: row.source_vintage,
+      }))
+    );
   }
-  const roads = readCachedUsRoadContext(
-    (roadResult.data as Array<Record<string, unknown>>).map((row) => ({
-      id: row.id,
-      name: row.road_name,
-      geometry_geojson: row.geometry_geojson,
-      source: row.source_id,
-      vintage: row.source_vintage,
-    }))
-  );
+  const vintage = /Road lines: [^;]*?(\d{4}-\d{2}-\d{2})/.exec(sourceLine)?.[1];
   const network = await buildHighInjuryNetworkForIngest(client as unknown as HighInjuryNetworkSupabaseLike, {
     workspaceId: input.workspaceId,
     ingestId: acquisition.id,
     severityCompleteness: typeof acquisition.severity_completeness === "string" ? acquisition.severity_completeness : null,
     bbox,
     years,
-    roads,
+    roads: usesPieces
+      ? async (crashes) => (view = await loadRoadView(client, input.projectId, { crashes }, { vintage }))
+      : roads,
   });
   if (network.status !== "computed") return { status: "unreadable", reason: describeHighInjuryNetworkUnavailable(network.reason) };
-  return { status: "computed", network, roads };
+  return { status: "computed", network, roads: (view as RoadView | null)?.roads ?? roads };
 }
 
 /** Load the records for the selected appendices. */

@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { changedFields } from "@/lib/api/changed-fields";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2, Pencil } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +23,8 @@ export function MissionDetailsEditor({ missionId, details }: { missionId: string
   const [wasOpened, setWasOpened] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useLeaveWarning(draft !== null && Object.keys(changedFields(draft.from, draft.to)).length > 0);
 
   if (!draft) {
     return (
@@ -82,7 +86,7 @@ export function MissionDetailsEditor({ missionId, details }: { missionId: string
   }
 
   return (
-    <Form className="max-w-2xl" aria-label="Mission details" onSubmit={save}>
+    <Form className="w-full max-w-2xl" aria-label="Mission details" onSubmit={save}>
       <FormField>
         <FormLabel htmlFor="mission-details-title">Mission name</FormLabel>
         <Input id="mission-details-title" autoFocus required maxLength={200} value={draft.to.title} onChange={(event) => edit({ title: event.target.value })} />

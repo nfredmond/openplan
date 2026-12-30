@@ -19,6 +19,7 @@ import {
   isWriteFailure,
   noRowsMatchedResponse,
   writeMatchedNoRows,
+  linkedRecordRefusal,
 } from "@/lib/http/write-outcome";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
@@ -120,10 +121,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { membership } = await loadCurrentWorkspaceMembership(supabase, user.id);
+    const { membership, refusal } = await loadCurrentWorkspaceMembership(supabase, user.id);
     if (!membership || isReadOnlyWorkspaceRole(membership.role)) {
       return NextResponse.json(
-        { error: "Your role in this workspace can read map layers but not change them." },
+        { error: refusal ?? "Your role in this workspace can read map layers but not change them." },
         { status: 403 }
       );
     }
@@ -204,7 +205,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         message: error?.message ?? null,
         code: error?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to change the map layer" }, { status: 500 });
+      return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to change the map layer" }, { status: 500 });
     }
 
     // The route wrote straight at an id from the URL without reading the row
@@ -244,10 +245,10 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { membership } = await loadCurrentWorkspaceMembership(supabase, user.id);
+    const { membership, refusal } = await loadCurrentWorkspaceMembership(supabase, user.id);
     if (!membership || isReadOnlyWorkspaceRole(membership.role)) {
       return NextResponse.json(
-        { error: "Your role in this workspace can read map layers but not delete them." },
+        { error: refusal ?? "Your role in this workspace can read map layers but not delete them." },
         { status: 403 }
       );
     }

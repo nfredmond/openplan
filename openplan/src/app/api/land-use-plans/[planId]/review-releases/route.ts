@@ -5,7 +5,7 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { loadLandUsePlanAccess } from "@/lib/land-use-plans/api";
 import { hashFrozenRecord } from "@/lib/land-use-plans/versioning";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 
 /** The moderation states a frozen review outcome counts, in snapshot order. */
@@ -96,7 +96,7 @@ export async function POST(request: NextRequest, context: Context) {
       external_review_document_id: payload.externalReviewDocumentId,
       created_by: access.userId,
     }).select("id, share_token, round_number").single();
-    if (error || !release) return NextResponse.json({ error: "Failed to publish the review release" }, { status: 500 });
+    if (error || !release) return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to publish the review release" }, { status: 500 });
     return NextResponse.json({ releaseId: release.id, roundNumber: release.round_number, publicUrl: `/review/land-use-plans/${release.share_token}` }, { status: 201 });
   }
 

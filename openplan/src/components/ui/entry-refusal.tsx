@@ -30,15 +30,19 @@ function labelOf(box: Box): string {
  * button that was pressed, and takes focus. `say` puts good news by the button. Spread `pressed` on the
  * element that holds the forms. When there is no place left to say it, `refuse` answers false and `say`
  * calls `atTop`, so the caller can say it at the top. Good news goes away when the next entry is started,
- * or stopped by the browser, so "Saved." never sits beside something unsaved.
+ * or stopped by the browser, so "Saved." never sits beside something unsaved. A refusal goes away once its
+ * own box is changed.
  */
 export function useEntryRefusal() {
   const last = useRef<{ pressed: HTMLElement; root: HTMLElement } | null>(null);
   const [shown, setShown] = useState<{ text: string; after: HTMLElement; box?: Box; atTop?: (text: string) => void } | null>(null);
   useEffect(() => {
     if (!shown) return;
-    const { text, after, box, atTop } = shown;
-    if (atTop && !after.isConnected) { atTop(text); return; }
+    const { text, box, atTop } = shown;
+    // A form that closed itself once saved has put focus back on the button that opened it.
+    const opener = document.activeElement?.closest("button");
+    const after = shown.after.isConnected ? shown.after : opener;
+    if (!after) { atTop?.(text); return; }
     const note = document.createElement("p");
     note.id = `save-note-${crypto.randomUUID()}`;
     note.tabIndex = -1;
@@ -60,13 +64,10 @@ export function useEntryRefusal() {
       box?.removeAttribute("aria-describedby");
     };
   }, [shown]);
-  const nextEntry = () => setShown(now => (now?.atTop ? null : now));
+  const nextEntry = (event: FormEvent<HTMLElement>) => { const box = event.target; setShown(now => (now?.atTop || (now?.box === box && event.type !== "invalid") ? null : now)); };
   return {
     pressed: {
-      // Never onInputCapture: the browser lets React redraw after it and before onChange, which puts the
-      // old value back over what was just typed.
-      onChangeCapture: nextEntry,
-      onInvalidCapture: nextEntry,
+      ...clearSuccessOnEdit(nextEntry),
       onClickCapture(event: MouseEvent<HTMLElement>) {
         const button = (event.target as HTMLElement).closest("button");
         // A question asked in a dialog is not the save itself. Its clicks reach here through React, not the page.
@@ -92,4 +93,12 @@ export function useEntryRefusal() {
     },
     clear: () => setShown(null),
   };
+}
+
+/**
+ * Native validation may stop a new attempt before submit fires. Never add onInputCapture here: the browser
+ * lets React redraw after it and before onChange, which puts the old value back over what was just typed.
+ */
+export function clearSuccessOnEdit(clear: (event: FormEvent<HTMLElement>) => void) {
+  return { onChangeCapture: clear, onInvalidCapture: clear };
 }

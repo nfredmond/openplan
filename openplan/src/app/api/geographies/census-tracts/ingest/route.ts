@@ -76,14 +76,14 @@ export async function POST(request: NextRequest) {
     // The current workspace is both the permission subject and the Census key
     // scope. A failed lookup refuses rather than loading without a role check.
     const lookup = await loadCurrentWorkspaceMembership(supabase, user.id)
-      .then(({ membership }) => ({ ok: true as const, membership }))
-      .catch(() => ({ ok: false as const, membership: undefined }));
+      .then(({ membership, refusal }) => ({ ok: true as const, membership, refusal }))
+      .catch(() => ({ ok: false as const, membership: undefined, refusal: null }));
     if (!lookup.ok) {
       return NextResponse.json({ error: "Failed to verify workspace access" }, { status: 500 });
     }
     const membership = lookup.membership;
     if (!membership) {
-      return NextResponse.json({ error: "Join or create a workspace to load census tracts" }, { status: 403 });
+      return NextResponse.json({ error: lookup.refusal ?? "Join or create a workspace to load census tracts" }, { status: 403 });
     }
     if (!canAccessWorkspaceAction(CENSUS_TRACT_INGEST_ACTION, membership.role)) {
       return NextResponse.json({ error: VIEWER_READ_ONLY_MESSAGE }, { status: 403 });

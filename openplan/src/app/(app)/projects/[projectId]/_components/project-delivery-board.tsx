@@ -540,6 +540,9 @@ export function ProjectDeliveryBoard({
                         <h3 className="module-record-title">{milestone.title}</h3>
                         <p className="module-record-stamp">{milestone.target_date ? `Target ${fmtDateTime(milestone.target_date, timeZone)}` : "No target date"}</p>
                       </div>
+                      {milestone.funding_award_id ? (
+                        <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">Award {submittalAwardTitle(milestone)}</p>
+                      ) : null}
                       <p className="module-record-summary">{milestone.summary || milestone.notes || "No milestone summary yet."}</p>
                     </div>
                     <p className="mt-1.5 text-label text-muted-foreground">

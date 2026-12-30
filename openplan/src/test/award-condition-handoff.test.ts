@@ -167,7 +167,7 @@ describe('source-confirmed award conditions',()=>{
   const body=serializeHandoffApply(review);
   expect(JSON.parse(body)).toEqual({operation:'apply',...review});
   expect(new TextEncoder().encode(body).byteLength).toBeLessThan(AWARD_HANDOFF_BODY_LIMIT);
-  expect(()=>serializeHandoffApply({...review,reviewed:{proposal:'é'.repeat(AWARD_HANDOFF_BODY_LIMIT/2)}})).toThrow('transport limit');
+  expect(()=>serializeHandoffApply({...review,reviewed:{proposal:'é'.repeat(AWARD_HANDOFF_BODY_LIMIT/2)}})).toThrow('too large to save');
  });
  it('requires explicit legacy obligation adoption and applicability without clearing its fulfillment',()=>{
   const terms=awardTermsFixture();terms.occurrences=[{...terms.occurrences[0],kind:'obligation',disposition:'adopt_legacy',legacyObligationId:id(20),fulfillmentStillApplies:true}];

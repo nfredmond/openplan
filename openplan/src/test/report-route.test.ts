@@ -137,6 +137,18 @@ describe("POST /api/report", () => {
     decisionInsertMock.mockResolvedValue({ error: null });
   });
 
+  it("prints missing sources as limits and omits their placeholder counts", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, metrics: { ...data.metrics, sourceSnapshots: {
+      ...data.metrics.sourceSnapshots, crashes: { ...data.metrics.sourceSnapshots.crashes, source: "unavailable", label: "Unavailable" },
+      transit: { ...data.metrics.sourceSnapshots.transit, source: "unavailable", method: { id: "not-measured", label: "Not measured" } },
+    } } }, error: null });
+    const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    expect(html).toContain("Transit stops were not measured for this run.");
+    expect(html).toContain("No crash source answered for this run.");
+    expect(html).not.toMatch(/Total Fatal Crashes<\/td><td>3|Total Transit Stops \/ Stations<\/td><td>56|from Unavailable/);
+  });
+
   it("qualifies both proxy counts, omits the incomplete share and checks both saved narratives", async () => {
     const { data } = await runsSingleMock();
     runsSingleMock.mockResolvedValue({ data: { ...data, summary_text: "Commute Mode Share: 0% bike.",
@@ -455,6 +467,8 @@ describe("POST /api/report", () => {
           confidence: "high",
           totalTransitStops: 412,
           stopsPerSquareMile: 11.3,
+          totalFatalCrashes: 21,
+          crashesPerSquareMile: 0,
           frequentServiceShare: 0.184,
           frequentServiceHeadwayMinutes: 15,
           sourceSnapshots: {
@@ -480,6 +494,9 @@ describe("POST /api/report", () => {
     expect(html).toContain("<td>Measurement method</td>");
     expect(html).toContain(GTFS_METHOD.label);
     expect(html).toContain("How transit was measured:");
+    expect(html).toContain("<td>Stops per Square Mile</td><td>11.3</td>");
+    // 21 fatal crashes over a large area round to 0 when stored.
+    expect(html).toContain("<td>Crashes per Sq Mi (annualized)</td><td>less than 0.1</td>");
     // The share that fills half the accessibility score's transit term is
     // printed too — a figure that drives a score and appears on no page is the
     // shipped-invisible defect class.
@@ -794,6 +811,13 @@ describe("POST /api/report", () => {
       return { source, drawn: pdfDrawnText(bytes) };
     }
 
+    it("labels one readable generation time separately from the analysis time", async () => {
+      const { drawn } = await pdfText();
+      expect(drawn.match(/Generated(?::| \d{4}-)/g)).toHaveLength(1);
+      expect(drawn).toMatch(/Generated: [A-Z][a-z]{2} \d{1,2}, \d{4}/);
+      expect(drawn).toContain("Analysis run:");
+    });
+
     it("carries the run's figures and strips the grounding tokens", async () => {
       const { drawn } = await pdfText();
       expect(drawn).toContain("12345 residents");
@@ -853,7 +877,7 @@ describe("POST /api/report", () => {
     it("discloses the typesetting tier inside the document", async () => {
       const { drawn } = await pdfText();
       expect(drawn).toContain("built-in PDF writer");
-      expect(drawn).toContain("no section has been shortened or dropped");
+      expect(drawn).toContain("All text and numbers are here.");
     });
   });
 });

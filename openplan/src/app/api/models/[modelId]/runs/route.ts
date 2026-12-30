@@ -1,3 +1,4 @@
+import { attachAnalysisRun, replacementSchema } from "@/lib/scenarios/attach-analysis-run";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
@@ -32,12 +33,9 @@ import {
 import { diagnoseZoneResolution } from "@/lib/models/zone-resolution";
 import {
   ITE_TRIP_GEN_SCREENING_CAVEAT,
-  TRIP_GEN_COMPARISON_BASES,
   buildIteTripGenerationKpiRows,
-  computeTripGeneration,
-  type TripGenProgramInput,
 } from "@/lib/models/ite-trip-generation";
-import { TRIP_GEN_UNIT_BASES } from "@/lib/models/ite-rates";
+import { checkTripGenerationProgram, tripGenProgramSchema } from "@/lib/models/trip-generation-program";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import {
   checkMonthlyRunCap,
@@ -74,6 +72,7 @@ import {
   prepareCommonPopulationLaunch,
   type CommonPopulationLaunchClient,
 } from "@/lib/models/common-population-launch";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 type PopulationReadResult = { data: unknown; error: { message: string } | null };
 type PopulationReadRpc = {
@@ -94,40 +93,13 @@ const paramsSchema = z.object({
   modelId: z.string().uuid(),
 });
 
-/** Land-use program shape for the ite_trip_generation engine. Numeric-range
- * validation (shares 0–1, non-negative rates/quantities) lives in
- * computeTripGeneration; this schema gates structure only. */
-const tripGenRateSchema = z.object({
-  key: z.string().trim().min(1).max(80),
-  landUse: z.string().trim().min(1).max(160),
-  unitBasis: z.enum(TRIP_GEN_UNIT_BASES),
-  dailyTripsPerUnit: z.number().finite(),
-  amPeakShareOfDaily: z.number().finite(),
-  amInboundShare: z.number().finite(),
-  pmPeakShareOfDaily: z.number().finite(),
-  pmInboundShare: z.number().finite(),
-});
-
-const tripGenLineItemSchema = z.object({
-  rateKey: z.string().trim().min(1).max(80).optional(),
-  rate: tripGenRateSchema.optional(),
-  quantity: z.number().finite(),
-  internalCaptureShare: z.number().finite().optional(),
-  passByShare: z.number().finite().optional(),
-});
-
-const tripGenProgramSchema = z.object({
-  lineItems: z.array(tripGenLineItemSchema).max(50),
-  avgTripLengthMiles: z.number().finite(),
-  comparisonBasis: z.enum(TRIP_GEN_COMPARISON_BASES),
-});
-
 const launchModelRunSchema = z.object({
   scenarioEntryId: z.string().uuid().optional(),
   title: z.string().trim().min(1).max(160).optional(),
   queryText: z.string().trim().min(1).max(5000).optional(),
   corridorGeojson: corridorGeojsonSchema.optional(),
   attachToScenarioEntry: z.boolean().optional(),
+  replaceAttachment: replacementSchema.optional(),
   engineKey: z.enum(MANAGED_RUN_MODE_KEYS).optional().default("deterministic_corridor_v1"),
   /** ite_trip_generation only: an inline land-use program (API/tests). */
   tripGenProgram: tripGenProgramSchema.optional(),
@@ -435,6 +407,21 @@ export async function POST(request: NextRequest, context: RouteContext) {
           },
           { status: 400 }
         );
+      }
+
+      // Resolve once before creating history. An invalid higher-priority source
+      // must not silently fall through to a different program.
+      const setProgram = assumptionSet?.assumptions_json?.tripGenProgram;
+      const programSource = parsed.data.tripGenProgram ? "inline" : setProgram !== undefined ? "assumption_set" : "scenario_entry";
+      const tripGeneration = isIteTripGenRun
+        ? checkTripGenerationProgram(parsed.data.tripGenProgram ??
+            (setProgram !== undefined ? setProgram : scenarioEntry?.assumptions_json?.tripGenProgram))
+        : null;
+      if (tripGeneration && !tripGeneration.ok) {
+        const { error } = tripGeneration;
+        const issues = "issues" in tripGeneration ? tripGeneration.issues : undefined;
+        audit.warn("ite_trip_gen_program_invalid", { modelId: access.model.id, issues: issues?.slice(0, 5) });
+        return NextResponse.json({ error, issues }, { status: 422 });
       }
 
       const modelRunId = crypto.randomUUID();
@@ -817,7 +804,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           message: createModelRunError.message,
           code: createModelRunError.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to create model run" }, { status: 500 });
+        return linkedRecordRefusal(createModelRunError, "The run was not started. ") ?? NextResponse.json({ error: "Failed to create model run" }, { status: 500 });
       }
 
       if (isAequilibraeRun) {
@@ -1264,73 +1251,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         }
       }
 
-      if (isIteTripGenRun) {
-        // Synchronous in-process trip-generation worksheet, mirroring the sketch
-        // branch shape: run row is already inserted as running; resolve the
-        // land-use program, compute, then update to succeeded/failed. No
-        // corridor and no external fetches — pure rate-table arithmetic.
-        const failRun = async (message: string) => {
-          await supabase
-            .from("model_runs")
-            .update({ status: "failed", error_message: message, completed_at: new Date().toISOString() })
-            .eq("id", modelRunId);
-        };
-
-        // Program source priority: inline (API/tests) → assumption set → the
-        // scenario entry's assumptions_json.tripGenProgram (the primary UX path;
-        // the entry's full assumptions already ride in assumption_snapshot_json).
-        // The resolved source is recorded so provenance never claims a program
-        // origin that was not actually used.
-        const setCandidate = (assumptionSet?.assumptions_json ?? {})["tripGenProgram"];
-        const entryCandidate = (scenarioEntry?.assumptions_json ?? {})["tripGenProgram"];
-
-        let program: TripGenProgramInput | null = parsed.data.tripGenProgram ?? null;
-        let programSource: "inline" | "assumption_set" | "scenario_entry" | null = program ? "inline" : null;
-        if (!program) {
-          const storedCandidate = setCandidate !== undefined ? setCandidate : entryCandidate;
-          const storedSource = setCandidate !== undefined ? ("assumption_set" as const) : ("scenario_entry" as const);
-          if (storedCandidate !== undefined) {
-            const parsedProgram = tripGenProgramSchema.safeParse(storedCandidate);
-            if (!parsedProgram.success) {
-              const message =
-                "The saved trip generation land uses are incomplete. Check the scenario's assumptions, then launch again.";
-              await failRun(message);
-              audit.warn("ite_trip_gen_program_invalid", {
-                modelId: access.model.id,
-                modelRunId,
-                issues: parsedProgram.error.issues.slice(0, 5),
-              });
-              return NextResponse.json({ error: message, issues: parsedProgram.error.issues }, { status: 422 });
-            }
-            program = parsedProgram.data;
-            programSource = storedSource;
-          }
-        }
-
-        if (!program) {
-          const message =
-            "No land-use program found. Add trip generation to the scenario entry's assumptions, then launch again.";
-          await failRun(message);
-          return NextResponse.json({ error: message }, { status: 422 });
-        }
-
+      if (tripGeneration) {
+        const { result } = tripGeneration;
         try {
-          let result: ReturnType<typeof computeTripGeneration>;
-          try {
-            result = computeTripGeneration(program);
-          } catch (computeError) {
-            // computeTripGeneration throws only on invalid input — operator-fixable.
-            const message =
-              computeError instanceof Error ? computeError.message : "Invalid trip-generation program";
-            await failRun(message);
-            audit.warn("ite_trip_gen_program_rejected", {
-              modelId: access.model.id,
-              modelRunId,
-              message,
-            });
-            return NextResponse.json({ error: message }, { status: 422 });
-          }
-
           const iteKpiRows = buildIteTripGenerationKpiRows(modelRunId, result);
           const { error: kpiInsertError } = await supabase.from("model_run_kpis").insert(iteKpiRows);
           if (kpiInsertError) {
@@ -1417,7 +1340,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
           const message =
             error instanceof Error && error.message ? error.message : "Trip-generation run failed";
 
-          await failRun(message);
+          await supabase
+            .from("model_runs")
+            .update({ status: "failed", error_message: message, completed_at: new Date().toISOString() })
+            .eq("id", modelRunId);
 
           audit.error("ite_trip_gen_model_run_failed", {
             modelId: access.model.id,
@@ -1546,24 +1472,26 @@ export async function POST(request: NextRequest, context: RouteContext) {
         }
       }
 
+      let attachedScenarioEntryId: string | null = null;
       if (parsed.data.attachToScenarioEntry && scenarioEntry) {
-        const nextScenarioStatus = scenarioEntry.status === "draft" ? "ready" : scenarioEntry.status;
-        const { error: attachError } = await supabase
-          .from("scenario_entries")
-          .update({ attached_run_id: analysisPayload.runId, status: nextScenarioStatus })
-          .eq("id", scenarioEntry.id);
-
-        if (attachError) {
+        const { accepted, error: attachError } = await attachAnalysisRun(
+          supabase, scenarioEntry, analysisPayload.runId, parsed.data.replaceAttachment
+        );
+        if (!accepted) {
           audit.warn("scenario_entry_attach_failed", {
             modelId: access.model.id,
             modelRunId,
             scenarioEntryId: scenarioEntry.id,
             runId: analysisPayload.runId,
-            message: attachError.message,
-            code: attachError.code ?? null,
+            message: attachError?.message ?? "Attachment not confirmed",
+            code: attachError?.code ?? null,
           });
+        } else {
+          attachedScenarioEntryId = scenarioEntry.id;
         }
+      }
 
+      if (scenarioEntry && attachedScenarioEntryId) {
         const staleReason = `Linked model run ${launchTitle} succeeded`;
         const { staleReportIds, error: staleError } = await markScenarioLinkedReportsBasisStale({
           supabase: supabase as unknown as ScenarioReportWritebackSupabaseLike,
@@ -1604,7 +1532,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
         {
           modelRunId,
           runId: analysisPayload.runId,
-          attachedScenarioEntryId: parsed.data.attachToScenarioEntry ? scenarioEntry?.id ?? null : null,
+          attachedScenarioEntryId,
+          ...(parsed.data.attachToScenarioEntry && scenarioEntry && !attachedScenarioEntryId
+            ? { notice: "Run saved. We could not confirm the attachment. Check the scenario entry before trying again." }
+            : {}),
         },
         { status: 201 }
       );

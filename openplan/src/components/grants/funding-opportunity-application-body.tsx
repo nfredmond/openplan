@@ -1,5 +1,6 @@
 "use client";
 
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -14,6 +15,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,7 +25,7 @@ import type { KeptSectionText, useKeptSectionText } from "@/components/grants/us
 import { NarrativeGroundingSummaryLine } from "@/components/grants/narrative-grounding-line";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { useFocusReturn } from "@/lib/ui/use-focus-return";
-import { changedFields } from "@/lib/api/changed-fields";
+import { changedFields, sameAnswer } from "@/lib/api/changed-fields";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import {
   APPLICATION_ATTACHMENT_STATUS_LABELS,
@@ -40,7 +42,7 @@ import { GRANT_PROGRAM_CATALOG } from "@/lib/grants/program-catalog";
 import { identifySeededTemplate, isAtpApplication } from "@/lib/grants/atp-packet";
 import { ifApplicableAttachmentKeys } from "@/lib/grants/application-templates";
 import { SafetyPlanSeedPanel } from "@/components/grants/safety-plan-seed-panel";
-import { readSafetySeedOrigin } from "@/lib/grants/safety-seed-origin";
+import { readSafetySeedOrigin, SAFETY_SEED_NOTE } from "@/lib/grants/safety-seed-origin";
 import { AtpScoringPacketPanel } from "@/components/grants/atp-scoring-packet-panel";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { evidenceAppendixProgramFor } from "@/lib/grants/evidence-appendix-keys";
@@ -210,6 +212,7 @@ export function FundingOpportunityApplicationBody({
 
   // A blank application holds no rows until its first section is saved.
   const [startedBlank, setStartedBlank] = useState(false);
+  const [addedSectionId, setAddedSectionId] = useState<string | null>(null);
   const [newSectionTitle, setNewSectionTitle] = useState("");
   const [newSectionGuidance, setNewSectionGuidance] = useState("");
   const [newSectionAiDrafting, setNewSectionAiDrafting] = useState(true);
@@ -218,6 +221,8 @@ export function FundingOpportunityApplicationBody({
   const [newAttachmentTitle, setNewAttachmentTitle] = useState("");
   const [newAttachmentRequired, setNewAttachmentRequired] = useState(false);
   const [isAddingAttachment, setIsAddingAttachment] = useState(false);
+
+  useLeaveWarning(Boolean(newSectionTitle || newSectionGuidance || newAttachmentTitle));
 
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -437,7 +442,9 @@ export function FundingOpportunityApplicationBody({
         throw new Error(typeof payload.error === "string" ? payload.error : "Failed to add section");
       }
       const parsed = parseApplicationSectionRow(payload.section);
-      if (parsed) setSections((current) => [...current, parsed]);
+      if (!parsed) throw new Error("The new section could not be read. Reload the application to check it.");
+      setAddedSectionId(parsed.id);
+      setSections((current) => [...current, parsed]);
       setNewSectionTitle("");
       setNewSectionGuidance("");
       setNewSectionAiDrafting(true);
@@ -650,10 +657,9 @@ export function FundingOpportunityApplicationBody({
         <div className="space-y-3" data-testid="application-init">
           {pursuitKind === "proposal" ? (
             <p className="text-muted-foreground">
-              No proposal response is set up yet. Initializing seeds the proposal template:
-              approach, team and qualifications, past performance, schedule, and the fee
-              placeholder (never AI-drafted). The current solicitation always controls the real
-              structure; add custom sections to match it.
+              No proposal is set up yet. Starting one adds sections for approach, team and
+              qualifications, past performance, schedule and fee. AI never drafts the fee. Add
+              sections to match the solicitation, which always controls.
             </p>
           ) : (
             <p className="text-muted-foreground">
@@ -679,7 +685,7 @@ export function FundingOpportunityApplicationBody({
             )}
             <Button type="button" size="sm" disabled={isInitializing} onClick={() => void handleInitialize()}>
               {isInitializing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
-              {pursuitKind === "proposal" ? "Initialize proposal" : "Initialize application"}
+              {pursuitKind === "proposal" ? "Start proposal" : "Start application"}
             </Button>
           </div>
         </div>
@@ -714,6 +720,7 @@ export function FundingOpportunityApplicationBody({
                 section={section}
                 index={index}
                 sectionCount={sections.length}
+                justAdded={addedSectionId === section.id}
                 isExpanded={expandedSectionId === section.id}
                 latestDraft={latestDrafts[section.id] ?? null}
                 onToggle={() =>
@@ -949,6 +956,7 @@ export function FundingOpportunityApplicationBody({
 }
 
 function SectionRowView({
+  justAdded,
   section,
   index,
   sectionCount,
@@ -972,6 +980,7 @@ function SectionRowView({
   sectionCount: number;
   isExpanded: boolean;
   latestDraft: ApplicationSectionDraftView | null;
+  justAdded: boolean;
   onToggle: () => void;
   onMove: (direction: -1 | 1) => void;
   onPatch: (
@@ -992,7 +1001,7 @@ function SectionRowView({
   const unverified = section.status === "final" ? countUnverifiedItems(section.final_markdown) : null;
   return (
     <div
-      className="rounded-xl border border-border/70 bg-background/70 px-3 py-2.5"
+      className="border-t border-border/70 py-2.5 sm:rounded-xl sm:border sm:bg-background/70 sm:px-3"
       data-testid={`application-section-${section.section_key}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1000,6 +1009,7 @@ function SectionRowView({
           <button
             type="button"
             className="flex items-center gap-2 text-left font-semibold text-foreground"
+            autoFocus={justAdded}
             onClick={onToggle}
             aria-expanded={isExpanded}
           >
@@ -1109,6 +1119,15 @@ function SectionDetailView({
 
   // The box opens on its own when unsaved text is waiting in it.
   const [showEditedFinal, setShowEditedFinal] = useState(keptText !== null);
+  const [savedAsFinal, setSavedAsFinal] = useState(false);
+  // Closing the box hands the keyboard to the button that is there now: the one
+  // that opened it, or Reopen for review once the section is final.
+  const finalBox = useInlineFormFocus<HTMLButtonElement, HTMLDivElement>(showEditedFinal && section.status !== "final");
+  const reopenButton = finalBox.triggerRef;
+  // Saving a draft unedited opens no box, and its button is gone once the section is final.
+  useEffect(() => {
+    if (savedAsFinal && section.status === "final" && document.activeElement === document.body) reopenButton.current?.focus();
+  }, [savedAsFinal, section.status, reopenButton]);
   // Approved text comes before the stored draft: a reopened section starts
   // from the words that were approved. Typed text comes before both.
   const savedFinalText = section.final_markdown ?? null;
@@ -1134,6 +1153,7 @@ function SectionDetailView({
   const sectionEdit = { title: editTitle.trim(), guidance: editGuidance.trim() || null };
   const sectionChanges = changedFields(editedFrom, sectionEdit);
   const sectionIsEdited = Object.keys(sectionChanges).length > 0;
+  useLeaveWarning(sectionIsEdited || Boolean(instructions));
 
   const safetySeed = useMemo(() => readSafetySeedOrigin(latestDraft), [latestDraft]);
   const displayDraftHtml = useMemo(
@@ -1198,6 +1218,7 @@ function SectionDetailView({
 
   async function handleStatusMove(status: ApplicationSectionStatus) {
     setFinalizeError(null);
+    setSavedAsFinal(false);
     setFinalizeFlagged([]);
     try {
       const result = await onPatch({ status });
@@ -1214,6 +1235,7 @@ function SectionDetailView({
   /** `sentText` is the text in the box, when that is what is being saved. */
   async function finalize(body: Record<string, unknown>, sentText?: string) {
     setIsFinalizing(true);
+    setSavedAsFinal(false);
     setFinalizeError(null);
     setFinalizeFlagged([]);
     try {
@@ -1227,7 +1249,10 @@ function SectionDetailView({
         if (Array.isArray(result.payload.flaggedSentences)) {
           setFinalizeFlagged(result.payload.flaggedSentences as FlaggedSentencePayload[]);
         }
-      } else if (sentText !== undefined) {
+        return;
+      }
+      setSavedAsFinal(true);
+      if (sentText !== undefined) {
         // Only the text that was sent is saved. Anything typed since stays kept.
         onDiscardText(sentText);
         setShowEditedFinal(false);
@@ -1275,7 +1300,7 @@ function SectionDetailView({
             {section.status === "final" ? "Final text" : "Previously approved text"}
           </p>
           <div
-            className="chapter-markdown rounded-xl border border-border/70 bg-background px-4 py-3 leading-7 text-foreground/90"
+            className="chapter-markdown leading-7 sm:rounded-xl sm:border sm:border-border/70 sm:bg-background sm:px-4 sm:py-3 text-foreground/90"
             dangerouslySetInnerHTML={{ __html: displayFinalHtml ?? "" }}
           />
         </div>
@@ -1287,8 +1312,8 @@ function SectionDetailView({
       {safetySeed ? (
         <div className="space-y-2" data-testid="safety-seed-working-draft">
           <p className="font-semibold">Safety plan draft (no AI) · {formatWorkspaceRecordTime(latestDraft!.created_at, calendar)} · review before use</p>
-          <p>{safetySeed!.caveat}</p>
-          <pre className="whitespace-pre-wrap break-words rounded-xl border p-3">{latestDraft!.draft_markdown}</pre>
+          <p>{SAFETY_SEED_NOTE}</p>
+          <pre className="whitespace-pre-wrap break-words sm:rounded-xl sm:border sm:p-3">{latestDraft!.draft_markdown}</pre>
         </div>
       ) : null}
       {section.ai_drafting_enabled ? (
@@ -1305,15 +1330,15 @@ function SectionDetailView({
                 totalCount={latestDraft.total_sentence_count ?? null}
               />
               <div
-                className="chapter-markdown rounded-xl border border-border/70 bg-background px-4 py-3 leading-7 text-foreground/90"
+                className="chapter-markdown leading-7 sm:rounded-xl sm:border sm:border-border/70 sm:bg-background sm:px-4 sm:py-3 text-foreground/90"
                 dangerouslySetInnerHTML={{ __html: displayDraftHtml ?? "" }}
               />
             </div>
           ) : (
             <p className="text-muted-foreground">
-              {safetySeed ? "Optional AI drafting is separate from the code-built seed. " : "No working draft yet. "}
+              {safetySeed ? "You can also ask AI for a separate draft. " : "No draft yet. "}
               {canWrite
-                ? "Facts are rebuilt fresh from workspace evidence on every generation, and every draft is validated sentence by sentence."
+                ? "AI drafts use only facts from this workspace, and each sentence is checked."
                 : null}
             </p>
           )}
@@ -1391,6 +1416,7 @@ function SectionDetailView({
           ) : null}
           {section.status === "final" ? (
             <Button
+              ref={finalBox.triggerRef}
               type="button"
               variant="outline"
               size="sm"
@@ -1407,28 +1433,31 @@ function SectionDetailView({
               onClick={() => void finalize({ finalizedFromDraftId: latestDraft.id })}
             >
               {isFinalizing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
-              {safetySeed ? "Finalize Safety seed unedited" : "Finalize AI draft unedited"}
+              {safetySeed ? "Save safety draft as final" : "Save AI draft as final"}
             </Button>
+          ) : null}
+          {savedAsFinal && section.status === "final" ? (
+            <p role="status" className="text-xs text-muted-foreground">Saved as final.</p>
           ) : null}
           {section.status !== "final" ? (
             <Button
+              ref={finalBox.triggerRef}
               type="button"
               variant="outline"
               size="sm"
               aria-expanded={showEditedFinal}
               onClick={() => setShowEditedFinal((current) => !current)}
             >
-              Finalize edited text
+              {showEditedFinal ? "Hide text box" : "Write final text"}
             </Button>
           ) : null}
         </div>
 
         {section.status !== "final" && latestDraft && (section.ai_drafting_enabled || safetySeed) ? (
           <p className="text-xs text-muted-foreground">
-            {safetySeed ? "A Safety seed requires staff review; its source caveats remain in the export. " : "An unedited AI draft can only be finalized"}
-            {!safetySeed ? <> when every sentence is grounded in workspace
-            facts and passed the numeric-faithfulness check; otherwise the flagged sentences come
-            back here for your review.</> : null}
+            {safetySeed
+              ? "Staff must review this draft. Its source notes stay in the export."
+              : "An AI draft can be saved unedited only when every sentence matches a workspace fact and its numbers agree. Sentences that do not are listed here."}
           </p>
         ) : null}
 
@@ -1451,7 +1480,7 @@ function SectionDetailView({
         ) : null}
 
         {showEditedFinal && section.status !== "final" ? (
-          <div className="space-y-2">
+          <div ref={finalBox.formRef} className="space-y-2">
             <Textarea
               aria-label={`Final text for ${section.title}`}
               rows={6}
@@ -1516,8 +1545,7 @@ function SectionDetailView({
               ) : null}
             </div>
             <p className="text-xs text-muted-foreground">
-              Edited text is your reviewed work product. You, not a stored validation verdict, are
-              the authority for it.
+              OpenPlan does not fact-check text you edit. You are responsible for it.
             </p>
           </div>
         ) : null}
@@ -1610,6 +1638,7 @@ function AttachmentRowView({
   const [selectedKbId, setSelectedKbId] = useState("");
   const [selectedArtifactId, setSelectedArtifactId] = useState("");
   const [noteText, setNoteText] = useState(attachment.note ?? "");
+  useLeaveWarning(!sameAnswer(noteText, attachment.note));
 
   return (
     <div

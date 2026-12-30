@@ -62,7 +62,7 @@ describe("ProjectEstimatedCostEditor", () => {
       />
     );
 
-    expect(screen.getByText(/separate from the funding need, awards and project budget/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Separate from the funding need, awards and project budget[.]$/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Planning-level cost estimate/i }).closest("article")).toHaveClass("min-w-0", "max-w-full");
     expect(screen.getByLabelText(/Project candidates CSV/i)).toHaveClass("min-w-0", "max-w-full");
     fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "1200000" } });
@@ -302,6 +302,9 @@ describe("ProjectEstimatedCostEditor", () => {
     await screen.findByText(/stored and indexed/);
     expect(staged.uploads[0].putBody).toBe(file);
     fireEvent.click(screen.getByRole("button", { name: "Use this candidate" }));
+    const action = screen.getByRole("button", { name: "Use this candidate" });
+    expect(action.parentElement).toContainElement(screen.getByRole("status"));
+    expect(screen.getByRole("status")).toHaveTextContent("Candidate");
     if (amount) {
       expect(screen.getByLabelText("Amount")).toHaveValue(amount);
       fireEvent.click(screen.getByRole("button", { name: "Save estimated cost" }));

@@ -19,7 +19,8 @@ vi.mock("@/lib/engagement/survey-responses", () => ({
   loadSurveyDefinition: (...args: unknown[]) => loadSurveyDefinitionMock(...args),
   loadRecentFingerprintSessions: (...args: unknown[]) => loadRecentFingerprintSessionsMock(...args),
   insertRetryableSurveyResponse: (...args: unknown[]) => insertSurveyResponseMock(...args),
-  deleteSurveyDraftByTokenHash: async () => ({ ok: true }),
+  surveyDraftRevision: async () => ({ ok: true, savedAt: "2026-12-29T12:00:00.123456+00:00" }),
+  deleteSurveyDraftByTokenHash: async () => ({ ok: true, outcome: "removed" }),
 }));
 
 import { surveyQuestionProblem } from "@/lib/engagement/survey";
@@ -81,6 +82,15 @@ describe("POST /api/engage/[shareToken]/survey/submit", () => {
     expect(res.status).toBe(403);
   });
 
+  // The form keeps the typed answers on a 403 and loads the page again on a 409, which a closed campaign answers without a form.
+  it.each([{ participation_ends_at: "2026-01-01T00:00:00Z" }, { submissions_closed_at: "2026-01-01T00:00:00Z" }, { allow_public_submissions: false }])(
+    "says closed, not changed, when closing also changed the survey's version: %j", async (closing) => {
+      createServiceRoleClientMock.mockReturnValue(stubCampaign({ ...OK_CAMPAIGN, ...closing, configuration_version_id: "55555555-5555-4555-8555-555555555555" }));
+      const res = await POST(req({ configurationVersionId: "66666666-6666-4666-8666-666666666666", answers: [{ questionId: Q_ID, answer: { option_id: OPT_ID } }] }), params);
+      expect(res.status).toBe(403);
+      expect(insertSurveyResponseMock).not.toHaveBeenCalled();
+    });
+
   it("429 when the fingerprint is rate-limited", async () => {
     const now = new Date().toISOString();
     loadRecentFingerprintSessionsMock.mockResolvedValue(
@@ -109,7 +119,7 @@ describe("POST /api/engage/[shareToken]/survey/submit", () => {
   it("201 pending on a valid submission; inserts the validated answer", async () => {
     const res = await POST(req({ answers: [{ questionId: Q_ID, answer: { option_id: OPT_ID } }], submittedBy: "Jo" }), params);
     expect(res.status).toBe(201);
-    expect(await res.json()).toMatchObject({ success: true, reviewStatus: "pending", sessionId: "sess-1" });
+    expect(await res.json()).toMatchObject({ success: true, reviewStatus: "pending", sessionId: "sess-1", receivedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) });
     const call = insertSurveyResponseMock.mock.calls[0][1];
     expect(call.status).toBe("pending");
     expect(call.respondentFingerprint).toEqual(expect.any(String));
@@ -136,7 +146,7 @@ describe("POST /api/engage/[shareToken]/survey/submit", () => {
       });
       return POST(req({
         requestId: OPT_ID, answers: [{ questionId: Q_ID, answer: { ranking } }],
-        submittedBy: "\u4e2d".repeat(200), resumeToken: "t".repeat(43), website: "",
+        submittedBy: "\u4e2d".repeat(200), resumeToken: "t".repeat(43), savedAt: "2026-12-29T12:00:00.123456+00:00", website: "",
       }), params);
     };
     expect((await send(most)).status).toBe(201);
@@ -160,6 +170,17 @@ describe("POST /api/engage/[shareToken]/survey/submit", () => {
     const res = await POST(req({ answers: [{ questionId: Q_ID, answer: { option_id: OPT_ID } }, { questionId: Q_ID, answer: { option_id: OPT_ID } }] }), params);
     expect(res.status).toBe(400);
   });
+  it("replays the original receipt without interpreting a changed draft revision as new answers", async () => {
+    const body = { requestId: OPT_ID, answers: [{ questionId: Q_ID, answer: { option_id: OPT_ID } }], resumeToken: "t".repeat(43) };
+    receiptMock.mockResolvedValue({ data: {
+      id: "original", created_at: "2026-12-29", request_sha256: createHash("sha256").update(JSON.stringify(body)).digest("hex"),
+    }, error: null });
+    const response = await POST(req({ ...body, savedAt: "2026-12-29T00:00:00.123456+00:00" }), params);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ sessionId: "original", replayed: true, draftCleanup: "unchecked" });
+    expect(insertSurveyResponseMock).not.toHaveBeenCalled();
+  });
+
   for(const status of ["closed","archived"])it(`recovers the saved survey receipt after ${status} without accepting new answers`,async()=>{
     createServiceRoleClientMock.mockReturnValue(stubCampaign({...OK_CAMPAIGN,status,allow_public_submissions:false}));
     const body={requestId:"77777777-7777-4777-8777-777777777777",answers:[{questionId:Q_ID,answer:{option_id:OPT_ID}}]};receiptMock.mockResolvedValue({data:{id:"saved-survey",created_at:"2026-09-06",request_sha256:createHash("sha256").update(JSON.stringify(body)).digest("hex")},error:null});

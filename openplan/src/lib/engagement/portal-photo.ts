@@ -3,9 +3,17 @@ import { ENGAGEMENT_PHOTO_CONTENT_TYPES, ENGAGEMENT_PHOTO_MAX_BYTES, isEngagemen
 // Leave room below the hosted request limit, even on installations allowing 5 MiB.
 export const PORTAL_PHOTO_BYTES = Math.min(3.5 * 1024 * 1024, ENGAGEMENT_PHOTO_MAX_BYTES);
 
+/** `comments`: the campaign stopped taking them. `campaign`: nothing public answers at this address now. */
+export type ClosedAnswer = "comments" | "campaign";
+
+/** What a public route's refusal says about the campaign. Ask only when the reply was the route's own JSON. */
+export function closedAnswer(status: number): ClosedAnswer | undefined {
+  return status === 403 ? "comments" : status === 404 ? "campaign" : undefined;
+}
+
 type PhotoUpload =
   | { ok: true; path: string; mime: string; size: number }
-  | { ok: false; photoError: "unreadable" | "tooLarge" | "failed"; serverMessage: string | null };
+  | { ok: false; photoError: "unreadable" | "tooLarge" | "failed"; serverMessage: string | null; closed?: ClosedAnswer };
 
 /**
  * Shrink a photo that is over the limit. Returns null when this browser cannot
@@ -75,7 +83,8 @@ export async function uploadPortalPhoto(
   if (response.status === 415) return unreadable;
   const payload = await response.json().catch(() => null);
   if (!response.ok || typeof payload?.photoPath !== "string" || !payload.photoPath) {
-    return { ok: false, photoError: "failed", serverMessage: typeof payload?.error === "string" ? payload.error : null };
+    const serverMessage = typeof payload?.error === "string" ? payload.error : null;
+    return { ok: false, photoError: "failed", serverMessage, closed: serverMessage === null ? undefined : closedAnswer(response.status) };
   }
   return { ok: true, path: payload.photoPath, mime: photo.type, size: photo.size };
 }

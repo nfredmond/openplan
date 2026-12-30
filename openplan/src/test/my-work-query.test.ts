@@ -3,6 +3,7 @@ vi.mock("server-only", () => ({}));
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  cappedSourceLabels,
   EDITOR_REVIEW_SOURCES,
   loadMyWork,
   loadOtherWorkspaceDecisionPackageWork,
@@ -11,7 +12,7 @@ import {
   MY_WORK_SOURCES_BY_ID,
 } from "@/lib/my-work/query";
 import { FAILED_RUN_QUEUE_WINDOW_DAYS, MY_WORK_SOURCES } from "@/lib/my-work/sources";
-import { MY_WORK_SOURCE_IDS, groupMyWorkItemsByBlock } from "@/lib/my-work/types";
+import { describeMyWorkOrdering, MY_WORK_SOURCE_IDS, groupMyWorkItemsByBlock } from "@/lib/my-work/types";
 import {
   buildDb,
   createFakeSupabase,
@@ -330,31 +331,33 @@ describe("my work — the union read", () => {
     ["recorded_on_import", "Recorded as already closed"],
     ["unrecorded_legacy", "Closure basis not recorded"],
     [null, "Closure basis not loaded"],
-  ])("keeps %s closure review visible beside a mirrored milestone", async (basis, label) => {
+  ])("keeps %s past closure review without repeating a mirrored milestone", async (basis, label) => {
     const db = buildDb();
     const award = db.funding_awards.find(row => row.id === AWARD_MIRRORED)!;
     award.spending_status = "fully_spent";
     award.closure_basis = basis;
+    award.obligation_due_at = "2026-08-09T00:00:00Z";
     const { result, reads } = await load({ db });
     const item = result.items.find(row => row.id === AWARD_MIRRORED)!;
     expect(item).toBeDefined();
-    expect(item.badge).toEqual({ label: "Review obligation", tone: "warning" });
+    expect(item.badge).toEqual({ label: "Obligation date passed", tone: "warning" });
     expect(item.detail).toContain(label);
     expect(item.detail).toContain("Obligation timing is not established");
     expect(item.detail).not.toContain("Funds must be obligated");
     expect(item.dueOn).toBe(award.obligation_due_at);
-    expect(idsOf(result.items)).toContain("m-obligation");
+    expect(idsOf(result.items)).not.toContain("m-obligation");
     expect(columnsRead(reads, "funding_awards", "obligation_due_at")).toContain("closure_basis");
   });
 
   describe("a closed award's obligation date (KI-2026-10-12-015)", () => {
     // `a-spent` is fully spent with an obligation date of Aug 9, two days
     // before NOW. Only its recorded closure time varies between these cases.
-    async function closedAward(closedAt: string | null) {
+    async function closedAward(closedAt: string | null, due?: string) {
       const db = buildDb();
       const award = db.funding_awards.find(row => row.id === "a-spent")!;
       award.closure_basis = "earned_coverage";
       award.closed_at = closedAt;
+      if (due) award.obligation_due_at = due;
       const { result, reads } = await load({ db, scope: "all_projects" });
       return { item: result.items.find(row => row.id === "a-spent"), reads };
     }
@@ -369,6 +372,10 @@ describe("my work — the union read", () => {
       const { item } = await closedAward("2026-08-10T00:00:00Z");
       expect(item).toMatchObject({ isOverdue: true, dueOn: "2026-08-09T00:00:00Z", badge: { label: "Obligation date passed", tone: "warning" } });
       expect(item?.detail).toContain("Recorded closed on or after the obligation date");
+    });
+
+    it("leaves a closed award with no closure date out of upcoming obligations", async () => {
+      expect((await closedAward(null, "2026-08-13T00:00:00Z")).item).toBeUndefined();
     });
 
     it("stays a past-due record when no closure date is recorded", async () => {
@@ -497,6 +504,83 @@ describe("my work — the per-source cap", () => {
     expect((await load({ limitPerSource: 10_000 })).result.limitPerSource).toBe(
       MY_WORK_MAX_LIMIT_PER_SOURCE
     );
+  });
+});
+
+describe("my work — finished work takes no place on the list", () => {
+  const milestone = (id: string, extra: Record<string, unknown> = {}) => ({
+    ...buildDb().project_milestones[0], id, title: id, target_date: "2026-08-12", ...extra,
+  });
+
+  it("lists the open milestones behind obligations already met, and says when there may be more", async () => {
+    const db = buildDb();
+    db.funding_awards.find((row) => row.id === AWARD_MIRRORED)!.obligated_on = "2026-08-01";
+    const ended = Array.from({ length: 25 }, (_, index) =>
+      milestone(`ended-${index}`, { target_date: "2026-08-01", milestone_type: "obligation", funding_award_id: AWARD_MIRRORED }));
+    const open = (count: number) => Array.from({ length: count }, (_, index) => milestone(`open-${index}`));
+    const listed = async (count: number, failures?: Record<string, string>) => {
+      const { result } = await load({ db: { ...db, project_milestones: [...ended, ...open(count)] }, failures });
+      return { result, ids: result.items.filter((item) => item.sourceId === "milestones").map((item) => item.id).sort() };
+    };
+
+    const few = await listed(3);
+    expect(few.ids).toEqual(["open-0", "open-1", "open-2"]);
+    expect(cappedSourceLabels(few.result)).toEqual([]);
+
+    const many = await listed(30);
+    expect(many.ids).toHaveLength(20);
+    expect(many.ids.every((id) => id.startsWith("open-"))).toBe(true);
+    expect(cappedSourceLabels(many.result)).toEqual(["milestones"]);
+    expect(describeMyWorkOrdering(20, cappedSourceLabels(many.result))).toBe(
+      "Showing up to the 20 soonest items from each source, overdue first, then by date. There may be more milestones."
+    );
+  });
+
+  it("keeps reading after a server cap shorter than the first request", async () => {
+    const db = buildDb();
+    const { client } = createFakeSupabase({ ...db, project_milestones: [milestone("one"), milestone("two")] }, {},
+      (result, { table }) => table === "active_project_milestones" && Array.isArray(result.data)
+        ? { ...result, data: result.data.slice(0, 1) } : result);
+    const result = await loadMyWork(client, { workspaceId: WS_A, userId: ME, roster: ROSTER, now: NOW, calendar: NO_ZONE });
+    expect(result.items.filter((row) => row.sourceId === "milestones").map(row => row.id).sort()).toEqual(["one", "two"]);
+  });
+
+  it("counts only in-window Guam closings before the calendar export cap", async () => {
+    const db = buildDb();
+    const call = db.funding_opportunities.find(row => row.id === "f-decided")!;
+    const closings = [
+      ["first", "2026-08-11T14:00:00.000Z"],
+      ["last", "2026-08-12T13:59:59.000Z"],
+      ["outside", "2026-08-12T14:00:00.000Z"],
+      ["plain", "2026-08-12T23:59:59.000Z"],
+      ["tomorrow", "2026-08-13T23:59:59.000Z"],
+    ];
+    db.funding_opportunities = closings.map(([id, closes_at]) => ({ ...call, id, closes_at }));
+    const { client } = createFakeSupabase(db);
+    const read = async (bounds: { dueOnOrBefore?: string; dueBefore?: string }) => {
+      const result = await loadMyWork(client, {
+        calendar: { timeZone: "Pacific/Guam", source: "workspace_setting" }, now: NOW,
+        workspaceId: WS_A, userId: ME, roster: ROSTER, limitPerSource: 3, datedOnly: true,
+        dueOnOrAfter: "2026-08-12", ...bounds,
+      });
+      return result.items.filter(item => item.sourceId === "grant_application_due").map(item => item.id).sort();
+    };
+    expect(await read({ dueOnOrBefore: "2026-08-12" })).toEqual(["first", "last", "plain"]);
+    expect(await read({ dueBefore: "2026-08-13" })).toEqual(["first", "last", "plain"]);
+  });
+
+  it("lists a pursued call behind calls that already have an award", async () => {
+    const db = buildDb();
+    const call = db.funding_opportunities.find((row) => row.id === "f-decided")!;
+    const won = Array.from({ length: 21 }, (_, index) => ({ ...call, id: `won-${index}`, closes_at: "2026-08-12T00:00:00Z" }));
+    const { result } = await load({
+      db: {
+        ...db,
+        funding_opportunities: [...won, call],
+        funding_awards: [...db.funding_awards, ...won.map((row) => ({ ...db.funding_awards[1], id: `award-${row.id}`, funding_opportunity_id: row.id, obligation_due_at: null }))],
+      },
+    });
+    expect(result.items.filter((item) => item.sourceId === "grant_application_due").map((item) => item.id)).toEqual(["f-decided"]);
   });
 });
 
@@ -688,7 +772,10 @@ describe("my work gate history paging", () => {
       "id, workspace_id, project_id, template_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
     );
     // The report freshness read counts too: it ends on the server's total, not on an empty page.
-    expect(countSelects).toEqual({ reports: "exact", stage_gate_decisions: "exact" });
+    expect(countSelects).toEqual({
+      reports: "exact", stage_gate_decisions: "exact", active_project_milestones: "exact",
+      funding_awards: "exact", funding_opportunities: "exact", model_runs: "exact",
+    });
     const pages = queries.filter((query) => query.table === "stage_gate_decisions");
     expect(pages).toHaveLength(2);
     expect(pages.map((page) => page.ops.filter((op) => op.verb === "range"))).toEqual([
@@ -704,12 +791,12 @@ describe("my work gate history paging", () => {
       expect(page.ops.some((op) => op.verb === "eq" && op.args[0] === "decision")).toBe(false);
     }
     // Report freshness and grant evidence have their own paged readers.
-    // Only the decision log pages through the ordinary queue descriptors.
+    // Of the ordinary queue descriptors, only the decision log needs a second page here.
     const ordinaryTables = new Set(MY_WORK_SOURCES.filter((source) => source.id !== "stage_gate_holds")
       .map((source) => source.table));
     const ordinary = queries.filter((query) => ordinaryTables.has(query.table));
     expect(ordinary.some((query) => query.table === "project_deliverables")).toBe(true);
-    expect(ordinary.some((query) => query.ops.some((op) => op.verb === "range"))).toBe(false);
+    expect(ordinary.some((query) => query.ops.some((op) => op.verb === "range" && op.args[0] !== 0))).toBe(false);
     expect(queries.some((query) => query.table === "reports" &&
       query.ops.some((op) => op.verb === "range" && op.args[0] === 0 && op.args[1] === 99))).toBe(true);
   });

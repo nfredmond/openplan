@@ -1,6 +1,6 @@
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { describe, expect, it } from "vitest";
-import { buildRtpExportHtml, DEFAULT_RTP_EXPORT_SECTION_KEYS, normalizeRtpLinkedProjects } from "@/lib/rtp/export";
+import { buildRtpExportHtml, DEFAULT_RTP_EXPORT_SECTION_KEYS, normalizeRtpLinkedProjects, packetCountMarkup } from "@/lib/rtp/export";
 
 import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import { resolveRtpPriorityCriteria } from "@/lib/rtp/priority-frameworks";
@@ -23,9 +23,24 @@ describe("buildRtpExportHtml", () => {
     // The saved reason tells staff which totals to use. The plan states the limit instead.
     expect(snapshot.reason).toContain("Use exact version");
     expect(html).not.toContain("Use exact version");
-    expect(html).toContain("The target currency and cost basis are not established.");
-    expect(html).toContain('<strong>0.03 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
-    expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
+    expect(html).toContain("$0.03 awarded");
+    expect(html).not.toMatch(/award-version|unbound invoice|0.03 USD/);
+    expect(html).toContain("Reimbursements not assessed");
+    expect(html).toContain('<strong>Not assessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
+    for (const [release, net] of [[50, "$50"], [100, "$0"]] as const) {
+      const closed = { ...award, awarded_amount: 100, spending_status: "fully_spent",
+        closure_basis: "reconciled_with_balance", closure_released_amount: release };
+      const plan = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [closed] }] });
+      const exported = render(JSON.parse(JSON.stringify(plan)));
+      const legacy = render(buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [{
+        awarded_amount: 100, spending_status: "fully_spent", closure_basis: "reconciled_with_balance", closure_released_amount: release,
+      }] }] }));
+      expect(legacy).toContain("Committed ($" + release + ".00 released at closeout)");
+      expect(legacy).toContain("$100 in recorded award limits before releases");
+      expect(exported).toContain(net + " committed");
+      expect(exported).toContain("$100 in recorded award limits before releases");
+      expect(exported).toContain("$" + release + ".00 released at closeout");
+    }
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
     expect(render(unset)).toContain('uncovered after likely dollars, not counting local match or 1 project with no funding need set</span>');
     const none=render(buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[]},{profile:null,awards:[]}]}));
@@ -35,7 +50,7 @@ describe("buildRtpExportHtml", () => {
     expect(call(null)).toContain('<strong>At most $100</strong><br/><span class="muted">uncovered');
     expect(call(null)).toContain('No amount on 1 pursued call, so gaps could be fewer or smaller.');
     const zero=buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[{...award,awarded_amount:'0.00'}]}]});
-    expect(render(zero)).toContain('<strong>0 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
+    expect(render(zero)).toContain("$0 awarded");
   });
 
   it("opens with the plan at a glance before its sections", () => {
@@ -98,7 +113,7 @@ describe("buildRtpExportHtml", () => {
     expect(html).toContain('<p class="eyebrow">At a glance</p>');
     // A note to staff does not belong on a board copy.
     expect(html).not.toContain("completeness pass");
-    expect(html).toContain("1/1</strong> chapters complete or ready");
+    expect(html).toContain("1/1</strong> chapter complete or ready");
     expect(html).toContain("Sections:</strong> Plan overview · Adoption status");
     expect(html.indexOf("At a glance")).toBeLessThan(html.indexOf("Plan overview</h2>"));
   });
@@ -617,8 +632,32 @@ describe("the document a board reads", () => {
   it("keeps a printed project card whole, and lets a chapter run over pages", () => {
     const html = render();
     expect(html).toContain(".card, li { break-inside: avoid; }");
-    expect(html).toContain(".card.chapter { break-inside: auto; }");
-    expect(html).toContain(".section-title + p, .card > h3 + p { break-after: avoid; }");
+    expect(html).toContain(".card.chapter, .card.funding { break-inside: auto; }");
+  });
+
+  it("keeps a heading and its introduction with the table or card after them", () => {
+    const fiscalConstraint = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026, annualInflationRate: null,
+      bands: [{ ...bands[0], escalationTargetYear: null, costEstimateBasis: "itemized", sortOrder: 0 }], lines: [], projects: [],
+    });
+    const doc = new DOMParser().parseFromString(render({ fiscalConstraint }), "text/html");
+    const rule = doc.querySelector("style")!.textContent!.match(/([^{}]+)\{ break-after: avoid; \}/)![1].trim();
+    const financial = [...doc.querySelectorAll("h2")].find((heading) => heading.textContent === "Financial element")!;
+    const verdict = financial.nextElementSibling!;
+    const explanation = verdict.nextElementSibling!;
+    expect(explanation.nextElementSibling!.className).toBe("financial-table-wrap");
+    for (const element of [financial, verdict, explanation]) expect(element.matches(rule), element.textContent!).toBe(true);
+    // The last line of a card must not tie the card to the next one.
+    const card = new DOMParser().parseFromString('<div class="card"><h3>Trail</h3><p>Cost</p></div>', "text/html");
+    expect(card.querySelector("h3")!.matches(rule)).toBe(true);
+    expect(card.querySelector("p")!.matches(rule)).toBe(false);
+  });
+
+  it("counts one project as one project", () => {
+    const summary = (html: string) => new DOMParser().parseFromString(html, "text/html").body.textContent;
+    expect(summary(packetCountMarkup({ chapterCompleteCount: 1, chapterReadyForReviewCount: 0 } as never, [{}] as never, [], []))).toContain("1/1 chapter complete or ready");
+    expect(summary(packetCountMarkup({} as never, [], [{}] as never, [{}] as never))).toMatch(/1 project\s+1 engagement campaign\s/);
+    expect(summary(packetCountMarkup({} as never, [], [{}, {}] as never, []))).toMatch(/2 projects\s+0 engagement campaigns\s/);
   });
 
   it("lists periods in order, projects with no period last, and candidates after the plan's own lists", () => {
@@ -671,6 +710,26 @@ describe("the document a board reads", () => {
       lines: financialLines, projects: [],
     });
     expect(render({ fiscalConstraint: inflated, financialLines })).toContain("Recorded amounts before escalation. Expenditure year 2029.");
+  });
+
+  it("says which project is not counted because it is priced after its period spends the money", () => {
+    const fiscalConstraint = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026, annualInflationRate: 0.03,
+      bands: [{ ...bands[0], escalationTargetYear: 2027, costEstimateBasis: "itemized", sortOrder: 0 }], lines: [],
+      projects: [["a", "Trail", 2030], ["b", "Bridge", 2026]].map(([id, projectName, costBasisYear]) => ({ linkId: `link-${id}`, projectId: String(id),
+        projectName: String(projectName), portfolioRole: "constrained", horizonBandId: "near", estimatedCost: 30, costBasisYear: Number(costBasisYear) })),
+    });
+    const html = buildRtpExportHtml({
+      priorityCriteria: CA_CRITERIA, chapters: [], campaigns: [], cycle,
+      linkedProjects: normalizeRtpLinkedProjects([
+        { ...project("a", "constrained", "near", 30), cost_basis_year: 2030 }, { ...project("b", "constrained", "near", 30), cost_basis_year: 2026 },
+      ]),
+      options: { horizonBands: bands, fiscalConstraint, sectionKeys: ["financial_element", "project_lists"] },
+    });
+    expect(html).toContain("Trail (2030 dollars, spent in 2027) is priced in dollars of a later year");
+    expect(html).toContain('<td class="words">Not comparable</td>');
+    expect(html).toContain("(2030 dollars), not counted, because it is priced in 2030 dollars and spent in 2027</li>");
+    expect(html).toContain("(2026 dollars)</li>");
   });
 
   it("keeps the period column readable and scrolls the money table inside its own box", () => {

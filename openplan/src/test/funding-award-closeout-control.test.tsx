@@ -56,6 +56,7 @@ describe("FundingAwardCloseoutPanel", () => {
     // The guidance is the page's to say once, so a card does not repeat it.
     expect(screen.queryByText(/Keep the award open/)).toBeNull();
     render(<FundingAwardCloseoutGuidance canClose />);
+    expect(screen.getByText(/Check paid invoices against the award\./)).toBeVisible();
     expect(screen.getByText(/Keep the award open while the funder holds retention/)).toBeVisible();
   });
 
@@ -308,7 +309,7 @@ describe("FundingAwardCloseoutPanel", () => {
     expect(outcome).toContain("$1,000,000.00 paid on the $1,000,000.00 awarded.");
     // The route logs and swallows a failed milestone insert or posture rebuild and
     // still answers 200, so the confirmation may not report them as done.
-    expect(outcome).toContain("does not report on those two writes");
+    expect(outcome).toContain("Check the project page for the close-out milestone and the updated RTP funding status");
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 
@@ -321,7 +322,7 @@ describe("FundingAwardCloseoutPanel", () => {
       workspaceCalendar={{ timeZone: "America/Denver", source: "workspace_setting" }} />);
     openConfirmStep();
     fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Recorded July 27, 2026 at 18:01 (America/Denver).");
+    expect(await screen.findByRole("status")).toHaveTextContent("Recorded Jul 27, 2026, 6:01 PM MDT.");
     expect(refreshMock).toHaveBeenCalled();
   });
 

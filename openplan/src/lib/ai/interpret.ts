@@ -1,3 +1,4 @@
+import { printedMetric } from "@/lib/analysis/density-figure";
 import { generateText } from "ai";
 import { defaultClaudeModelId, estimateClaudeListPriceUsd } from "@/lib/ai/model-policy";
 import { anthropicModel, hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
@@ -107,7 +108,7 @@ export function buildInterpretationFacts(metrics: Record<string, unknown>, summa
   for (const [key, value] of Object.entries(metrics)) {
     if (value === null || value === undefined || typeof value === "object") continue;
     if (NON_CITABLE_METRIC_KEYS.has(key)) continue;
-    facts.push({ fact_id: `m_${key}`, claim_text: `${key}: ${String(value)}` });
+    facts.push({ fact_id: `m_${key}`, claim_text: `${key}: ${String(printedMetric(metrics, key))}` });
   }
   splitSentences(summaryText).forEach((sentence, index) => {
     facts.push({ fact_id: `s_${index + 1}`, claim_text: sentence });

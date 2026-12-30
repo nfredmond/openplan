@@ -1,3 +1,4 @@
+import { WorkspaceTimeZoneProvider } from "@/components/workspaces/workspace-time-zone-context";
 import { createHash } from "node:crypto";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +43,22 @@ const saveButton = () => screen.getByRole("button", { name: "Save execution perm
 const posts = () => transport.mock.calls.filter(([, init]) => init?.method === "POST");
 
 describe("staff execution permission review", () => {
+  it("uses the named workspace zone for the reviewed expiry", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-05T03:00:00Z"));
+    render(<WorkspaceTimeZoneProvider timeZone="America/Los_Angeles">
+      <SynthesisExecutionPanel {...scope} userId={scope.actorId} onAccessLost={lostAccess} />
+    </WorkspaceTimeZoneProvider>);
+    await open();
+    const expiry = screen.getByLabelText("Permission expires (America/Los_Angeles)");
+    expect(expiry).toHaveValue("2027-01-04T21:00");
+    fireEvent.change(expiry, { target: { value: "2027-01-04T22:00" } });
+    expect(saveButton()).toBeDisabled();
+    acknowledge();
+    fireEvent.click(saveButton());
+    await screen.findByText(/Execution permission saved:/);
+    expect(JSON.parse(JSON.parse(String(posts()[0][1]?.body)).intentText).expiresAt).toBe("2027-01-05T06:00:00.000Z");
+  });
+
   it("reads only when opened and requires explicit charge acknowledgement after inspecting the real destination", async () => {
     mount(); expect(transport).not.toHaveBeenCalled(); await open();
     expect(screen.getByText(/https:\/\/provider.invalid\/v1\//)).toBeTruthy();
@@ -73,7 +90,7 @@ describe("staff execution permission review", () => {
     fireEvent.change(screen.getByLabelText("Maximum attempts"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Output tokens per call"), { target: { value: "1234" } });
     fireEvent.change(screen.getByLabelText("Response bytes per call"), { target: { value: "8192" } });
-    const expiry = (screen.getByLabelText("Permission expires, local time") as HTMLInputElement).value;
+    const expiry = (screen.getByLabelText("Permission expires (UTC)") as HTMLInputElement).value;
     acknowledge(); expect(saveButton().disabled).toBe(false);
     if (action === "refresh") fireEvent.click(screen.getByRole("button", { name: "Refresh execution review" }));
     else {
@@ -84,13 +101,13 @@ describe("staff execution permission review", () => {
     expect((screen.getByLabelText("Maximum attempts") as HTMLInputElement).value).toBe("1");
     expect((screen.getByLabelText("Output tokens per call") as HTMLInputElement).value).toBe("1234");
     expect((screen.getByLabelText("Response bytes per call") as HTMLInputElement).value).toBe("8192");
-    expect((screen.getByLabelText("Permission expires, local time") as HTMLInputElement).value).toBe(expiry);
+    expect((screen.getByLabelText("Permission expires (UTC)") as HTMLInputElement).value).toBe(expiry);
     expect((screen.getByRole("checkbox", { name: /I authorize sending/ }) as HTMLInputElement).checked).toBe(false);
     expect(saveButton().disabled).toBe(true); expect(posts()).toHaveLength(0);
     acknowledge(); fireEvent.click(saveButton()); await screen.findByText(/Execution permission saved:/);
     expect(posts()).toHaveLength(1);
     expect(JSON.parse(JSON.parse(String(posts()[0][1]?.body)).intentText)).toMatchObject({
-      maxAttempts: 1, maxOutputTokens: 1234, responseByteLimit: 8192, expiresAt: new Date(expiry).toISOString(),
+      maxAttempts: 1, maxOutputTokens: 1234, responseByteLimit: 8192, expiresAt: new Date(`${expiry}Z`).toISOString(),
     });
   });
   it("reopens an expired saved allowance without writing and retries only its original bytes", async () => {

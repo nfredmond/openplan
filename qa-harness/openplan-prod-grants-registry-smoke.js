@@ -266,11 +266,11 @@ async function main() {
     const fundingNeedFocusLink = grantsCommandQueueSectionBeforeAnchor.locator(`a[href*="focusProjectId=${ids.anchorProjectId}"][href*="grants-funding-need-editor"]`).first();
     await fundingNeedFocusLink.waitFor({ timeout: 30000 });
     await Promise.all([
-      page.waitForURL(new RegExp(`/grants\?.*focusProjectId=${ids.anchorProjectId}`, 'i'), { timeout: 30000 }),
+      page.waitForURL(new RegExp(`/grants?.*focusProjectId=${ids.anchorProjectId}`, 'i'), { timeout: 30000 }),
       fundingNeedFocusLink.click(),
     ]);
     const focusedFundingNeedEditor = page.locator('#grants-funding-need-editor');
-    await focusedFundingNeedEditor.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
+    await focusedFundingNeedEditor.getByText('Selected', { exact: true }).waitFor({ timeout: 30000 });
     await focusedFundingNeedEditor.locator('#project-funding-need-amount').fill('1250000');
     await focusedFundingNeedEditor.locator('#project-local-match-need-amount').fill('200000');
     await focusedFundingNeedEditor.locator('#project-funding-profile-notes').fill('Smoke proof anchored this funding need directly from the shared grants queue.');
@@ -293,11 +293,11 @@ async function main() {
     const gapFocusLink = grantsCommandQueueSectionBeforeGap.locator(`a[href*="focusProjectId=${ids.anchorProjectId}"][href*="grants-gap-resolution-lane"]`).first();
     await gapFocusLink.waitFor({ timeout: 30000 });
     await Promise.all([
-      page.waitForURL(new RegExp(`/grants\?.*focusProjectId=${ids.anchorProjectId}`, 'i'), { timeout: 30000 }),
+      page.waitForURL(new RegExp(`/grants?.*focusProjectId=${ids.anchorProjectId}`, 'i'), { timeout: 30000 }),
       gapFocusLink.click(),
     ]);
     const focusedGapResolutionLane = page.locator('#grants-gap-resolution-lane');
-    await focusedGapResolutionLane.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
+    await focusedGapResolutionLane.getByText('Selected', { exact: true }).waitFor({ timeout: 30000 });
     await focusedGapResolutionLane.getByText(/Remaining gap/i).waitFor({ timeout: 30000 });
     const gapProjectValue = await focusedGapResolutionLane.locator('#funding-opportunity-project').inputValue();
     if (gapProjectValue !== ids.anchorProjectId) {
@@ -331,11 +331,11 @@ async function main() {
     const sourcingFocusLink = grantsCommandQueueSectionBeforeSourcing.locator(`a[href*="focusProjectId=${ids.projectId}"]`).first();
     await sourcingFocusLink.waitFor({ timeout: 30000 });
     await Promise.all([
-      page.waitForURL(new RegExp(`/grants\?.*focusProjectId=${ids.projectId}`, 'i'), { timeout: 30000 }),
+      page.waitForURL(new RegExp(`/grants?.*focusProjectId=${ids.projectId}`, 'i'), { timeout: 30000 }),
       sourcingFocusLink.click(),
     ]);
     const focusedOpportunityCreator = page.locator('#grants-opportunity-creator');
-    await focusedOpportunityCreator.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
+    await focusedOpportunityCreator.getByText('Selected', { exact: true }).waitFor({ timeout: 30000 });
     const focusedProjectValue = await focusedOpportunityCreator.locator('#funding-opportunity-project').inputValue();
     if (focusedProjectValue !== ids.projectId) {
       throw new Error(`Focused grants opportunity creator did not preselect the expected project. Expected ${ids.projectId}, received ${focusedProjectValue || 'empty'}.`);
@@ -372,11 +372,11 @@ async function main() {
     const opportunityFocusLink = grantsCommandQueueSectionBeforeDecision.locator(`a[href*="focusOpportunityId=${ids.primaryOpportunityId}"]`).first();
     await opportunityFocusLink.waitFor({ timeout: 30000 });
     await Promise.all([
-      page.waitForURL(new RegExp(`/grants\?.*focusOpportunityId=${ids.primaryOpportunityId}`, 'i'), { timeout: 30000 }),
+      page.waitForURL(new RegExp(`/grants?.*focusOpportunityId=${ids.primaryOpportunityId}`, 'i'), { timeout: 30000 }),
       opportunityFocusLink.click(),
     ]);
     const focusedOpportunityRow = page.locator(`#funding-opportunity-${ids.primaryOpportunityId}`);
-    await focusedOpportunityRow.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
+    await focusedOpportunityRow.getByText('Selected', { exact: true }).waitFor({ timeout: 30000 });
     notes.push('The grants workspace command queue now retargets closing-window and funding-decision commands to the exact opportunity row it flagged.');
 
     await focusedOpportunityRow.locator('select[id^="funding-decision-"]').first().selectOption('pursue');
@@ -415,7 +415,7 @@ async function main() {
     const recordAwardLink = grantsCommandQueueSectionBeforeAward.locator(`a[href*="focusOpportunityId=${ids.opportunityId}"]`).first();
     await recordAwardLink.waitFor({ timeout: 30000 });
     await Promise.all([
-      page.waitForURL(new RegExp(`/grants\?.*focusOpportunityId=${ids.opportunityId}`, 'i'), { timeout: 30000 }),
+      page.waitForURL(new RegExp(`/grants?.*focusOpportunityId=${ids.opportunityId}`, 'i'), { timeout: 30000 }),
       recordAwardLink.click(),
     ]);
     await page.locator(`#award-opportunity-${ids.opportunityId}.ring-2`).waitFor({ timeout: 30000 });
@@ -452,7 +452,7 @@ async function main() {
     const startReimbursementLink = grantsCommandQueueSectionBeforeStart.locator(`a[href*="focusProjectId=${ids.projectId}"]`).first();
     await startReimbursementLink.waitFor({ timeout: 30000 });
     await Promise.all([
-      page.waitForURL(new RegExp(`/grants\?.*focusProjectId=${ids.projectId}`, 'i'), { timeout: 30000 }),
+      page.waitForURL(new RegExp(`/grants?.*focusProjectId=${ids.projectId}`, 'i'), { timeout: 30000 }),
       startReimbursementLink.click(),
     ]);
     // The awards list marks the project the queue pointed at; the request box above it has no notice of its own.
@@ -531,7 +531,7 @@ async function main() {
     const relinkQueueTriageLink = refreshedGrantsCommandQueueSection.locator(`a[href*="focusInvoiceId=${ids.unlinkedInvoiceId}"]`).first();
     await relinkQueueTriageLink.waitFor({ timeout: 30000 });
     await Promise.all([
-      page.waitForURL(new RegExp(`/invoicing\?.*focusInvoiceId=${ids.unlinkedInvoiceId}`, 'i'), { timeout: 30000 }),
+      page.waitForURL(new RegExp(`/invoicing?.*focusInvoiceId=${ids.unlinkedInvoiceId}`, 'i'), { timeout: 30000 }),
       relinkQueueTriageLink.click(),
     ]);
     await page.waitForLoadState('networkidle');
@@ -572,7 +572,7 @@ async function main() {
     const triageLink = relinkedRow.getByRole('link', { name: /Open billing triage/i }).first();
     await triageLink.waitFor({ timeout: 30000 });
     await Promise.all([
-      page.waitForURL(new RegExp(`/invoicing\?.*focusInvoiceId=${ids.unlinkedInvoiceId}`, 'i'), { timeout: 30000 }),
+      page.waitForURL(new RegExp(`/invoicing?.*focusInvoiceId=${ids.unlinkedInvoiceId}`, 'i'), { timeout: 30000 }),
       triageLink.click(),
     ]);
     await page.waitForLoadState('networkidle');

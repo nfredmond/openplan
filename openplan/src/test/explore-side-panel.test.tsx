@@ -58,6 +58,10 @@ function renderExplore(
         return workspace ?? json({ workspaceId: WORKSPACE_ID, name: "Test agency", role });
       }
       if (url.startsWith("/api/workspaces/home-geography")) return json({ homeGeography: HOME });
+      if (url === "/api/workspace-gis/layers") return json({
+        workspaceId: WORKSPACE_ID,
+        layers: [{ layer: { id: "a", name: "Trail routes", style: { color: "#114477" } } }],
+      });
       if (url === "/api/projects") return projects;
       if (url.startsWith("/api/analysis/context")) {
         const chosen = new URL(url, "http://localhost").searchParams.get("projectId");
@@ -83,6 +87,13 @@ afterEach(() => {
 });
 
 describe("Explore side panel", () => {
+  it("lists agency layers even when Corridor Analysis cannot draw a map", async () => {
+    renderExplore();
+    expect(await screen.findByText("Trail routes")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Trail routes" })).toBeDisabled();
+    expect(screen.queryByText(/No layers uploaded/)).toBeNull();
+  });
+
   it("leaves the run controls out for a read-only member and keeps the history", async () => {
     renderExplore();
     expect(await screen.findByRole("button", { name: "Run Analysis" })).toBeInTheDocument();

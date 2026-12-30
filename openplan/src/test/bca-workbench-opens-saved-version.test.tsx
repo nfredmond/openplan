@@ -12,7 +12,7 @@ const versionId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const key = `openplan:bca:${user}:${project}`;
 // Midday UTC is 05:00 in Denver. A saved version's time is the workspace's, not the reader's (review of 260 and 263).
 const savedAt = "2026-11-13T12:00:00.000Z";
-const savedOn = String.raw`November 13, 2026 at 05:00 \(America\/Denver\)`;
+const savedOn = String.raw`Nov 13, 2026, 5:00 AM MST`;
 const saved = { ...reviewBcaProjectPlace(exampleBcaDocument(project), bcaProjectPlace()), title: "Saved Hwy 89 analysis" };
 const found = { status: "found" as const, id: versionId, createdAt: savedAt, document: saved };
 const props = { projectId: project, projectName: "Synthetic project", userId: user, canSave: true, models: [],
@@ -86,5 +86,5 @@ it("keeps the choice through a reload and needs none when nothing was ever saved
 
 it("says which clock a saved time is on when the workspace calendar could not be read", async () => {
   render(<BcaWorkbench {...props} calendar={null} latestSaved={found} />);
-  expect(await screen.findByText("Open: the version saved November 13, 2026 at 12:00 (UTC, workspace calendar unavailable).")).toBeVisible();
+  expect(await screen.findByText("Open: the version saved Nov 13, 2026, 12:00 PM UTC (workspace calendar unavailable).")).toBeVisible();
 });

@@ -561,7 +561,7 @@ describe("buildGrantDecisionModelingSupport", () => {
     expect(support.recommendedNextActionTitle).toBe("Keep monitoring or add support first");
     expect(support.recommendedDecisionState).toBe("monitor");
     expect(support.recommendedNextActionSummary).toContain(
-      "No visible modeling-backed packet is linked yet"
+      "No linked report with modeling results is visible"
     );
     expect(support.recommendedNextActionSummary).toContain(GRANT_MODELING_PLANNING_CAVEAT);
   });

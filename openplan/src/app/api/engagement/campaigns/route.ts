@@ -11,6 +11,7 @@ import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { readEveryPage } from "@/lib/supabase/paged-read";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 /** The columns the list's per-campaign counts are computed from. */
 type CampaignListItemRow = {
@@ -298,7 +299,7 @@ export async function POST(request: NextRequest) {
         const membership = currentMembership.membership;
 
         if (!membership || !canAccessWorkspaceAction("engagement.write", membership.role)) {
-          return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+          return NextResponse.json({ error: currentMembership.refusal ?? "Workspace access denied" }, { status: 403 });
         }
 
         workspaceId = membership.workspace_id;
@@ -358,7 +359,7 @@ export async function POST(request: NextRequest) {
         message: insertError?.message ?? "unknown",
         code: insertError?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to create engagement campaign" }, { status: 500 });
+      return linkedRecordRefusal(insertError) ?? NextResponse.json({ error: "Failed to create engagement campaign" }, { status: 500 });
     }
 
     audit.info("campaign_created", {

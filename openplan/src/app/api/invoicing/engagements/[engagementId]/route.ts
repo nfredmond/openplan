@@ -1,3 +1,4 @@
+import { contractDateProblem } from "@/lib/invoicing/request-dates";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
@@ -5,6 +6,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const ENGAGEMENT_SELECT =
   "id, workspace_id, client_id, project_id, parent_engagement_id, title, reference_code, engagement_kind, billing_basis, not_to_exceed_amount, start_date, end_date, status, notes, created_by, created_at, updated_at";
@@ -21,14 +23,11 @@ const patchEngagementSchema = z
     title: z.string().trim().min(1).max(300).optional(),
     referenceCode: z.union([z.string().trim().max(120), z.null()]).optional(),
     engagementKind: z.enum(["contract", "task_order", "on_call", "other"]).optional(),
-    billingBasis: z
-      .union([z.enum(["lump_sum", "time_and_materials", "cost_plus", "milestone", "progress_payment"]), z.null()])
-      .optional(),
-    // z.null() must be tried FIRST: z.coerce.number() would coerce null to 0,
-    // silently turning "clear the ceiling" into "set a zero ceiling".
-    notToExceedAmount: z.union([z.null(), z.coerce.number().min(0)]).optional(),
-    startDate: z.union([z.string().trim().max(30), z.null()]).optional(),
-    endDate: z.union([z.string().trim().max(30), z.null()]).optional(),
+    billingBasis: z.enum(["lump_sum", "time_and_materials", "cost_plus", "milestone", "progress_payment"]).nullable().optional(),
+    // nullable() lets null through before z.coerce.number() could turn "clear the ceiling" into a zero ceiling.
+    notToExceedAmount: z.coerce.number().min(0).nullable().optional(),
+    startDate: z.string().trim().date().or(z.literal("")).nullable().optional(),
+    endDate: z.string().trim().date().or(z.literal("")).nullable().optional(),
     status: z.enum(["pending", "active", "closed"]).optional(),
     notes: z.union([z.string().trim().max(4000), z.null()]).optional(),
   })
@@ -45,7 +44,7 @@ const patchEngagementSchema = z
       value.endDate !== undefined ||
       value.status !== undefined ||
       value.notes !== undefined,
-    { message: "Change at least one contract field", path: ["title"] }
+    { message: "Change at least one contract field" }
   );
 
 type RouteContext = {
@@ -74,7 +73,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid contract details" }, { status: 400 });
+      return NextResponse.json(refusedForm(parsed.error.issues), { status: 400 });
     }
 
     const supabase = await createClient();
@@ -110,7 +109,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { data: engagement, error: engagementError } = await supabase
       .from("invoicing_engagements")
-      .select("id, workspace_id, client_id")
+      .select("id, workspace_id, client_id, start_date, end_date, updated_at")
       .eq("id", parsedParams.data.engagementId)
       .single();
 
@@ -122,6 +121,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       });
       return NextResponse.json({ error: "Contract is not available in the requested workspace" }, { status: 404 });
     }
+
+    // Dates already saved in the wrong order do not hold back the other fields.
+    const { startDate = engagement.start_date, endDate = engagement.end_date } = parsed.data;
+    const datesSent = parsed.data.startDate !== undefined || parsed.data.endDate !== undefined;
+    const dateProblem = datesSent ? contractDateProblem(startDate, endDate) : null;
+    if (dateProblem) return NextResponse.json({ error: dateProblem }, { status: 400 });
 
     if (parsed.data.clientId) {
       const { data: clientRow, error: clientError } = await supabase
@@ -201,10 +206,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.status !== undefined) update.status = parsed.data.status;
     if (parsed.data.notes !== undefined) update.notes = nullableText(parsed.data.notes);
 
+    // A concurrent change to the other date must not invalidate the pair we checked.
+    const checksStoredDate =
+      (parsed.data.startDate && parsed.data.endDate === undefined) ||
+      (parsed.data.endDate && parsed.data.startDate === undefined);
     const { data, error } = await supabase
       .from("invoicing_engagements")
       .update(update)
-      .eq("id", engagement.id)
+      .match({ id: engagement.id, ...(checksStoredDate ? { updated_at: engagement.updated_at } : {}) })
       .select(ENGAGEMENT_SELECT)
       .single();
 

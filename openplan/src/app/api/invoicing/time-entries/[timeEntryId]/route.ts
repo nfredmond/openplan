@@ -5,6 +5,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const TIME_ENTRY_SELECT =
   "id, workspace_id, staff_id, engagement_id, deliverable_id, entry_date, hours, notes, billable, labor_category, billed_line_item_id, created_by, created_at, updated_at";
@@ -40,7 +41,7 @@ const patchTimeEntrySchema = z
       value.notes !== undefined ||
       value.billable !== undefined ||
       value.laborCategory !== undefined,
-    { message: "At least one time entry patch field is required", path: ["hours"] }
+    { message: "At least one time entry patch field is required" }
   );
 
 const deleteTimeEntryQuerySchema = z.object({
@@ -68,7 +69,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid time entry patch payload" }, { status: 400 });
+      return NextResponse.json(refusedForm(parsed.error.issues), { status: 400 });
     }
 
     const supabase = await createClient();

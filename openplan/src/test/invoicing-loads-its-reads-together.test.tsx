@@ -69,7 +69,7 @@ describe("Invoices & Reimbursements loads its reads together", () => {
     expect(await nextWave()).toEqual([
       "billing_invoice_records", "funding_awards", "projects", "workspaces", "workspaces",
     ]);
-    expect(await nextWave()).toEqual(["funding_award_handoff_fulfillment", "project_milestones", "project_submittals"]);
+    expect(await nextWave()).toEqual(["active_project_milestones", "funding_award_handoff_fulfillment", "project_submittals"]);
     await expect(lane).resolves.toBeTruthy();
   });
 

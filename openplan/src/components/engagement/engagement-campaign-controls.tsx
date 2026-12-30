@@ -10,7 +10,9 @@ import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ENGAGEMENT_CAMPAIGN_STATUSES, ENGAGEMENT_TYPES, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { changedFields } from "@/lib/api/changed-fields";
+import { participationWindowProblem } from "@/lib/engagement/public-portal";
 import { campaignPlaceFromPicker } from "@/lib/engagement/campaign-place-request";
 import type { PlaceBoundaryResponse } from "@/lib/api/place-geographies";
 // Type-only: the resolver is server-side, and an `import type` is erased before
@@ -163,15 +165,19 @@ export function EngagementCampaignControls({
   const [savingGeofence, setSavingGeofence] = useState(false);
   const [geofenceError, setGeofenceError] = useState<string | null>(null);
 
-  const loadFraming = useCallback(async () => {
+  useLeaveWarning(hasEdits || Boolean(areaText || pickedPlace));
+
+  const loadFraming = useCallback(async (mapOnly = false) => {
     setFramingError(null);
     try {
       const response = await fetch(`/api/engagement/campaigns/${campaign.id}`);
       if (!response.ok) {
         const body = (await response.json().catch(() => ({}))) as { error?: string };
         setFramingError(body.error ?? "Could not read where the public map opens.");
-        setRtpTargets({ state: "unavailable" });
-        setLinkedProjects({ state: "unavailable" });
+        if (!mapOnly) {
+          setRtpTargets({ state: "unavailable" });
+          setLinkedProjects({ state: "unavailable" });
+        }
         return;
       }
       const body = (await response.json()) as {
@@ -181,17 +187,20 @@ export function EngagementCampaignControls({
         linkedProjectIds?: string[] | null;
       };
       setGeofence(body.submissionGeofence ?? null);
-      // `null` from the server means the cycle read FAILED there — the server
-      // says so rather than sending an empty list, and this stays honest to it.
-      setRtpTargets(body.rtpTargets ? { state: "ready", cycles: body.rtpTargets.cycles } : { state: "unavailable" });
-      // Same contract: `null` means the covered-project read failed (or the
-      // deployment has not run its migration yet), never "covers nothing".
-      setSavedProjectIds(body.linkedProjectIds ?? []);
-      setLinkedProjects(
-        Array.isArray(body.linkedProjectIds)
-          ? { state: "ready", ids: body.linkedProjectIds }
-          : { state: "unavailable" }
-      );
+      // A map save must not reset selections or their saved baseline.
+      if (!mapOnly) {
+        // `null` from the server means the cycle read FAILED there — the server
+        // says so rather than sending an empty list, and this stays honest to it.
+        setRtpTargets(body.rtpTargets ? { state: "ready", cycles: body.rtpTargets.cycles } : { state: "unavailable" });
+        // Same contract: `null` means the covered-project read failed (or the
+        // deployment has not run its migration yet), never "covers nothing".
+        setSavedProjectIds(body.linkedProjectIds ?? []);
+        setLinkedProjects(
+          Array.isArray(body.linkedProjectIds)
+            ? { state: "ready", ids: body.linkedProjectIds }
+            : { state: "unavailable" }
+        );
+      }
       if (!body.mapFraming) {
         setFramingError("The campaign loaded, but it did not say where the public map opens.");
         return;
@@ -199,8 +208,10 @@ export function EngagementCampaignControls({
       setFraming(body.mapFraming);
     } catch {
       setFramingError("Could not reach the server to read where the public map opens.");
-      setRtpTargets({ state: "unavailable" });
-      setLinkedProjects({ state: "unavailable" });
+      if (!mapOnly) {
+        setRtpTargets({ state: "unavailable" });
+        setLinkedProjects({ state: "unavailable" });
+      }
     }
   }, [campaign.id]);
 
@@ -227,7 +238,7 @@ export function EngagementCampaignControls({
       setEditingArea(false);
       setAreaText("");
       setPickedPlace(null);
-      await loadFraming();
+      await loadFraming(true);
       router.refresh();
     } catch {
       setAreaError("Could not reach the server to save this area.");
@@ -254,7 +265,7 @@ export function EngagementCampaignControls({
         return;
       }
 
-      await loadFraming();
+      await loadFraming(true);
       router.refresh();
     } catch {
       setGeofenceError("Could not reach the server to change the location check.");
@@ -275,12 +286,19 @@ export function EngagementCampaignControls({
     await saveArea(place);
   }
 
+  const startsAt = participationStartsAt ? instantFromWallClock(participationStartsAt, timeZone) : null;
+  const endsAt = participationEndsAt ? instantFromWallClock(participationEndsAt, timeZone) : null;
+  const windowProblem = participationWindowProblem(startsAt, endsAt);
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setMessage(null);
-    const startsAt = participationStartsAt ? instantFromWallClock(participationStartsAt, timeZone) : null;
-    const endsAt = participationEndsAt ? instantFromWallClock(participationEndsAt, timeZone) : null;
+    const windowChanged = "participationStartsAt" in edits || "participationEndsAt" in edits;
+    if (windowProblem && windowChanged) {
+      document.getElementById("campaign-control-participation-ends")?.focus();
+      return;
+    }
     if ((participationStartsAt && !startsAt) || (participationEndsAt && !endsAt)) {
       setError("Enter participation dates as a date and a time.");
       return;
@@ -312,7 +330,8 @@ export function EngagementCampaignControls({
       }
 
       setSavedDetails(details);
-      setSavedProjectIds(projectIds);
+      // The projects may have loaded during a save that did not name them.
+      if (edits.projectIds) setSavedProjectIds(projectIds);
       setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
@@ -575,7 +594,13 @@ export function EngagementCampaignControls({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm">Participation opens ({zoneLabel})<input className="block w-full rounded border p-2" type="datetime-local" value={participationStartsAt} onChange={(event) => setParticipationStartsAt(event.target.value)} /></label>
-          <label className="text-sm">Participation closes ({zoneLabel})<input id="campaign-control-participation-ends" className="block w-full rounded border p-2" type="datetime-local" value={participationEndsAt} onChange={(event) => setParticipationEndsAt(event.target.value)} /></label>
+          <div className="text-sm">
+            <label className="block" htmlFor="campaign-control-participation-ends">Participation closes ({zoneLabel})</label>
+            <input id="campaign-control-participation-ends" className="block w-full rounded border p-2" type="datetime-local"
+              aria-invalid={Boolean(windowProblem)} aria-describedby={windowProblem ? "campaign-window-error" : undefined}
+              value={participationEndsAt} onChange={(event) => setParticipationEndsAt(event.target.value)} />
+            {windowProblem && <p id="campaign-window-error" role="alert" className="text-sm text-destructive">{windowProblem}</p>}
+          </div>
         </div>
         <p role="status" className="text-sm text-foreground empty:hidden">
           {hasEdits ? null : message}
@@ -733,6 +758,7 @@ export function EngagementCampaignControls({
           <div className="mt-3 space-y-2">
             <label className="flex items-start gap-2.5 text-sm">
               <input
+                data-nothing-to-save
                 type="checkbox"
                 className="mt-0.5 h-4 w-4"
                 checked={geofence.enabled}

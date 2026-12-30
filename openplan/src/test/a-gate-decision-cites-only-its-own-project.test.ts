@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { projectMayCiteRun, readCitableProjectRuns } from "@/lib/stage-gates/project-runs";
+import { buildStageGateRunOptions, readStageGateRuns } from "@/app/(app)/projects/[projectId]/_components/_stage-gate-runs";
+import { countyRunStageLabelFor } from "@/lib/models/county-onramp";
+import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { projectMayCiteRun, readCitableProjectRuns, readCitedRuns } from "@/lib/stage-gates/project-runs";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 
 /** Two projects in one workspace. A gate decision on one may not rest on the other's runs. */
@@ -32,6 +35,7 @@ const db: Db = {
     modelRun("in-its-set", { scenario_set_id: "set-sidewalk" }),
     modelRun("of-its-model", { model_id: "model-sidewalk" }),
     modelRun("of-a-shared-model", { model_id: "model-shared" }),
+    modelRun("failed", { project_id: "sidewalk", status: "failed" }),
     modelRun("unfinished", { project_id: "sidewalk", status: "running" }),
     modelRun("bridge-attached", {}),
     modelRun("made-for-bridge", { project_id: "bridge" }),
@@ -44,12 +48,12 @@ const db: Db = {
     { id: "study-bridge", workspace_id: "ws", project_id: "bridge", title: "study-bridge", created_at: "2026-12-01T00:00:00Z" },
   ],
   county_runs: [
-    { id: "county-wide", workspace_id: "ws", project_id: null },
-    { id: "county-bridge", workspace_id: "ws", project_id: "bridge" },
+    { id: "county-wide", workspace_id: "ws", project_id: null, run_name: "County check", stage: "validated-screening", created_at: "2026-12-01T00:00:00Z" },
+    { id: "county-bridge", workspace_id: "ws", project_id: "bridge", run_name: "Bridge county check", stage: "validated-screening", created_at: "2026-12-01T00:00:00Z" },
   ],
 };
-const client = (failures: Record<string, string> = {}) =>
-  createFakeSupabase(db, failures).client as unknown as Pick<SupabaseClient, "from">;
+const client = (failures: Record<string, string> = {}, tables: Db = db) =>
+  createFakeSupabase(tables, failures).client as unknown as Pick<SupabaseClient, "from">;
 
 describe("the runs a gate decision may cite", () => {
   it("offers the finished model runs linked to this project and no other", async () => {
@@ -69,6 +73,25 @@ describe("the runs a gate decision may cite", () => {
   it("offers only this project's analysis runs", async () => {
     const { data } = await readCitableProjectRuns(client(), project, "runId");
     expect(data?.map((run) => run.id).sort()).toEqual(["study", "study-attached"]);
+  });
+
+  it("offers every run, the oldest included", async () => {
+    const runs = Array.from({ length: 51 }, (_, index) => ({
+      id: `study-${index}`, workspace_id: "ws", project_id: "sidewalk", title: `study-${index}`,
+      created_at: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
+    }));
+    const { data } = await readCitableProjectRuns(client({}, { ...db, runs }), project, "runId");
+    expect(data).toHaveLength(51);
+    expect(data?.at(0)?.id).toBe("study-50");
+    expect(data?.at(-1)?.id).toBe("study-0");
+  });
+
+  it("offers the county runs this project may cite, by name", async () => {
+    const reads = await readStageGateRuns(client(), project);
+    const options = buildStageGateRunOptions(new ReadFailureLog(), reads, "UTC");
+    expect(options.countyRunId).toEqual([
+      expect.objectContaining({ id: "county-wide", title: "County check", status: countyRunStageLabelFor("validated-screening") }),
+    ]);
   });
 
   it.each([
@@ -95,5 +118,34 @@ describe("the runs a gate decision may cite", () => {
       allowed: false, error: { message: "permission denied" },
     });
     expect((await readCitableProjectRuns(failing, project, "modelRunId")).data).toBeNull();
+  });
+});
+
+describe("the runs recorded decisions cite", () => {
+  const cited = [
+    { kind: "modelRunId", id: "attached" },
+    { kind: "modelRunId", id: "failed" },
+    { kind: "modelRunId", id: "another-agency" },
+    { kind: "runId", id: "study" },
+    null,
+    { kind: "countyRunId", id: "county-wide" },
+  ] as const;
+
+  it("names and links each one, and leaves out a run from another workspace", async () => {
+    expect(await readCitedRuns(client(), "ws", [...cited])).toEqual({
+      data: {
+        "modelRunId:failed": { title: "failed", href: "/models/model-none?citedRunId=failed#model-run-failed" },
+        "modelRunId:attached": { title: "attached", href: "/models/model-none?citedRunId=attached#model-run-attached" },
+        "runId:study": { title: "study", href: "/explore?runId=study#analysis-run-result" },
+        "countyRunId:county-wide": { title: "County check", href: "/county-runs/county-wide" },
+      },
+      error: null,
+    });
+  });
+
+  it("reports a failed read and keeps the names it did get", async () => {
+    const { data, error } = await readCitedRuns(client({ model_runs: "permission denied" }), "ws", [...cited]);
+    expect(error).toMatchObject({ message: "permission denied" });
+    expect(Object.keys(data)).toEqual(["runId:study", "countyRunId:county-wide"]);
   });
 });

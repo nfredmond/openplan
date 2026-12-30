@@ -40,7 +40,7 @@ function translatorFor(requested: string) {
 function renderRail(requested = "en") {
   const translator = translatorFor(requested);
   render(
-    <PublicMapSidebar
+    <PublicMapSidebar campaignTitle="Main Street"
       shareToken="share-token-12345"
       acceptingSubmissions
       categories={[]}
@@ -63,6 +63,7 @@ function pressNext() {
 
 afterEach(() => {
   cleanup();
+  localStorage.removeItem("openplan-engagement-draft:share-token-12345:new");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });

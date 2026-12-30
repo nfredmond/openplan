@@ -15,6 +15,7 @@ import {
   PLAN_STATUS_OPTIONS,
   PLAN_TYPE_OPTIONS,
 } from "@/lib/plans/catalog";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const PLAN_TYPES = PLAN_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
 const PLAN_STATUSES = PLAN_STATUS_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -92,10 +93,10 @@ async function resolveWorkspaceContext(
     };
   }
 
-  const { membership } = await loadCurrentWorkspaceMembership(supabase, userId);
+  const { membership, refusal } = await loadCurrentWorkspaceMembership(supabase, userId);
 
   if (!membership) {
-    return { workspaceId: null, project: null, error: null, allowed: false };
+    return { workspaceId: null, project: null, error: null, allowed: false, refusal };
   }
 
   return {
@@ -349,7 +350,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!context.workspaceId || !context.allowed) {
-      return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+      return NextResponse.json({ error: context.refusal ?? "Workspace access denied" }, { status: 403 });
     }
 
     const linkValidation = await validatePlanLinks(supabase, context.workspaceId, parsed.data.links ?? []);
@@ -392,7 +393,7 @@ export async function POST(request: NextRequest) {
         message: insertError?.message ?? "unknown",
         code: insertError?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to create plan" }, { status: 500 });
+      return linkedRecordRefusal(insertError) ?? NextResponse.json({ error: "Failed to create plan" }, { status: 500 });
     }
 
     const preparedLinks = linkValidation.preparedLinks ?? [];
@@ -412,7 +413,7 @@ export async function POST(request: NextRequest) {
           message: linksError.message,
           code: linksError.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to create plan links" }, { status: 500 });
+        return linkedRecordRefusal(linksError, "The plan was created without its links. ") ?? NextResponse.json({ error: "Failed to create plan links" }, { status: 500 });
       }
     }
 

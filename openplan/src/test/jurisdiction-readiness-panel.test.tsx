@@ -62,7 +62,21 @@ describe("JurisdictionReadinessPanel", () => {
 
     expect(screen.getByText("Not assessed here")).toBeInTheDocument();
     expect(screen.getByText("No sources listed for this place.")).toBeInTheDocument();
+    expect(screen.getByText("OpenPlan has not checked its support for this job in this place.")).toBeInTheDocument();
+    expect(screen.getByText("Rules and coverage from other places are not used instead.")).toBeInTheDocument();
+    expect(screen.getByText("Support list reviewed Dec 13, 2026")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/registry|readiness claim|substituted/i);
     expect(screen.queryByText(/California/)).not.toBeInTheDocument();
+  });
+
+  it("says one plain thing when no place is set, and keeps the saved file as it was", () => {
+    const { reports } = buildJurisdictionReadinessPayload({ countryCode: null, subdivisionCode: null, label: null }, "d".repeat(64));
+    render(<JurisdictionReadinessPanel reports={reports} downloadHref="/x" noPlaceMessage="Set your home geography to see which local rules OpenPlan covers." />);
+    expect(screen.getByText("Set your home geography to see which local rules OpenPlan covers.")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByRole("link", { name: "Download local support (JSON)" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/registry|country identity|claim|not identified/i);
+    expect(reports[0].applicability).toMatch(/no country identity/);
   });
 
   it("shows a newly registered state's own entry for each job", () => {

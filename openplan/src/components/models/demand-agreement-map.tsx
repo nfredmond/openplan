@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { deploymentMapEngine, startMap, styleForEngine, type MapLibrary } from "@/lib/maps/map-engine";
@@ -15,7 +15,7 @@ import {
   type RenderableDemandAgreementArtifact,
 } from "@/lib/models/demand-agreement-artifact";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 
 /** Mapbox with a public key, else MapLibre with the operator's open style. */
 const MAP_ENGINE = deploymentMapEngine();
@@ -211,6 +211,8 @@ export function DemandAgreementMap({ geojsonUrl }: { geojsonUrl: string }) {
   const detailId = useId();
   const [activeDetail, setActiveDetail] = useState("");
   const [mapWarning, setMapWarning] = useState<string | null>(null);
+  const [cannotStart, setCannotStart] = useState(false);
+  const [drawn, setDrawn] = useState(false);
   const [loadState, setLoadState] = useState<AgreementLoadState>({
     status: "loading",
     geojsonUrl,
@@ -282,7 +284,7 @@ export function DemandAgreementMap({ geojsonUrl }: { geojsonUrl: string }) {
     }
 
     const { artifact, methods } = currentLoadState.decision;
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       let disposed = false;
       let mapLoaded = false;
       const map = new gl.Map({
@@ -432,6 +434,7 @@ export function DemandAgreementMap({ geojsonUrl }: { geojsonUrl: string }) {
             showFeature(feature.properties, position, selectedPopup);
           };
           mapLoaded = true;
+          setDrawn(true);
         } catch (caught) {
           failMap(caught instanceof Error ? caught.message : "Failed to draw agreement map");
         }
@@ -448,15 +451,10 @@ export function DemandAgreementMap({ geojsonUrl }: { geojsonUrl: string }) {
         cycleFeatureRef.current = null;
         stopSizing();
         map.remove();
+        setDrawn(false);
       };
-    }, (caught) => {
-      setLoadState({
-        status: "failed",
-        geojsonUrl,
-        message: caught instanceof Error ? caught.message : "Failed to construct agreement map",
-      });
-    });
-  }, [currentLoadState, geojsonUrl]);
+    }, setCannotStart);
+  }, [currentLoadState, geojsonUrl, cannotStart]);
 
   const handleMapKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "ArrowRight" || event.key === "ArrowDown") {
@@ -490,9 +488,17 @@ export function DemandAgreementMap({ geojsonUrl }: { geojsonUrl: string }) {
         </p>
       </section>
     );
-  } else if (MAP_ENGINE.kind === "none") {
+  } else if (MAP_ENGINE.kind === "none" || cannotStart) {
     // The shared notice carries its own surface, as on the traffic volume map.
-    return <MapUnavailableNotice title="Agreement map unavailable" unusableToken={MAP_ENGINE.unusableToken} />;
+    return (
+      <MapUnavailableNotice
+        title="Agreement map unavailable"
+        cause={cannotStart ? "cannot_start" : "not_set_up"}
+        unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
+      >
+        {cannotStart ? <MapRetryButton mapRef={containerRef} onRetry={() => setCannotStart(false)} /> : null}
+      </MapUnavailableNotice>
+    );
   } else {
     content = (
       <>
@@ -523,6 +529,7 @@ export function DemandAgreementMap({ geojsonUrl }: { geojsonUrl: string }) {
           role="region"
           tabIndex={0}
         />
+        {drawn ? null : <MapUnavailableNotice cause="loading" className="text-zinc-300" />}
         <p className="sr-only" id={detailId} aria-live="polite" data-testid="demand-agreement-active-detail">
           {activeDetail || "Use the arrow keys to inspect compared road links."}
         </p>

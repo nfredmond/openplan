@@ -1,4 +1,5 @@
-import { fireEvent, waitFor } from "@testing-library/react";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
+import { act, fireEvent, waitFor } from "@testing-library/react";
 import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AoiSeedSource } from "@/lib/aerial/aoi-seed";
@@ -75,7 +76,7 @@ const SEED_SOURCES: AoiSeedSource[] = [
     key: "project-boundary",
     label: "Riverbend",
     ring: BOUNDARY_RING,
-    notes: ["This boundary has 2 separate parts; the largest part was loaded because the area supports a single outer ring."],
+    notes: ["This boundary has 2 separate parts; the largest part was loaded because a mission area is one shape."],
   },
   {
     kind: "corridor",
@@ -90,9 +91,18 @@ const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
 async function renderEditor(seedSources?: AoiSeedSource[]) {
   vi.resetModules();
   const { MissionAoiEditor } = await import("@/components/aerial/mission-aoi-editor");
-  return render(
+  const view = render(
     <MissionAoiEditor missionId="mission-1" initialPolygon={null} seedSources={seedSources} />
   );
+  await mapLibraryLoaded();
+  const events = mapboxMocks.instances.at(-1)!.on as ReturnType<typeof vi.fn>;
+  const load = events.mock.calls.find(([event]) => event === "load")![1];
+  if (seedSources?.length) {
+    fireEvent.change(view.getByLabelText("Shape"), { target: { value: "project-boundary" } });
+    expect(view.getByRole("button", { name: "Load shape" })).toBeDisabled();
+  }
+  act(() => { load(); });
+  return view;
 }
 
 function savedAoiBody(): { aoiGeojson: { type: string; coordinates: [number, number][][] } } {
@@ -132,6 +142,9 @@ describe("MissionAoiEditor seeding from project geometry", () => {
     expect(seeded.getByText(/Start from the project's area/)).toBeInTheDocument();
     expect(seeded.getByText("Project boundary: Riverbend")).toBeInTheDocument();
     expect(seeded.getByText("Corridor: Main Street")).toBeInTheDocument();
+    fireEvent.change(seeded.getByLabelText("Shape"), { target: { value: "corridor-c1" } });
+    fireEvent.click(seeded.getByRole("button", { name: "Load shape" }));
+    expect(seeded.container.textContent).not.toMatch(/vert(?:ex|ices)|polygon/i);
   });
 
   it("round-trips a loaded boundary ring into the saved aoi_geojson, and shows its disclosure", async () => {
@@ -140,7 +153,7 @@ describe("MissionAoiEditor seeding from project geometry", () => {
     fireEvent.change(getByLabelText("Shape"), { target: { value: "project-boundary" } });
     fireEvent.click(getByRole("button", { name: "Load shape" }));
 
-    expect(getByText(/Polygon closed \(4 vertices\)\./)).toBeInTheDocument();
+    expect(getByText("Shape closed (4 points)")).toBeInTheDocument();
     // The MultiPolygon reduction is disclosed, never silent.
     expect(getByText(/2 separate parts/)).toBeInTheDocument();
 

@@ -28,7 +28,11 @@ function cappedClient(tables: Record<string, Row[]>, cap: number, failureFrom?: 
           if (failureFrom !== undefined && call.from >= failureFrom) {
             return Promise.resolve(resolve({ data: null, error: { message: "SYNTHETIC later-page outage" } }));
           }
-          const rows = (tables[table] ?? []).filter(row => call.filters.every(([column, value]) => row[column] === value));
+          const rows = (tables[table] ?? []).filter(row => call.filters.every(([column, value]) => {
+            if (!column.startsWith("engagement_survey_questions.")) return row[column] === value;
+            const parent = tables.engagement_survey_questions.find(question => question.id === row.question_id);
+            return parent?.[column.split(".")[1]] === value;
+          }));
           return Promise.resolve(resolve({ data: rows.slice(call.from, Math.min(to + 1, call.from + cap)), error: null }));
         },
       };
@@ -66,7 +70,7 @@ describe("complete campaign translation reads", () => {
       const projections: Record<string, string> = {
         engagement_categories: "id, label, description",
         engagement_survey_questions: "id, prompt, help_text",
-        engagement_survey_question_options: "id, question_id, label",
+        engagement_survey_question_options: "id, question_id, label, engagement_survey_questions!inner()",
         engagement_content_translations: CAMPAIGN_TRANSLATION_COLUMNS,
       };
       expect(call.columns).toBe(projections[call.table]);

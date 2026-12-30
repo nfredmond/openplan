@@ -161,6 +161,41 @@
   background: var(--line);
 }
 
+/* A short window scrolls the menu. A faded edge with an arrow says so on each
+   side that hides entries, and takes no height of its own. The rail component
+   sets the two attributes. */
+@media (min-width: 721px) {
+  .op-cart-rail__nav {
+    /* Keeps the current or focused entry clear of the faded edges. */
+    scroll-padding-block: 24px;
+  }
+  .op-cart-rail__nav[data-more-above]::before,
+  .op-cart-rail__nav[data-more-below]::after {
+    position: sticky;
+    z-index: 1;
+    flex: 0 0 24px;
+    text-align: center;
+    font-size: var(--fs-label);
+    line-height: 24px;
+    color: var(--ink);
+    pointer-events: none;
+  }
+  .op-cart-rail__nav[data-more-above]::before {
+    content: "▴";
+    content: "▴" / "";
+    top: 0;
+    margin-bottom: -24px;
+    background: linear-gradient(to top, transparent, var(--panel-solid) 60%);
+  }
+  .op-cart-rail__nav[data-more-below]::after {
+    content: "▾";
+    content: "▾" / "";
+    bottom: 0;
+    margin-top: -24px;
+    background: linear-gradient(to bottom, transparent, var(--panel-solid) 60%);
+  }
+}
+
 .op-cart-rail__group {
   display: flex;
   flex-direction: column;
@@ -298,7 +333,7 @@ html.dark .op-cart-rail__btn.is-active:hover {
   /* Workspace, search, appearance. The workspace name takes the room it needs
      first, at every width, and search takes what is left. */
   display: grid;
-  grid-template-columns: fit-content(22rem) minmax(44px, 1fr) auto;
+  grid-template-columns: minmax(0, max-content) minmax(44px, 1fr) auto;
   gap: 12px;
   align-items: center;
   transition: left 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
@@ -311,7 +346,6 @@ html.dark .op-cart-rail__btn.is-active:hover {
      lets the name's existing ellipsis actually engage. */
   justify-self: stretch;
   min-width: 0;
-  max-width: 22rem;
 }
 .op-cart-hdr__actions {
   display: flex;
@@ -511,6 +545,46 @@ html.dark .op-cart-rail__btn.is-active:hover {
 }
 
 /* ---------- LAYERS PANEL ---------- */
+
+/* Keep the message in the open map area, clear of the mission list and dock. */
+.op-map-backdrop__notice {
+  position: absolute;
+  inset: 84px calc(272px + var(--cp-reserved, 0px)) var(--op-cart-safe-bottom) calc(var(--op-cart-rail-width) + 16px);
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  z-index: 1;
+}
+.op-map-backdrop__notice > div {
+  max-width: 24rem;
+  max-height: 100%;
+  overflow: auto;
+}
+@media (min-width: 1024px) {
+  body[data-surface-beside-map="true"] .op-map-backdrop__notice {
+    left: calc(var(--op-cart-rail-width) + var(--op-cart-beside-width) + 16px);
+  }
+  body[data-map-reading="true"] .op-map-backdrop__notice {
+    left: calc(var(--op-cart-rail-width) + 16px);
+  }
+}
+@media (width < 1024px) {
+  .op-map-backdrop__notice {
+    display: none;
+  }
+  body[data-map-reading="true"] .op-map-backdrop__notice {
+    display: grid;
+  }
+}
+@media (max-width: 720px) {
+  .op-map-backdrop__notice {
+    inset: 244px 16px var(--op-cart-safe-bottom);
+  }
+}
+/* The data notes still apply while the map and its switches are offline. */
+.op-cart-shell:has(.op-map-backdrop__notice) :is(.op-cart-layers > :not(.op-cart-layers__notes), .op-cart-layers:not(:has(.op-cart-layers__notes)), .op-cart-legend, .op-cart-zoom) {
+  display: none;
+}
 
 /* The right-hand map dock: layers on top, legend beneath, never overlapping.
    The two used to pin themselves independently — see cartographic-shell. */
@@ -1197,8 +1271,10 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
     right: auto;
     width: var(--op-cart-beside-width);
   }
+  /* `right` keeps it off the map controls below 1101px too. */
   body[data-surface-beside-map="true"] .op-cart-inspector {
     left: calc(92px + var(--op-cart-beside-width) + 16px);
+    right: calc(272px + var(--cp-reserved, 0px));
   }
 }
 @media (min-width: 1200px) {
@@ -1213,43 +1289,41 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
     min-height: 120px;
   }
 }
-/* From 1024 to 1100px the header widens to the window edge (see the
-   max-width: 1100px block), and the map controls in the top-right corner sat
-   under its appearance buttons. Beside the map there is room below the header
-   for them, so they start where the page panel starts. */
-@media (min-width: 1024px) and (max-width: 1100px) {
-  body[data-surface-beside-map="true"] .op-cart-mapdock {
-    top: 84px;
+/* Keep the map controls below the full-width header, including on tablets. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .op-cart-mapdock {
+    top: 80px;
   }
 }
 
-/* ---------- Responsive: keep shell usable below 1024px ---------- */
-
 @media (max-width: 1100px) {
-  .op-cart-legend,
+  /* Before hydration the server sends the desktop panels. Keep the page
+     clear from first paint, leaving coverage notes available. */
+  .op-cart-mapread:has([aria-pressed="false"]) ~ aside:not(:has(.op-cart-layers__notes)),
   .op-cart-zoom {
     display: none;
   }
-
-  /*
-    The layers panel collapses to its coverage notes rather than disappearing.
-    Hiding it outright hid the ONLY surface that says a map layer is truncated,
-    while the backdrop itself has no width rule and keeps drawing at every size
-    — so a planner on a 1024px laptop saw a partial map presented as complete.
-    The controls go (there is no room for them); the disclosure stays.
-  */
-  .op-cart-layers:not(:has(.op-cart-layers__notes)),
-  .op-cart-layers > [aria-label="Map view files"] {
-    display: none;
+  /* Keep both buttons within reach when both lists are open. Each panel
+     scrolls separately below the fixed return control. */
+  .op-cart-layers,
+  .op-cart-legend {
+    min-height: 46px;
+    flex-shrink: 1;
+    background: var(--panel-solid);
   }
-  body[data-map-reading="true"] .op-cart-layers:has([aria-label="Map view files"]),
-  body[data-map-reading="true"] .op-cart-layers > [aria-label="Map view files"] {
-    display: block;
+  .op-cart-legend__hd {
+    color: var(--ink);
   }
-  .op-cart-layers__hd,
-  .op-cart-layers__list,
-  .op-cart-layers__ft {
-    display: none;
+  .op-cart-mapdock :is(button, summary, .op-cart-layer-item),
+  .op-cart-inspector .op-cart-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .op-cart-mapdock summary {
+    padding-block: 14px;
+  }
+  .op-cart-legend__hd:focus-visible {
+    outline-offset: -4px;
   }
   .op-cart-layers__notes {
     border-top: 0;
@@ -1260,8 +1334,13 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
   .op-cart-hdr {
     right: calc(16px + var(--cp-reserved, 0px));
   }
+  /* The actions move to their own row when the text needs the width. */
   .op-cart-inspector {
     right: calc(16px + var(--cp-reserved, 0px));
+    flex-wrap: wrap;
+  }
+  .op-cart-inspector__body {
+    flex-basis: 12rem;
   }
 }
 
@@ -2104,7 +2183,6 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
     display: none;
   }
   body .op-cart-shell.op-cart-shell .op-cart-hdr > .op-cart-pill:first-child {
-    max-width: none;
     border: 0;
     background: transparent;
     backdrop-filter: none;
@@ -2240,22 +2318,18 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
   }
 }
 
-/*
-  The one route that still reads the shared map (the Aerial index) keeps its
-  map dock under the header on a phone, so its page starts below the dock. This
-  goes away when Aerial becomes a map-first page with its own sidebar.
-*/
-@media (max-width: 720px) {
-  body .op-cart-shell.op-cart-shell:has(.op-cart-mapdock) .op-cart-surface {
-    top: 244px;
-  }
-  /* Below the 56px header and the full width, so the button and the coverage
-     notes both fit above the page. The button's note is read out, and shown
-     once the page is hidden. */
+/* The page starts at 244px. Reserve the space below the 80px tablet
+   or 64px phone inset for the return control and scrollable coverage notes. */
+@media (max-width: 1023px) {
   .op-cart-mapdock {
-    top: 64px;
-    left: 16px;
-    width: auto;
+    max-height: 164px;
+  }
+  /* Let the notes expand over the page only while the reader has them open. */
+  .op-cart-mapdock:has(.op-cart-layers__notes[open]) {
+    max-height: 60dvh;
+  }
+  body[data-map-reading="true"] .op-cart-mapdock {
+    max-height: none;
   }
   .op-cart-mapread__btn[aria-pressed="false"] + .op-cart-mapread__state {
     position: absolute;
@@ -2263,6 +2337,14 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 720px) {
+  .op-cart-mapdock {
+    top: 64px;
+    left: 16px;
+    width: auto;
   }
 }
 
@@ -2544,18 +2626,40 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
   }
 }
 
-/* Aerial on a phone: the page starts below the map's control band. The
-   older rule keys on `:has(.op-cart-mapdock)`, which did not re-apply after
-   a client-side navigation into Aerial (seen at 390px arriving from the More
-   sheet: the page began under the controls). The cause was specificity: after
-   a tap in the bar, focus stays in the rail, and the phone rule
-   `.op-cart-rail:focus-within ~ .op-cart-surface` outranks a plain surface
-   rule. These match each of its forms. */
-@media (max-width: 720px) {
+/* Keep the page below the map strip even while the rail still has focus
+   after navigation. Match each rail rule's specificity. */
+@media (max-width: 1023px) {
+  body .op-cart-shell.op-cart-shell:has(.op-cart-mapdock) .op-cart-surface,
   body[data-surface-beside-map="true"] .op-cart-shell.op-cart-shell .op-cart-surface,
   body[data-surface-beside-map="true"] .op-cart-shell.op-cart-shell .op-cart-rail ~ .op-cart-surface,
   body[data-surface-beside-map="true"] .op-cart-shell.op-cart-shell .op-cart-rail:is(:hover, :focus-within) ~ .op-cart-surface {
     top: 244px;
+  }
+}
+
+/* Reading a narrow map: the page is hidden, so the selection details take the
+   width between the rail and the map controls. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  body[data-map-reading="true"] .op-cart-shell.op-cart-shell .op-cart-inspector {
+    left: calc(var(--op-cart-rail-width) + 16px);
+    right: calc(272px + var(--cp-reserved, 0px));
+  }
+}
+/* On a phone the controls span the window, so they end above the details,
+   which sit above the bottom bar. */
+@media (max-width: 720px) {
+  .op-cart-shell {
+    --op-cart-inspector-room: min(13rem, 40dvh);
+  }
+  body[data-map-reading="true"] .op-cart-inspector:not(.is-hidden) {
+    left: 16px;
+    right: 16px;
+    bottom: calc(var(--op-cart-safe-bottom) + 16px);
+    max-height: var(--op-cart-inspector-room);
+    overflow-y: auto;
+  }
+  body[data-map-reading="true"] .op-cart-shell:has(.op-cart-inspector:not(.is-hidden)) .op-cart-mapdock {
+    bottom: calc(var(--op-cart-safe-bottom) + var(--op-cart-inspector-room) + 26px);
   }
 }
 

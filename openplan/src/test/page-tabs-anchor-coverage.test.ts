@@ -49,7 +49,6 @@ const NO_CAMPAIGN_FAILURES = {
   reportSectionLinksUnreadable: false,
   rtpCycleUnreadable: false,
   rtpChapterUnreadable: false,
-  crashCorroborationUnreadable: false,
 };
 
 const NO_CYCLE_FAILURES = {
@@ -102,7 +101,7 @@ const TABBED_PAGES: Array<{
   { prefix: "reports", label: "report detail", tabs: REPORT_TABS, pageAnchors: REPORT_PAGE_ANCHORS },
 ];
 
-type Found = { file: string; href: string; anchor: string };
+const linkedAnchors = anchorLinks(TABBED_PAGES.map((page) => page.prefix));
 
 /**
  * Every `/<prefix>/…#anchor` link in the source, resolved the way a tab table
@@ -114,8 +113,8 @@ type Found = { file: string; href: string; anchor: string };
  * proves each of these links has an ELEMENT to land on — two copies of it would
  * drift, and the pair only means something if both read the same links.
  */
-function collectAnchorLinks(prefix: string): Found[] {
-  return anchorLinks(prefix).map((link) => ({
+function collectAnchorLinks(prefix: string) {
+  return linkedAnchors.filter((link) => link.linkPrefix === prefix).map((link) => ({
     file: link.file,
     href: link.href,
     anchor: link.interpolated ? `${link.head}interpolated-id` : link.head,

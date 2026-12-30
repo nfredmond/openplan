@@ -39,6 +39,13 @@ describe("a project's contracts", () => {
     expect(links()).toEqual(["Weekly assignment management", "Corridor contract", "Open the client contracts"]);
   });
 
+  it("reads on when the server returns fewer rows than asked for", async () => {
+    const all = Array.from({ length: 5 }, (_, i) => ({ ...rows[0], id: `${i}` }));
+    range.mockImplementation(async (from: number) => ({ data: all.slice(from, from + 2), error: null }));
+    expect(await readProjectContracts("project-1", "workspace-1")).toEqual(all);
+    range.mockReset();
+  });
+
   it("reports a list cut off by a failed read as unread, not as shorter", async () => {
     range.mockResolvedValueOnce({ data: Array.from({ length: 200 }, (_, i) => ({ ...rows[0], id: `${i}` })), error: null }).mockResolvedValueOnce({ data: null, error: { message: "timeout" } });
     expect(await readProjectContracts("project-1", "workspace-1")).toBeNull();

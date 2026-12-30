@@ -13,22 +13,22 @@ export function ExploreDisclosureCard({ disclosureItems }: ExploreDisclosureCard
     <Card className="analysis-explore-surface analysis-explore-surface-warning">
       <CardHeader className="gap-3 border-b border-border px-6 py-5">
         <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge tone="warning">Release guardrail</StatusBadge>
-          <StatusBadge tone="neutral">Client-safe disclosure</StatusBadge>
-          <StatusBadge tone="info">Human approval required</StatusBadge>
+          <StatusBadge tone="warning">Draft</StatusBadge>
+          <StatusBadge tone="neutral">Source review</StatusBadge>
+          <StatusBadge tone="info">Staff approval required</StatusBadge>
         </div>
         <div className="space-y-2">
           <CardTitle className="text-[1.02rem] font-semibold text-foreground"><h2 className="min-w-0 [overflow-wrap:anywhere]">Methods, assumptions, and AI disclosure</h2></CardTitle>
           <CardDescription className="max-w-xl text-sm leading-6 text-muted-foreground">
-            Audit notes that should travel with this result before it becomes a client memo, grant attachment, or public-facing narrative.
+            Include these limits when sharing results.
           </CardDescription>
         </div>
       </CardHeader>
       <CardContent className="space-y-4 px-6 py-5">
         <div className="rounded-[0.5rem] border border-amber-400/18 bg-amber-400/8 p-4">
-          <p className="text-label font-semibold text-status-warn">Operator release note</p>
+          <p className="text-label font-semibold text-status-warn">Before sharing</p>
           <p className="mt-3 text-sm leading-6 text-foreground">
-            Treat the cards above as working analysis surfaces, not self-certifying deliverables. Before external use, verify citations, source posture, and equity implications.
+            Check citations, data quality and equity impacts before sharing these preliminary findings.
           </p>
         </div>
 

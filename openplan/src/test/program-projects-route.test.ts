@@ -56,7 +56,13 @@ function start(role = "member") {
     },
     USER
   );
-  createClientMock.mockResolvedValue(db.client);
+  createClientMock.mockResolvedValue({
+    ...db.client,
+    rpc: async () => ({ data: null, error: {
+      code: "PGRST202",
+      message: "Could not find the function public.change_program_links(p_add, p_program_id, p_remove) in the schema cache",
+    } }),
+  });
 }
 
 const context = { params: Promise.resolve({ programId: PROGRAM }) };
@@ -91,6 +97,49 @@ const otherLinks = () => links().filter((row) => row.link_type !== "project_reco
 
 describe("/api/programs/[programId]/projects", () => {
   beforeEach(() => start());
+
+  it("sends one transaction per save, including a swap, without replaying it against the tables", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { added: 1, removed: 1 }, error: null });
+    createClientMock.mockResolvedValue({ ...db.client, rpc });
+    const before = structuredClone(links());
+    expect((await save({ addLinks: [plan(PLAN)], removeLinks: [report(REPORT)] })).status).toBe(200);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("change_program_links", {
+      p_program_id: PROGRAM,
+      p_add: [{ link_type: "plan", linked_id: PLAN, label: "Plan" }],
+      p_remove: [{ link_type: "report", linked_id: REPORT }],
+    });
+    expect(await (await add(PROJECTS.slice(0, 2))).json()).toEqual({ added: 1, alreadyPresent: 1 });
+    expect(await (await remove([PROJECTS[0]])).json()).toEqual({ removed: 1 });
+    expect(rpc).toHaveBeenCalledTimes(3);
+    expect(links()).toEqual(before);
+  });
+
+  it.each([
+    ["23514", "Program link limit exceeded", 409],
+    ["23503", "Linked record not found in this workspace", 404],
+    ["42501", "permission denied", 403],
+    ["42883", "function public.helper() does not exist", 500],
+    ["PGRST202", "Could not find the function public.other in the schema cache", 500],
+  ])("does not retry a failed transaction through the old writer: %s %s", async (code, message, status) => {
+    const rpc = async () => ({ data: null, error: { code, message } });
+    createClientMock.mockResolvedValue({ ...db.client, rpc });
+    expect((await add([PROJECTS[0]])).status).toBe(status);
+    expect(projectLinks()).toEqual([]);
+  });
+
+  it("saves again once after a deadlock, then says nothing changed", async () => {
+    const deadlock = { data: null, error: { code: "40P01", message: "deadlock detected" } };
+    const rpc = vi.fn().mockResolvedValueOnce(deadlock).mockResolvedValueOnce({ data: { added: 1, removed: 0 }, error: null });
+    createClientMock.mockResolvedValue({ ...db.client, rpc });
+    expect(await (await add([PROJECTS[0]])).json()).toEqual({ added: 1, alreadyPresent: 0 });
+
+    rpc.mockReset().mockResolvedValue(deadlock);
+    const refused = await add([PROJECTS[0]]);
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toBe("Nothing was changed. Save again.");
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(projectLinks()).toEqual([]);
+  });
 
   it("adds 60 projects and leaves the plan, report and campaign links alone", async () => {
     const before = structuredClone(otherLinks());

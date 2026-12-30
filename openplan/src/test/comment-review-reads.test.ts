@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PUBLIC_COMMENT_FIELDS } from "@/lib/rtp/comment-response";
 import { fetchCommentReads } from "@/lib/supabase/comment-reads";
-
-const PUBLIC_COMMENT_FIELDS = "id, campaign_id, category_id, status, source_type, created_at, updated_at, visibility:metadata_json->>visibility, private_note:metadata_json->>private_note, internal_note:metadata_json->>internal_note";
+import { stripSourceComments } from "./helpers/source-text";
+import { splitTopLevel } from "./helpers/split-top-level";
+import { collectSupabaseSelectSites } from "./supabase-call-sites";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -64,5 +68,84 @@ describe("every way the Supabase client names a protected field", () => {
   it("leaves other tables and unprotected fields alone", async () => {
     expect((await read((c) => c.from("report_artifacts").select("id, metadata_json"), "present")).tables).toEqual(["report_artifacts"]);
     expect((await read((c) => c.from("engagement_items").select("id, body"), "present")).tables).toEqual(["engagement_items"]);
+  });
+});
+
+/**
+ * The redirect above covers any read of the table itself. These are the shapes
+ * it cannot cover, which a signed-in caller is refused once 20261229000800 is
+ * installed. It reads literal calls and projections; a table name held in a
+ * variable is still redirected.
+ */
+describe("no source reads a protected comment field where the redirect cannot reach", () => {
+  const PRIVATE: Record<string, string> = {
+    engagement_items: "metadata_json", engagement_item_history: "record_json", engagement_response_write_receipts: "payload_json",
+  };
+  const migration = readFileSync("supabase/migrations/20261229000800_private_comment_codes.sql", "utf8");
+  const viewColumns = (table: string) => {
+    const body = migration.match(new RegExp(`CREATE VIEW public\\.${table}_for_review[^;]*?AS\\s+SELECT ([^;]*?)\\s+FROM public\\.${table};`))![1];
+    return splitTopLevel(body).map((column) => column.trim().split(/ AS /).at(-1)!);
+  };
+
+  /** What is wrong with one projection of a protected table, or null. */
+  const refusal = (table: string, projection: string, followsWrite: boolean) => {
+    const field = PRIVATE[table];
+    if (projection.trim() === "" || /(^|,)\s*\*/.test(projection)) return "selects every column";
+    if (!projection.includes(field)) return null;
+    if (followsWrite) return "returns the protected field from a write";
+    if (table === "engagement_response_write_receipts") return "has no view";
+    const columns = splitTopLevel(projection).filter((part) => !part.includes("(")).map((part) => part.trim().replace(/^\w+:(?!:)/, "").split(/->|::/)[0]);
+    const missing = columns.filter((column) => !viewColumns(table).includes(column));
+    return missing.length ? `the view has no ${missing.join(", ")}` : null;
+  };
+  /** An embed of a protected table inside another table's projection. */
+  const embeds = (text: string) => [...text.matchAll(/\b(engagement_items|engagement_item_history|engagement_response_write_receipts)(?:!\w+)*\s*\(((?:[^()]|\([^()]*\))*)\)/g)]
+    .filter(([, table, inner]) => inner.includes(PRIVATE[table]) || /(^|,)\s*\*/.test(inner)).map(([whole]) => whole);
+  /** An update or delete that finds its rows by the protected field. */
+  const writeFilters = (text: string) => [...text.matchAll(/\.from\(\s*["'`](engagement_items|engagement_item_history)["'`]\s*\)([^;]*)/g)]
+    .filter(([, table, chain]) => /\.(update|delete)\(/.test(chain) && new RegExp(`\\.(eq|neq|in|is|not|or|filter|match|contains)\\(\\s*["'\`][^"'\`]*${PRIVATE[table]}`).test(chain))
+    .map(([whole]) => whole.slice(0, 160));
+
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" }).map((file) => path.join("src", file).split(path.sep).join("/"))
+    .filter((file) => /\.tsx?$/.test(file) && !file.startsWith("src/test/"));
+  const sources = files.map((file) => [file, stripSourceComments(readFileSync(file, "utf8"))] as const);
+
+  it("in a projection", () => {
+    const readers = sources.filter(([, text]) => Object.keys(PRIVATE).some((table) => text.includes(table))).map(([file]) => path.resolve(file));
+    const sites = collectSupabaseSelectSites({ files: readers }).filter((site) => site.table && site.table in PRIVATE);
+    expect(sites.length).toBeGreaterThan(30);
+    expect(sites.some((site) => site.projection === PUBLIC_COMMENT_FIELDS)).toBe(true);
+    // Takes its columns from the caller, and is only ever a read of the table itself.
+    const unresolved = sites.filter((site) => site.projection === null && site.projectionExpression !== "");
+    expect(unresolved.map((site) => site.file)).toEqual(["src/lib/engagement/campaign-item-reads.ts"]);
+    expect(sites.filter((site) => !unresolved.includes(site)).flatMap((site) => {
+      const why = refusal(site.table!, site.projection ?? "", site.followsWrite);
+      return why ? [`${site.file}:${site.line} ${why}`] : [];
+    })).toEqual([]);
+  });
+
+  it("through another table, or to find the rows of a write", () => {
+    expect(sources.flatMap(([file, text]) => [...embeds(text), ...writeFilters(text)].map((hit) => `${file}: ${hit}`))).toEqual([]);
+  });
+
+  it("with a client that has no redirect", () => {
+    const server = sources.find(([file]) => file === "src/lib/supabase/server.ts")![1];
+    expect(server).toMatch(/createServerClient\([\s\S]*?global: \{ fetch: fetchCommentReads \}/);
+    expect(sources.filter(([, text]) => /\bcreateServerClient\(|\bcreateBrowserClient\(/.test(text)).map(([file]) => file).sort())
+      .toEqual(["src/lib/supabase/client.ts", "src/lib/supabase/middleware.ts", "src/lib/supabase/server.ts"]);
+    expect(sources.filter(([, text]) => text.includes("@/lib/supabase/client") && /engagement_(items|item_history|response_write_receipts)\b/.test(text)).map(([file]) => file)).toEqual([]);
+  });
+
+  it("catches each of those shapes and passes the allowed ones", () => {
+    expect(refusal("engagement_items", "*", false)).toBeTruthy();
+    expect(refusal("engagement_items", "id, metadata_json", true)).toBeTruthy();
+    expect(refusal("engagement_items", "id, request_id, v:metadata_json->>visibility", false)).toBe("the view has no request_id");
+    expect(refusal("engagement_response_write_receipts", "payload_json->x", false)).toBeTruthy();
+    expect(refusal("engagement_items", "id, v:metadata_json->>visibility, engagement_campaigns!inner(id)", false)).toBeNull();
+    expect(embeds('select("id, engagement_items!campaign_id(id, metadata_json->visibility)")')).toHaveLength(1);
+    expect(embeds('select("id, engagement_items(*)")')).toHaveLength(1);
+    expect(embeds('select("id, engagement_items(count)")')).toHaveLength(0);
+    expect(writeFilters('db.from("engagement_items").update(x).eq("metadata_json->>a", "b");')).toHaveLength(1);
+    expect(writeFilters('db.from("engagement_items").update({ metadata_json: x }).eq("id", "b");')).toHaveLength(0);
   });
 });

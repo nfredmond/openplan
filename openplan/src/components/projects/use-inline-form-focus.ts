@@ -7,9 +7,12 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
  * moves focus to the first field, closing moves it back to the button, and
  * Escape cancels where `onKeyDown` is attached. Without it, focus falls to the
  * top of the page each time. `Form` is whatever element holds the fields.
+ *
+ * A list with one form open at a time passes the open row's key instead of
+ * `true`, and puts `triggerRef` on the button of the row opened last.
  */
 export function useInlineFormFocus<Trigger extends HTMLElement, Form extends HTMLElement = HTMLFormElement>(
-  open: boolean,
+  open: boolean | string,
   cancel?: () => void
 ) {
   const triggerRef = useRef<Trigger>(null);

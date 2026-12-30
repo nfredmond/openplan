@@ -411,6 +411,50 @@ describe("loadReportPacketFreshness", () => {
     expect(empty.queries).toEqual([]);
   });
 
+  it.each([99, 100, 101, 501])("overlaps up to three batches at %i ids and keeps input order", async (size) => {
+    const ids = Array.from({ length: size }, (_, index) => String(index));
+    let active = 0;
+    let peak = 0;
+    let peakReports = 0;
+    const client = { from: (table: string) => {
+      let batch: string[] = [];
+      const query = {
+        select: () => query, eq: () => query, order: () => query, limit: () => query,
+        contains: () => query,
+        in: (_key: string, values: string[]) => { batch = values; return query; },
+        range: async () => {
+          peak = Math.max(peak, ++active);
+          if (table === "reports") peakReports = Math.max(peakReports, active);
+          await new Promise((resolve) => setTimeout(resolve, batch[0] === "0" ? 5 : 0));
+          active--;
+          const data = table === "reports" ? batch.map((id) => ({
+            id, project_id: id, workspace_id: FRESH_WS, report_artifacts: [{ id, generated_at: GENERATED }],
+          })) : [];
+          return { data, count: data.length, error: null };
+        },
+      };
+      return query;
+    } };
+    const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS, reportIds: [...ids, "0"] });
+    expect(peakReports).toBe(Math.min(3, Math.ceil(size / 100)));
+    expect(peak).toBe(Math.min(3, 2 * Math.ceil(size / 100)));
+    expect(result.entries.map((row) => row.reportId)).toEqual(ids);
+    expect(result.failures).toEqual([]);
+  });
+
+  it("discards even the first metadata batch when a later check fails", async () => {
+    const db = buildFreshnessDb();
+    db.reports = Array.from({ length: 201 }, (_, index) => ({ ...db.reports[0], id: String(index) }));
+    db.report_artifacts = db.reports.map(({ id }) => ({ id, report_id: id, generated_at: GENERATED, metadata_json: {} }));
+    const failures = {};
+    let reads = 0;
+    Object.defineProperty(failures, "report_artifacts", { get: () => ++reads === 2 ? "middle denied" : undefined });
+    const result = await loadReportPacketFreshness(createFakeSupabase(db, failures).client, { workspaceId: FRESH_WS });
+    expect(result.failures).toEqual([expect.objectContaining({ label: "report packets", message: "middle denied" })]);
+    expect(result.entries).toHaveLength(201);
+    expect(result.entries.every(packetEvidenceUnavailable)).toBe(true);
+  });
+
   it("reads selected ids in bounded batches without losing a later batch", async () => {
     const db = buildFreshnessDb();
     const template = db.reports[0];

@@ -981,11 +981,11 @@ export async function loadPublicPortalResult(
  * It exists so a route can decide "this address answers nothing" (a real 404)
  * before it starts streaming, and then build the page from the same answer.
  * `active` carries the campaign row the bundle is built from; `closed` carries
- * nothing from the campaign, for the reasons on `PublicPortalLoadResult`.
+ * only its address, for the reasons on `PublicPortalLoadResult`.
  */
 export type PublicPortalResolution =
   | { status: "active"; shareToken: string; campaign: PublicPortalCampaign }
-  | { status: "closed" }
+  | { status: "closed"; shareToken: string }
   | { status: "absent" }
   | { status: "unreadable"; error: { message: string } };
 
@@ -1087,7 +1087,7 @@ async function resolveClosedPortalToken(
   // draft into a public notice.
   if (!row || row.status !== "closed") return { status: "absent" };
 
-  return { status: "closed" };
+  return { status: "closed", shareToken };
 }
 
 /**
@@ -1320,14 +1320,6 @@ async function buildPublicPortalBundle(
     };
   });
 
-  // Photos live in a PRIVATE service-role-only bucket. Short-TTL signed URLs are
-  // minted here for APPROVED items only (the query filters status) — pending or
-  // rejected photos are never reachable from the public portal or an embed.
-  const photoUrlByItemId = new Map<string, string>();
-  for (const item of approvedItems) {
-    if (item.photo_path) photoUrlByItemId.set(item.id, `/api/engage/${encodeURIComponent(shareToken)}/items/${item.id}/photo`);
-  }
-
   const retainedCategories = new Map<string, Array<{id: string; label: string}>>();
   const versionIds = [...new Set(approvedItems.flatMap(item => item.configuration_version_id ? [item.configuration_version_id] : []))];
   for (let at = 0; at < versionIds.length; at += 100) {
@@ -1367,7 +1359,8 @@ async function buildPublicPortalBundle(
       geometry: item.geometry ?? null,
       votesCount: item.votes_count ?? 0,
       parentItemId: item.parent_item_id,
-      photoUrl: photoUrlByItemId.get(item.id) ?? null,
+      // The route rechecks publication on every request, including the parent of a reply.
+      photoUrl: item.photo_path ? `/api/engage/${encodeURIComponent(shareToken)}/items/${item.id}/photo` : null,
       createdAt: item.created_at,
     })),
     readFailures: {
@@ -1564,19 +1557,6 @@ export async function resolvePublicPortalShareValue(value: string): Promise<Publ
   if (!token) return { status: "absent" };
 
   return resolvePublicPortalToken(supabase, token);
-}
-
-/**
- * `loadPublicPortalBundle`'s shape over the token-or-slug resolution. Same
- * compatibility contract, same staging-post throw — see the wrapper below.
- */
-export async function loadPublicPortalBundleForShareValue(
-  value: string,
-  localeRequest?: PublicPortalLocaleRequest
-): Promise<PublicPortalBundle | null> {
-  const result = await loadPublicPortalResultForShareValue(value, localeRequest);
-  if (result.status === "unreadable") throw new PortalReadUnavailableError(result.error.message);
-  return result.status === "ok" ? result.bundle : null;
 }
 
 /**

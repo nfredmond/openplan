@@ -7,6 +7,8 @@ const PROTECTED_FIELDS = { engagement_items: "metadata_json", engagement_item_hi
  * Leave filters, paging, cancellation and the caller's credentials intact.
  * A self-host without the views still has the old table grants. Never retry
  * a write or a refusal, or redirect the service's repeat-submission checks.
+ * Temporary: once every supported database has 20261229000800, name the views
+ * at the read sites and delete this.
  */
 export const fetchCommentReads: typeof fetch = async (input, init) => {
   const request = input instanceof Request ? input : null;

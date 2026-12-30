@@ -173,6 +173,18 @@ describe("ProjectRecordComposer — deliverable budget fields", () => {
     expect("assigneeUserId" in payload).toBe(false);
   });
 
+  it("sends the calendar date unchanged when the planner has no meeting time", async () => {
+    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} />);
+    fireEvent.click(screen.getByTestId("project-record-open-meeting"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Design review" } });
+    fireEvent.click(screen.getByLabelText("Date only"));
+    fireEvent.change(screen.getByLabelText("Meeting date"), { target: { value: "2026-12-02" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the meeting" }));
+    await waitFor(() => expect(recordCalls(fetchMock)).toHaveLength(1));
+    expect(JSON.parse(String(recordCalls(fetchMock)[0][1].body)).meetingAt).toBe("2026-12-02");
+  });
+
   // A browser accepts a five-digit year. The meeting was then saved with no time.
   it("refuses a meeting time it cannot read and keeps what was typed", async () => {
     render(

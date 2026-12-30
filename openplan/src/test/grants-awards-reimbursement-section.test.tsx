@@ -22,6 +22,13 @@ vi.mock("@/components/invoicing/invoice-record-composer", () => ({
 
 afterEach(cleanup);
 
+it("keeps the calculation beside Uninvoiced behind a disclosure", () => {
+  render(<GrantsAwardsReimbursementSection {...props()} />);
+  const rules = screen.getByText("How this is calculated").closest("details");
+  expect(rules?.open).toBe(false);
+  expect(rules?.textContent).toContain("Released balances");
+});
+
 const project = { id: "project-1", name: "Pine Ridge synthetic reimbursement" };
 function award(overrides: Partial<FundingAwardRow> = {}): FundingAwardRow {
   return {
@@ -76,9 +83,9 @@ describe("Grants reimbursement closure presentation", () => {
     const closed = award({ closed_at: "2026-12-16T03:11:31Z", reopened_at: "2026-12-15T04:05:00Z" });
     render(<GrantsAwardsReimbursementSection {...props(stack([closed]))}
       workspaceCalendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }} />);
-    expect(screen.getByText("Closed December 15, 2026 at 19:11 (America/Los_Angeles)")).toBeInTheDocument();
-    expect(screen.getByText("Re-opened December 14, 2026 at 20:05 (America/Los_Angeles)")).toBeInTheDocument();
-    const updated = screen.getByText("Updated December 11, 2026 at 17:00 (America/Los_Angeles)");
+    expect(screen.getByText("Closed Dec 15, 2026, 7:11 PM PST")).toBeInTheDocument();
+    expect(screen.getByText("Re-opened Dec 14, 2026, 8:05 PM PST")).toBeInTheDocument();
+    const updated = screen.getByText("Updated Dec 11, 2026, 5:00 PM PST");
     expect(updated).toBeInTheDocument();
     expect(updated).toHaveClass("min-w-0", "max-w-full", "shrink", "whitespace-normal", "[overflow-wrap:anywhere]");
     expect(updated).not.toHaveClass("truncate");
@@ -92,9 +99,9 @@ describe("Grants reimbursement closure presentation", () => {
 
   it("distinguishes the UTC calendar from a failed workspace read on the award card", () => {
     const view = render(<GrantsAwardsReimbursementSection {...props()} />);
-    expect(screen.getByText("Closed December 12, 2026 at 01:00 (UTC, no workspace time zone set)")).toBeInTheDocument();
+    expect(screen.getByText("Closed Dec 12, 2026, 1:00 AM UTC (no workspace time zone set)")).toBeInTheDocument();
     view.rerender(<GrantsAwardsReimbursementSection {...props()} workspaceCalendar={null} />);
-    expect(screen.getByText("Closed December 12, 2026 at 01:00 (UTC, workspace calendar unavailable)")).toBeInTheDocument();
+    expect(screen.getByText("Closed Dec 12, 2026, 1:00 AM UTC (workspace calendar unavailable)")).toBeInTheDocument();
     expect(screen.queryByText(/no workspace time zone set/)).toBeNull();
   });
 
@@ -106,7 +113,7 @@ describe("Grants reimbursement closure presentation", () => {
     item.summary.nextObligationAt = due;
     const calendar = { timeZone: "America/Denver", source: "workspace_setting" } as const;
     const view = render(<GrantsAwardsReimbursementSection {...props(item)} workspaceCalendar={calendar} />);
-    expect(screen.getByText("Next obligation Synthetic planning award · February 28, 2027 at 19:00 (America/Denver)")).toBeInTheDocument();
+    expect(screen.getByText("Next obligation Synthetic planning award · Feb 28, 2027, 7:00 PM MST")).toBeInTheDocument();
     view.rerender(<GrantsAwardsReimbursementSection {...props({ ...item, obligationDatesUnavailable: true })} workspaceCalendar={calendar} />);
     expect(screen.getByText("Obligation dates unavailable")).toBeInTheDocument();
     expect(screen.queryByText(/Next obligation Synthetic/)).toBeNull();
@@ -118,7 +125,7 @@ describe("Grants reimbursement closure presentation", () => {
     const item = stack([managed, open]);
     item.nextObligationAward = awardForNextObligation(item.awards, item.summary.nextObligationAt);
     render(<GrantsAwardsReimbursementSection {...props(item)} />);
-    expect(screen.getByText("Next obligation Open award · January 7, 2027 at 17:00 (UTC, no workspace time zone set). Check the award conditions for other dates")).toBeInTheDocument();
+    expect(screen.getByText("Next obligation Open award · Jan 7, 2027, 5:00 PM UTC (no workspace time zone set). Check the award conditions for other dates")).toBeInTheDocument();
   });
 
   it("does not repeat the awards left out of match beside the section's totals when an award has conditions", () => {
@@ -127,6 +134,13 @@ describe("Grants reimbursement closure presentation", () => {
     // Once over the whole section and once in the project's own row.
     expect(document.body.textContent?.match(/1 award left out of match/g)).toHaveLength(2);
     expect(card("Match tracked")).not.toHaveTextContent("left out of match");
+  });
+
+  it.each([[false], [true]])("says to check a closed award that passed its recorded obligation date, beside an obligated one: %s", (mixed) => {
+    const past = award({ obligation_due_at: "2026-11-01T17:00:00Z" });
+    render(<GrantsAwardsReimbursementSection {...props(stack([past, ...(mixed ? [award({ id: "met", spending_status: "active", closure_basis: null, closed_at: null, obligated_on: "2026-10-01" })] : [])]))} />);
+    expect(screen.getByText(/Check closed awards\. The closure record does not show when funds were obligated\./)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Next obligation date not recorded");
   });
 
   it("does not print $0.00 when no award states its match", () => {
@@ -140,10 +154,10 @@ describe("Grants reimbursement closure presentation", () => {
     render(<GrantsAwardsReimbursementSection {...props()} />);
     expect(screen.getByText("Financially closed")).toBeInTheDocument();
     expect(screen.getByText("Closed with balance released")).toBeInTheDocument();
-    expect(screen.getByText("Recorded award ceilings $200,000.00")).toBeInTheDocument();
+    expect(screen.getByText("Committed $105,000.00 ($95,000.00 released at closeout)")).toBeInTheDocument();
     expect(screen.getByText("Match $50,000.00")).toBeInTheDocument();
     expect(screen.queryByText(/Recorded award ceilings: Unassessed/)).toBeNull();
-    expect(screen.getByText(/Check currency, cost year and award terms/)).toBeInTheDocument();
+    expect(screen.getByText(/Award limits do not authorize spending/)).toBeInTheDocument();
     expect(card("Uninvoiced")).toHaveTextContent("$0.00");
     expect(screen.getByText("Uninvoiced $0.00")).toBeInTheDocument();
     expect(screen.getByText("Released balance $95,000.00")).toBeInTheDocument();
@@ -277,7 +291,7 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.queryByText("Next obligation date not recorded")).toBeNull();
     expect(screen.queryByText(/Check currency, cost year and award terms/)).toBeNull();
     if (field === "current_handoff_revision_id") {
-      expect(screen.getByText("Recorded award ceilings CA$200,000.00")).toBeInTheDocument();
+      expect(screen.getByText("Committed CA$105,000.00 (CA$95,000.00 released at closeout)")).toBeInTheDocument();
       expect(screen.getByText("Match CA$50,000.00")).toBeInTheDocument();
     } else {
       expect(screen.getByText(/^Recorded award ceilings Unassessed/)).toBeInTheDocument();
@@ -487,6 +501,13 @@ describe("Grants award project counts", () => {
     expect(within(screen.getByTestId("composer")).queryByText("rescinded")).toBeNull();
   });
 
+  it("names the missing comparison without changing the assessment", () => {
+    expect(buildProjectFundingStackSummary(null, [award(terms("source_confirmed", "USD"))])).toMatchObject({
+      status: "unknown", reason: "To compare awards with the funding target, confirm the target currency and which costs it covers.",
+      reimbursementStatus: "unknown",
+    });
+  });
+
   it("totals requests by currency, names one it cannot add, and agrees with the invoicing register", () => {
     const bound = { award_handoff_revision_id: "revision-1", funding_award_id: "with-terms" };
     const linked = [
@@ -500,6 +521,8 @@ describe("Grants award project counts", () => {
     render(<GrantsAwardsReimbursementSection {...props(item)} />);
     const figures = { requested: "CA$300.00 and $20,950.10", paid: "CA$0.00 and $950.00", outstanding: "CA$300.00 and $20,000.10" };
     expect(card("Requested").querySelector(".module-summary-value")).toHaveTextContent(figures.requested);
+    expect(screen.getAllByText(/Award limits do not authorize spending/)).toHaveLength(1);
+    expect(screen.queryByText(/^Recorded award ceilings:/)).toBeNull();
     expect(card("Requested")).toHaveTextContent("1 request left out: amount missing or not valid.");
     expect(card("Requested")).toHaveTextContent("CA$0.00 and $9.00 across 1 rejected record");
     expect(inline(`${figures.paid} paid`)).toBeInTheDocument();
@@ -525,6 +548,7 @@ describe("Grants award project counts", () => {
   it("shows a rescinded award as rescinded and does not offer to close it out", () => {
     const view = render(<GrantsAwardsReimbursementSection {...props(stack([award(terms("rescinded", "USD"))], []))} />);
     expect(screen.getByText("Rescinded by the funder")).toBeInTheDocument();
+    expect(screen.getByText("No obligation dates to check. All awards were rescinded.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /close out award/i })).toBeNull();
     view.rerender(<GrantsAwardsReimbursementSection {...props(stack([award(terms("source_confirmed", "USD"))], []))} />);
     expect(screen.queryByText("Rescinded by the funder")).toBeNull();

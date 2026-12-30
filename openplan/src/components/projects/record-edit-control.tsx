@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { sameAnswer } from "@/lib/api/changed-fields";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
-import { UTC_TIME_ZONE, browserToday, typedInstant, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, browserToday, isDateOnly, typedInstant, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { describeRequestFailure } from "@/lib/http/request-failure";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
@@ -173,6 +175,7 @@ export function RecordEditControl({
   /** What the form showed when it opened. Never the live props: see the header. */
   const [initial, setInitial] = useState(start);
   const [draft, setDraft] = useState(initial);
+  const [dateOnly, setDateOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const idOf = (key: FieldKey) => `record-edit-${recordId}-${key}`;
   const refusal = useFieldRefusal(idOf);
@@ -183,6 +186,8 @@ export function RecordEditControl({
     const typed = fields.some((field) => field.kind === "area" && draft[field.key] !== initial[field.key]);
     if (!isSaving && !typed) setOpen(false);
   });
+
+  useLeaveWarning(open && fields.some((field) => !sameAnswer(draft[field.key], initial[field.key])));
 
   if (!canWrite) return null;
   const awardNote = awardManaged ? (
@@ -208,6 +213,7 @@ export function RecordEditControl({
               setCalendar(pageCalendar);
               setInitial(opened);
               setDraft(opened);
+              setDateOnly(isDateOnly(opened.meetingAt));
               setError(null);
               refusal.clear();
               setOpen(true);
@@ -229,11 +235,16 @@ export function RecordEditControl({
     setError(null);
     refusal.clear();
     if (offers("title") && !text("title")) return refusal.refuse("title", "Enter a title.");
+    if (!dateOnly && offers("meetingAt") && isDateOnly(text("meetingAt"))) {
+      return refusal.refuse("meetingAt", "Enter a meeting time or choose Date only.");
+    }
     if (!fields.some((field) => changed(field.key))) return setOpen(false);
     // A cleared time is sent as null. A typed one that is not a real time is not.
     let meetingAt: string | null = null;
     try {
-      if (changed("meetingAt")) meetingAt = typedInstant(text("meetingAt"), calendar?.timeZone ?? UTC_TIME_ZONE, "the meeting");
+      if (changed("meetingAt")) {
+        meetingAt = dateOnly ? text("meetingAt") || null : typedInstant(text("meetingAt"), calendar?.timeZone ?? UTC_TIME_ZONE, "the meeting");
+      }
     } catch (cause) {
       return refusal.refuse("meetingAt", cause instanceof Error ? cause.message : "Enter a date and time for the meeting.");
     }
@@ -286,14 +297,15 @@ export function RecordEditControl({
       <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={save} className="mt-3 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3 sm:grid-cols-2">
         {fields.map((field) => {
           const id = idOf(field.key);
+          const meetingDay = field.key === "meetingAt" && dateOnly;
           const resubmitBy = returned && field.key === "dueDate";
           const savedDate = resubmitBy ? formatWorkDeadlineDate(values.dueDate) : null;
           const set = (value: string) => setDraft((current) => ({ ...current, [field.key]: value }));
           return (
             <div key={field.key} className={field.kind === "area" || field.key === "title" ? "space-y-1 sm:col-span-2" : "space-y-1"}>
               <label htmlFor={id} className="text-label font-medium text-muted-foreground">
-                {resubmitBy ? "Resubmit by" : field.label}
-                {field.kind === "datetime" ? ` (${workspaceZoneLabel(calendar)})` : null}
+                {meetingDay ? "Meeting date" : resubmitBy ? "Resubmit by" : field.label}
+                {field.kind === "datetime" && !meetingDay ? ` (${workspaceZoneLabel(calendar)})` : null}
               </label>
               {field.kind === "area" ? (
                 <Textarea id={id} rows={field.key === "notes" ? 6 : 3} maxLength={field.maxLength} value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)} />
@@ -317,17 +329,27 @@ export function RecordEditControl({
               ) : (
                 <Input
                   id={id}
-                  type={field.kind === "date" ? "date" : field.kind === "datetime" ? "datetime-local" : "text"}
+                  type={field.kind === "date" || meetingDay ? "date" : field.kind === "datetime" ? "datetime-local" : "text"}
                   maxLength={field.maxLength}
                   // A later day already on record does not hold up a change to another field.
                   max={field.outcome && changed(field.key) ? today ?? browserToday() : undefined}
-                  value={draft[field.key] ?? ""}
+                  value={field.key === "meetingAt" && !dateOnly && isDateOnly(draft.meetingAt) ? "" : draft[field.key] ?? ""}
                   disabled={isSaving}
                   aria-describedby={resubmitBy ? `${id}-note` : undefined}
                   onChange={(event) => set(event.target.value)}
                   {...refusal.propsFor(field.key)}
                 />
               )}
+              {field.key === "meetingAt" ? (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={dateOnly} disabled={isSaving} onChange={({ target }) => {
+                    setDateOnly(target.checked);
+                    const current = text("meetingAt");
+                    if (target.checked) set(current.split("T")[0]);
+                  }} />
+                  Date only
+                </label>
+              ) : null}
               {refusal.noteFor(field.key)}
               {/* submittalDeadline tracks no date on a returned packet, so the form says nothing will follow it up. */}
               {resubmitBy ? (

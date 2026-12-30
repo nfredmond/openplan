@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 /**
  * NAMING THE AWARD A SUBMITTAL WENT OUT UNDER, on both record routes.
  *
- * No constraint ties a submittal's award to its project, so the routes do. The
+ * Both routes check before saving, including on older installations. The
  * fake applies every `eq` to the award rows, so dropping the project or the
  * workspace from the check lets one of the two foreign awards through.
  */
@@ -21,6 +21,7 @@ const AWARDS = [
   { id: OTHER_WORKSPACE, project_id: PROJECT_ID, workspace_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
 ];
 
+let moved = false;
 let role = "member";
 let managedOrigin: string | null = null;
 let awardReadError: { message: string } | null = null;
@@ -41,6 +42,7 @@ function chain(answer: (filters: Record<string, unknown>) => unknown) {
 
 const write = (values: Record<string, unknown>) => {
   writes.push(values);
+  if (moved) return chain(() => ({ data: null, error: { code: "23503", message: "Choose an award recorded on this project." } }));
   return chain(() => ({ data: { id: RECORD_ID, ...values }, error: null }));
 };
 
@@ -100,6 +102,7 @@ const save = {
 };
 
 beforeEach(() => {
+  moved = false;
   role = "member";
   managedOrigin = null;
   awardReadError = null;
@@ -122,6 +125,13 @@ describe.each(["create", "edit"] as const)("%s a submittal under an award", (mod
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "Choose an award recorded on this project." });
     expect(writes).toEqual([]);
+  });
+
+  it("shows the same refusal if the award moved between the check and the write", async () => {
+    moved = true;
+    const response = await save[mode](OWN);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Choose an award recorded on this project." });
   });
 
   it("refuses rather than guesses when the award cannot be read", async () => {

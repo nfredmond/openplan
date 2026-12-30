@@ -111,9 +111,25 @@ describe("the project Funding tab for a reader", () => {
     expect(screen.getByText("The awards for these calls could not be read.")).toBeInTheDocument();
   });
 
+  it.each([[false], [true]])("asks about a closed award whose date is recorded instead of calling the date missing, beside an obligated one: %s", (mixed) => {
+    const row = (overrides: Loose) => ({
+      title: "Award", awarded_amount: 100, match_amount: 0, risk_flag: "none", match_posture: "unassessed", updated_at: "2026-12-01T00:00:00Z",
+      obligation_due_at: "2026-10-01T17:00:00Z", ...overrides,
+    });
+    const awards = [
+      row({ id: "closed", spending_status: "fully_spent", closure_basis: "recorded_on_import", closed_at: "2026-11-01T17:00:00Z" }),
+      ...(mixed ? [row({ id: "obligated", spending_status: "active", obligated_on: "2026-09-01" })] : []),
+    ];
+    renderPanel(false, { fundingAwards: awards, fundingStackSummary: buildProjectFundingStackSummary(null, awards as Loose, [], []) });
+    // The card and the review lane.
+    expect(screen.getAllByText("Check closed awards")).toHaveLength(2);
+    expect(screen.getAllByText("The closure record does not show when funds were obligated.")).toHaveLength(2);
+    expect(document.body).not.toHaveTextContent(/No obligation date recorded|missing obligation date|Add obligation dates to your awards/);
+  });
+
   it("lets each posture badge wrap inside its own column", () => {
     renderPanel(false);
-    const badges = screen.getAllByText("Reimbursement posture unknown");
+    const badges = screen.getAllByText("Nothing to claim yet");
     // The claims card and the review row.
     expect(badges).toHaveLength(2);
     for (const badge of badges) {
@@ -168,7 +184,7 @@ describe("the project Funding tab for a reader", () => {
     const fundingStackSummary = buildProjectFundingStackSummary({ funding_need_amount: 300000 }, awards, [], []);
     const { unmount } = renderPanel(true, { fundingAwards: awards, fundingStackSummary });
     expect(screen.getByText("Funding need", { selector: ".module-summary-label" }).nextElementSibling).toHaveTextContent("$300,000.00");
-    expect(screen.getByText("Pipeline comparison unassessed")).toBeInTheDocument();
+    expect(screen.getByText("Expected funding not compared")).toBeInTheDocument();
     expect(screen.queryByText("Funding target not set yet")).toBeNull();
     unmount();
     renderPanel(true, { fundingAwards: awards, fundingStackSummary, projectFundingProfile: null });

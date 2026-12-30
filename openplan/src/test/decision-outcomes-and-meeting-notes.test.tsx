@@ -28,7 +28,7 @@ const PACIFIC: WorkspaceCalendar = { timeZone: "America/Los_Angeles", source: "w
 
 const fetchMock = vi.fn();
 
-function renderLog({ canWrite = true, calendar = PACIFIC }: { canWrite?: boolean; calendar?: WorkspaceCalendar | null } = {}) {
+function renderLog({ canWrite = true, calendar = PACIFIC, meeting = MEETING }: { meeting?: MeetingRow; canWrite?: boolean; calendar?: WorkspaceCalendar | null } = {}) {
   render(
     <ProjectRiskAndDecisionLog
       projectId={PROJECT_ID}
@@ -37,7 +37,7 @@ function renderLog({ canWrite = true, calendar = PACIFIC }: { canWrite?: boolean
       risks={[]}
       issues={[]}
       decisions={[PROPOSED, APPROVED]}
-      meetings={[MEETING]}
+      meetings={[meeting]}
       calendar={calendar}
       assigneeRoster={{ ok: true, members: [] }}
     />
@@ -126,6 +126,18 @@ describe("a proposed decision", () => {
 });
 
 describe("a saved meeting", () => {
+  it("edits a date alone without supplying a midnight time", async () => {
+    renderLog({ meeting: { ...MEETING, meeting_at: "2026-12-02" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Design sync" }));
+    expect(screen.getByLabelText("Date only")).toBeChecked();
+    const field = screen.getByLabelText("Meeting date");
+    expect(field).toHaveValue("2026-12-02");
+    fireEvent.change(field, { target: { value: "2026-12-03" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    expect(lastRequest().body).toEqual({ recordType: "meeting", meetingAt: "2026-12-03" });
+  });
+
   it("opens on the workspace's clock and sends a changed time as that instant", async () => {
     renderLog();
     fireEvent.click(screen.getByRole("button", { name: "Edit Design sync" }));

@@ -5,7 +5,7 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { presentRunResult } from "@/lib/analysis/run-summary-presentation";
@@ -107,7 +107,7 @@ export function ExploreWorkbench({
   projectAreaNotice,
   projectAreaOperatorDetail = null,
 }: ExploreWorkbenchProps) {
-  const { mapContainerRef, mapRef, mapReady, mapUnavailableReason } = useExploreMapInstance();
+  const { mapContainerRef, mapRef, mapReady, mapUnavailableReason, retryMap } = useExploreMapInstance();
 
   const [workspaceId, setWorkspaceId] = useState("");
   const [queryText, setQueryText] = useState("");
@@ -174,10 +174,10 @@ export function ExploreWorkbench({
    * registers a catalog error the panel would then show a planner who did
    * nothing wrong.
    */
-  const { workspaceLayers, workspaceLayerVisibility } = useWorkspaceGisMapBinding({
+  const { workspaceLayers, workspaceLayerVisibility, catalog } = useWorkspaceGisMapBinding({
     mapRef,
     ready: mapReady,
-    enabled: mapReady && workspaceId !== "",
+    enabled: workspaceId !== "",
     workspaceId: workspaceId || null,
     // Explore's basemap is dark-v11 whatever the app chrome is set to, so the
     // casing under every workspace line is the dark ink. Passing the app theme
@@ -505,6 +505,17 @@ export function ExploreWorkbench({
     setActiveDatasetOverlayId,
   });
 
+  function changeProject(nextId: string) {
+    if (nextId === selectedProjectId) return;
+    if (selectedProjectId) {
+      setCorridorGeojson(null);
+      setPickedPlace(null);
+      setAnalysisResult(null);
+      clearComparison();
+    }
+    setSelectedProjectId(nextId);
+  }
+
   const requestReport = async (format: "html" | "pdf") => {
     const response = await fetch("/api/report", {
       method: "POST",
@@ -727,6 +738,7 @@ export function ExploreWorkbench({
           planner reads silence as broken software; the analyses still
           work without the basemap, and this says both things.
         */}
+        {!mapReady && !mapUnavailableReason ? <MapUnavailableNotice cause="loading" /> : null}
         {mapUnavailableReason ? (
           <div
             className="absolute inset-0 z-10 flex items-center justify-center p-6"
@@ -737,7 +749,9 @@ export function ExploreWorkbench({
               unusableToken={mapUnavailableReason === "unusable_token"}
               cause={mapUnavailableReason === "cannot_start" ? "cannot_start" : "not_set_up"}
               stillWorks="Corridor runs still work. Only the map display is affected."
-            />
+            >
+              {mapUnavailableReason === "cannot_start" ? <MapRetryButton mapRef={mapContainerRef} onRetry={retryMap} /> : null}
+            </MapUnavailableNotice>
           </div>
         ) : null}
 
@@ -929,10 +943,12 @@ export function ExploreWorkbench({
                 <div className="module-record-actions min-w-0 max-w-full">
                   {workspaceProjects.length > 0 ? (
                     <select
+                      data-nothing-to-save
                       className="h-8 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm"
                       aria-label={readOnly ? "Project" : "Attribute analysis to project"}
                       value={selectedProjectId}
-                      onChange={(event) => setSelectedProjectId(event.target.value)}
+                      disabled={isSubmitting}
+                      onChange={(event) => changeProject(event.target.value)}
                     >
                       <option value="">No project selected</option>
                       {workspaceProjects.map((project) => (
@@ -1033,6 +1049,7 @@ export function ExploreWorkbench({
             </div>
             {readOnly ? <ReadOnlyAccessNote /> : null}
             <ExploreStudyAreaPanel
+              key={selectedProjectId}
               readOnly={readOnly}
               corridorGeojson={corridorGeojson}
               onCorridorChange={setCorridorGeojson}
@@ -1049,6 +1066,7 @@ export function ExploreWorkbench({
 
             <ExploreLayerVisibilityControls
               mapReady={mapReady}
+              mapUnavailable={Boolean(mapUnavailableReason)}
               showPolygonFill={showPolygonFill}
               onTogglePolygonFill={() => setShowPolygonFill((v) => !v)}
               showTracts={showTracts}
@@ -1069,7 +1087,7 @@ export function ExploreWorkbench({
             {mapReady && workspaceId && (
               <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="explore" camera={mapViewCamera(mapRef)} />
             )}
-            <ExploreWorkspaceLayersPanel onEmphasize={setEmphasisLayerId} />
+            {workspaceId && <ExploreWorkspaceLayersPanel catalog={catalog} onEmphasize={setEmphasisLayerId} />}
 
             <ExploreHoverInspector
               showTracts={showTracts}
@@ -1085,7 +1103,7 @@ export function ExploreWorkbench({
               <ExploreStudyBriefControls
                 projects={workspaceProjects}
                 selectedProjectId={selectedProjectId}
-                onSelectedProjectIdChange={setSelectedProjectId}
+                onSelectedProjectIdChange={changeProject}
                 queryText={queryText}
                 isQueryTooLong={isQueryTooLong}
                 reportTemplate={reportTemplate}
@@ -1110,6 +1128,7 @@ export function ExploreWorkbench({
         </div>
 
         <ExploreResultsBoard
+          nextStep={runBlockReason ?? "Run the analysis."}
           analysisResult={analysisResult}
           comparisonRun={comparisonRun}
           queryText={queryText}

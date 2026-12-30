@@ -483,15 +483,22 @@ function hasLine(pages: string[], line: string): boolean {
 }
 
 describe.runIf(PDF_TOOLS)("the ATP application PDF, read back with pdftotext -layout", () => {
+  const countyCase = { name: "county", place: COUNTY, line: COUNTY_LINE, other: TRIBAL_AREA_LINE, workspace: "Demonstration Planning Consultants" };
   const cases = [
-    { name: "county", place: COUNTY, line: COUNTY_LINE, other: TRIBAL_AREA_LINE, workspace: "Demonstration Planning Consultants" },
+    countyCase,
     { name: "tribal-area", place: TRIBAL_AREA, line: TRIBAL_AREA_LINE, other: COUNTY_LINE, workspace: "Example Valley Transportation Commission" },
   ];
+
+  // These three checks inspect the same county document, in any test order.
+  let countyPdf: Promise<string[]> | undefined;
+  function countyPages() {
+    return countyPdf ??= pdfPages(applicationHtml(recordsFor(countyCase.place), countyCase.workspace), countyCase.name);
+  }
 
   it.each(cases)("finds every fact of the $name application as one string on one page", async ({ name, place, line, other, workspace }) => {
     const records = recordsFor(place);
     const appendices = buildAtpEvidenceAppendices(records, ALL);
-    const pages = await pdfPages(applicationHtml(records, workspace), name);
+    const pages = name === countyCase.name ? await countyPages() : await pdfPages(applicationHtml(records, workspace), name);
     const whole = pages.join("\n");
 
     // The place and the applicant: each a line of its own, on the cover page and again in Appendix A.
@@ -642,7 +649,7 @@ describe.runIf(PDF_TOOLS)("the ATP application PDF, read back with pdftotext -la
 
   it("prints the DRAFT stamp on the first page, above the cover boxes", async () => {
     // Review 76: the cover lines and full-width boxes had pushed the stamp to page 2 in every export.
-    const pages = await pdfPages(applicationHtml(recordsFor(COUNTY), "Demonstration Planning Consultants"), "stamp-first-page");
+    const pages = await countyPages();
     const stamp = /DRAFT: \d+ required attachment\(s\) outstanding/;
     expect(pages[0]).toMatch(stamp);
     expect(pages.slice(1).some((page) => stamp.test(page))).toBe(false);
@@ -653,7 +660,7 @@ describe.runIf(PDF_TOOLS)("the ATP application PDF, read back with pdftotext -la
   it("prints the tribal-area fact on one line in the tribal-area PDF only", async () => {
     const tribalFact = "Guidelines criterion, Native American Tribal Lands: The study place is a Census tribal area: Hoopa Valley Reservation, CA";
     const tribal = await pdfPages(applicationHtml(recordsFor(TRIBAL_AREA), "Demonstration Planning Consultants"), "tribal-row");
-    const county = await pdfPages(applicationHtml(recordsFor(COUNTY), "Demonstration Planning Consultants"), "county-row");
+    const county = await countyPages();
     expect(pagesWith(tribal, tribalFact)).toHaveLength(1);
     expect(pagesWith(county, tribalFact)).toEqual([]);
     expect(pagesWith(county, "Guidelines criterion, Native American Tribal Lands: Not recorded in OpenPlan")).toHaveLength(1);

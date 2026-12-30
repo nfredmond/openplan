@@ -1,3 +1,4 @@
+import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -489,16 +490,48 @@ describe("POST /api/projects/[projectId]/records", () => {
 
     it("is stored at the start of that day on the workspace calendar, not at midnight UTC", async () => {
       // Sent as it is, Postgres reads 2026-07-14 as midnight UTC: 7 p.m. on the 13th in Chicago.
+      projectDecisionsSingleMock.mockImplementationOnce(async () => ({ data: projectDecisionsInsertMock.mock.calls[0][0], error: null }));
       const decision = await postRecord(
         jsonRequest({ recordType: "decision", title: "Build the north side first", rationale: "More students walk there.", decidedAt: "2026-07-14" }),
         params
       );
       expect(decision.status).toBe(201);
+      expect((await decision.json()).record).toMatchObject({ decided_at: "2026-07-14", impact_summary: null });
       expect(projectDecisionsInsertMock.mock.calls[0][0]).toMatchObject({ decided_at: "2026-07-14T05:00:00.000Z" });
 
       const meeting = await postRecord(jsonRequest({ recordType: "meeting", title: "Plan review", meetingAt: "2026-12-16" }), params);
       expect(meeting.status).toBe(201);
       expect(projectMeetingsInsertMock.mock.calls[0][0]).toMatchObject({ meeting_at: "2026-12-16T06:00:00.000Z" });
+    });
+
+    it("keeps copied markers and actual noon decisions timed even on the same day", async () => {
+      const at = "2026-07-14T17:00:00.000Z";
+      const impact = `[OpenPlan decision v1 d1 2026-07-14 ${Date.parse(at)}]\nExtend the route`;
+      const decision = { recordType: "decision", title: "Extend", rationale: "Access", impactSummary: impact };
+      await postRecord(jsonRequest({ ...decision, decidedAt: "2026-07-14" }), params);
+      await postRecord(jsonRequest({ ...decision, decidedAt: at }), params);
+      const [day, timed] = projectDecisionsInsertMock.mock.calls.map(([record]) => ({
+        id: String(record.id), decided_at: String(record.decided_at), impact_summary: String(record.impact_summary),
+      }));
+      expect(readDecision(day)).toMatchObject({ decided_at: "2026-07-14", impact_summary: impact });
+      expect(readDecision({ ...day, id: timed.id }).decided_at).toBe(day.decided_at);
+      expect(readDecision({ ...day, decided_at: at }).decided_at).toBe(at);
+      expect(readDecision(timed)).toMatchObject({ decided_at: at, impact_summary: impact });
+    });
+
+    it("keeps an explicit day distinct from a meeting held at the same instant", async () => {
+      for (const meetingAt of ["2026-12-16", "2026-12-16T06:00:00.000Z"]) {
+        const result = await postRecord(jsonRequest({ recordType: "meeting", title: "Workshop", meetingAt, notes: "Agenda" }), params);
+        expect(result.status).toBe(201);
+      }
+      const [day, timed] = projectMeetingsInsertMock.mock.calls.map(([row]) => row);
+      expect(day.meeting_at).toBe(timed.meeting_at);
+      const row = { id: String(day.id), meeting_at: "2026-12-16T06:00:00+00:00", notes: String(day.notes) };
+      expect(readMeeting(row)).toMatchObject({ notes: "Agenda", meeting_at: "2026-12-16" });
+      expect(readMeeting({ ...row, id: "another" }).meeting_at).toBe(row.meeting_at);
+      expect(readMeeting({ ...row, meeting_at: "2026-12-16T07:00:00Z" }).meeting_at).toBe("2026-12-16T07:00:00Z");
+      expect(day.notes).not.toBe(timed.notes);
+      expect(timed.notes).toBe("Agenda");
     });
 
     it("leaves a full date and time exactly as sent, and a missing one empty", async () => {

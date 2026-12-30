@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { navLabel } from "@/components/nav/nav-registry";
 import { PageHeader } from "@/components/ui/page-header";
 import { StateBlock } from "@/components/ui/state-block";
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole, workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { getRenderUser } from "@/lib/workspaces/render";
@@ -44,7 +45,7 @@ const DIRECTION_DESCRIPTIONS: Record<InvoicingDirection, string> = {
 
 /** Explain register access in both invoicing directions. */
 const ACCESS_NOTE =
-  "All workspace members can review these records. Only workspace owners and administrators can add or change them.";
+  "Only workspace owners and administrators can add or change these records.";
 
 export default async function InvoicingPage({
   searchParams,
@@ -182,46 +183,48 @@ export default async function InvoicingPage({
   const canWriteInvoices = canAccessWorkspaceAction("invoices.write", membership.role);
 
   return (
-    <section className="space-y-6">
-      <PageHeader title={navLabel("/invoicing")} description={DIRECTION_DESCRIPTIONS[direction]}>
-        <p className="text-sm text-muted-foreground">
-          Showing <strong className="font-semibold text-foreground">{selection.workspace.name ?? formatWorkspaceIdSnippet(workspaceId)}</strong>.
-          Your role: <strong className="font-semibold text-foreground">{workspaceRoleLabel(membership.role)}</strong>. {ACCESS_NOTE}
-        </p>
-      </PageHeader>
+    <RecordWorkspaceGate workspaceId={workspaceId}>
+      <section className="space-y-6">
+        <PageHeader title={navLabel("/invoicing")} description={DIRECTION_DESCRIPTIONS[direction]}>
+          <p className="text-sm text-muted-foreground">
+            Showing <strong className="font-semibold text-foreground">{selection.workspace.name ?? formatWorkspaceIdSnippet(workspaceId)}</strong>.
+            Your role: <strong className="font-semibold text-foreground">{workspaceRoleLabel(membership.role)}</strong>. {ACCESS_NOTE} {direction==="receivables" && "Invoice balances depend on your contract access."}
+          </p>
+        </PageHeader>
 
-      {/* The strip reads every client contract, so it may not hold back the register. */}
-      <Suspense
-        fallback={
-          <div role="status" className={`${insetClass()} flex min-h-32 items-center px-4 py-4 text-sm text-muted-foreground`}>
-            Loading balances…
-          </div>
-        }
-      >
-        <InvoicingCashStrip workspaceId={workspaceId} />
-      </Suspense>
+        {/* The strip reads every client contract, so it may not hold back the register. */}
+        <Suspense
+          fallback={
+            <div role="status" className={`${insetClass()} flex min-h-32 items-center px-4 py-4 text-sm text-muted-foreground`}>
+              Loading balances…
+            </div>
+          }
+        >
+          <InvoicingCashStrip workspaceId={workspaceId} />
+        </Suspense>
 
-      <nav aria-label="Invoicing direction" className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
-        {DIRECTION_TABS.map((tab) => {
-          const active = direction === tab.value;
-          return (
-            <Link
-              key={tab.value}
-              href={buildInvoicingDirectionHref(resolvedParams, tab.value)}
-              aria-current={active ? "page" : undefined}
-              className={active ? "openplan-inline-label" : "openplan-inline-label openplan-inline-label-muted"}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
-      </nav>
+        <nav aria-label="Invoicing direction" className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
+          {DIRECTION_TABS.map((tab) => {
+            const active = direction === tab.value;
+            return (
+              <Link
+                key={tab.value}
+                href={buildInvoicingDirectionHref(resolvedParams, tab.value)}
+                aria-current={active ? "page" : undefined}
+                className={active ? "openplan-inline-label" : "openplan-inline-label openplan-inline-label-muted"}
+              >
+                {tab.label}
+              </Link>
+            );
+          })}
+        </nav>
 
-      {direction === "receivables" ? (
-        <ReceivablesLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} canOpenContracts={!isReadOnlyWorkspaceRole(membership.role)} />
-      ) : (
-        <ReimbursementLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} resolvedParams={resolvedParams} />
-      )}
-    </section>
+        {direction === "receivables" ? (
+          <ReceivablesLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} canOpenContracts={!isReadOnlyWorkspaceRole(membership.role)} />
+        ) : (
+          <ReimbursementLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} resolvedParams={resolvedParams} />
+        )}
+      </section>
+    </RecordWorkspaceGate>
   );
 }

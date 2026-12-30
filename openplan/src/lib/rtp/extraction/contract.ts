@@ -40,7 +40,7 @@
  * WHY THE FIELD LIST IS SHORTER THAN THE WRITE ROUTES' BODIES. `proposed_json`
  * is a SUBSET of what the target route's POST accepts, not a whole body. Two
  * kinds of field are deliberately missing:
- *   - fields no document contains (`measureKey` is an OpenPlan slug, `notes` is
+ *   - fields no document contains (`measureKey` is made by OpenPlan, `notes` is
  *     a planner's own annotation, `sortOrder` is derived) — a model filling
  *     those in is authoring content, however harmless it looks; and
  *   - fields whose value is an identifier (`projectId`, `horizonBandId`) — a

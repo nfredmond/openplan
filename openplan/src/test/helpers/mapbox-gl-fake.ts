@@ -441,6 +441,13 @@ export class FakeMapboxMap {
     layer.spec = { ...layer.spec, layout: { ...(layer.spec.layout as Record<string, unknown> | undefined), [name]: value } };
   }
 
+  /** Writes onto the registered layer, where a test reads it back. */
+  setFilter(layerId: string, filter: unknown): void {
+    const layer = this.layers.find((entry) => entry.id === layerId);
+    if (!layer) throw new Error(`The layer '${layerId}' does not exist in the map's style.`);
+    layer.spec = { ...layer.spec, filter };
+  }
+
   zoomIn(): void {}
   zoomOut(): void {}
   resize(): void {}
@@ -539,6 +546,8 @@ export function createMapboxGlModuleFake() {
     NavigationControl: FakeControl,
     GeolocateControl: FakeControl,
     AttributionControl: FakeControl,
+    FullscreenControl: FakeControl,
+    ScaleControl: FakeControl,
     LngLatBounds: FakeLngLatBounds,
     accessToken: "",
   };

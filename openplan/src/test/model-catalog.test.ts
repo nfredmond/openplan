@@ -14,7 +14,7 @@ describe("model timestamps", () => {
       for (const zone of ["UTC", "America/Los_Angeles", "Pacific/Honolulu"]) {
         process.env.TZ = zone;
         expect(formatModelDateTime("2026-10-11T04:20:41.000Z"))
-          .toBe("10/11/2026, 4:20:41 AM UTC");
+          .toBe("Oct 11, 2026, 4:20 AM UTC");
       }
     } finally {
       if (original === undefined) delete process.env.TZ;

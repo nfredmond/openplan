@@ -2,6 +2,8 @@
 
 import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { changedFields } from "@/lib/api/changed-fields";
 import { useMemo, useState } from "react";
 import type { DocumentLibraryEntry, LinkedDocumentLibraryEntry } from "@/lib/document-library/types";
 import { formatProjectEstimate, projectEstimateDecimal } from "@/lib/projects/estimated-cost";
@@ -87,6 +89,9 @@ export function ProjectEstimatedCostEditor({
   const [currency, setCurrency] = useState(project.estimated_cost_currency ?? "");
   const [priceYear, setPriceYear] = useState(project.estimated_cost_basis_year === null ? "" : String(project.estimated_cost_basis_year));
   const [sourceDocumentId, setSourceDocumentId] = useState(project.estimated_cost_source_document_id ?? "");
+  const typed = { amount, currency, priceYear, sourceDocumentId };
+  const [saved, setSaved] = useState(typed);
+  useLeaveWarning(Object.keys(changedFields(saved, typed)).length > 0);
   const [csvPreview, setCsvPreview] = useState<CsvPreview | null>(null);
   const [nameColumn, setNameColumn] = useState("");
   const [costColumn, setCostColumn] = useState("");
@@ -95,6 +100,7 @@ export function ProjectEstimatedCostEditor({
   const [rename, setRename] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [feedbackRow, setFeedbackRow] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   function chooseCandidate(name: string | null) {
@@ -104,6 +110,7 @@ export function ProjectEstimatedCostEditor({
 
   async function save(estimatedCost: Record<string, unknown> | null) {
     setSaving(true);
+    setFeedbackRow(null);
     setMessage(null);
     try {
       const payload: Record<string, unknown> = { estimatedCost };
@@ -116,6 +123,7 @@ export function ProjectEstimatedCostEditor({
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(body.error ?? "Could not save the estimate.");
+      setSaved(typed);
       setMessage(!estimatedCost
         ? "Estimated project cost cleared."
         : payload.name ? "Estimated cost and project name saved." : "Estimated cost saved.");
@@ -130,6 +138,7 @@ export function ProjectEstimatedCostEditor({
 
   async function uploadCsv(file: File) {
     setUploading(true);
+    setFeedbackRow(null);
     setMessage(null);
     try {
       const preview = await parseCsvPreview(await file.text());
@@ -170,21 +179,25 @@ export function ProjectEstimatedCostEditor({
     }
   }
 
-  function selectCandidate(row: string[]) {
-    if (nameColumn === "" || costColumn === "") return;
+  function selectCandidate(row: string[], index: number) {
+    setFeedbackRow(index);
+    if (nameColumn === "" || costColumn === "") {
+      setMessage("Choose the name and cost columns first.");
+      return;
+    }
     const name = row[Number(nameColumn)]?.trim() ?? "";
     let parsedAmount: string;
     try {
       parsedAmount = exactEstimate(row[Number(costColumn)] ?? "");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not read the estimate.");
+      setMessage(`${name || "Candidate"}: ${error instanceof Error ? error.message : "Could not read the estimate."}`);
       return;
     }
     const selectedCurrency = currencyColumn
       ? (row[Number(currencyColumn)] ?? "").trim().toUpperCase()
       : currency.trim().toUpperCase();
     if (!name || !/^[A-Z]{3}$/.test(selectedCurrency)) {
-      setMessage("Choose name and cost columns, and enter a three-letter currency code before using this row.");
+      setMessage(name ? `${name}: Enter a three-letter currency code.` : "Choose a row with a project name.");
       return;
     }
     setAmount(parsedAmount);
@@ -194,6 +207,7 @@ export function ProjectEstimatedCostEditor({
   }
 
   function submitEstimate() {
+    setFeedbackRow(null);
     try {
       const exactAmount = exactEstimate(amount);
       const year = priceYear.trim();
@@ -221,7 +235,7 @@ export function ProjectEstimatedCostEditor({
         <div className="module-section-heading">
           <h2 id="estimated-project-cost-heading" className="module-section-title">Planning-level cost estimate</h2>
           <p className="module-section-description">
-            Separate from the funding need, awards and project budget below.
+            Separate from the funding need, awards and project budget.
           </p>
         </div>
       </div>
@@ -272,7 +286,7 @@ export function ProjectEstimatedCostEditor({
                   ] as const).map(([label, selected, setter, required]) => (
                     <label className="grid gap-1 text-sm" key={String(label)}>
                       {label}{required ? " (required)" : " (optional)"}
-                      <select className="rounded-md border bg-background px-3 py-2" value={String(selected)} onChange={(event) => (setter as (value: string) => void)(event.target.value)}>
+                      <select className="rounded-md border bg-background px-3 py-2" value={String(selected)} onChange={(event) => { setFeedbackRow(null); setMessage(null); (setter as (value: string) => void)(event.target.value); }}>
                         <option value="">Choose a column</option>
                         {csvPreview.columns.map((column, index) => <option key={`${column}-${index}`} value={index}>{column}</option>)}
                       </select>
@@ -282,7 +296,8 @@ export function ProjectEstimatedCostEditor({
                 <div className="overflow-x-auto rounded-md border bg-background">
                   <table className="min-w-full text-left text-sm">
                     <thead><tr>{csvPreview.columns.map((column, index) => <th className="border-b px-3 py-2 font-medium" key={`${column}-${index}`}>{column}</th>)}<th className="border-b px-3 py-2">Review</th></tr></thead>
-                    <tbody>{csvPreview.rows.map((row, rowIndex) => <tr className="border-b last:border-0" key={rowIndex}>{row.map((cell, cellIndex) => <td className="px-3 py-2" key={cellIndex}>{cell || "—"}</td>)}<td className="px-3 py-2"><button className="rounded-md border px-2 py-1 whitespace-nowrap" type="button" onClick={() => selectCandidate(row)}>Use this candidate</button></td></tr>)}</tbody>
+                    <tbody>{csvPreview.rows.map((row, rowIndex) => <tr className="border-b last:border-0" key={rowIndex}>{row.map((cell, cellIndex) => <td className="px-3 py-2" key={cellIndex}>{cell || "—"}</td>)}<td className="px-3 py-2"><button className="rounded-md border px-2 py-1 whitespace-nowrap" type="button" onClick={() => selectCandidate(row, rowIndex)}>Use this candidate</button>
+                      {feedbackRow === rowIndex && message ? <p className="mt-2 w-44 break-words text-sm" role="status">{message}</p> : null}</td></tr>)}</tbody>
                   </table>
                 </div>
                 {csvPreview.truncated ? <p className="text-sm text-muted-foreground">Showing the first 200 rows. The complete file is stored and indexed.</p> : null}
@@ -304,7 +319,7 @@ export function ProjectEstimatedCostEditor({
             <div className="flex flex-wrap items-center gap-2 md:col-span-4">
               <button className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60" type="submit" disabled={saving}>{saving ? "Saving…" : "Save estimated cost"}</button>
               {project.estimated_cost_amount !== null ? <button className="rounded-md border px-3 py-2 text-sm" type="button" disabled={saving} onClick={() => void save(null)}>Clear estimate</button> : null}
-              {message ? <p className="text-sm text-muted-foreground" role="status">{message}</p> : null}
+              {feedbackRow === null && message ? <p className="text-sm text-muted-foreground" role="status">{message}</p> : null}
             </div>
           </form>
         </>

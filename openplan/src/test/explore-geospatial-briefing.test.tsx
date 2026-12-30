@@ -57,6 +57,26 @@ describe("ExploreGeospatialBriefing", () => {
     expect(screen.getByText(/Crash coverage for this run came from CCRS \(California\)\./)).toBeInTheDocument();
   });
 
+  it("does not name a status as the crash source", () => {
+    render(<ExploreGeospatialBriefing planningSignals={[]} geospatialSourceCards={[]}
+      sourceSnapshots={{ crashes: { source: "unavailable", label: "Unavailable" } }} />);
+    expect(screen.getByText(/No crash source answered for this run\./)).toBeInTheDocument();
+    expect(screen.queryByText(/came from Unavailable/i)).toBeNull();
+  });
+
+  it("preserves a real source when its display label is a status", () => {
+    render(<ExploreGeospatialBriefing planningSignals={[]} geospatialSourceCards={[]}
+      sourceSnapshots={{ crashes: { source: "state-records", label: "Not measured" } }} />);
+    expect(screen.getByText(/came from State Records\./i)).toBeInTheDocument();
+  });
+
+  it("keeps an unknown source distinct from one that did not answer", () => {
+    render(<ExploreGeospatialBriefing planningSignals={[]} geospatialSourceCards={[]}
+      sourceSnapshots={{ crashes: { source: "unknown", label: "Unknown" } }} />);
+    expect(screen.getByText(/crash source was not recorded/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No crash source answered/)).toBeNull();
+  });
+
   it("names whichever adapter answered, without hardcoding one", () => {
     render(
       <ExploreGeospatialBriefing
@@ -81,7 +101,7 @@ describe("ExploreGeospatialBriefing", () => {
     );
 
     expect(screen.getByText("Census retrieval URL not captured for this run.")).toBeInTheDocument();
-    expect(screen.getByText("Fetched: Unknown")).toBeInTheDocument();
+    expect(screen.queryByText(/^Fetched:/)).not.toBeInTheDocument();
     // An absent crash source is a coverage gap, stated as one — and explicitly
     // not presentable as "no crashes occurred here".
     expect(screen.getByText(/This run has no crash figures/)).toBeInTheDocument();

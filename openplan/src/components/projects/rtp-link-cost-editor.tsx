@@ -18,11 +18,12 @@
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
-import { changedFields } from "@/lib/api/changed-fields";
+import { changedFields, sameAnswer } from "@/lib/api/changed-fields";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/money/format";
 import { describeRequestFailure } from "@/lib/http/request-failure";
@@ -72,6 +73,15 @@ export function RtpLinkCostEditor({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refusal = useFieldRefusal((field: "cost") => `rtp-${field}-${linkId}`);
+
+  useLeaveWarning(
+    isOpen &&
+      !(
+        sameAnswer(estimatedCost, saved.estimatedCost, "number") &&
+        sameAnswer(costBasisYear, saved.costBasisYear, "number") &&
+        sameAnswer(horizonBandId, saved.horizonBandId)
+      )
+  );
 
   const band = bands.find((option) => option.id === initialHorizonBandId) ?? null;
 

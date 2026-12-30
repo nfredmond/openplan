@@ -19,12 +19,14 @@ import {
   mintSurveyDraftResumeToken,
   surveyDraftExpiryFrom,
   surveyDraftResumeTokenSchema,
+  surveyDraftSavedAtSchema,
   surveyDraftAnswersSchema,
   type SurveyDraftAnswer,
 } from "@/lib/engagement/survey-drafts";
 import {
   countLiveSurveyDrafts,
   deleteSurveyDraftByTokenHash,
+  surveyDraftRevision,
   insertSurveyDraft,
   loadSurveyDefinition,
   purgeExpiredSurveyDrafts,
@@ -65,10 +67,28 @@ const saveSchema = z
     answers: surveyDraftAnswersSchema,
     /** Present when updating a draft this browser already holds. */
     resumeToken: surveyDraftResumeTokenSchema.optional(),
+    savedAt: surveyDraftSavedAtSchema.optional(),
   })
   .strict();
 
-const discardSchema = z.object({ resumeToken: surveyDraftResumeTokenSchema }).strict();
+const discardSchema = z.object({
+  resumeToken: surveyDraftResumeTokenSchema,
+  savedAt: surveyDraftSavedAtSchema.optional(),
+}).strict();
+
+function draftChanged() {
+  return NextResponse.json(
+    { code: "DRAFT_CHANGED", error: "The saved draft changed. Copy your edits before opening the saved answers." },
+    { status: 409 }
+  );
+}
+
+function draftMissing() {
+  return NextResponse.json(
+    { error: "Your saved answers are no longer available.", code: "DRAFT_NOT_FOUND" },
+    { status: 404 }
+  );
+}
 
 type RouteContext = { params: Promise<{ shareToken: string }> };
 
@@ -96,6 +116,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: campaignResult.error }, { status: campaignResult.status });
     }
     const { campaign } = campaignResult;
+
+    const tokenHash = parsed.data.resumeToken && hashSurveyDraftResumeToken(parsed.data.resumeToken);
+    const revision = tokenHash ? await surveyDraftRevision(supabase, campaign.id, tokenHash, parsed.data.savedAt) : null;
+    if (revision && !revision.ok) {
+      return NextResponse.json({ error: "Your answers could not be saved right now." }, { status: 500 });
+    }
 
     // Retention is enforced by ordinary use of the campaign being touched.
     await purgeExpiredSurveyDrafts(supabase, campaign.id);
@@ -148,9 +174,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       questions.map((question) => ({ id: question.id, question_type: question.question_type, config: question.config_json })),
       answersByQuestion
     );
-    const answers: SurveyDraftAnswer[] = parsed.data.answers.flatMap(({ questionId, asked }) =>
+    const answers: SurveyDraftAnswer[] = parsed.data.answers.flatMap(({ questionId, asked, words }) =>
       questionId in visibility.answers
-        ? [{ questionId, answer: visibility.answers[questionId], ...(asked === undefined ? {} : { asked }) }]
+        ? [{ questionId, answer: visibility.answers[questionId], ...(asked === undefined ? {} : { asked }), ...(words === undefined ? {} : { words }) }]
         : []
     );
 
@@ -158,11 +184,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const expiresAt = surveyDraftExpiryFrom().toISOString();
     const fingerprint = buildPublicSubmissionClientFingerprint(request);
 
-    if (parsed.data.resumeToken) {
-      const tokenHash = hashSurveyDraftResumeToken(parsed.data.resumeToken);
+    if (tokenHash) {
+      if (!revision?.savedAt) return draftMissing();
       const updated = await updateSurveyDraft(supabase, {
         campaignId: campaign.id,
         resumeTokenHash: tokenHash,
+        savedAt: revision.savedAt,
         answersJson: payload,
         answeredCount: answers.length,
         expiresAt,
@@ -171,15 +198,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         audit.error("survey_draft_update_failed", { campaignId: campaign.id, message: updated.error });
         return NextResponse.json({ error: "Your answers could not be saved right now." }, { status: 500 });
       }
-      // No row matched: the draft expired or was discarded. Saying so — rather
-      // than quietly minting a second draft this browser has no token for — is
-      // what lets the form tell the participant the truth about their answers.
-      if (!updated.draft) {
-        return NextResponse.json(
-          { error: "Your saved answers are no longer available.", code: "DRAFT_NOT_FOUND" },
-          { status: 404 }
-        );
-      }
+      if (updated.outcome !== "saved") return updated.outcome === "changed" ? draftChanged() : draftMissing();
       audit.info("survey_draft_updated", { campaignId: campaign.id, answered: answers.length });
       return NextResponse.json({
         saved: true,
@@ -257,21 +276,22 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       .from("engagement_campaigns")
       .select("id")
       .eq("share_token", parsedParams.data.shareToken)
-      .eq("status", "active")
+      .in("status", ["active", "closed"])
       .maybeSingle();
     if (error) return NextResponse.json({ error: "Failed to verify campaign" }, { status: 500 });
     const campaign = data as { id: string } | null;
     if (!campaign) return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
 
-    const deleted = await deleteSurveyDraftByTokenHash(
-      supabase,
-      campaign.id,
-      hashSurveyDraftResumeToken(parsed.data.resumeToken)
-    );
+    const hash = hashSurveyDraftResumeToken(parsed.data.resumeToken);
+    const revision = await surveyDraftRevision(supabase, campaign.id, hash, parsed.data.savedAt);
+    if (!revision.ok) return NextResponse.json({ error: "Unable to check the saved draft." }, { status: 500 });
+    if (!revision.savedAt) return NextResponse.json({ discarded: true });
+    const deleted = await deleteSurveyDraftByTokenHash(supabase, campaign.id, hash, revision.savedAt);
     if (!deleted.ok) {
       audit.error("survey_draft_delete_failed", { campaignId: campaign.id, message: deleted.error });
       return NextResponse.json({ error: "Your saved answers could not be discarded right now." }, { status: 500 });
     }
+    if (deleted.outcome === "changed") return draftChanged();
     return NextResponse.json({ discarded: true });
   } catch (error) {
     audit.error("survey_draft_unhandled_error", { error: error instanceof Error ? error.message : String(error) });

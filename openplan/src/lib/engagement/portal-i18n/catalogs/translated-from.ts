@@ -35,7 +35,7 @@ const ENGLISH_OF_2026_10_10: PortalCatalogSources = {
   "language.pickerHint": "ca74dc3b",
   "language.current": "90afe874",
   "language.switchTo": "14cadb5c",
-  "language.partialNotice": "61ace40f",
+  "language.partialNotice": "ae3db38c",
   "language.unsupportedNotice": "9ef0c72f",
   "language.shareHint": "ff02d975",
   "language.machineNotice": "0ce12986",
@@ -255,7 +255,7 @@ const ENGLISH_OF_2026_10_10: PortalCatalogSources = {
   "survey.received": "6716fb3d",
   "survey.selectOne": "f1c20b64",
   "survey.selectMany": "adc53294",
-  "survey.rankHint": "a099b9ff",
+  "survey.rankHint": "73fef816",
   "survey.budgetRemaining": "2addfc2e",
   "survey.mapHint": "69eddfa2",
   "survey.requiredMissing": "cba7c581",
@@ -326,11 +326,48 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   ...PUNCTUATION_ONLY_2026_11_02,
   ...TRIBAL_GOVERNMENT_NOTICE_2026_11_15,
   ...COMMENT_FORM_HEADINGS_2026_12_18,
+  // Unreviewed machine translations of the button to retry the map download.
+  "portal.mapRetry": "213e90fa",
   // Machine translations of the browser photo instructions and decode error.
   "portal.photoHint": "f80f8e4d",
   "portal.photoUnreadable": "15514936",
+  // Machine translations for failed uploads when a photo is required.
+  "survey.fileRetry": "5389ff62",
+  // Machine translations of the repeat response button, pending speaker review.
+  "survey.submitAnother": "89f7f73d",
   // Unreviewed machine translations of where survey answers are kept.
   "survey.draftDeviceOnly": "8a3c3362",
+  // 2026-12-29: survey changes and ranking instructions use unreviewed machine translations.
+  "survey.changed": "3e489d41",
+  "survey.other": "6e38ff95",
+  "survey.otherPlaceholder": "dac8f74c",
+  "survey.notRated": "9de37148",
+  "survey.textPlaceholder": "b03fb02b",
+  "survey.mapZoomHint": "7545cf74",
+  "survey.fileRemove": "21a5901d",
+  "survey.noAnswers": "edac9667",
+  "survey.reviewAnswer": "bada1e7b",
+  "survey.rankEvery": "c27f01a1",
+  "survey.budgetUnitPoints": "54764a76",
+  "survey.selectAtLeast": "c077dcde",
+  "survey.selectAtMost": "2722b4f4",
+  "survey.selectBetween": "e1889d92",
+  "survey.ratingValue": "7a84b9cb",
+  "survey.rankUpTo": "861556fb",
+  "survey.budgetAllocate": "2856eaf8",
+  "survey.budgetAllocateAll": "762a4d88",
+  "survey.budgetAllocated": "6e4bfe36",
+  "survey.budgetOver": "0dce306c",
+  "survey.budgetUnreadable": "7b6464bf",
+  "survey.textMinLength": "5b15822a",
+  "survey.fileHint": "ae12536f",
+  "survey.fileTooMany": "fb2c174f",
+  "survey.rankOne": "47addbce",
+  "survey.notSent": "13dc2fff",
+  "survey.copyAnswers": "658f3664",
+  "survey.answersCopied": "8dc21305",
+  // 2026-12-29: a marked place on the saved receipt, and the page notice reworded for campaigns not written in English; unreviewed machine translations
+  "survey.receiptPlace": "b481ba0d",
   "survey.answersRestored": "e3325724",
   "survey.sharedComputer": "d23e9d00",
   // Agent translation of the line that says an uploaded photo is still attached after a reload.
@@ -354,8 +391,19 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "survey.answerGone": "6014c390",
   "survey.leaveBlank": "5f9b719a",
   "survey.draftNotKept": "35b89919",
+  // Unreviewed machine translations for a saved answer with no original wording.
+  "survey.answerWithoutWords": "4475037f",
   // 2026-12-29: the way back to a saved survey draft after its answers were cleared here; unreviewed machine translations
   "survey.draftOpen": "39fc0495",
+  // 2026-12-29: a marked place outside the campaign's area; unreviewed machine translations
+  "portal.placeOutside": "66b57b6b",
+  "portal.movePlace": "f13125f8",
+  "portal.sendWithoutPlace": "f2068f81",
+  // 2026-12-29: what was written and not sent when comments close; unreviewed machine translations
+  "portal.notSent": "e4d48477",
+  "recovery.clearSaved": "9f7aefab",
+  // 2026-12-29: the line over a map that is on its way; unreviewed machine translations
+  "portal.mapLoading": "c7f93c4a",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

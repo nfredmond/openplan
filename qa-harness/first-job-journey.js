@@ -742,7 +742,7 @@ async function main() {
       await openApplication();
       await selectByText(await page.waitForSelector('select[aria-label="Application template"]'), 'Safe Streets and Roads for All (SS4A)');
       const initialized = page.waitForResponse((r) => r.url().includes(`/api/funding-opportunities/${ids.opportunityId}/application`) && r.request().method() === 'POST', { timeout: 60000 });
-      await clickText(page, 'button', 'Initialize application', { exact: true });
+      await clickText(page, 'button', 'Start application', { exact: true });
       if ((await initialized).status() !== 201) throw new Error('The application was not initialized.');
       const P = '[data-testid=safety-plan-seed-panel]';
       await page.waitForFunction((sel, artifact) => {
@@ -780,7 +780,7 @@ async function main() {
           await sleep(1000);
         }
         const title = await page.$eval(`${S} button[aria-expanded]`, (b) => b.innerText.trim());
-        await clickText(page, `${S} button`, 'Finalize edited text', { exact: true });
+        await clickText(page, `${S} button`, 'Write final text', { exact: true });
         const box = await page.waitForSelector(`${S} textarea[aria-label="Final text for ${title}"]`, { visible: true, timeout: 20000 });
         await typeInto(box, text);
         const entered = await box.evaluate((el) => el.value);

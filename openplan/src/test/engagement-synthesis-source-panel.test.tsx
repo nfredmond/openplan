@@ -1,3 +1,4 @@
+import { WorkspaceTimeZoneProvider } from "@/components/workspaces/workspace-time-zone-context";
 import { act, fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngagementSynthesisSources } from "@/components/engagement/engagement-synthesis-sources";
@@ -12,6 +13,28 @@ const inspection = () => ({ ...sourceReceipt(), snapshot: makeSourceSnapshot() }
 beforeEach(() => { localStorage.clear(); mocks.changed = null; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("retained source panel", () => {
+  it("saves source boundaries in the named workspace zone and leaves the retry intact", async () => {
+    const transport = vi.fn<typeof fetch>().mockImplementation(async (_, init) => init?.method === "POST" ? json({}, 503) : json(history));
+    vi.stubGlobal("fetch", transport);
+    const page = <WorkspaceTimeZoneProvider timeZone="America/Los_Angeles">
+      <EngagementSynthesisSources {...props} />
+    </WorkspaceTimeZoneProvider>;
+    const view = render(page);
+    await screen.findByText("No saved sources were found.");
+    fireEvent.change(screen.getByLabelText("Received from, inclusive (America/Los_Angeles)"), { target: { value: "2026-08-11T20:00" } });
+    fireEvent.change(screen.getByLabelText("Received before, exclusive (America/Los_Angeles)"), { target: { value: "2026-08-11T21:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save selected sources" }));
+    await screen.findByText(/The save is unconfirmed/);
+    const posts = () => transport.mock.calls.filter(([, init]) => init?.method === "POST");
+    const body = String(posts()[0][1]?.body);
+    expect(JSON.parse(body).selection).toMatchObject({ from: "2026-08-12T03:00:00.000Z", to: "2026-08-12T04:00:00.000Z" });
+    view.unmount();
+    render(page);
+    expect(await screen.findByText(/Aug 11, 2026, 8:00\sPM PDT/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Retry retained source request" }));
+    await waitFor(() => expect(posts()[1]?.[1]?.body).toBe(body));
+  });
+
   it.each([200, 403, 503, "stale denial"] as const)("revalidates access after focus and handles unsent choices after a %s source response", async focusStatus => {
     const { replayed: _, ...receipt } = sourceReceipt();
     const connectionId = "518aef0d-8dbd-4dcf-ab87-205a84e8bb29", revisionId = "123ea180-c69d-43bc-90e4-999a12b26a2a";

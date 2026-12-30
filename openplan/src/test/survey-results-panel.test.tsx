@@ -23,6 +23,30 @@ const questions: SurveyQuestionAggregation[] = [
 ];
 
 describe("EngagementSurveyResults", () => {
+  it("shows a decimal when whole shares add to 101 percent", () => {
+    render(<EngagementSurveyResults approvedResponseCount={1} questions={[{
+      ...questions[0], questionType: "budget_allocation", family: "budget", answeredCount: 1,
+      aggregation: { n: 1, lowN: true, unit: "usd", pool: 100, rows: [
+        { option_id: "a", label: "Bike lane", totalAllocated: 66.5, pctOfPool: 0.665 },
+        { option_id: "b", label: "Bus stop", totalAllocated: 33.5, pctOfPool: 0.335 },
+      ] },
+    }]} />);
+    expect(screen.getByText("$66.50 · 66.5%")).toBeInTheDocument();
+    expect(screen.getByText("$33.50 · 33.5%")).toBeInTheDocument();
+  });
+
+  it("shows dollars and cents for both the pool and each option", () => {
+    render(<EngagementSurveyResults approvedResponseCount={1} questions={[{
+      ...questions[0], questionType: "budget_allocation", family: "budget", answeredCount: 1,
+      aggregation: { n: 1, lowN: true, unit: "usd", pool: 1000, rows: [
+        { option_id: "a", label: "Bike lane", totalAllocated: 900.5, pctOfPool: 0.9005 },
+        { option_id: "b", label: "Bus stop", totalAllocated: 99.5, pctOfPool: 0.0995 },
+      ] },
+    }]} />);
+    expect(screen.getByText("$1,000 allocated across all responses.")).toBeInTheDocument();
+    expect(screen.getByText("$900.50 · 90%")).toBeInTheDocument();
+  });
+
   it("says how many more responses wait for review, and nothing when none do", () => {
     const { rerender } = render(<EngagementSurveyResults approvedResponseCount={12} waitingForReviewCount={1} questions={[]} />);
     expect(screen.getByText(/12 approved responses\..* 1 more is waiting for review\./)).toBeInTheDocument();

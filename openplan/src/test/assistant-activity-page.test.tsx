@@ -20,10 +20,10 @@ const fromMock = vi.fn((table: string) => {
   if (table === "reports") return {
     select: (columns: string) => ({
       eq: (column: string, workspace: string) => ({
-        in: async (key: string, ids: string[]) => ({
-          data: columns === "id, title" && column === "workspace_id" && workspace === WORKSPACE_ID && key === "id"
+        in: async (key: string, ids: string[]) => (reportBatches.push(ids.length), {
+          data: reportsError ? null : columns === "id, title" && column === "workspace_id" && workspace === WORKSPACE_ID && key === "id"
             && ids.includes(REPORT_ID) ? [{ id: REPORT_ID, title: "Crossing study" }] : [],
-          error: null,
+          error: reportsError,
         }),
       }),
     }),
@@ -169,6 +169,8 @@ type Execution = Omit<(typeof EXECUTIONS)[number], "input_summary"> & {
   actor_kind?: string; actor_agent_id?: string | null; approved_by_user_id?: string; approved_at?: string;
 };
 let rows: Execution[];
+let reportsError: { message: string } | null;
+const reportBatches: number[] = [];
 
 async function renderPage(searchParams: Record<string, string> = {}) {
   render(await AssistantActivityPage({ searchParams: Promise.resolve(searchParams) }));
@@ -199,6 +201,8 @@ describe("AssistantActivityPage", () => {
       { user_id: APPROVER_ID, role: "admin", email: "ana@example.gov" },
     ];
     rosterError = null;
+    reportsError = null;
+    reportBatches.length = 0;
     projections.length = 0;
     executionsRangeMock.mockReset();
 
@@ -314,24 +318,22 @@ describe("AssistantActivityPage", () => {
     expect(csv.trim().split(/\r?\n/)).toHaveLength(52);
     const lines = csv.trim().split(/\r?\n/);
     expect(lines[0]).toBe(
-      "Action,Author,Started (America/Los_Angeles),Completed (America/Los_Angeles),Outcome,Approval,Approved by,Approved at (America/Los_Angeles),Started (exact),Approver account ID"
+      "Action,Record,Author,Started (America/Los_Angeles),Completed (America/Los_Angeles),Outcome,Approval,Approved by,Approved at (America/Los_Angeles),Started (exact),Approver account ID"
     );
     // The approval was given the evening before, on the workspace's clock.
     expect(lines).toContain(
-      `Refused 1,Planner Agent,2026-03-08 00:00,2026-03-09 00:10,Failed,Required,ana@example.gov,2026-03-07 23:59,2026-03-08T08:00:00.000Z,${APPROVER_ID}`
+      `Refused 1,Record name unavailable,Planner Agent,2026-03-08 00:00,2026-03-09 00:10,Failed,Required,ana@example.gov,2026-03-07 23:59,2026-03-08T08:00:00.000Z,${APPROVER_ID}`
     );
-    expect(lines).toContain("Refused 0,Not recorded,2026-03-08 00:00,2026-03-09 00:10,Failed,Not recorded,Not recorded,,2026-03-08T08:00:00.000Z,");
+    expect(lines).toContain("Refused 0,Record name unavailable,Not recorded,2026-03-08 00:00,2026-03-09 00:10,Failed,Not recorded,Not recorded,,2026-03-08T08:00:00.000Z,");
     expect(csv).not.toMatch(/outside|PRIVATE|fed987|approval-1|user-1|planner_agent_quick_link|caller@/i);
-    // Only the two screen reads can ask for these individual record fields.
-    for (const [index, select] of projections.entries()) {
+    // The screen and the file ask for these record fields, never the whole input.
+    for (const select of projections) {
       const fields = select.split(", ").filter((field) => field.includes("input_"));
-      if (index < 2) {
-        expect(fields).toEqual([
-          "record_title:input_summary->>title", "report_id:input_summary->>reportId", "project_id:input_summary->>projectId",
-          "opportunity_id:input_summary->>opportunityId", "invoice_id:input_summary->>invoiceId", "run_id:input_summary->>modelRunId",
-          "cycle_id:input_summary->>rtpCycleId", "feed_id:input_summary->>feedId", "campaign_id:input_summary->>campaignId",
-        ]);
-      } else expect(fields).toEqual([]);
+      expect(fields).toEqual([
+        "record_title:input_summary->>title", "report_id:input_summary->>reportId", "project_id:input_summary->>projectId",
+        "opportunity_id:input_summary->>opportunityId", "invoice_id:input_summary->>invoiceId", "run_id:input_summary->>modelRunId",
+        "cycle_id:input_summary->>rtpCycleId", "feed_id:input_summary->>feedId", "campaign_id:input_summary->>campaignId",
+      ]);
       expect(select).not.toMatch(/error_message|approval_id|key|chat/);
     }
   });
@@ -357,8 +359,8 @@ describe("AssistantActivityPage", () => {
     const base = { ...EXECUTIONS[0], started_at: "2027-01-01T07:00:00.000Z", completed_at: "2027-01-01T07:00:05.000Z" };
     rows = [
       { ...base, id: "a-manual", action_kind: "create_funding_opportunity", approval: "approval_required",
-        execution_source: "manual", actor_kind: "user", actor_agent_id: null },
-      { ...base, id: "b-safe-agent", actor_kind: "planner_agent", actor_agent_id: "openplan.planner_agent" },
+        execution_source: "manual", actor_kind: "user", actor_agent_id: null, record_title: "Culvert round two" },
+      { ...base, id: "b-safe-agent", report_id: REPORT_ID, actor_kind: "planner_agent", actor_agent_id: "openplan.planner_agent" },
       { ...base, id: "c-legacy", action_kind: "record_stage_gate_hold", approval: "approval_required", outcome: "failed" },
       { ...base, id: "d-former", action_kind: "launch_model_run", approval: "approval_required", actor_kind: "planner_agent",
         actor_agent_id: "openplan.planner_agent", approved_by_user_id: "gone-0000", approved_at: "2027-01-01T06:59:00.000Z" },
@@ -372,23 +374,40 @@ describe("AssistantActivityPage", () => {
     const lines = (await (await download("?" + new URLSearchParams(newYearsEve))).text()).trim().split(/\r?\n/);
     // 11 p.m. Pacific on December 31 is the next day in UTC. It belongs to December.
     expect(lines.slice(1)).toEqual([
-      "Re-queue model run,Planner Agent,2026-12-31 23:00,2026-12-31 23:00,Succeeded,Required,Former member,2026-12-31 22:59,2027-01-01T07:00:00.000Z,gone-0000",
-      "Record stage-gate hold,Not recorded,2026-12-31 23:00,2026-12-31 23:00,Failed,Not recorded,Not recorded,,2027-01-01T07:00:00.000Z,",
-      "Generate report artifact,Planner Agent,2026-12-31 23:00,2026-12-31 23:00,Succeeded,Not required,Not required,,2027-01-01T07:00:00.000Z,",
-      "Create funding opportunity,Workspace member,2026-12-31 23:00,2026-12-31 23:00,Succeeded,Not required,Not required,,2027-01-01T07:00:00.000Z,",
+      "Re-queue model run,Record name unavailable,Planner Agent,2026-12-31 23:00,2026-12-31 23:00,Succeeded,Required,Former member,2026-12-31 22:59,2027-01-01T07:00:00.000Z,gone-0000",
+      "Record stage-gate hold,Record name unavailable,Not recorded,2026-12-31 23:00,2026-12-31 23:00,Failed,Not recorded,Not recorded,,2027-01-01T07:00:00.000Z,",
+      "Generate report artifact,Crossing study,Planner Agent,2026-12-31 23:00,2026-12-31 23:00,Succeeded,Not required,Not required,,2027-01-01T07:00:00.000Z,",
+      "Create funding opportunity,Culvert round two,caller@example.gov,2026-12-31 23:00,2026-12-31 23:00,Succeeded,Not required,Not required,,2027-01-01T07:00:00.000Z,",
     ]);
   });
 
   it.each([
-    ["a failed roster check", () => { rosterError = { message: "PRIVATE" }; }],
-    ["a caller outside the roster", () => { roster = roster.filter((member) => member.user_id !== "user-1"); }],
-    ["a roster at its limit", () => { roster.push(...Array.from({ length: 198 }, (_, i) => ({ user_id: `m-${i}`, role: "member", email: null }))); }],
-  ])("names no approver after %s", async (_name, arrange) => {
+    ["a failed roster check", () => { rosterError = { message: "PRIVATE" }; }, "Name unavailable"],
+    ["a caller outside the roster", () => { roster = roster.filter((member) => member.user_id !== "user-1"); }, "Name unavailable"],
+    ["a roster at its limit", () => { roster.push(...Array.from({ length: 198 }, (_, i) => ({ user_id: `m-${i}`, role: "member", email: null }))); }, "caller@example.gov"],
+  ])("names no approver after %s", async (_name, arrange, author) => {
     mixedRows();
     arrange();
     const csv = await (await download("?" + new URLSearchParams(newYearsEve))).text();
     expect(csv).toContain("Required,Name unavailable,2026-12-31 22:59");
-    expect(csv).not.toMatch(/Former member|@example|PRIVATE/);
+    expect(csv).toContain(`Create funding opportunity,Culvert round two,${author},`);
+    expect(csv).not.toMatch(/Former member|ana@example|PRIVATE/);
+  });
+
+  it("looks up many record names in small reads and refuses the file when one fails", async () => {
+    mixedRows();
+    rows = Array.from({ length: 250 }, (_, i) => ({ ...rows[1], id: `r-${String(i).padStart(3, "0")}`,
+      report_id: i ? `33333333-3333-4333-8333-${String(i).padStart(12, "0")}` : REPORT_ID }));
+    const query = "?" + new URLSearchParams(newYearsEve);
+    const csv = await (await download(query)).text();
+    expect(reportBatches).toEqual([100, 100, 50]);
+    expect(csv.match(/Crossing study/g)).toHaveLength(1);
+    expect(csv.match(/Record name unavailable/g)).toHaveLength(249);
+
+    reportsError = { message: "PRIVATE" };
+    const refused = await download(query);
+    expect(refused.status).toBe(503);
+    expect(await refused.text()).not.toMatch(/PRIVATE|Generate report/);
   });
 
   it("shows a member's own save, an action that needed no approval and an unknown record differently", async () => {

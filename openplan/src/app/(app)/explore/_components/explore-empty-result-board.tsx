@@ -6,7 +6,7 @@ import {
 } from "@/lib/analysis/what-this-answers";
 import { withPlanningContext } from "@/lib/projects/planning-context";
 
-export function ExploreEmptyResultBoard({ projectId = null }: { projectId?: string | null }) {
+export function ExploreEmptyResultBoard({ projectId = null, nextStep }: { projectId?: string | null; nextStep?: string }) {
   return (
     <section className="analysis-studio-surface analysis-studio-surface--empty">
       <div className="analysis-studio-heading">
@@ -29,7 +29,7 @@ export function ExploreEmptyResultBoard({ projectId = null }: { projectId?: stri
       </div>
       <div className="analysis-studio-inline-meta">
         <p className="analysis-studio-inline-meta-label">Next step</p>
-        <p className="analysis-studio-inline-meta-value">Set the study area, write the question, then run the analysis.</p>
+        <p className="analysis-studio-inline-meta-value">{nextStep ?? "Set the study area, write the question, then run the analysis."}</p>
       </div>
     </section>
   );

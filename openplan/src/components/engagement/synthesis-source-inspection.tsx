@@ -53,7 +53,7 @@ export function SynthesisSourceInspection({ snapshot, sha256 }: { snapshot: Synt
       <p>{preparation.counts.sessionsWithoutSelectedAnswers} retained survey responses have no selected answers. Response counts do not identify distinct people.</p>
       <p className="text-sm">Free local grouping by historical category and question. Themes, sentiment, typed-answer interpretation and representative support are not assessed. This preparation is computed from the saved source; it is not a saved staff review.</p>
       <label className="block">Inspect a prepared group
-        <select className="block w-full min-w-0 max-w-full rounded border p-2" value={groupId} onChange={event => { setGroupId(event.target.value); setSearch(""); setPage(0); }}>
+        <select data-nothing-to-save className="block w-full min-w-0 max-w-full rounded border p-2" value={groupId} onChange={event => { setGroupId(event.target.value); setSearch(""); setPage(0); }}>
           <option value="">All {preparation.counts.contributions} contributions</option>
           {groups.map(({ group, value, kind }) => <option key={value} value={value}>{kind}: {groupLabel(group)} · {group.sourceIds.length} contributions · version {group.versionId?.slice(0, 8) ?? "unavailable"}</option>)}
         </select>

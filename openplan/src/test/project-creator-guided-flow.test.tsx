@@ -32,6 +32,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.history.replaceState(null, "", "/");
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -44,6 +45,32 @@ function start(name = "Ridge Road safety") {
 }
 
 describe("starting a project", () => {
+  it("opens on arrival at the project link and reopens from the same keyboard link", async () => {
+    window.history.replaceState(null, "", "/projects?view=list#create-project");
+    render(<><a href="#create-project">Create a project</a><ProjectWorkspaceCreator /></>);
+    expect(screen.getByLabelText("Project name")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+    // The address keeps its page and search, so a reload or Back opens no blank form.
+    await waitFor(() => expect(window.location.hash).toBe(""));
+    expect(window.location.pathname + window.location.search).toBe("/projects?view=list");
+    fireEvent.click(screen.getByLabelText("Close without saving"));
+    expect(screen.queryByLabelText("Project name")).toBeNull();
+    // Enter activates an anchor with a zero-detail click. The address stays as it is.
+    expect(fireEvent.click(screen.getByText("Create a project"), { detail: 0 })).toBe(false);
+    expect(screen.getByLabelText("Project name")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("opens for a hash change without resetting an in-progress answer", () => {
+    render(<ProjectWorkspaceCreator />);
+    window.history.replaceState(null, "", "/projects#create-project");
+    fireEvent(window, new HashChangeEvent("hashchange"));
+    const name = screen.getByLabelText("Project name");
+    fireEvent.change(name, { target: { value: "Bridge" } });
+    fireEvent(window, new HashChangeEvent("hashchange"));
+    expect(name).toHaveValue("Bridge");
+  });
+
   it("is behind a button, and still says it is not a new workspace", () => {
     render(<ProjectWorkspaceCreator />);
 

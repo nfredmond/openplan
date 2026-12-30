@@ -28,6 +28,25 @@ describe("PilotWorkflowHandoff", () => {
     return screen.getByText(cta).closest("a")?.getAttribute("href");
   }
 
+  it("checks only linked steps on the packet page", () => {
+    const view = render(<PilotWorkflowHandoff currentStep="packet" projectId="proj" />);
+    expect(screen.getAllByText("Linked")).toHaveLength(1);
+    expect(screen.getAllByText("Not linked")).toHaveLength(2);
+    view.rerender(<PilotWorkflowHandoff currentStep="packet" projectId="proj" hasAnalysis engagementCampaignId="campaign" />);
+    expect(screen.getAllByText("Linked")).toHaveLength(3);
+    expect(screen.queryByText("Not linked")).toBeNull();
+  });
+
+  it("does not check a step, or call it missing, when its link could not be read", () => {
+    const { container } = render(<PilotWorkflowHandoff currentStep="packet" projectId="proj" engagementCampaignId="campaign"
+      unavailableSteps={["context", "analysis", "engagement"]} />);
+    expect(screen.getAllByText("Unavailable")).toHaveLength(3);
+    expect(screen.queryByText("Linked")).toBeNull();
+    expect(screen.queryByText("Not linked")).toBeNull();
+    expect(container.querySelector(".lucide-circle-check")).toBeNull();
+    expect(hrefOf("Review campaign")).toBe("/engagement/campaign");
+  });
+
   it("carries the project into the analysis step, not just the engagement step", () => {
     render(<PilotWorkflowHandoff projectId="proj-a" />);
 

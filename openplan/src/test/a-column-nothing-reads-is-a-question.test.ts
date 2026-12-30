@@ -72,6 +72,8 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   category: Category;
   reason: string;
 }> = [
+  { column: "safety_road_cells.looked_up_at", category: "WRITE_ONLY", reason: "The database records when a map cell was answered, so someone checking a cell can compare it with the Census service. A finished cell does not expire, so no reader depends on it." },
+  { column: "safety_road_context_features.source_feature_id", category: "WRITE_ONLY", reason: "Part of the unique key of the road lines kept for reports frozen before road names moved to safety_road_cells. Nothing writes these rows any more, and redrawing a frozen map matches lines by shape, not by this number." },
   { column: "billing_invoice_records.over_ceiling_history", category: "READ_IN_SQL", reason: "guard_reimbursement_request_terms compares each prior event list against attempted edits and appends the reviewed claim to that list. Staff see the explanation for the current award. The application does not display prior awards’ explanations." },
   { column: "funding_award_handoff_sources.export_id", category: "READ_IN_SQL", reason: "The source-family CHECK binds an application_pdf reference to its export row. The current state RPC explicitly refuses application exports without immutable upload checksums; this column does not establish export-retention support." },
   { column: "funding_award_handoff_sources.object_name", category: "READ_IN_SQL", reason: "guard_handoff_source_object matches the retained bucket and object name before allowing a storage replacement or deletion. TypeScript verifies newly reconstructed authorized source receipts instead of selecting this ledger field." },
@@ -88,14 +90,12 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   { column: "rtp_extraction_runs.manual_request_payload", category: "READ_IN_SQL", reason: "stage_rtp_manual_source_proposal compares the complete retained request JSON on retry before returning the original candidate, refusing a changed payload." },
   { column: "rtp_extraction_runs.manual_payload_sha256", category: "READ_IN_SQL", reason: "stage_rtp_manual_source_proposal compares the retained request digest on retry alongside the original payload before returning the existing proposal." },
   { column: "rtp_extraction_runs.manual_authorship", category: "READ_IN_SQL", reason: "The rtp_manual_run_shape constraint requires authenticated_user authorship for a manual run; the identity trigger preserves that stored distinction from model output." },
-  { column: "funding_opportunity_deadline_changes.deadline_field", category: "WRITE_ONLY", reason: "The capture trigger retains which recorded date changed. Its enum check validates the stored value; no current application reader selects the journal field." },
   { column: "funding_opportunity_deadline_changes.old_at", category: "WRITE_ONLY", reason: "The capture trigger retains the previous date for audit. The distinct-date constraint validates the pair; the inbox reads separately stored notice text, not this journal value." },
   { column: "funding_opportunity_deadline_changes.new_at", category: "WRITE_ONLY", reason: "The capture trigger retains the replacement date, including null for a cleared date. The inbox reads separately stored notice text and does not select this journal value." },
   { column: "funding_opportunity_deadline_changes.opportunity_title", category: "WRITE_ONLY", reason: "The trigger snapshots the title so later opportunity edits or deletion do not rewrite the original fact. Current application readers select the notice title rather than this journal field." },
   { column: "funding_opportunity_deadline_changes.actor_user_id", category: "WRITE_ONLY", reason: "The trigger retains auth.uid(), including null for an unknown actor, without an account foreign key. The inbox reads notice text; no current application reader selects this retained identity." },
   { column: "funding_opportunity_deadline_changes.creator_user_id", category: "WRITE_ONLY", reason: "The trigger snapshots the opportunity creator without an account foreign key. Recipient selection uses NEW.created_by before insertion; no current application reader selects this journal identity." },
   { column: "funding_opportunity_deadline_changes.recipient_status", category: "WRITE_ONLY", reason: "The trigger retains whether the creator is a current member, absent member or unknown. Its enum check validates storage; notification selection uses the local variable, not a journal read." },
-  { column: "funding_opportunity_deadline_changes.changed_at", category: "WRITE_ONLY", reason: "The journal records server time and indexes it for subject history. Current application readers expose the separate notice created_at, without selecting this journal timestamp." },
   { column: "model_population_checkpoint_receipts.context_json", category: "READ_IN_SQL", reason: "The inspection and replacement resolver compare context_json against model_population_input_context before exposing a registered checkpoint." },
   { column: "model_population_checkpoint_receipts.deployment_id", category: "WRITE_ONLY", reason: "Registration retains the deployment identity as a standalone audit field. Retry readers compare the complete request_payload, which also contains this identity, rather than selecting this field." },
   { column: "model_population_checkpoint_receipts.origin_run", category: "READ_IN_SQL", reason: "Checkpoint registration restores the original model_runs record from origin_run; replacement and resolution return its original population source profile." },
@@ -191,7 +191,6 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   { column: "contract_source_changes.transaction_id", category: "READ_IN_SQL", reason: "The visibility guard distinguishes inputs known inside the issuing transaction from changes first observed after another transaction commits; the two-session visibility probe covers the latter." },
   { column: "contract_source_observations.source_change_id", category: "READ_IN_SQL", reason: "The management reader joins an immutable first-observation receipt to each journaled source change without exposing private change timing." },
   { column: "contract_source_observations.observed_at", category: "READ_IN_SQL", reason: "The management reader refuses historical cutoffs earlier than its conservative source visibility receipt; this is not a claimed commit timestamp." },
-  { column: "contract_source_changes.changed_at", category: "READ_IN_SQL", reason: "read_contract_management compares immutable source-change timing with a proposed historical cutoff; the isolated staff/cutoff tests prove refusal and private timing access." },
   { column: "contract_settlement_events.event_id", category: "READ_IN_SQL", reason: "Settlement SQL groups immutable source versions by event_id and enforces uniqueness; content.eventId carries the same validated identity into the management page and accounting handoff." },
   {
     column: "contract_order_periods.period_metadata",
@@ -453,6 +452,8 @@ const TOO_GENERIC = new Set([
  * SQL custody explanations without claiming table-specific application readers.
  */
 const NAME_COLLISIONS = [
+  // Grant reminders read changed_at from the deadline journal.
+  { column: "contract_source_changes.changed_at", category: "READ_IN_SQL", reason: "read_contract_management compares immutable source-change timing with a proposed historical cutoff; the isolated staff/cutoff tests prove refusal and private timing access." },
   { column: "engagement_synthesis_review_revisions.content_text", category: "READ_IN_SQL", reason: "read_engagement_synthesis_review returns exact contentText for server verification and staff display; the retain RPC compares unchanged correction bytes." },
   { column: "model_legacy_kpi_receipts.kpi_id", category: "READ_IN_SQL", reason: "record_legacy_model_kpi locates the original receipt by the prepared KPI identity before any new row insert." },
   { column: "model_kpi_write_context.kpi_id", category: "READ_IN_SQL", reason: "The managed-output trigger matches this exact record identity with the current transaction and attempt before allowing insertion." },
@@ -507,9 +508,7 @@ function sourceIdentifiers(): Set<string> {
   return found;
 }
 
-function unreadColumns(): string[] {
-  const schema = loadSchemaInventory();
-  const identifiers = sourceIdentifiers();
+function unreadColumns(schema: ReturnType<typeof loadSchemaInventory>, identifiers: Set<string>): string[] {
   const unread: string[] = [];
 
   for (const table of schema.tables()) {
@@ -526,17 +525,20 @@ function unreadColumns(): string[] {
 }
 
 describe("a column the application never reads has to say why", () => {
+  const schema = loadSchemaInventory();
+  const identifiers = sourceIdentifiers();
+  const unread = new Set(unreadColumns(schema, identifiers));
+
   it("scans a schema big enough to be worth scanning", () => {
     // Without this the assertions below could pass by parsing nothing — the
     // failure that makes a guard worse than none.
-    const schema = loadSchemaInventory();
     expect(schema.tables().length).toBeGreaterThan(110);
-    expect(sourceIdentifiers().size).toBeGreaterThan(2000);
+    expect(identifiers.size).toBeGreaterThan(2000);
   });
 
   it("finds no unread column that is not accounted for", () => {
     const documented = new Set(UNREAD_COLUMNS.map((entry) => entry.column));
-    const undocumented = unreadColumns().filter((column) => !documented.has(column));
+    const undocumented = [...unread].filter((column) => !documented.has(column));
 
     expect(
       undocumented,
@@ -548,7 +550,6 @@ describe("a column the application never reads has to say why", () => {
   });
 
   it("keeps the ratchet honest — a column that gained a reader loses its entry", () => {
-    const unread = new Set(unreadColumns());
     const stale = UNREAD_COLUMNS.filter((entry) => !unread.has(entry.column)).map(
       (entry) => entry.column
     );
@@ -561,8 +562,6 @@ describe("a column the application never reads has to say why", () => {
   });
 
   it("keeps name collisions tied to existing columns and actual source names", () => {
-    const schema = loadSchemaInventory();
-    const identifiers = sourceIdentifiers();
     for (const entry of NAME_COLLISIONS) {
       const [table, column] = entry.column.split(".");
       expect(schema.columns(table), entry.column).toContain(column);
@@ -585,7 +584,6 @@ describe("a column the application never reads has to say why", () => {
     // this forbids the quieter version — a column read putting a subscription
     // field back into the product one `.select()` at a time.
     const inert = UNREAD_COLUMNS.filter((entry) => entry.category === "INERT");
-    const unread = new Set(unreadColumns());
 
     expect(inert.length, "the inert commercial schema list emptied — that is suspicious, not good").
       toBeGreaterThan(20);

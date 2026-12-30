@@ -99,14 +99,14 @@ export function PortalContextPage({
       */}
       <header className="max-w-3xl space-y-2 sm:mt-6" data-testid="portal-context-header">
         {project ? <p className="text-sm font-medium text-muted-foreground">{project.name}</p> : null}
-        <PortalOperatorText
+        <PortalOperatorText pageHasLanguageNotice
           as="h1"
           className="text-2xl font-semibold leading-tight text-foreground sm:text-3xl"
           value={campaignText.title}
           translator={translator}
         />
         {campaignText.publicDescription ?? campaignText.summary ? (
-          <PortalOperatorText
+          <PortalOperatorText pageHasLanguageNotice
             className="text-base leading-relaxed text-muted-foreground"
             value={(campaignText.publicDescription ?? campaignText.summary)!}
             translator={translator}
@@ -128,7 +128,7 @@ export function PortalContextPage({
         </p>
       </header>
 
-      <PublicEngagementPortal {...portalProps} initialView={initialView} previewMode={previewMode} />
+      <PublicEngagementPortal {...portalProps} campaignTitle={campaignText.title} initialView={initialView} previewMode={previewMode} />
 
       {/*
         AFTER the portal, not before it: a resident who can use the page should

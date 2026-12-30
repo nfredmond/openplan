@@ -4,6 +4,7 @@ import type { AwardCeilingReview } from "@/lib/invoicing/award-ceiling";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -94,6 +95,12 @@ export function InvoiceStatusAdvanceButton({
   // without a note. The refused move waits here while the planner writes one.
   const [pendingMove, setPendingMove] = useState<{ body: Record<string, unknown>; done: string; why: string } | null>(null);
   const [overCeilingNote, setOverCeilingNote] = useState("");
+
+  useLeaveWarning(
+    (mode === "paid" && paidDate !== null) ||
+      (mode === "rejected" && Boolean(reason.trim())) ||
+      (mode === "overCeiling" && Boolean(overCeilingNote.trim()))
+  );
 
   const nextStatus = nextStatusForInvoice(currentStatus);
   const actionLabel = actionLabelForInvoice(currentStatus);
@@ -189,7 +196,6 @@ export function InvoiceStatusAdvanceButton({
 
       {canMove && mode === "paid" ? (
         <form
-          className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (!workspaceCalendar) return setError("The workspace calendar is unavailable. Reload before recording payment.");
@@ -200,55 +206,53 @@ export function InvoiceStatusAdvanceButton({
             if (!paymentDay) return setError("Enter the payment date.");
             void send({ status: "paid", paidDate: paymentDay }, `Marked paid on ${paymentDay}.`);
           }}
-        >
+        ><fieldset disabled={isSaving} className="flex min-w-0 flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={`paid-date-${invoiceId}`}>
             Payment date
             <Input id={`paid-date-${invoiceId}`} type="date" required value={paidDate ?? today} max={today} aria-describedby={`payment-calendar-${invoiceId}`} onFocus={refreshToday} onChange={(event) => setPaidDate(event.target.value)} />
           </label>
-          <Button type="submit" size="sm" disabled={isSaving || !workspaceCalendar}>{isSaving ? spinner : "Mark paid"}</Button>
-          <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => setMode("idle")}>Cancel</Button>
-        </form>
+          <Button type="submit" size="sm" disabled={!workspaceCalendar}>{isSaving ? spinner : "Mark paid"}</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setMode("idle")}>Cancel</Button>
+        </fieldset></form>
       ) : null}
 
       {canMove && mode === "rejected" ? (
         <form
-          className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (!reason.trim()) return setError("Enter the reason the funder gave.");
             void send({ status: "rejected", rejectionReason: reason.trim() }, "Marked rejected.");
           }}
-        >
+        ><fieldset disabled={isSaving} className="flex min-w-0 flex-col gap-2">
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={`reject-reason-${invoiceId}`}>
             Reason the funder gave (required)
             <Textarea id={`reject-reason-${invoiceId}`} rows={2} maxLength={2000} required value={reason} onChange={(event) => setReason(event.target.value)} />
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" variant="destructive" disabled={isSaving}>{isSaving ? spinner : "Mark rejected"}</Button>
-            <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => setMode("idle")}>Cancel</Button>
+            <Button type="submit" size="sm" variant="destructive">{isSaving ? spinner : "Mark rejected"}</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setMode("idle")}>Cancel</Button>
           </div>
-        </form>
+        </fieldset></form>
       ) : null}
 
       {canMove && mode === "overCeiling" && pendingMove ? (
         <form
-          className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (!overCeilingNote.trim()) return setError("Enter why this request is claimed above the award.");
             void send({ ...pendingMove.body, overCeilingNote: overCeilingNote.trim() }, pendingMove.done);
           }}
-        >
+        ><fieldset disabled={isSaving} className="flex min-w-0 flex-col gap-2">
           <p role="alert" className="text-xs text-foreground">{pendingMove.why}</p>
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={`over-ceiling-note-${invoiceId}`}>
             Why claim above the award (required). This explanation appears on the worksheet.
             <Textarea id={`over-ceiling-note-${invoiceId}`} rows={2} maxLength={2000} required value={overCeilingNote} onChange={(event) => setOverCeilingNote(event.target.value)} />
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" disabled={isSaving}>{isSaving ? spinner : "Save with note"}</Button>
-            <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => { setPendingMove(null); setMode("idle"); }}>Cancel</Button>
+            <Button type="submit" size="sm">{isSaving ? spinner : "Save with note"}</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setPendingMove(null); setMode("idle"); }}>Cancel</Button>
           </div>
-        </form>
+        </fieldset></form>
       ) : null}
 
       {nextStatus === "paid" ? (

@@ -43,6 +43,7 @@ describe("dashboard layout contracts", () => {
   const cartographic = read("src/app/cartographic.css");
   const globals = read("src/app/globals.css");
   const header = read("src/components/cartographic/cartographic-header.tsx");
+  const switcher = read("src/components/workspaces/workspace-switcher.tsx");
   const dashboard = read("src/app/(app)/dashboard/page.tsx");
 
   it.each([".dashboard-needs-title", ".dashboard-rail-title", ".module-record-title"])(
@@ -58,15 +59,15 @@ describe("dashboard layout contracts", () => {
     // The name's track is not flexible and search's is, so the browser grows
     // the name to its full length before search takes the rest.
     expect(ruleBody(cartographic, ".op-cart-hdr")).toMatch(
-      /grid-template-columns:\s*fit-content\(22rem\)\s+minmax\(44px,\s*1fr\)\s+auto/
+      /grid-template-columns:\s*minmax\(0,\s*max-content\)\s+minmax\(44px,\s*1fr\)\s+auto/
     );
     // Two columns are the phone's one row. No width in between may divide the
     // header another way: that cut the name shorter at 1024 and 1199 than at 768.
     const columns = [...cartographic.matchAll(/\.op-cart-hdr \{([^}]*)\}/g)].flatMap(([, body]) => /grid-template-columns:\s*([^;]+)/.exec(body)?.[1] ?? []);
-    expect(columns).toEqual(["fit-content(22rem) minmax(44px, 1fr) auto", "minmax(0, 1fr) auto"]);
-    expect(ruleBody(cartographic, ".op-cart-hdr > .op-cart-pill:first-child")).toMatch(
-      /max-width:\s*22rem/
-    );
+    expect(columns).toEqual(["minmax(0, max-content) minmax(44px, 1fr) auto", "minmax(0, 1fr) auto"]);
+    // Neither the card nor the switcher may stop the name short of its track.
+    expect(ruleBody(cartographic, ".op-cart-hdr > .op-cart-pill:first-child")).not.toMatch(/max-width/);
+    expect(switcher).toContain('<span className="min-w-0 truncate">{currentWorkspaceName}</span>');
 
     const workspace = header.indexOf('<div className="op-cart-pill">');
     const search = header.indexOf('className="op-cart-pill op-cart-search"');

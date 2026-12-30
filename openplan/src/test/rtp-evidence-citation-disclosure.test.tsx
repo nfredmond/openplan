@@ -441,6 +441,18 @@ describe("public plan page — a failed read is disclosed, never rendered as abs
     expect(screen.getByText("Committed funding").parentElement).toHaveTextContent("$1,200.55 across 1 award");
   });
 
+  it.each([[50, "$50"], [100, "$0"]] as const)("shows the commitment after a $%i release on the public plan", async (release, net) => {
+    const links = tableData.project_rtp_cycle_links as Array<{ projects: { id: string } }>;
+    tableData.funding_awards = [{ project_id: links[0].projects.id, title: "State grant", awarded_amount: 100,
+      spending_status: "fully_spent", closure_basis: "reconciled_with_balance", closure_released_amount: release }];
+    render(await PublicRtpWhyPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) }));
+    const fields = selectCalls.funding_awards[0].split(",").map(field => field.trim());
+    expect(fields).toEqual(expect.arrayContaining(["awarded_amount", "spending_status", "closure_basis", "closure_released_amount"]));
+    const line = screen.getByText("Committed funding").parentElement;
+    expect(line).toHaveTextContent(`Committed funding: ${net} ($${release}.00 released at closeout)`);
+    expect(line).toHaveTextContent("$100 in recorded award limits before releases");
+  });
+
   it("does not tell the public that a rescinded award is committed", async () => {
     const links = tableData.project_rtp_cycle_links as Array<{ projects: { id: string } }>;
     const terms = { project_id: links[0].projects.id, currency_code: "USD", current_handoff_revision_id: "rev", latest_handoff_revision_id: "rev" };

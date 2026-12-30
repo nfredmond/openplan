@@ -7,7 +7,7 @@ import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zo
 import { RtpBoardPacketsUpdate } from "@/components/rtp/rtp-board-packets-update";
 import { RtpRegistryPacketRowAction } from "@/components/rtp/rtp-registry-packet-row-action";
 import {
-  formatRtpCycleStatusLabel,
+  recordedPlanStage,
   formatRtpDate,
   formatRtpReviewWindow,
   rtpCycleStatusTone,
@@ -216,7 +216,7 @@ export function RtpCycleRegistryTable({
                         selection={{
                           kind: "project",
                           title: cycle.title,
-                          kicker: `RTP · ${formatRtpCycleStatusLabel(cycle.status)}`,
+                          kicker: `RTP · ${recordedPlanStage(cycle.status)}`,
                           avatarChar: cycle.title[0],
                           meta: [
                             { label: "readiness", value: cycle.readiness.label },
@@ -226,7 +226,7 @@ export function RtpCycleRegistryTable({
                         {cycle.title}
                       </CartographicSelectionLink>
                     </h3>
-                    <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge>
+                    <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{recordedPlanStage(cycle.status)}</StatusBadge>
                     <StatusBadge tone={cycle.readiness.tone}>{cycle.readiness.label}</StatusBadge>
                     {/*
                       READ FROM A DOCUMENT — the label that tells a planner
@@ -306,7 +306,7 @@ export function RtpCycleRegistryTable({
                       </>
                     ) : (
                       // Amounts in different currencies or terms have no honest total.
-                      "Cannot be totaled. Check award currency and terms."
+                      "Amounts could not be worked out"
                     )}
                   </dd>
                 </div>

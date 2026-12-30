@@ -34,11 +34,7 @@ type RouteContext = { params: Promise<{ versionId: string }> };
 
 const paramsSchema = z.object({ versionId: z.string().uuid() });
 
-/**
- * The body is optional: no body finalizes. A body may only record a FAILURE,
- * and only from the fixed vocabulary — the sentence a planner reads is written
- * from that code, so a client cannot author the explanation of its own failure.
- */
+/** An empty body finalizes the upload. A failure must use a known reason code. */
 const finalizeSchema = z
   .object({
     failed: z.literal(true),
@@ -59,10 +55,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { membership } = await loadCurrentWorkspaceMembership(supabase, user.id);
+    const { membership, refusal } = await loadCurrentWorkspaceMembership(supabase, user.id);
     if (!membership || isReadOnlyWorkspaceRole(membership.role)) {
       return NextResponse.json(
-        { error: "Your role in this workspace can read map layers but not upload them." },
+        { error: refusal ?? "Your role in this workspace can read map layers but not upload them." },
         { status: 403 }
       );
     }

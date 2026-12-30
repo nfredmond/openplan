@@ -25,6 +25,11 @@
  * current policies for one workspace unstorable.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+export const THRESHOLD_MEASURES = ["relative_percent", "percentage_points"] as const;
+export type ThresholdMeasure = typeof THRESHOLD_MEASURES[number];
+
 export type TractDefinitionMethod = "service_area_average" | "fixed_threshold";
 
 export const TRACT_DEFINITION_METHODS: readonly TractDefinitionMethod[] = [
@@ -55,6 +60,8 @@ export interface TitleViPolicy {
    */
   disparateImpactThresholdPct: number | null;
   disproportionateBurdenThresholdPct: number | null;
+  disparateImpactMeasure?: ThresholdMeasure | null;
+  disproportionateBurdenMeasure?: ThresholdMeasure | null;
 
   /** Measurable against a GTFS feed. */
   standardPeakHeadwayMinutes: number | null;
@@ -74,6 +81,36 @@ export interface TitleViPolicy {
   supersededAt: string | null;
 }
 
+/**
+ * What each number's column holds: percentages to two decimals below 1,000,
+ * hours to one, whole minutes. The database refuses a larger number and rounds
+ * a finer one, so the form and the route both refuse it first.
+ */
+export const POLICY_NUMBERS = {
+  minorityThresholdPct: { label: "minority threshold", min: 0, max: 100, decimals: 2 },
+  lowIncomeThresholdPct: { label: "low-income threshold", min: 0, max: 100, decimals: 2 },
+  disparateImpactThresholdPct: { label: "disparate-impact threshold", min: 0, max: 999.99, decimals: 2 },
+  disproportionateBurdenThresholdPct: { label: "disproportionate-burden threshold", min: 0, max: 999.99, decimals: 2 },
+  standardPeakHeadwayMinutes: { label: "peak headway", min: 1, max: 1440, decimals: 0 },
+  standardOffpeakHeadwayMinutes: { label: "off-peak headway", min: 1, max: 1440, decimals: 0 },
+  standardSpanHours: { label: "span", min: 0.5, max: 24, decimals: 1 },
+  standardOnTimePerformancePct: { label: "on-time performance", min: 0, max: 100, decimals: 2 },
+} as const;
+
+/** Why a number cannot be recorded, or null when it can. A gap in percentage points cannot pass 100. */
+export function policyNumberProblem(
+  field: keyof typeof POLICY_NUMBERS,
+  value: number,
+  measure?: string | null
+): string | null {
+  const { label, min, max: stored, decimals } = POLICY_NUMBERS[field];
+  const max = measure === "percentage_points" ? 100 : stored;
+  if (value >= min && value <= max && Number(value.toFixed(decimals)) === value) return null;
+  return decimals === 0
+    ? `The ${label} must be a whole number from ${min} to ${max.toLocaleString("en-US")}.`
+    : `The ${label} must be a number from ${min} to ${max}, with no more than ${decimals === 1 ? "one decimal" : "two decimals"}.`;
+}
+
 /** The database row shape, snake_case, as PostgREST returns it. */
 export interface TitleViPolicyRow {
   id: string;
@@ -88,6 +125,8 @@ export interface TitleViPolicyRow {
   low_income_threshold_pct: number | string | null;
   disparate_impact_threshold_pct: number | string | null;
   disproportionate_burden_threshold_pct: number | string | null;
+  disparate_impact_measure?: ThresholdMeasure | null;
+  disproportionate_burden_measure?: ThresholdMeasure | null;
   standard_peak_headway_minutes: number | null;
   standard_offpeak_headway_minutes: number | null;
   standard_span_hours: number | string | null;
@@ -109,7 +148,7 @@ export interface TitleViPolicyRow {
  * `public-engagement-page.test.tsx`, "asks the database for the columns it
  * renders". Every reader of `title_vi_policies` uses this.
  */
-export const TITLE_VI_POLICY_COLUMNS = [
+export const LEGACY_POLICY_COLUMNS = [
   "id",
   "workspace_id",
   "adopted_on",
@@ -132,6 +171,17 @@ export const TITLE_VI_POLICY_COLUMNS = [
   "policy_vehicle_assignment_note",
   "superseded_at",
 ].join(", ");
+export const TITLE_VI_POLICY_COLUMNS = LEGACY_POLICY_COLUMNS + ", disparate_impact_measure, disproportionate_burden_measure";
+
+/** Retry only when these two columns are absent. Never downgrade a permissions or network error. */
+export async function readCurrentPolicy(client: Pick<SupabaseClient, "from">, workspaceId: string) {
+  const read = (columns: string) => client.from("title_vi_policies").select(columns)
+    .eq("workspace_id", workspaceId).is("superseded_at", null).maybeSingle();
+  const result = await read(TITLE_VI_POLICY_COLUMNS);
+  const legacy = !!result.error && ["42703", "PGRST204"].includes(result.error.code)
+    && /disparate_impact_measure|disproportionate_burden_measure/.test(result.error.message);
+  return { result: legacy ? await read(LEGACY_POLICY_COLUMNS) : result, legacy };
+}
 
 /**
  * NUMERIC comes back from PostgREST as a STRING, not a number.
@@ -178,6 +228,8 @@ export function toTitleViPolicy(row: TitleViPolicyRow): TitleViPolicy {
     lowIncomeThresholdPct: numeric(row.low_income_threshold_pct),
     disparateImpactThresholdPct: numeric(row.disparate_impact_threshold_pct),
     disproportionateBurdenThresholdPct: numeric(row.disproportionate_burden_threshold_pct),
+    disparateImpactMeasure: row.disparate_impact_measure ?? null,
+    disproportionateBurdenMeasure: row.disproportionate_burden_measure ?? null,
     standardPeakHeadwayMinutes: row.standard_peak_headway_minutes,
     standardOffpeakHeadwayMinutes: row.standard_offpeak_headway_minutes,
     standardSpanHours: numeric(row.standard_span_hours),
@@ -204,7 +256,7 @@ export function titleViPolicyGaps(policy: TitleViPolicy | null): string[] {
     ];
   }
 
-  const gaps: string[] = [];
+  const gaps: string[] = thresholdMeasureNotes(policy);
   if (policy.minorityDefinitionMethod === "fixed_threshold" && policy.minorityThresholdPct === null) {
     gaps.push("A fixed minority threshold is selected but no percentage is recorded.");
   }
@@ -224,4 +276,15 @@ export function titleViPolicyGaps(policy: TitleViPolicy | null): string[] {
     );
   }
   return gaps;
+}
+
+export function thresholdMeasureNotes(policy: TitleViPolicy): string[] {
+  const notes: string[] = [];
+  if (policy.disparateImpactThresholdPct !== null && !policy.disparateImpactMeasure) {
+    notes.push("Confirm the disparate-impact measure in the adopted policy. This comparison uses relative percent because the record omits the measure.");
+  }
+  if (policy.disproportionateBurdenThresholdPct !== null && !policy.disproportionateBurdenMeasure) {
+    notes.push("Confirm the disproportionate-burden measure in the adopted policy. This comparison uses relative percent because the record omits the measure.");
+  }
+  return notes;
 }

@@ -196,6 +196,20 @@ describe("the cutoff of a period not saved yet", () => {
     expect((await saved(save)).sourceCutoff).toBe("2026-10-05T18:31:00.000Z");
   });
 
+  it("refuses a preview with the end before the start",()=>{
+    open({periods:[],revisions:[PROGRAM]});
+    start();
+    type("Period end","2026-06-30");
+    const preview=screen.getByRole("button",{name:"Preview current budget position"});
+    expect(preview).toBeDisabled();
+    expect(preview.nextElementSibling).toHaveTextContent("The end date cannot be before the start date.");
+    fireEvent.click(preview);
+    expect(document.querySelector("#budget-position")).not.toHaveTextContent("Cost$");
+    type("Period end","2026-12-31");
+    expect(preview).toBeEnabled();
+    expect(screen.queryByText("The end date cannot be before the start date.")).toBeNull();
+  });
+
   it("says a preview covers entries through the time they were read, not the time it was pressed", () => {
     vi.useFakeTimers({ now: new Date("2026-10-05T18:00:00Z"), toFake: ["Date"] });
     const through = () => screen.getByText(/^Version 1\. Entries saved through/).textContent;
@@ -204,14 +218,14 @@ describe("the cutoff of a period not saved yet", () => {
     start();
     vi.setSystemTime(new Date("2026-10-05T18:40:00Z"));
     click("Preview current budget position");
-    expect(through()).toContain("at 12:00 (");
+    expect(through()).toContain("12:00 PM MDT");
     // A time someone set after the read is no better known.
     type(CUTOFF_BOX, "2026-10-05T12:30");
     click("Preview current budget position");
-    expect(through()).toContain("at 12:00 (");
+    expect(through()).toContain("12:00 PM MDT");
     type(CUTOFF_BOX, "2026-10-05T11:30");
     click("Preview current budget position");
-    expect(through()).toContain("at 11:30 (");
+    expect(through()).toContain("11:30 AM MDT");
     click("Include entries saved until now");
     click("Preview current budget position");
 
@@ -219,7 +233,7 @@ describe("the cutoff of a period not saved yet", () => {
     save.reload({ cutoff: "2026-10-05T18:40:00.000Z", actuals: [...actuals, cost(2, 1, "2026-10-05T18:20:00Z")] });
     expect(screen.getByText("1 entry was saved or changed after this time. That is left out.")).toBeInTheDocument();
     click("Preview current budget position");
-    expect(through()).toContain("at 12:40 (");
+    expect(through()).toContain("12:40 PM MDT");
     expect(document.querySelector("#budget-position")).toHaveTextContent("Cost$200.00");
   });
 
@@ -232,14 +246,22 @@ describe("the cutoff of a period not saved yet", () => {
     start();
     click("Preview current budget position");
     expect(money()).toContain("Cost$100.00");
+    // The figures are far below the button, so it goes to them, and again when they are already shown.
+    const figures = () => screen.getByRole("heading", { name: "Budget position" });
+    expect(figures()).toHaveFocus();
+    screen.getByLabelText(CUTOFF_BOX).focus();
+    click("Preview current budget position");
+    expect(figures()).toHaveFocus();
     expect(money()).not.toContain("after this time");
 
     type(CUTOFF_BOX, "2026-10-01T18:00");
+    expect(money()).not.toContain("Cost$");
     click("Preview current budget position");
     // Entry 2 is new and entry 1 changed. Entry 3 is dated after the period, so no cutoff would include it.
     expect(screen.getByText("2 entries were saved or changed after this time. Those are left out.")).toBeInTheDocument();
 
     click("Include entries saved until now");
+    expect(money()).not.toContain("Cost$");
     expect(screen.getByLabelText(CUTOFF_BOX)).toHaveValue("");
     click("Preview current budget position");
     expect(money()).not.toContain("after this time");

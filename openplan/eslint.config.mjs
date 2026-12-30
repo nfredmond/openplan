@@ -11,6 +11,11 @@ const eslintConfig = defineConfig([
         "warn",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
       ],
+      // React may redraw between this handler and onChange, which puts the old value back over what was typed.
+      "no-restricted-syntax": ["error", {
+        selector: ":matches(JSXAttribute[name.name='onInputCapture'], Property[key.name='onInputCapture'])",
+        message: "Use onChangeCapture. onInputCapture can lose what was just typed.",
+      }],
     },
   },
   {

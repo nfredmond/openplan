@@ -475,7 +475,7 @@ describe("PATCH /api/projects/[projectId]/rtp-links — the programmed cost", ()
     const body = await response.json();
 
     expect(response.status).toBe(400);
-    expect(body.error).toBe("Horizon band not found in this RTP cycle");
+    expect(body.error).toBe("Planning period not found in this plan");
     // Nothing at all is saved — not the band, and not the cost that came with it.
     expect(linkUpdateHappened()).toBe(false);
     expect(mockAudit.warn).toHaveBeenCalledWith(
@@ -497,7 +497,7 @@ describe("PATCH /api/projects/[projectId]/rtp-links — the programmed cost", ()
     const body = await response.json();
 
     expect(response.status).toBe(400);
-    expect(body.error).toBe("Horizon band not found in this RTP cycle");
+    expect(body.error).toBe("Planning period not found in this plan");
     expect(linkUpdateHappened()).toBe(false);
   });
 
@@ -515,7 +515,7 @@ describe("PATCH /api/projects/[projectId]/rtp-links — the programmed cost", ()
 
     expect(response.status).toBe(503);
     expect(body.error).toBe("RTP financial schema is not available yet");
-    expect(body.error).not.toBe("Horizon band not found in this RTP cycle");
+    expect(body.error).not.toBe("Planning period not found in this plan");
     expect(linkUpdateHappened()).toBe(false);
   });
 
@@ -657,7 +657,7 @@ describe("POST /api/projects/[projectId]/rtp-links — the programmed cost at cr
     const body = await response.json();
 
     expect(response.status).toBe(400);
-    expect(body.error).toBe("Horizon band not found in this RTP cycle");
+    expect(body.error).toBe("Planning period not found in this plan");
     // The band is checked against the cycle THIS link is being created in.
     expect(mockAudit.warn).toHaveBeenCalledWith(
       "horizon_band_rejected",
@@ -999,7 +999,7 @@ describe("project RTP links — accepting a transcription", () => {
 
     expect(typed.status).toBe(400);
     expect(transcribed.status).toBe(400);
-    expect((await transcribed.json()).error).toBe("Horizon band not found in this RTP cycle");
+    expect((await transcribed.json()).error).toBe("Planning period not found in this plan");
     expect(linkInsertPayload()).toBeUndefined();
     // The band refusal comes first, so the passage is never even looked up —
     // and it is certainly never marked accepted.

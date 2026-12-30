@@ -1,4 +1,4 @@
-import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { enteredDayOrTime, formatWorkspaceRecordTime, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { inWords } from "@/lib/text/words";
 import Link from "next/link";
 import { Link2, ShieldCheck } from "lucide-react";
@@ -94,6 +94,8 @@ export function ReportProvenanceAudit({
   const aerialEvidenceDisplayState = describeReportAerialEvidenceDisplayState(
     aerialEvidenceSourceContext
   );
+  const matchedComparison = driftItems.find((item) => item.key === "guided_comparison" && item.status === "unchanged");
+  const changes = driftItems.filter((item) => item.status !== "unchanged");
   const shouldShowAerialEvidenceState = Boolean(
     sourceContext || engagementCampaign || aerialEvidenceSourceContext
   );
@@ -421,11 +423,12 @@ export function ReportProvenanceAudit({
               Changes since generation
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Compact live-vs-snapshot checks for the latest artifact source context.
+              {driftItems.length - changes.length} unchanged
+              {matchedComparison ? `. ${matchedComparison.detail}` : null}
             </p>
           </div>
           <div className="grid gap-2">
-            {driftItems.map((item) => {
+            {changes.map((item) => {
               const driftAction = driftActionByKey[item.key] ?? null;
 
               return (
@@ -517,12 +520,12 @@ export function ReportProvenanceAudit({
             </div>
             <div className="rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3">
               <p className="text-label font-semibold text-muted-foreground">
-                Gate on hold
+                Awaiting sign-off
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
                 {stageGateSnapshot.blockedGate
                   ? stageGateSnapshot.blockedGate.name
-                  : "No gate on hold"}
+                  : "None"}
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 {stageGateSnapshot.blockedGate
@@ -595,7 +598,7 @@ export function ReportProvenanceAudit({
                   {item.value.latestTitle
                     ? `Latest: ${item.value.latestTitle}${
                         item.value.latestAt
-                          ? ` · ${formatWorkspaceRecordTime(item.value.latestAt, calendar)}`
+                          ? ` · ${formatWorkspaceRecordTime(item.key === "decisions" ? enteredDayOrTime(item.value.latestAt, calendar?.timeZone ?? UTC_TIME_ZONE) : item.value.latestAt, calendar)}`
                           : ""
                       }`
                     : "None attached when this file was generated."}

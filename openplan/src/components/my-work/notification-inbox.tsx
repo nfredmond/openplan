@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { useWorkspaceSwitchWarning } from "@/components/workspaces/workspace-switcher";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { WorkNotificationInbox } from "@/lib/notifications/work";
@@ -11,6 +12,7 @@ import type { CronFreshness } from "@/lib/notifications/cron-heartbeat";
 import { workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { chooseWorkspace } from "@/lib/workspaces/page-workspace";
 
 /**
  * THE REMINDER PANEL — what the daily check told you, and when.
@@ -47,24 +49,32 @@ export type NotificationInboxProps = {
 };
 
 export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays = 7 }: NotificationInboxProps) {
+  const { canSwitch, confirmDialog } = useWorkspaceSwitchWarning();
   const router = useRouter();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [afterRead, setAfterRead] = useState<{ id: string; index: number } | null>(null);
+  const restore = useRef(false);
+  useEffect(() => {
+    if (!restore.current || !afterRead || !inbox.ok || inbox.rows.some(row => row.id === afterRead.id)) return;
+    restore.current = false;
+    const buttons = list.current?.querySelectorAll<HTMLButtonElement>("[data-mark-read]");
+    (buttons?.[Math.min(afterRead.index, buttons.length - 1)] ?? heading.current)?.focus();
+  }, [inbox, afterRead]);
+
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
-  async function openOpportunity(opportunity: { id: string; workspaceId: string }, key: string) {
+  async function openRecord(workspaceId: string, href: string, key: string) {
+    if (!(await canSwitch())) return;
     setBusy(key);
     setFailure(null);
     try {
-      const response = await fetch("/api/workspaces/active", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId: opportunity.workspaceId }),
-      });
-      if (!response.ok) throw new Error("The opportunity's workspace could not be opened. Reload and try again.");
-      router.push(`/grants?focusOpportunityId=${encodeURIComponent(opportunity.id)}#funding-opportunity-${encodeURIComponent(opportunity.id)}`);
+      await chooseWorkspace(workspaceId);
+      router.push(href);
       router.refresh();
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : "The opportunity could not be opened.");
+    } catch {
+      setFailure("The workspace could not be opened. Reload and try again.");
     } finally {
       setBusy(null);
     }
@@ -89,6 +99,11 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
             "That reminder could not be marked read. It is still in your list, which is the honest state."
         );
         return;
+      }
+      if (inbox.ok) {
+        const index = inbox.rows.findIndex(row => row.id === key);
+        restore.current = true;
+        setAfterRead({ id: index < 0 ? inbox.rows[0].id : key, index: Math.max(0, index) });
       }
       router.refresh();
     } catch {
@@ -147,10 +162,12 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
     // — that is the one state where an empty panel is honest. A sweep that has
     // never run, or has gone quiet, must say so rather than imply "nothing is
     // due"; both keyed on the recorded heartbeat, never on a secret's presence.
-    if (sweepFreshness === "healthy") return null;
+    if (sweepFreshness === "healthy") return afterRead ? (
+      <h2 ref={heading} tabIndex={-1} className="module-section-title">Reminders (0)</h2>
+    ) : null;
     return (
       <article className="module-section-surface">
-        <h2 className="module-section-title">Reminders</h2>
+        <h2 ref={heading} tabIndex={-1} className="module-section-title">Reminders</h2>
         {/* What is off and who can turn it on, in the planner's sentence. The
             schedule to add is the operator's business and stays folded away. */}
         <div className="module-note">
@@ -177,8 +194,9 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
 
   return (
     <article className="module-section-surface">
+      {confirmDialog}
       <div className="module-section-header">
-        <h2 className="module-section-title">
+        <h2 ref={heading} tabIndex={-1} className="module-section-title">
           Reminders ({inbox.rows.length}
           {inbox.truncated ? "+" : ""})
         </h2>
@@ -214,7 +232,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
         </p>
       ) : null}
       {[...utcNotices].map((notice) => (notice ? <p key={notice} className="module-note">{notice}</p> : null))}
-      <div className="module-record-list">
+      <div ref={list} className="module-record-list">
         {inbox.rows.map((row) => (
           <div key={row.id} className="module-record-row">
             <div className="module-record-main">
@@ -231,10 +249,15 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
               <p className="module-record-summary">{row.body}</p>
             </div>
             <div className="module-record-actions">
-              {row.opportunity ? (
+              {row.opportunity || row.record ? (
                 <Button type="button" variant="outline" size="sm" disabled={busy !== null}
-                  onClick={() => openOpportunity(row.opportunity!, row.id)}>
-                  Open opportunity
+                  onClick={() => {
+                    if (row.record) return openRecord(row.record.workspaceId, row.record.href, row.id);
+                    if (!row.opportunity) return;
+                    const id = encodeURIComponent(row.opportunity.id);
+                    return openRecord(row.opportunity.workspaceId, `/grants?focusOpportunityId=${id}#funding-opportunity-${id}`, row.id);
+                  }}>
+                  Open {row.record?.label ?? "opportunity"}
                 </Button>
               ) : null}
               <Button
@@ -242,6 +265,8 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
                 variant="ghost"
                 size="sm"
                 disabled={busy !== null}
+                aria-label={`Mark read for ${row.title}, ${REMINDER_KIND_LABELS[row.kind] ?? "Reminder"}`}
+                data-mark-read
                 onClick={() => markRead({ notificationId: row.id }, row.id)}
               >
                 {busy === row.id ? "Marking…" : "Mark read"}

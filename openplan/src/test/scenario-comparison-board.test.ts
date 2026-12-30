@@ -1,3 +1,4 @@
+import { area } from "./fixtures/comparison-area";
 import { buildModelRunResultSummary } from "@/lib/models/run-launch";
 import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
@@ -20,6 +21,21 @@ const osmTransit = () => ({ source: "osm-overpass", observed: true, method: OSM_
 const gtfsTransit = () => ({ source: "gtfs-feed", observed: true, method: gtfsServiceLevelMethod(true) });
 
 describe("buildScenarioComparisonBoard", () => {
+  it("matches rotated and reversed rings, but never infers an area from the title", () => {
+    const entry = (id: string, corridor_geojson: unknown) => ({
+      id, entry_type: id, label: id, attached_run_id: id,
+      attachedRun: { id, title: "Main", corridor_geojson, metrics: { equityScore: 50 } },
+    });
+    const [same, missing] = buildScenarioComparisonBoard({
+      scenarioSetId: "set", baselineEntry: entry("baseline", area),
+      alternativeEntries: [entry("alt", { type: "MultiPolygon", coordinates: [[[[1, 0], [0, 0], [1, 1], [1, 0]]]] }),
+        entry("unknown", null)],
+    });
+    expect(same.comparedMetricCount).toBe(1);
+    expect(missing.comparedMetricCount).toBe(0);
+    expect(missing.notComparedReason).toMatch(/^Cannot tell/);
+  });
+
   it("builds comparison cards for alternatives with distinct attached runs", () => {
     const cards = buildScenarioComparisonBoard({
       scenarioSetId: "11111111-1111-1111-1111-111111111111",
@@ -30,6 +46,7 @@ describe("buildScenarioComparisonBoard", () => {
         assumptions_json: { horizonYear: 2045, network_source: "County public network" },
         attached_run_id: "run-baseline",
         attachedRun: {
+          corridor_geojson: area,
           id: "run-baseline",
           title: "Baseline run",
           metrics: {
@@ -53,6 +70,7 @@ describe("buildScenarioComparisonBoard", () => {
           },
           attached_run_id: "run-alt",
           attachedRun: {
+            corridor_geojson: area,
             id: "run-alt",
             title: "Alt run",
             metrics: {
@@ -70,6 +88,7 @@ describe("buildScenarioComparisonBoard", () => {
           label: "Bad comparison",
           attached_run_id: "run-baseline",
           attachedRun: {
+            corridor_geojson: area,
             id: "run-baseline",
             title: "Baseline reused",
             metrics: {
@@ -115,6 +134,7 @@ describe("buildScenarioComparisonBoard", () => {
         },
         attached_run_id: "run-baseline",
         attachedRun: {
+          corridor_geojson: area,
           id: "run-baseline",
           title: "Existing conditions run",
           metrics: {
@@ -138,6 +158,7 @@ describe("buildScenarioComparisonBoard", () => {
           },
           attached_run_id: "run-alt",
           attachedRun: {
+            corridor_geojson: area,
             id: "run-alt",
             title: "Protected bike run",
             metrics: {
@@ -192,6 +213,7 @@ describe("buildScenarioComparisonBoard", () => {
         assumptions_json: { horizonYear: 2045 },
         attached_run_id: "run-baseline",
         attachedRun: {
+          corridor_geojson: area,
           id: "run-baseline",
           title: "Baseline run",
           metrics: { overallScore: 50, accessibilityScore: 45, sourceSnapshots: { crashes, transit: osmTransit() } },
@@ -207,6 +229,7 @@ describe("buildScenarioComparisonBoard", () => {
           attachedRun: null,
           attached_model_run_id: "model-run-1",
           attachedModelRun: {
+            corridor_geojson: area,
             id: "model-run-1",
             run_title: "Fast screening run",
             engine_key: "aequilibrae",
@@ -244,6 +267,7 @@ describe("buildScenarioComparisonBoard", () => {
       label: "Baseline",
       attached_run_id: "run-baseline",
       attachedRun: {
+        corridor_geojson: area,
         id: "run-baseline",
         title: "Baseline run",
         metrics: { overallScore: 50 },
@@ -259,9 +283,10 @@ describe("buildScenarioComparisonBoard", () => {
           entry_type: "alternative",
           label: "Both attachments resolved",
           attached_run_id: "run-alt",
-          attachedRun: { id: "run-alt", title: "Legacy alt run", metrics: { overallScore: 58 } },
+          attachedRun: { corridor_geojson: area, id: "run-alt", title: "Legacy alt run", metrics: { overallScore: 58 } },
           attached_model_run_id: "model-run-1",
           attachedModelRun: {
+            corridor_geojson: area,
             id: "model-run-1",
             run_title: "Model alt run",
             engine_key: "deterministic_corridor_v1",
@@ -284,9 +309,10 @@ describe("buildScenarioComparisonBoard", () => {
           entry_type: "alternative",
           label: "Model run without comparable KPIs",
           attached_run_id: "run-alt",
-          attachedRun: { id: "run-alt", title: "Legacy alt run", metrics: { overallScore: 58 } },
+          attachedRun: { corridor_geojson: area, id: "run-alt", title: "Legacy alt run", metrics: { overallScore: 58 } },
           attached_model_run_id: "model-run-2",
           attachedModelRun: {
+            corridor_geojson: area,
             id: "model-run-2",
             run_title: "Sketch run",
             engine_key: "sketch_abm",
@@ -329,6 +355,7 @@ describe("buildScenarioComparisonBoard", () => {
               attachedRun: null,
               attached_model_run_id: "model-baseline",
               attachedModelRun: {
+                corridor_geojson: area,
                 id: "model-baseline",
                 run_title: "Baseline model run",
                 engine_key: "deterministic_corridor_v1",
@@ -338,7 +365,7 @@ describe("buildScenarioComparisonBoard", () => {
             }
           : {
               attached_run_id: "run-baseline",
-              attachedRun: { id: "run-baseline", title: "Baseline run", metrics: baselineMetrics },
+              attachedRun: { corridor_geojson: area, id: "run-baseline", title: "Baseline run", metrics: baselineMetrics },
             }),
       },
       alternativeEntries: [
@@ -352,6 +379,7 @@ describe("buildScenarioComparisonBoard", () => {
                 attachedRun: null,
                 attached_model_run_id: "model-alt",
                 attachedModelRun: {
+                  corridor_geojson: area,
                   id: "model-alt",
                   run_title: "Alt model run",
                   engine_key: "deterministic_corridor_v1",
@@ -361,7 +389,7 @@ describe("buildScenarioComparisonBoard", () => {
               }
             : {
                 attached_run_id: "run-alt",
-                attachedRun: { id: "run-alt", title: "Alt run", metrics: candidate.runMetrics! },
+                attachedRun: { corridor_geojson: area, id: "run-alt", title: "Alt run", metrics: candidate.runMetrics! },
               }),
         },
       ],
@@ -388,7 +416,7 @@ describe("buildScenarioComparisonBoard", () => {
   it("carries which crashes could be fatal through a model summary", () => {
     const metrics = { totalFatalCrashes: 4, safetyScore: 57, sourceSnapshots: { crashes: { ...crashes, unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 0 } } };
     const card = boardFor(metrics, { modelRunSummary: buildModelRunResultSummary({ runId: "candidate", metrics }) });
-    expect(card.sourceContext.caveatSummary).toContain("Safety score not compared. Both runs: 6 crashes have no severity.");
+    expect(card.sourceContext.caveatSummary).toContain("Both runs: 6 crashes have no severity.");
   });
 
   it("REFUSES a corridor's census figures against a whole county's, direct or through a model summary", () => {
@@ -551,7 +579,7 @@ describe("buildScenarioComparisonBoard", () => {
       { accessibilityScore: 45, safetyScore: 50, sourceSnapshots: { crashes, transit: osmTransit() } },
       { runMetrics: { accessibilityScore: 58, safetyScore: 50, sourceSnapshots: { crashes: otherYears, transit: gtfsTransit() } } }
     ).notComparedReason;
-    expect(twoReasons).toMatch(/^Measured differently: .* The runs cover different crash years\.$/);
+    expect(twoReasons).toMatch(/^The runs cover different crash years\. Measured differently: /);
     expect(twoReasons?.match(/Measured differently/g)).toHaveLength(1);
 
     const measuredTheSame = { sourceSnapshots: { crashes, transit: osmTransit() } };

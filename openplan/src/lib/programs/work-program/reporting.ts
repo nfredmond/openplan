@@ -1,3 +1,4 @@
+import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { z } from "zod";
 import { addDays } from "@/lib/dashboard/coming-up";
 import { date, endsAfterStart, workProgramDraftSchema, type WorkProgramDraft } from "./schema";
@@ -6,20 +7,30 @@ import { reconcileStructuredWorkProgram } from "./reconciliation";
 const uuid = z.string().uuid();
 const optionalId = uuid.nullable().default(null);
 const note = z.string().trim().max(12000);
-export const decimal = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, "Enter a number such as 1250 or 1250.50, with no commas or currency sign.");
+export const quantity = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, "Enter a number such as 1250 or 1250.50.");
+export const decimal = z.string().transform((raw,ctx) => {
+ const result = readTypedDecimal(raw, "amount", "unitRate");
+ const value = result.ok ? result.value : null;
+ if (!value || value.split(".")[0].length > 12 || (value.split(".")[1]?.length ?? 0) > 2) {
+  const message = !value ? "Enter a number such as $1,250.50." : value.split(".")[0].length > 12 ? "Use at most 12 digits before the decimal." : "Use at most two decimals.";
+  ctx.addIssue({code:"custom",message});
+  return z.NEVER;
+ }
+ return value;
+});
 export const allocationSchema = z.object({ elementId: uuid, taskId: optionalId, deliverableId: optionalId, share: z.number().int().positive().max(10000) }).strict();
 export const actualCommandSchema = z.object({
  requestId: uuid, entryId: uuid, expectedVersion: z.number().int().nonnegative(), revisionId: uuid,
  kind: z.enum(["labor", "expense", "opening", "commitment", "billed", "payment"]), status: z.enum(["draft", "approved", "excluded"]),
  entryDate: date, sourceKey: note.min(1).max(500), sourceReference: note.min(1), description: note.min(1),
  staffId: optionalId, projectId: optionalId, contractId: optionalId, timeEntryId: optionalId, spendEntryId: optionalId,
- hours: decimal.nullable(), amount: decimal.nullable(), basis: z.enum(["recorded", "cost_rate", "unvalued"]), rateId: optionalId,
+ hours: quantity.nullable(), amount: decimal.nullable(), basis: z.enum(["recorded", "cost_rate", "unvalued"]), rateId: optionalId,
  billable: z.boolean().default(false), allocations: z.array(allocationSchema).max(100),
  openingStart: date.nullable().default(null), openingEnd: date.nullable().default(null), correctionNote: note.default(""), openingBasis: note.default(""), reconciliationNote: note.default(""),
  linkedRecordReference: note.default(""),
 }).strict();
 export type ActualCommand = z.infer<typeof actualCommandSchema>;
-export const progressSchema = z.object({ elementId: uuid, taskId: optionalId, asOf: date, completed: note, outstanding: note, issues: note, remainingHours: decimal.nullable(), remainingCost: decimal.nullable(), estimateBasis: note }).strict();
+export const progressSchema = z.object({ elementId: uuid, taskId: optionalId, asOf: date, completed: note, outstanding: note, issues: note, remainingHours: quantity.nullable(), remainingCost: decimal.nullable(), estimateBasis: note }).strict();
 export type PeriodProgress = z.infer<typeof progressSchema>;
 const commandBase = { requestId: uuid, periodId: uuid, expectedVersion: z.number().int().nonnegative() };
 export const managementCommandSchema = z.discriminatedUnion("kind", [

@@ -713,7 +713,53 @@ describe("counting the work that has actually been done", () => {
     expect(resolveAnalysisSequence(facts).find((step) => step.id === "network")?.state).toBe("next");
   });
 
-  it("accepts the explicit managed worker basis without pretending a snapshot is loaded", async () => {
+  it("counts only active versions with evidence of a road import", async () => {
+    const tables = withCountyRuns([]);
+    const imported = { status: "active", file_hash: HASH, manifest_json: { links_file: "links.geojson" } };
+    tables.network_package_versions = { rows: [
+      imported, { ...imported, status: "draft" }, { status: "active" }, { ...imported, manifest_json: {} },
+    ] };
+    const { facts, recorded } = await load(tables);
+    expect(recorded.selects.network_package_versions).toBe("status, file_hash, manifest_json");
+    expect(facts.networkCount).toBe(1);
+    expect(resolveAnalysisSequence(facts)[1].state).toBe("done");
+  });
+
+  it("requires evidence from a successful guided job, and keeps read failures unknown", async () => {
+    const tables = guidedTables();
+    const step = async () => resolveAnalysisSequence((await load(tables)).facts)[1];
+    tables.model_runs.rows = tables.model_runs.rows!.slice(0, 1);
+    expect((await step()).state).toBe("done");
+    tables.model_runs.rows[0].status = "running";
+    expect((await step()).state).not.toBe("done");
+    tables.model_runs.rows[0].status = "succeeded";
+    tables.model_runs.rows[0].engine_key = "deterministic_corridor_v1";
+    expect((await step()).state).not.toBe("done");
+    tables.model_runs.rows[0].engine_key = "aequilibrae";
+    tables.model_run_artifacts = { rows: [] };
+    expect((await step()).state).not.toBe("done");
+    tables.model_run_artifacts.error = { message: "read failed" };
+    expect((await step()).state).toBe("unknown");
+  });
+
+  it.each(["queued", "running", "failed"])("keeps a built network done when a newer run of the job is %s", async (status) => {
+    const tables = guidedTables();
+    const built = tables.model_runs.rows![0];
+    tables.model_runs.rows = [{ ...built, id: "run-newer", status }, built];
+    const { facts } = await load(tables);
+    expect(facts.aequilibraeRunCount).toBe(0);
+    expect(resolveAnalysisSequence(facts)[1]).toMatchObject({ state: "done", standing: "OpenPlan built the road network from OpenStreetMap." });
+  });
+
+  it("keeps a built network done after the scenario assumptions are edited", async () => {
+    const tables = guidedTables();
+    for (const entry of tables.scenario_entries.rows!) entry.assumptions_json = { horizonYear: 2050 };
+    const { facts } = await load(tables);
+    expect(facts.aequilibraeRunCount).toBe(0);
+    expect(resolveAnalysisSequence(facts)[1].state).toBe("done");
+  });
+
+  it("keeps a registered network pending until a run builds it", async () => {
     const tables = withCountyRuns([]);
     tables.network_package_versions = { rows: [] };
     tables.models = {
@@ -756,13 +802,13 @@ describe("counting the work that has actually been done", () => {
     expect(recorded.selects.models).toContain("config_json");
     expect(facts.networkCount).toBe(0);
     expect(facts.managedNetworkBasisCount).toBe(1);
-    expect(network?.state).toBe("done");
-    expect(network?.standing).toContain("exact snapshot and digest remain unavailable until launch succeeds");
+    expect(network).toMatchObject({ state: "waiting", waitingOn: null });
+    expect(network?.standing).toBe("Not built yet. OpenPlan builds the road network when the first run starts.");
   });
 
   it("does not accept a managed basis when either method lacks the exact comparison rule", async () => {
     const tables = withCountyRuns([]);
-    tables.network_package_versions = { rows: [{ id: "generic-version-that-must-not-rescue-guided" }] };
+    tables.network_package_versions = { rows: [{ status: "active", file_hash: HASH, manifest_json: { links_file: "links.geojson" } }] };
     tables.models = {
       rows: [
         {

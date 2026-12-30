@@ -998,6 +998,7 @@ export function ProjectRecordComposer({
   type MeetingValues = {
     meetingTitle: string;
     meetingAt: string;
+    dateOnly: boolean;
     meetingAttendees: string;
     meetingNotes: string;
   };
@@ -1022,8 +1023,15 @@ export function ProjectRecordComposer({
             <Input {...flow.text("meetingTitle")} placeholder="Weekly project sync" />
           </GuidedFlowRow>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="meetingAt" label={`Meeting date and time (${zoneLabel})`}>
-              <Input type="datetime-local" {...flow.text("meetingAt")} />
+            <GuidedFlowRow flow={flow} name="meetingAt" label={flow.values.dateOnly ? "Meeting date" : `Meeting date and time (${zoneLabel})`}>
+              <Input type={flow.values.dateOnly ? "date" : "datetime-local"} {...flow.text("meetingAt")} />
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={flow.values.dateOnly} onChange={({ target }) => flow.setValues({
+                  dateOnly: target.checked,
+                  meetingAt: target.checked ? flow.values.meetingAt.split("T")[0] : "",
+                })} />
+                Date only
+              </label>
             </GuidedFlowRow>
             <GuidedFlowRow flow={flow} name="meetingAttendees" label="Attendees">
               <Input {...flow.text("meetingAttendees")} placeholder="Nathaniel, Elena, Owen" />
@@ -1055,6 +1063,7 @@ export function ProjectRecordComposer({
     initialValues: {
       meetingTitle: "",
       meetingAt: "",
+      dateOnly: false,
       meetingAttendees: "",
       meetingNotes: "",
     },
@@ -1064,7 +1073,7 @@ export function ProjectRecordComposer({
         recordType: "meeting",
         title: values.meetingTitle,
         notes: values.meetingNotes,
-        meetingAt: typedInstant(values.meetingAt, timeZone, "the meeting") ?? undefined,
+        meetingAt: (values.dateOnly ? values.meetingAt : typedInstant(values.meetingAt, timeZone, "the meeting")) || undefined,
         attendeesSummary: values.meetingAttendees,
       }),
   });

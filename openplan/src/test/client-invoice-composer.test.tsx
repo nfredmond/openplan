@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ClientInvoiceComposer } from "@/components/invoicing/client-invoice-composer";
+import { mayHaveUnsavedWork } from "@/lib/ui/unsaved-work";
 
 const WORKSPACE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const CLIENT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -83,6 +84,15 @@ async function pullUnbilledTime() {
 }
 
 describe("ClientInvoiceComposer", () => {
+  it("distinguishes reversed pull dates from missing ones",()=>{
+    render(<ClientInvoiceComposer {...baseProps}/>);
+    fillRequiredHeader();
+    fireEvent.change(screen.getByLabelText("Contract"),{target:{value:ENGAGEMENT_ID}});
+    fireEvent.change(screen.getByLabelText("Period start"),{target:{value:"2026-06-30"}});
+    fireEvent.change(screen.getByLabelText("Period end"),{target:{value:"2026-06-01"}});
+    expect(screen.getByText("The end date is before the start date.")).toBeTruthy();
+    expect(screen.getByRole("button",{name:"Pull unbilled time"})).toBeDisabled();
+  });
   it.each(["pending", "unavailable"] as const)("ESComplete shows %s summary after a successful authorized draft", async (state) => {
     stubFetch({ ntePositionSource: { state } });
     render(<ClientInvoiceComposer {...baseProps} />);
@@ -95,6 +105,11 @@ describe("ClientInvoiceComposer", () => {
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
     const notice = await screen.findByText(/billing totals could not be read/);
     expect(notice).toHaveTextContent("this invoice was not compared with the not-to-exceed");
+    const number=screen.getByLabelText("Invoice number");
+    if(state==="pending") fireEvent.invalid(number);
+    else fireEvent.change(number,{target:{value:"Next"}});
+    expect(screen.queryByText("Client invoice saved as draft.")).toBeNull();
+    expect(notice).not.toBeInTheDocument();
     expect(refreshMock).toHaveBeenCalled();
   });
   beforeEach(() => {
@@ -125,8 +140,10 @@ describe("ClientInvoiceComposer", () => {
   it("will not send a due date before the invoice date, and keeps what was typed", async () => {
     const fetchMock = stubFetch();
     render(<ClientInvoiceComposer {...baseProps} />);
-    fillRequiredHeader();
+    expect(mayHaveUnsavedWork()).toBe(false);
     fireEvent.change(screen.getByLabelText(/Description \(line 1\)/), { target: { value: "Planning services" } });
+    expect(mayHaveUnsavedWork()).toBe(true);
+    fillRequiredHeader();
     fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "100" } });
     fireEvent.change(screen.getByLabelText("Invoice date"), { target: { value: "2026-12-10" } });
@@ -143,6 +160,8 @@ describe("ClientInvoiceComposer", () => {
     fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "2026-12-10" } });
     fireEvent.submit(form);
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
+    // The client and terms stay for the next invoice, with nothing left to lose.
+    await waitFor(() => expect(mayHaveUnsavedWork()).toBe(false));
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }];
     expect(JSON.parse(init.body)).toMatchObject({ invoiceDate: "2026-12-10", dueDate: "2026-12-10" });
   });

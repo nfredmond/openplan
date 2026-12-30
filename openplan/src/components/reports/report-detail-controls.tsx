@@ -5,6 +5,7 @@ import { useState } from "react";
 import { GuidedComparisonPicker } from "@/components/reports/guided-comparison-picker";
 import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { AlertTriangle, Check, FileCog, Loader2, Save, WandSparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { changedFields } from "@/lib/api/changed-fields";
@@ -13,6 +14,8 @@ import type { ReportArtifactFormat } from "@/lib/reports/client";
 import { titleize } from "@/lib/reports/catalog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRefreshedForm } from "@/components/ui/use-refreshed-form";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import {
   describeReportSourceReviewPosture,
   formatDriftLabelList,
@@ -90,7 +93,6 @@ export function ReportDetailControls({
   evidenceSummary,
   evidenceChainApplies = true,
   fundingSummary,
-  reviewSummary,
   modelRunOptions = [],
   citedModelRunIds = [],
   agreementEvidence = [],
@@ -130,11 +132,6 @@ export function ReportDetailControls({
     detail: string;
     timingDetail?: string | null;
   } | null;
-  reviewSummary?: {
-    headline: string;
-    detail: string;
-    nextActionLabel?: string | null;
-  } | null;
   modelRunOptions?: ReportModelRunOption[];
   citedModelRunIds?: string[];
   agreementEvidence?: ReportAgreementEvidence[];
@@ -166,7 +163,7 @@ export function ReportDetailControls({
   );
   // A carried selection is a draft, not saved evidence. Only a successful save
   // advances this baseline; later edits stay pending even if a save is in flight.
-  const [savedDraft, setSavedDraft] = useState<ReportDraft>(() => ({
+  const storedDraft: ReportDraft = {
     guidedSnapshotId: guidedComparison?.snapshotId ?? null,
     title: report.title.trim(),
     summary: (report.summary ?? "").trim(),
@@ -175,7 +172,28 @@ export function ReportDetailControls({
     agreementCorridors: agreementCorridorSelections,
     aerialCustodyId: aerialOrthoSelections[0]?.custodyId ?? null,
     safetyIngestId: safetyIngestSelections[0]?.ingestId ?? null,
-  }));
+  };
+  const [savedDraft, setSavedDraft] = useState(storedDraft);
+  useRefreshedForm({
+    stored: storedDraft,
+    form: {
+      guidedSnapshotId, title, summary, status,
+      modelRunIds: selectedModelRunIds, agreementCorridors: selectedAgreementCorridors,
+      aerialCustodyId: selectedAerialCustodyId, safetyIngestId: selectedSafetyIngestId,
+    },
+    opened: savedDraft,
+    apply: (form, opened) => {
+      setGuidedSnapshotId(form.guidedSnapshotId);
+      setTitle(form.title);
+      setSummary(form.summary);
+      setStatus(form.status);
+      setSelectedModelRunIds(form.modelRunIds);
+      setSelectedAgreementCorridors(form.agreementCorridors);
+      setSelectedAerialCustodyId(form.aerialCustodyId);
+      setSelectedSafetyIngestId(form.safetyIngestId);
+      setSavedDraft(opened);
+    },
+  });
   const draft = {
     guidedSnapshotId,
     title: title.trim(),
@@ -196,10 +214,11 @@ export function ReportDetailControls({
     || !sameSelections(draft.agreementCorridors, savedDraft.agreementCorridors)
     || draft.aerialCustodyId !== savedDraft.aerialCustodyId
     || draft.safetyIngestId !== savedDraft.safetyIngestId;
+  useLeaveWarning(hasUnsavedChanges);
   const textErrors = reportTextErrors(title, summary);
   const hasTextError = Boolean(textErrors.title || textErrors.summary);
   const [isSaving, setIsSaving] = useState(false);
-  const [nothingToSave, setNothingToSave] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   // The generate route has accepted "pdf" since the module shipped; the UI
   // hardcoded "html", so the PDF path was unreachable from the app.
@@ -226,7 +245,7 @@ export function ReportDetailControls({
       return;
     }
     setError(null);
-    setNothingToSave(!hasUnsavedChanges);
+    setMessage(hasUnsavedChanges ? null : "No changes to save.");
     if (!hasUnsavedChanges) return;
     setIsSaving(true);
 
@@ -245,17 +264,19 @@ export function ReportDetailControls({
       const safetySelectionChanged =
         draft.safetyIngestId !== savedDraft.safetyIngestId;
 
+      const textOf = (from: typeof savedDraft) => ({ title: from.title, summary: from.summary || null, status: from.status });
+      const edits = changedFields(textOf(savedDraft), textOf(draft));
+      const replaces = changedFields(textOf(draft), textOf(savedDraft));
+
       const response = await fetch(`/api/reports/${report.id}`, {
         method: "PATCH",
         headers: {
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          // So an older page does not undo a colleague's edit.
-          ...changedFields(
-            { title: savedDraft.title, summary: savedDraft.summary || null, status: savedDraft.status },
-            { title: draft.title, summary: draft.summary || null, status: draft.status }
-          ),
+          // Each edit goes with what it showed before, so an older page cannot undo a colleague's.
+          ...edits,
+          ...(Object.keys(edits).length ? { replaces } : {}),
           ...(resealGuided || draft.guidedSnapshotId !== savedDraft.guidedSnapshotId
             ? { guidedComparisonSelectionV1: draft.guidedSnapshotId ? { snapshotId: draft.guidedSnapshotId } : null } : {}),
           ...(modelRunSelectionChanged ? { modelRunIds: selectedModelRunIds } : {}),
@@ -271,21 +292,22 @@ export function ReportDetailControls({
         }),
       });
 
-      const payload = (await response.json()) as { error?: string; guidedComparisonSelectionV1?: GuidedComparisonSelectionV1 | null };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; details?: string; guidedComparisonSelectionV1?: GuidedComparisonSelectionV1 | null };
       if (!response.ok) {
-        throw new Error(payload.error || "Failed to update report");
+        throw new Error(payload.details || payload.error || "The report was not saved. Try again.");
       }
 
-      setSavedDraft({ ...draft, guidedSnapshotId: payload.guidedComparisonSelectionV1 === undefined
-        ? draft.guidedSnapshotId : payload.guidedComparisonSelectionV1?.snapshotId ?? null });
+      setSavedDraft((saved) => ({
+        ...saved,
+        ...changedFields(savedDraft, draft),
+        ...(payload.guidedComparisonSelectionV1 === undefined
+          ? {} : { guidedSnapshotId: payload.guidedComparisonSelectionV1?.snapshotId ?? null }),
+      }));
       setResealGuided(false);
+      setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
-      setError(
-        submitError instanceof Error
-          ? submitError.message
-          : "Failed to update report"
-      );
+      setError(describeRequestFailure(submitError, "save the report"));
     } finally {
       setIsSaving(false);
     }
@@ -294,6 +316,7 @@ export function ReportDetailControls({
   async function handleGenerate() {
     if (isSaving || isGenerating || hasUnsavedChanges || hasTextError) return;
     setError(null);
+    setMessage(null);
     setIsGenerating(true);
 
     try {
@@ -308,13 +331,13 @@ export function ReportDetailControls({
         }
       );
 
-      const payload = (await response.json()) as {
+      const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
         warnings?: Array<unknown>;
       };
 
       if (!response.ok) {
-        throw new Error(payload.error || "Failed to generate report");
+        throw new Error(payload.error || "The packet was not generated. Try again.");
       }
 
       setWarningCount(payload.warnings?.length ?? 0);
@@ -322,11 +345,7 @@ export function ReportDetailControls({
       setSavedDraft((saved) => ({ ...saved, status: "generated" }));
       router.refresh();
     } catch (submitError) {
-      setError(
-        submitError instanceof Error
-          ? submitError.message
-          : "Failed to generate report"
-      );
+      setError(describeRequestFailure(submitError, "generate the packet"));
     } finally {
       setIsGenerating(false);
     }
@@ -514,7 +533,7 @@ export function ReportDetailControls({
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               Cited worker runs appear in the generated packet with their engine,
-              status, and screening-grade caveats. Save metadata to apply the
+              status, and screening-grade caveats. Save details to apply the
               citation change.
             </p>
           </div>
@@ -691,23 +710,6 @@ export function ReportDetailControls({
           </div>
         ) : null}
 
-        {reviewSummary ? (
-          <div className="rounded-xl border border-border/70 bg-background/80 px-4 py-3 text-sm text-foreground">
-            <p className="text-label font-semibold text-muted-foreground">
-              Release readiness
-            </p>
-            <p className="mt-1 font-semibold">{reviewSummary.headline}</p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {reviewSummary.detail}
-            </p>
-            {reviewSummary.nextActionLabel ? (
-              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Next step: {reviewSummary.nextActionLabel}.
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
         {hasDrift ? (
           <div className="rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
             <div className="flex items-start gap-3">
@@ -746,10 +748,10 @@ export function ReportDetailControls({
         {/* Actions */}
         {hasUnsavedChanges ? (
           <p role="status" className="text-sm text-amber-800 dark:text-amber-200">
-            {metadataOnly ? <span>Unsaved report details. Save metadata to keep these edits. Saved file contents stay unchanged.</span> : <span>Unsaved report edits or evidence choices. Save metadata before generating. Existing downloads still contain the previously saved version.</span>}
+            {metadataOnly ? <span>Unsaved report details. Save them to keep these edits. Saved file contents stay unchanged.</span> : <span>Unsaved report edits or evidence choices. Save details before generating. Existing downloads still contain the previously saved version.</span>}
           </p>
         ) : null}
-        {nothingToSave && !hasUnsavedChanges ? <p role="status" className="text-sm text-foreground">No changes to save.</p> : null}
+        {message && !hasUnsavedChanges ? <p role="status" className="text-sm text-foreground">{message}</p> : null}
         <div className="flex flex-wrap gap-3 border-t border-border/50 pt-4">
           <Button type="submit" disabled={isSaving || isGenerating}>
             {isSaving ? (
@@ -760,7 +762,7 @@ export function ReportDetailControls({
             ) : (
               <span className="inline-flex items-center gap-2">
                 <Save className="h-4 w-4" />
-                Save metadata
+                Save details
               </span>
             )}
           </Button>

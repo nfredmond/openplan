@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { ENGAGEMENT_NARRATIVE_CAVEAT } from "@/lib/grants/engagement-evidence";
 import { KB_NARRATIVE_CAVEAT } from "@/lib/grants/kb-evidence";
+import { PUBLIC_COMMENT_FIELDS } from "@/lib/rtp/comment-response";
 
 const createClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
@@ -108,6 +109,12 @@ const baseCycle = {
   public_review_close_at: null,
 };
 
+const comment = (overrides: Record<string, unknown> = {}) => ({
+  id: "item-1", campaign_id: "camp-1", category_id: null, status: "approved", source_type: "public",
+  created_at: "2026-07-01T00:00:00.000Z", updated_at: "2026-07-01T00:00:00.000Z",
+  visibility: null, private_note: null, internal_note: null, ...overrides,
+});
+
 type ReadFixture = { data: unknown; error: { message: string } | null };
 type FinancialTable = "funding_awards" | "funding_opportunities" | "billing_invoice_records";
 type FinancialSelect = { table: FinancialTable; columns: string };
@@ -149,6 +156,7 @@ function installClient(overrides?: {
    */
   readErrors?: Record<string, { message: string }>;
   financialReads?: Partial<Record<FinancialTable, ReadFixture>>;
+  comments?: Array<Record<string, unknown>>;
 }) {
   const financialSelects: FinancialSelect[] = [];
   const chapter = overrides?.chapter === undefined ? baseChapter : overrides.chapter;
@@ -194,23 +202,8 @@ function installClient(overrides?: {
         return chainable({ data: [{ id: "camp-1", rtp_cycle_chapter_id: null }], error: null });
       }
       if (table === "engagement_items") {
-        return chainable({
-          data: [
-            {
-              id: "item-1",
-              campaign_id: "camp-1",
-              category_id: null,
-              status: "approved",
-              source_type: "public_portal",
-              latitude: null,
-              longitude: null,
-              moderation_notes: null,
-              created_at: "2026-07-01T00:00:00.000Z",
-              updated_at: "2026-07-01T00:00:00.000Z",
-            },
-          ],
-          error: null,
-        });
+        // Asked for only what the shared count reads, so the fixture answers only that.
+        return chainable({ data: overrides?.comments ?? [comment()], error: null }, (columns) => expect(columns).toBe(PUBLIC_COMMENT_FIELDS));
       }
       if (table === "county_runs") {
         return chainable({
@@ -409,6 +402,19 @@ describe("/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft POST", () => {
     const response = await postChapterDraft(jsonRequest("POST"), routeContext());
     expect(response.status).toBe(403);
     expect(generateTextMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["only a staff note", [comment({ category_id: "topic", source_type: "internal" })], "0 submitted comments: 0 approved, 0 ready for handoff, 0 pending moderation."],
+    ["only a private comment", [comment({ category_id: "topic", private_note: "true" })], "0 submitted comments: 0 approved, 0 ready for handoff, 0 pending moderation."],
+    ["a sorted and a waiting comment beside a staff note", [
+      comment({ category_id: "topic" }), comment({ id: "item-2", status: "pending" }), comment({ id: "item-3", source_type: "internal" }),
+    ], "2 submitted comments: 1 approved, 1 ready for handoff, 1 pending moderation."],
+  ])("counts comments as the packet does with %s", async (_case, comments, sentence) => {
+    installClient({ comments });
+    expect((await postChapterDraft(jsonRequest("POST"), routeContext())).status).toBe(201);
+    const { prompt } = generateTextMock.mock.calls[0][0] as { prompt: string };
+    expect(prompt).toContain(sentence);
   });
 
   it("grounds the prompt in cycle facts and stores the validated draft", async () => {

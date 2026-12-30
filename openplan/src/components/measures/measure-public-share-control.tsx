@@ -1,10 +1,10 @@
 "use client";
 
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, FileText, Globe, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { describeRequestFailure } from "@/lib/http/request-failure";
 import { useBrowserOrigin } from "@/lib/ui/use-browser-origin";
 import { ReplacePublicLinkButton } from "@/components/ui/replace-public-link-button";
 
@@ -186,6 +186,7 @@ export function MeasurePublicShareControl({
           <label className="text-xs text-muted-foreground">
             <span className="mb-1 block font-medium text-foreground">Annual statement</span>
             <select
+              data-nothing-to-save
               value={statementYear}
               onChange={(event) => setStatementYear(event.target.value)}
               disabled={fiscalYearLabels.length === 0}

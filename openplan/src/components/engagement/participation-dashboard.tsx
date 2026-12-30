@@ -159,16 +159,10 @@ export function ParticipationDashboard({
 
         {hotspots.clusterCount === 0 ? (
           <p className="text-xs text-muted-foreground">
-            No spatial clusters at the current density ({hotspots.epsMeters} m / {hotspots.minPoints} min points). Clusters
-            appear once approved, geolocated comments concentrate.
+            No group of at least {hotspots.minPoints} approved comments was found within {hotspots.epsMeters} meters.
           </p>
         ) : (
           <div className="space-y-2">
-            {!hotspots.sentimentAvailable ? (
-              <p className="text-xs text-amber-700 dark:text-amber-300">
-                Sentiment is unassessed without earlier source-linked labels. New AI sentiment generation is not yet available.
-              </p>
-            ) : null}
             {topClusters.map((cluster, index) => {
               const tone = cluster.significant
                 ? "text-red-700 dark:text-red-300"
@@ -195,8 +189,7 @@ export function ParticipationDashboard({
                     {cluster.clusterNegativeSharePct !== null && hotspots.globalNegativeSharePct !== null
                       ? ` · ${cluster.clusterNegativeSharePct}% negative vs ${hotspots.globalNegativeSharePct}% baseline`
                       : ""}
-                    {" · "}
-                    <span className={tone}>{marker}</span>
+                    {hotspots.sentimentAvailable && <span className={tone}> · {marker}</span>}
                   </p>
                 </div>
               );
@@ -204,7 +197,9 @@ export function ParticipationDashboard({
           </div>
         )}
 
-        <p className="text-label leading-relaxed text-muted-foreground">{hotspots.caveat}</p>
+        <p className="text-label leading-relaxed text-muted-foreground">{hotspots.sentimentAvailable
+          ? "Earlier AI labels help identify places with a higher share of negative comments than the campaign overall. The comparison requires enough comments and accounts for the number of places tested. Check the comments before drawing conclusions."
+          : "Sentiment was not assessed because no earlier labels marked comments as negative."} These comments may not represent the whole community.</p>
       </div>
     </div>
   );

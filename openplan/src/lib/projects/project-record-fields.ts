@@ -90,18 +90,6 @@ export function projectPlanTypeLabel(value: string | null | undefined): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/**
- * What to store for a plan type typed or picked as words. A label OpenPlan
- * prints goes back to its code, so an edit elsewhere on the form does not
- * change the stored type. Anything else is stored as typed.
- */
-export function projectPlanTypeFromText(text: string, stored: string): string {
-  const typed = text.trim();
-  const same = (label: string) => label.toLowerCase() === typed.toLowerCase();
-  if (stored.trim() && same(projectPlanTypeLabel(stored))) return stored;
-  return PROJECT_PLAN_TYPE_OPTIONS.find((option) => same(option.label))?.value ?? text;
-}
-
 /** Stored record codes whose label is not their own words. */
 const RECORD_CODE_LABELS: Readonly<Record<string, string>> = {
   ps_e: "PS&E",

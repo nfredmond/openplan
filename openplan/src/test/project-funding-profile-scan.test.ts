@@ -15,7 +15,7 @@ describe("project funding profile scan", () => {
     expect(lanes.find((lane) => lane.id === "funding_target")).toMatchObject({
       amount: 368_000,
       amountLabel: "still unfunded, not counting local match",
-      nextAction: expect.stringContaining("Resolve the remaining $368,000 funding gap (not counting local match)"),
+      nextAction: expect.stringContaining("Find the remaining $368,000 (not counting local match)"),
     });
     expect(lanes.find((lane) => lane.id === "local_match")).toMatchObject({ statusLabel: "Match covered" });
   });
@@ -83,7 +83,7 @@ describe("project funding profile scan", () => {
 
     expect(scan).toMatchObject({
       status: "attention",
-      label: "Funding profile needs operator review",
+      label: "Funding needs a check",
     });
     expect(scan.lanes.map((lane) => lane.id)).toEqual([
       "funding_target",
@@ -109,6 +109,19 @@ describe("project funding profile scan", () => {
     expect(projectFundingProfileScanTone(scan.status)).toBe("warning");
   });
 
+  it("shows the cents a figure has, and says nothing of an amount when there is none", () => {
+    const scan = (need: number) => buildProjectFundingProfileScan({
+      summary: buildProjectFundingStackSummary({ funding_need_amount: need, local_match_need_amount: 0 }, [], [], []),
+      now: "2026-05-10T00:00:00.000Z",
+    });
+    expect(scan(500_000.5).nextAction).toBe("Find the remaining $500,000.50 (not counting local match), or state the gap in the plan and applications.");
+    expect(scan(500_000).nextAction).toContain("$500,000 (");
+    const lanes = scan(500_000.5).lanes;
+    expect(lanes.find((lane) => lane.id === "obligation")!.amount).toBeNull();
+    expect(lanes.find((lane) => lane.id === "reimbursement")).toMatchObject({ statusLabel: "Nothing to claim yet", detail: expect.any(String), nextAction: "Record an award and its amount first." });
+    expect(JSON.stringify(scan(500_000.5))).not.toMatch(/posture|packet language|operator|blockers/i);
+  });
+
   it("blocks profiles with no committed award reimbursement chain", () => {
     const summary = buildProjectFundingStackSummary(
       { funding_need_amount: 750_000, local_match_need_amount: 0 },
@@ -130,7 +143,7 @@ describe("project funding profile scan", () => {
     });
 
     expect(scan.status).toBe("blocked");
-    expect(scan.nextAction).toContain("obligation posture");
+    expect(scan.nextAction).toContain("new obligation date");
     expect(scan.lanes.find((lane) => lane.id === "obligation")).toMatchObject({
       status: "blocked",
       statusLabel: "Overdue",
@@ -170,12 +183,33 @@ describe("project funding profile scan", () => {
       now: "2026-05-10T00:00:00.000Z",
     });
 
-    expect(scan.status).toBe("ready");
+    expect(scan).toMatchObject({ status: "ready", label: "Nothing to fix" });
+    expect(projectFundingProfileScanTone(scan.status)).toBe("success");
     expect(scan.lanes.find((lane) => lane.id === "closeout")).toMatchObject({
       status: "ready",
-      statusLabel: "Closeout-ready posture",
+      statusLabel: "Ready to close out",
     });
-    expect(scan.lanes.find((lane) => lane.id === "closeout")?.nextAction).toContain("operator review");
+    expect(scan.lanes.find((lane) => lane.id === "closeout")?.nextAction).toContain("a responsible person review them");
+  });
+
+  it.each([
+    ["a closed award has no closeout evidence", { local: 100_000, spending: "fully_spent", paid: 400_000 }, "closeout", "Check the closure records before treating a balance as released or available."],
+    ["the match need is not set", { local: 0, spending: "active", paid: 500_000 }, "local_match", "Record the match need if a funder requires one."],
+  ])("does not say there is nothing to fix when %s", (_name, facts, laneId, nextAction) => {
+    const scan = buildProjectFundingProfileScan({
+      summary: buildProjectFundingStackSummary(
+        { funding_need_amount: 500_000, local_match_need_amount: facts.local },
+        [{ awarded_amount: 500_000, match_amount: 100_000, risk_flag: "none", obligation_due_at: "2026-09-01T00:00:00.000Z", spending_status: facts.spending, obligated_on: facts.spending === "fully_spent" ? "2026-04-01" : null }],
+        [],
+        [{ status: "paid", amount: facts.paid, retention_percent: 0, retention_amount: 0, due_date: null }]
+      ),
+      hasComparisonEvidence: true,
+      now: "2026-05-10T00:00:00.000Z",
+    });
+    expect(scan.lanes.filter((lane) => lane.status !== "ready" && lane.status !== "unknown")).toEqual([]);
+    expect(scan.lanes.find((lane) => lane.id === laneId)?.status).toBe("unknown");
+    expect(scan).toMatchObject({ status: "unknown", label: "Some items not checked", nextAction });
+    expect(projectFundingProfileScanTone(scan.status)).toBe("neutral");
   });
 });
 
@@ -187,7 +221,7 @@ describe("shared report advice funding evidence", () => {
     { state: "unassessed", statusLabel: "Evidence unassessed", next: "Review unavailable evidence" },
     { state: "stale", statusLabel: "Refresh recommended", next: "Refresh the comparison packet" },
     { state: "no_packet", statusLabel: "No packet", next: "Generate the first comparison packet" },
-    { state: "current", statusLabel: "Evidence linked", next: "Review source context" },
+    { state: "current", statusLabel: "Evidence linked", next: "Check the source and the funder's criteria" },
   ] as const)("retains $state comparison standing", ({ state, statusLabel, next }) => {
     const comparisonStanding = state === "unassessed" || state === "stale" ? { state, reasons: ["The saved source could not be compared."] } : { state };
     const evidence = buildProjectFundingProfileScan({ summary: summary(), hasComparisonEvidence: true, comparisonStanding }).lanes.find((lane) => lane.id === "evidence_support");
@@ -201,15 +235,15 @@ describe("shared report advice funding evidence", () => {
     const evidence = buildProjectFundingProfileScan({ summary: summary(), hasComparisonEvidence, reportEvidenceUnavailable: true,
       comparisonStanding: { state: "current" } }).lanes.find((lane) => lane.id === "evidence_support");
     expect(evidence).toMatchObject({ status: "attention", statusLabel: "Evidence unavailable" });
-    expect(evidence?.detail).toContain("unassessed, not absent");
+    expect(evidence?.detail).toBe("Reports could not be read, so whether a comparison exists is not known.");
     expect(evidence?.nextAction).toContain("Retry the report evidence check");
   });
 
   it("keeps a governance hold on current comparison evidence", () => {
     const evidence = buildProjectFundingProfileScan({ summary: summary(), hasComparisonEvidence: true,
       comparisonStanding: { state: "current" }, comparisonGovernanceHold: true }).lanes.find((lane) => lane.id === "evidence_support");
-    expect(evidence).toMatchObject({ status: "attention", statusLabel: "Governance hold" });
-    expect(evidence?.nextAction).toContain("Clear or document the governance hold");
+    expect(evidence).toMatchObject({ status: "attention", statusLabel: "Awaiting sign-off" });
+    expect(evidence?.nextAction).toContain("Get sign-off or document why it is pending");
   });
 
   it("limits absent comparison evidence to the four most recent reports", () => {
@@ -236,14 +270,14 @@ describe("an obligation date on the day it passes", () => {
 
 describe("report review scope wording", () => {
   it.each([
-    { reviewedReportCount: undefined, detail: "No comparison-backed report is visible for this project funding profile." },
-    { reviewedReportCount: 0, detail: "No recent reports were reviewed for comparison support in this project funding profile." },
-    { reviewedReportCount: 1, detail: "The most recent report has no visible comparison support for this project funding profile." },
-    { reviewedReportCount: 4, detail: "No comparison-backed report is visible among the 4 most recent reports for this project funding profile." },
+    { reviewedReportCount: undefined, detail: "No report with a comparison is visible." },
+    { reviewedReportCount: 0, detail: "No recent reports were checked for a comparison." },
+    { reviewedReportCount: 1, detail: "The most recent report has no comparison." },
+    { reviewedReportCount: 4, detail: "No report with a comparison is visible among the 4 most recent reports." },
   ])("labels funding report scope for $reviewedReportCount reviewed reports", ({ reviewedReportCount, detail }) => {
     const summary = buildProjectFundingStackSummary({ funding_need_amount: 500_000, local_match_need_amount: 0 }, [], [], []);
     const evidence = buildProjectFundingProfileScan({ summary, reviewedReportCount }).lanes.find((lane) => lane.id === "evidence_support");
     expect(evidence).toMatchObject({ status: "attention", statusLabel: "Evidence not linked", detail });
-    expect(evidence?.nextAction).toBe("Attach a current report, analysis, or engagement source before using the profile in grant narrative language.");
+    expect(evidence?.nextAction).toBe("Link a current report, analysis or engagement record.");
   });
 });

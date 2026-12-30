@@ -1,4 +1,5 @@
-import { comparableFundingDisclosure, type ComparableFunding } from "@/lib/grants/award-handoff";
+import { planAwardAmounts } from "@/lib/grants/award-currency";
+import { releasedAtCloseoutAside, type ComparableFunding } from "@/lib/grants/award-handoff";
 /**
  * The project lists — the part of an RTP a board actually turns to.
  *
@@ -34,7 +35,7 @@ import {
 } from "@/lib/rtp/catalog";
 import { rtpProjectSubtotalText, type RtpFiscalPlan } from "@/lib/rtp/fiscal-constraint";
 import { priorityAssessmentLabel, priorityTierTone, type RtpPriorityTier } from "@/lib/rtp/priority-scoring";
-import { GAP_LEAVES_OUT, fundingGapText, projectFundingStackTone } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, fundingGapText, fundingWords, projectFundingStackTone } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
 
 type FundingPipelineStatus = Parameters<typeof projectFundingStackTone>[0];
@@ -69,6 +70,7 @@ export type RtpProgrammeListEntry = {
     unfundedAfterLikelyAmount: number;
     pursuedWithoutAmountCount?: number;
     gapAtMost?: boolean;
+    committedReleasedAmount?: number;
   };
 };
 
@@ -268,7 +270,7 @@ export function RtpProgrammeLists({
                           <>
                             <StatusBadge tone={projectFundingStackTone(entry.funding.pipelineStatus)}>
                               {entry.funding.comparableFunding || entry.funding.hasTargetNeed
-                                ? entry.funding.pipelineLabel
+                                ? fundingWords(entry.funding.pipelineLabel)
                                 : "Funding need not set"}
                             </StatusBadge>
                             {/*
@@ -277,7 +279,7 @@ export function RtpProgrammeLists({
                               reader who merges them will think the plan is funded.
                             */}
                             <span className="text-label text-muted-foreground">
-                              {entry.funding.comparableFunding ? comparableFundingDisclosure(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "auto", absent: "Unassessed" })} committed{entry.funding.hasTargetNeed ? <> ·{" "}{fundingGapText(formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "auto", absent: "Unassessed" }), entry.funding)} still to raise{entry.funding.pipelineStatus !== "funded" && (entry.funding.likelyFundingAmount ?? 0) > 0 ? " if the calls being pursued are won" : ""}, {GAP_LEAVES_OUT}</> : null}</>}
+                              {entry.funding.comparableFunding ? planAwardAmounts(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "auto", absent: "Not assessed" })} committed{releasedAtCloseoutAside(entry.funding)}{entry.funding.hasTargetNeed ? <> ·{" "}{fundingGapText(formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "auto", absent: "Not assessed" }), entry.funding)} still to raise{entry.funding.pipelineStatus !== "funded" && (entry.funding.likelyFundingAmount ?? 0) > 0 ? " if the calls being pursued are won" : ""}, {GAP_LEAVES_OUT}</> : null}</>}
                             </span>
                           </>
                         )}

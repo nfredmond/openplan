@@ -83,8 +83,12 @@ import { seedId } from "./fixtures/grants/safety-seed";
 // without naming an author, and Appendix A names the adopted Guidelines and the day the program facts
 // were read. Before the merge those three changes alone gave HTML `fd7bf30d...` and PDF `df4368cd...`.
 // Both sets of changes together give the values below.
+//
+// PDF re-taken on December 29, 2026 (lane 129). Only the built-in writer changed: table columns take
+// their width from what they hold, an empty cell keeps its column, the blocks in one cell stay in it,
+// and the writer's own note is one plain line. The HTML and its hash did not move.
 const PINNED_HTML_SHA256 = "6887d2daf5d6d78468b3616f9be90f35ed501b9903a379cf10d8de52a19b5d25";
-const PINNED_PDF_SHA256 = "83bc33b00f54c71cba30aefc3fe3ca8a801f8ba9b7f8825d85f9bb159611171e";
+const PINNED_PDF_SHA256 = "400a60f4c857af97d7376010a3b024d479154841f367ba111bb7c5c6572127ec";
 
 const createClientMock = vi.fn();
 const createServiceRoleClientMock = vi.fn();

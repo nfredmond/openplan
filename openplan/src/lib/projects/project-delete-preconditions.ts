@@ -73,6 +73,13 @@ export type ProjectDeleteAssessment = {
 };
 
 /**
+ * Tables that only hold copies of public source data for a project. They go
+ * with the project, hold nothing a person made, and are filled again on use, so
+ * they never stand in the way of a delete.
+ */
+export const PROJECT_DELETE_CACHES: readonly string[] = ["safety_road_cells"];
+
+/**
  * Every foreign key into `projects`, with what losing it would mean.
  *
  * `project-delete-preconditions.test.ts` reads the migrations and fails if a

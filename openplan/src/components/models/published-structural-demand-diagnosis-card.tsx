@@ -38,7 +38,7 @@ export function PublishedStructuralDemandDiagnosisCard({ study }: { study: Publi
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <label className="min-w-0 text-sm font-semibold">
             Development geography
-            <select className="mt-1 block w-full rounded border border-border bg-background px-3 py-2 font-normal" value={geographyId} onChange={(event) => setGeographyId(event.target.value)}>
+            <select data-nothing-to-save className="mt-1 block w-full rounded border border-border bg-background px-3 py-2 font-normal" value={geographyId} onChange={(event) => setGeographyId(event.target.value)}>
               {geographies.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>

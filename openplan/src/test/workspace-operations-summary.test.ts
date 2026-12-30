@@ -82,7 +82,7 @@ describe("workspace operations summary", () => {
       const chat = buildAssistantChatContextLines(context).join(" ");
       const answers = ["workspace-overview", "workspace-funding"].map((id) => buildAssistantResponse(context, id));
       if (verified) {
-        expect(preview.summary).toBe("OpenPlan has no suggested next step right now.");
+        expect(preview.summary).toBe("Nothing needs attention right now.");
         expect(chat).not.toMatch(/verify.*closeout/i);
         expect(answers[1].summary).toBe("No project shows a funding gap.");
         return;
@@ -92,7 +92,7 @@ describe("workspace operations summary", () => {
       for (const answer of answers) {
         expect(answer.findings.join(" ")).toMatch(/verify.*closeout/i);
       }
-      expect(JSON.stringify({ preview, chat, answers })).not.toMatch(/queue is (currently )?clear|no suggested next step|No project shows a funding gap/i);
+      expect(JSON.stringify({ preview, chat, answers })).not.toMatch(/queue is (currently )?clear|nothing needs attention|No project shows a funding gap/i);
       if (otherCommand) {
         expect(preview.operatorCue?.title).toBe(summary.nextCommand?.title);
         expect(preview.operatorCue?.detail).toBe(summary.nextCommand?.detail);
@@ -552,6 +552,7 @@ describe("workspace operations summary", () => {
     expect(summary.counts.projectFundingReimbursementStartProjects).toBe(1);
     expect(summary.counts.projectFundingReimbursementActiveProjects).toBe(0);
     expect(summary.nextCommand?.key).toBe("start-project-reimbursement-packets");
+    expect(summary.nextCommand?.detail).toContain("1 project has awards with nothing claimed yet.");
     expect(summary.nextCommand?.targetProjectId).toBe("project-gap");
     expect(summary.nextCommand?.href).toBe("/projects/project-gap#project-submittals");
   });

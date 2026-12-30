@@ -6,6 +6,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: refreshMock, push: vi.fn() }),
 }));
 
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { WorkspaceSwitchButton, WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher";
 
 const TWO = [
@@ -32,6 +33,59 @@ function mockFetch(response: { ok?: boolean; status?: number; body?: unknown }) 
 describe("WorkspaceSwitcher", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("waits for consent on either switch until the last unsaved form clears", async () => {
+    const calls = mockFetch({});
+    function Page({ edits }: { edits: number }) {
+      useLeaveWarning(edits > 0);
+      useLeaveWarning(edits > 1);
+      return <>
+        <WorkspaceSwitcher workspaces={TWO} currentWorkspaceId="ws-1" currentWorkspaceName="Nevada County" />
+        <WorkspaceSwitchButton workspaceId="ws-2" workspaceName="Foothills MPO" />
+      </>;
+    }
+    const { rerender } = render(<Page edits={2} />);
+    fireEvent.click(screen.getByRole("button", { name: "Nevada County" }));
+    fireEvent.click(screen.getByRole("button", { name: "Foothills MPO" }));
+    const stay = screen.getByRole("button", { name: "Keep editing" });
+    expect(stay).toHaveFocus();
+    fireEvent.click(stay);
+    expect(calls).toHaveLength(0);
+    rerender(<Page edits={1} />);
+    const open = screen.getByRole("button", { name: "Open Foothills MPO" });
+    fireEvent.click(open);
+    expect(calls).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
+    rerender(<Page edits={0} />);
+    fireEvent.click(open);
+    await waitFor(() => expect(calls).toHaveLength(2));
+  });
+
+  it("closes the menu and returns to its button when a planner keeps editing", async () => {
+    const calls = mockFetch({});
+    function Page() {
+      useLeaveWarning(true);
+      return <WorkspaceSwitcher workspaces={TWO} currentWorkspaceId="ws-1" currentWorkspaceName="Nevada County" />;
+    }
+    render(<Page />);
+    const trigger = screen.getByRole("button", { name: "Nevada County" });
+    const leave = [
+      () => fireEvent.click(screen.getByRole("button", { name: "Keep editing" })),
+      // Escape in a modal dialog arrives as its cancel event.
+      () => fireEvent(screen.getByRole("alertdialog"), new Event("cancel", { cancelable: true })),
+    ];
+    for (const stay of leave) {
+      fireEvent.click(trigger);
+      const choice = screen.getByRole("button", { name: "Foothills MPO" });
+      choice.focus();
+      fireEvent.click(choice);
+      stay();
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.queryByRole("list", { name: "Switch workspace" })).toBeNull();
+    }
+    expect(calls).toHaveLength(0);
   });
 
   it("renders plain text when there is only one workspace", () => {
@@ -62,6 +116,22 @@ describe("WorkspaceSwitcher", () => {
     expect(calls[0]!.url).toBe("/api/workspaces/active");
     expect(calls[0]!.body).toEqual({ workspaceId: "ws-2" });
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+  });
+
+  it("returns focus to the replacement workspace button after the frame remounts", async () => {
+    mockFetch({ body: { workspaceId: "ws-2" } });
+    const frame = (index: number) => (
+      <WorkspaceSwitcher key={TWO[index].id} workspaces={TWO} currentWorkspaceId={TWO[index].id} currentWorkspaceName={TWO[index].name} />
+    );
+    const { rerender } = render(frame(0));
+    expect(screen.getByRole("button", { name: TWO[0].name })).not.toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: TWO[0].name }));
+    fireEvent.click(screen.getByRole("button", { name: TWO[1].name }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
+    rerender(frame(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: TWO[1].name })).toHaveFocus());
+    rerender(frame(0));
+    expect(screen.getByRole("button", { name: TWO[0].name })).not.toHaveFocus();
   });
 
   it("surfaces a switch failure instead of silently refreshing", async () => {
@@ -129,9 +199,51 @@ describe("WorkspaceSwitcher", () => {
     // The current workspace is marked for assistive technology.
     expect(within(list).getByRole("button", { name: /Nevada County/i }).getAttribute("aria-current")).toBe("true");
 
+    within(list).getByRole("button", { name: /Foothills MPO/i }).focus();
     fireEvent.keyDown(list, { key: "Escape" });
 
     expect(screen.queryByRole("list", { name: "Switch workspace" })).toBeNull();
     expect(document.activeElement).toBe(trigger);
+
+    // Escape also works before focus has moved into the list.
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(screen.queryByRole("list", { name: "Switch workspace" })).toBeNull();
+  });
+
+  it("closes when focus leaves it, and stays open while focus moves inside it", async () => {
+    render(
+      <>
+        <WorkspaceSwitcher workspaces={TWO} currentWorkspaceId="ws-1" currentWorkspaceName="Nevada County" />
+        <button type="button">Next control</button>
+      </>
+    );
+    const trigger = screen.getByRole("button", { name: /Nevada County/i });
+    act(() => trigger.focus());
+    fireEvent.click(trigger);
+    const list = await screen.findByRole("list", { name: "Switch workspace" });
+
+    act(() => within(list).getByRole("button", { name: /Foothills MPO/i }).focus());
+    expect(list).toBeInTheDocument();
+
+    act(() => screen.getByRole("button", { name: "Next control" }).focus());
+    expect(screen.queryByRole("list", { name: "Switch workspace" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Next control" })).toHaveFocus();
+  });
+
+  it.each([
+    ["after switching", true],
+    ["after a refused switch", false],
+  ])("puts focus back on the button %s", async (_label, ok) => {
+    mockFetch({ ok, status: ok ? 200 : 404, body: ok ? {} : { error: "Workspace not found" } });
+    render(
+      <WorkspaceSwitcher workspaces={TWO} currentWorkspaceId="ws-1" currentWorkspaceName="Nevada County" />
+    );
+    const trigger = screen.getByRole("button", { name: /Nevada County/i });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("button", { name: /Foothills MPO/i }));
+
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(trigger).toHaveAttribute("aria-expanded", String(!ok));
   });
 });

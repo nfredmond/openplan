@@ -153,7 +153,17 @@ describe("renderReportPdf", () => {
     // The disclosure travels with the document, because that is the copy that
     // reaches a board meeting.
     expect(text).toContain("built-in PDF writer");
-    expect(text).toContain("no section has been shortened or dropped");
+    expect(text).toContain("All text and numbers are here.");
+  });
+
+  it("mentions lost letters only when some were lost, and nothing about the server", async () => {
+    existsSyncMock.mockReturnValue(false);
+    const plain = await renderReportPdf(REPORT_HTML, { title: "Packet", generatedAt: null });
+    expect(drawnText(plain.bytes)).not.toMatch(/question mark|deployment|custody|artifact record|engine/);
+
+    const lost = await renderReportPdf(REPORT_HTML.replace("Corridor Scores", "Corridor Scores 日本"), { title: "Packet", generatedAt: null });
+    expect(drawnText(lost.bytes)).toContain("Some letters could not be printed and appear as a question mark.");
+    expect(lost.disclosure).toMatch(/question mark\.$/);
   });
 
   /**

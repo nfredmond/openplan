@@ -1,7 +1,9 @@
 "use client";
 
+import { useMapStartup } from "@/lib/maps/use-map-startup";
+
 import { useEffect, useRef, useState } from "react";
-import mapboxgl, { type Map } from "mapbox-gl";
+import type { Map } from "mapbox-gl";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
 import { installAnalysisLayers } from "./explore-analysis-layer-install";
@@ -36,11 +38,11 @@ export function useExploreMapInstance() {
   const mapRef = useRef<Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
   // The browser could not start the map library (no WebGL), or MapLibre never arrived.
-  const [cannotStart, setCannotStart] = useState(false);
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
 
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container || mapRef.current || MAP_ENGINE.kind === "none") {
+    if (cannotStart || !container || mapRef.current || MAP_ENGINE.kind === "none") {
       return;
     }
 
@@ -54,7 +56,7 @@ export function useExploreMapInstance() {
       MAP_ENGINE,
       prefersLight ? "mapbox://styles/mapbox/light-v11" : "mapbox://styles/mapbox/dark-v11",
     ) as string;
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl, firstDraw) => {
       const map = new gl.Map({
         container,
         style,
@@ -72,6 +74,7 @@ export function useExploreMapInstance() {
 
       map.on("style.load", () => installAnalysisLayers(map));
       map.on("load", () => {
+        if (mapRef.current !== map) return;
         map.resize();
         installAnalysisLayers(map);
         map.addControl(new gl.NavigationControl({ visualizePitch: true }), "top-right");
@@ -79,6 +82,7 @@ export function useExploreMapInstance() {
         map.addControl(new gl.ScaleControl({ unit: "imperial" }), "bottom-left");
         // Mapbox, OpenStreetMap and any open style's sources require visible attribution.
         map.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");
+        firstDraw();
         setMapReady(true);
       });
 
@@ -90,13 +94,14 @@ export function useExploreMapInstance() {
         mapRef.current = null;
         setMapReady(false);
       };
-    }, () => setCannotStart(true));
-  }, []);
+    }, startup);
+  }, [cannotStart, attempt, startup]);
 
   return {
     mapContainerRef,
     mapRef,
     mapReady,
-    mapUnavailableReason: cannotStart ? "cannot_start" : MAP_UNAVAILABLE_REASON,
+    retryMap: retry,
+    mapUnavailableReason: cannotStart || delayed ? "cannot_start" : MAP_UNAVAILABLE_REASON,
   };
 }

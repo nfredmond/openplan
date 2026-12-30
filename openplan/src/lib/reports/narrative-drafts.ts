@@ -1,4 +1,4 @@
-import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { comparableFundingDisclosure, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 /**
  * Document narrative drafts — the storage/typing layer for AI-drafted,
  * operator-ACCEPTED narrative blocks (document_narrative_drafts, migration
@@ -200,7 +200,7 @@ function fundingSnapshotClaims(snapshot: ProjectFundingSnapshot, projectName: st
     `${projectName} funding posture at this moment: ${snapshot.label} — ${snapshot.reason}`,
     `${projectName} funding pipeline posture: ${snapshot.pipelineLabel} — ${snapshot.pipelineReason}`,
     `${projectName} reimbursement posture: ${snapshot.reimbursementLabel} — ${snapshot.reimbursementReason}`,
-    `${projectName} committed award dollars: ${formatAmount(snapshot.committedFundingAmount)} across ${snapshot.awardCount} award record(s).`,
+    `${projectName} committed award dollars: ${formatAmount(snapshot.committedFundingAmount)}${releasedAtCloseoutAside(snapshot)} across ${snapshot.awardCount} award record(s).`,
     snapshot.fundingNeedAmount !== null && snapshot.fundingNeedAmount > 0
       ? `${projectName} recorded funding need: ${formatAmount(snapshot.fundingNeedAmount)}.`
       : null,
@@ -239,7 +239,9 @@ function citedModelRunClaims(citedModelRuns: ReportCitedModelRun[]): string[] {
     const runMode = getManagedRunModeDefinition(run.engine_key);
     const kpiLine = compactModelRunKpiLine(run.result_summary_json);
     const leftOut = accessibilityLeftOutNote(run.result_summary_json);
-    return `Worker model run "${run.run_title}" (${runMode.engineLabel}) has status "${titleize(run.status)}"${
+    // Accepted narratives store a hash of this claim, so it keeps the engine's first name.
+    const engine = runMode.key === "deterministic_corridor_v1" ? "Deterministic Corridor" : runMode.engineLabel;
+    return `Worker model run "${run.run_title}" (${engine}) has status "${titleize(run.status)}"${
       kpiLine ? ` with KPIs: ${kpiLine}` : " and no recorded KPI summary"
     }. ${leftOut ? `${leftOut} ` : ""}${runMode.caveatSummary}`;
   });

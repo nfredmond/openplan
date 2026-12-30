@@ -284,6 +284,7 @@ type PortalProps = Parameters<typeof PublicEngagementPortal>[0];
 
 function renderPortal(overrides: Partial<PortalProps> = {}) {
   const props: PortalProps = {
+    campaignTitle: { text: "Main Street" },
     mapFraming: UNFRAMED_MAP,
     shareToken: "share-token-123",
     acceptingSubmissions: true,
@@ -550,6 +551,11 @@ describe("PublicEngagementPortal", () => {
     const banner = screen.getByTestId("portal-replying-to");
     expect(banner).toHaveTextContent(EN.messages.messages["portal.replyingTo"]);
     expect(banner).toHaveTextContent("Crosswalk request");
+    expect(banner).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: EN.messages.messages["portal.cancelReply"] }));
+    expect(screen.getByRole("heading", { name: new RegExp(EN.messages.messages["portal.stepWhereTitle"]) })).toHaveFocus();
+    openTab("portal.tab.feedback");
+    fireEvent.click(screen.getAllByRole("button", { name: EN.messages.messages["portal.reply"] })[0]);
 
     writeComment("Agreed — the signal is far too short for anyone with a walker.");
     openStep("send");
@@ -932,9 +938,8 @@ describe("operator-authored content on the portal", () => {
     const heading = screen.getByRole("heading", { name: "Safety" });
     expect(heading.getAttribute("lang")).toBe("en");
     expect(screen.getAllByText("Sin traducir").length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(/El equipo del proyecto no ha publicado este texto en Español/i).length
-    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/El equipo del proyecto no ha publicado este texto en Español/i)).toBeNull();
+    expect(screen.getAllByText(/Esta página solo está disponible parcialmente/)).toHaveLength(1);
   });
 
   /**
@@ -1011,6 +1016,21 @@ describe("operator-authored content on the portal", () => {
     const heading = screen.getByRole("heading", { name: "سلامة" });
     expect(heading.getAttribute("lang")).toBe("ar");
     expect(heading.getAttribute("dir")).toBe("rtl");
+  });
+
+  it("labels untranslated topics once beneath the menu", async () => {
+    const index = await indexFor({ locale: "es", sourceLocale: "en" });
+    renderPortal({
+      categories: [
+        categoryFrom(index, { label: "Safety" }),
+        categoryFrom(index, { id: "bbbbbbb1-0000-4000-8000-000000000002", label: "Transit" }),
+      ],
+      ...localeFor("es"),
+    });
+    writeComment("Hace falta un paso de peatones en la calle Main.");
+    openStep("extras");
+    const field = screen.getByLabelText(/Temas de comentarios/).parentElement!;
+    expect(within(field).getAllByText("Sin traducir")).toHaveLength(1);
   });
 
   it("puts the topic caveat once beneath the select, because an option cannot carry a badge", async () => {

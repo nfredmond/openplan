@@ -69,11 +69,13 @@ function award(matchAmount: string, matchPosture: string) {
   };
 }
 
-function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial", awardsReadFailed = false, callsReadFailed = false, calls = [75000] }: { need: number | null; matchAmount?: string; matchPosture?: string; awardsReadFailed?: boolean; callsReadFailed?: boolean; calls?: Array<number | null> }) {
+function renderPanel({ need, managed = false, released = 0, matchAmount = "50000.00", matchPosture = "partial", awardsReadFailed = false, callsReadFailed = false, calls = [75000] }: { need: number | null; managed?: boolean; released?: number; matchAmount?: string; matchPosture?: string; awardsReadFailed?: boolean; callsReadFailed?: boolean; calls?: Array<number | null> }) {
   const opportunities = calls.map((amount, index) => ({
     id: `call-${index}`, title: `Call ${index}`, opportunity_status: "open", decision_state: "pursue", expected_award_amount: amount, has_source_backed_issuance: false,
   }));
   const awards = [award(matchAmount, matchPosture)];
+  if (managed) Object.assign(awards[0], { current_handoff_revision_id: "terms", latest_handoff_revision_id: "terms", currency_code: "USD" });
+  if (released) Object.assign(awards[0], { spending_status: "fully_spent", closure_basis: "reconciled_with_balance", closure_released_amount: released, closed_at: "2026-11-17T00:00:00Z" });
   const profile = need === null ? null : { funding_need_amount: need, local_match_need_amount: 0, notes: null };
   const summary = buildProjectFundingStackSummary(profile as Loose, awards as Loose, opportunities as Loose, [], { opportunitiesUnread: callsReadFailed });
   return render(
@@ -122,6 +124,26 @@ function awardLine(): string {
 }
 
 describe("the Funding tab says Not recorded for money nobody entered", () => {
+  it("distinguishes an unassessed gap from a missing need", () => {
+    renderPanel({ need: 200000, managed: true });
+    const heading = screen.getByText("Funding needs and awards");
+    expect(heading.nextElementSibling).toHaveTextContent("Award limits do not authorize spending");
+    expect(screen.getAllByText(/Award limits do not authorize spending/)).toHaveLength(1);
+    expect(screen.queryByText(/^Recorded award ceilings:/)).toBeNull();
+    expect(screen.getByText("Award limit $200,000.00. Match $50,000.00.")).toBeInTheDocument();
+    expect(screen.queryByText(/Review the retained terms/)).toBeNull();
+    expect(cardValue("Funding need")).toBe("$200,000.00");
+    expect(cardValue("Still unfunded")).toBe("Not assessed");
+  });
+
+  it("keeps the original award limit beside the reduced commitment after closeout", () => {
+    renderPanel({ need: 200000, managed: true, released: 40000.01 });
+    expect(cardValue("Committed awards")).toBe("$159,999.99");
+    expect(screen.getByText("Award limit $200,000.00. Committed $159,999.99. Match $50,000.00.")).toBeInTheDocument();
+    const card = screen.getByText("Committed awards").closest(".module-summary-card") as HTMLElement;
+    expect(within(card).getByText("$40,000.01 released at closeout.")).toBeInTheDocument();
+  });
+
   it("prints no zero for a funding need nobody saved, and does not compute a gap from it", () => {
     renderPanel({ need: null });
     expect(cardValue("Funding need")).toBe("Not recorded");
@@ -219,8 +241,34 @@ describe("the saved funding line on the project overview", () => {
         aerialPostureUpdatedAt={null}
       />
     );
+    const label = Array.from(container.querySelectorAll("p")).find((p) => p.textContent === "Funding");
+    expect(label?.parentElement).toHaveClass("flex-wrap");
+    expect(label?.parentElement?.querySelector("[data-slot=badge]")).toHaveClass("whitespace-normal");
     return container.textContent ?? "";
   }
+
+  it("shows the current commitment when a saved total still includes released money", () => {
+    const saved = { committedFundingAmount: 200000, awardCount: 1 };
+    const current = buildProjectFundingStackSummary(null, [{ awarded_amount: 200000, spending_status: "fully_spent",
+      closure_basis: "reconciled_with_balance", closure_released_amount: 40000 }]);
+    const { container } = render(<ProjectPostureUnified timeZone="UTC" rtpPosture={saved as Loose}
+      currentFunding={current} rtpPostureUpdatedAt={null} aerialPosture={null} aerialPostureUpdatedAt={null} />);
+    expect(container).toHaveTextContent("Committed $160,000.00 ($40,000.00 released at closeout)");
+    expect(container).not.toHaveTextContent("$200,000");
+    expect(saved.committedFundingAmount).toBe(200000);
+  });
+
+  it("shows award terms as money, without the records' ids", () => {
+    const award = { id: AWARD_ID, awarded_amount: "800000.00", match_amount: "100000.00", currency_code: "USD", current_handoff_revision_id: WORKSPACE_ID, latest_handoff_revision_id: WORKSPACE_ID };
+    const { label, reason, comparableFunding } = buildProjectFundingStackSummary(null, [award], [], []);
+    const { container } = render(
+      <ProjectPostureUnified timeZone="UTC" rtpPosture={{ label, reason, comparableFunding } as Loose}
+        rtpPostureUpdatedAt="2026-11-16T00:00:00.000Z" aerialPosture={null} aerialPostureUpdatedAt={null} />
+    );
+    expect(container).toHaveTextContent("$800,000 awarded, $100,000 match.");
+    expect(container).not.toHaveTextContent(WORKSPACE_ID);
+    expect(container).not.toHaveTextContent(/800000 USD|Recorded award ceilings/);
+  });
 
   it("says the need is not set, not a remaining gap of $0", () => {
     expect(savedLine(0)).toContain("Committed $200,000.00 · funding need not set · 1 award on record");

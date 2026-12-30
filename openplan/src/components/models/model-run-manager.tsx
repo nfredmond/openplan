@@ -23,12 +23,13 @@ import { ModelRunCeqaVmtScreen } from "@/components/models/model-run-ceqa-vmt-sc
 import { ModelRunTripGenScreen } from "@/components/models/model-run-trip-gen-screen";
 import { ModelRunEmissionsPanel } from "@/components/models/model-run-emissions-panel";
 import { ModelRunZoneResolutionPanel } from "@/components/models/model-run-zone-resolution-panel";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { ModelRunEquityPanel } from "@/components/models/model-run-equity-panel";
 import { ModelRunEngagementPanel } from "@/components/models/model-run-engagement-panel";
 import { ModelRunScreeningGradeNote } from "@/components/models/model-run-screening-grade-note";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 import { formatDurationSeconds, formatFileSize, labelForArtifactType, labelForEngineKey } from "@/lib/models/evidence-packet";
-import { MANAGED_RUN_MODE_DEFINITIONS, getManagedRunModeDefinition, isWorkerExecutedRunMode, type ManagedRunModeKey } from "@/lib/models/run-modes";
+import { MANAGED_RUN_MODE_DEFINITIONS, getManagedRunModeDefinition, isWorkerExecutedRunMode, launchAttachesToScenarioEntry, type scenarioAttachment, type ManagedRunModeKey } from "@/lib/models/run-modes";
 import { resolveVmtDeterminationRunEligibility } from "@/lib/planner-pack/vmt-determination-inputs";
 import {
   IN_PROCESS_ENGINE_KEYS,
@@ -83,6 +84,9 @@ type ScenarioEntryOption = {
   entryType: string;
   status: string;
   assumptionCount: number;
+  /** Whether the entry has the land uses Trip Generation runs on. */
+  hasTripGeneration?: boolean;
+  attachment?: ReturnType<typeof scenarioAttachment>;
 };
 
 /**
@@ -202,6 +206,8 @@ type ModelRunManagerProps = {
   scenarioEntries: ScenarioEntryOption[];
   /** The newest runs. The page loads a limited number of them. */
   modelRuns: ManagedModelRun[];
+  /** An older result opened from a citation, separate from recent launch history. */
+  linkedRun?: ManagedModelRun;
   /** Every run this model has. Null when the count could not be read. */
   runTotal?: number | null;
   schemaPending: boolean;
@@ -243,6 +249,8 @@ type ModelRunManagerProps = {
    * default.
    */
   initialEngineKey?: ManagedRunModeKey;
+  /** The model's primary scenario set, where its scenario entries are kept. */
+  scenarioSetId?: string | null;
   /** The scenario this model opens ready to run; normally the saved baseline. */
   initialScenarioEntryId?: string;
 };
@@ -307,17 +315,23 @@ function ManagedRunPromotionControl({
   scenarioEntries: ScenarioEntryOption[];
 }) {
   const router = useRouter();
-  const [scenarioEntryId, setScenarioEntryId] = useState(run.scenario_entry_id ?? "");
+  const [scenarioEntryId, setScenarioEntryId] = useState(
+    scenarioEntries.some(entry => entry.id === run.scenario_entry_id) ? run.scenario_entry_id ?? "" : ""
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const currentLabel = findScenarioEntryLabel(scenarioEntries, run.scenario_entry_id);
+  const current = scenarioEntries.filter(entry =>
+    entry.attachment?.kind === "analysis" && entry.attachment.id === run.source_analysis_run_id
+  );
+  const selected = scenarioEntries.find(entry => entry.id === scenarioEntryId);
+  const previous = selected?.attachment;
 
   if (run.status !== "succeeded" || !run.source_analysis_run_id || scenarioEntries.length === 0) {
     return null;
   }
 
   async function handlePromote() {
-    if (!scenarioEntryId) {
+    if (!selected) {
       setError("Select a scenario entry first.");
       return;
     }
@@ -328,7 +342,7 @@ function ManagedRunPromotionControl({
       const response = await fetch(`/api/models/${modelId}/runs/${run.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ scenarioEntryId }),
+        body: JSON.stringify({ scenarioEntryId, replaceAttachment: previous ?? undefined }),
       });
 
       const payload = (await response.json()) as { error?: string };
@@ -344,20 +358,18 @@ function ManagedRunPromotionControl({
     }
   }
 
-  const unchanged = scenarioEntryId === (run.scenario_entry_id ?? "");
+  const unchanged = previous?.kind === "analysis" && previous.id === run.source_analysis_run_id;
 
   return (
     <div className="mt-3 rounded-[0.5rem] border border-border/70 bg-background/70 p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold text-muted-foreground">Promotion / reassignment</p>
+          <p className="text-xs font-semibold text-muted-foreground">Scenario evidence</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            {currentLabel
-              ? `Currently attached to ${currentLabel}. Reassign if the evidence belongs to a different scenario entry.`
-              : "This run succeeded but is not attached to a scenario entry yet. Promote it into one now."}
+            {current.length ? "Choose another entry to attach the same evidence there." : "Choose a scenario entry to attach this analysis."}
           </p>
         </div>
-        {currentLabel ? <StatusBadge tone="neutral">Attached: {currentLabel}</StatusBadge> : null}
+        {current.map(entry => <StatusBadge key={entry.id} tone="neutral">Attached: {entry.label}</StatusBadge>)}
       </div>
 
       <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center">
@@ -375,9 +387,9 @@ function ManagedRunPromotionControl({
             </option>
           ))}
         </select>
-        <Button type="button" variant="outline" size="sm" onClick={() => void handlePromote()} disabled={isSubmitting || !scenarioEntryId || unchanged}>
+        <Button type="button" variant="outline" size="sm" onClick={() => void handlePromote()} disabled={isSubmitting || !selected || unchanged}>
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {currentLabel ? "Reassign to scenario" : "Promote to scenario"}
+          {previous && !unchanged ? "Replace attached evidence" : "Attach to scenario"}
         </Button>
       </div>
 
@@ -417,6 +429,7 @@ function TrafficRunMap({ modelId, runs }: { modelId: string; runs: ManagedModelR
           <div className="min-w-0 flex-1 basis-full space-y-1.5 sm:max-w-md sm:basis-64">
             <label htmlFor="traffic-map-run" className="text-compact font-semibold">Run on the map</label>
             <select
+              data-nothing-to-save
               id="traffic-map-run"
               className="module-select"
               value={run.id}
@@ -463,6 +476,7 @@ export function ModelRunManager({
   studyAreaOriginLabel = null,
   scenarioEntries,
   modelRuns,
+  linkedRun,
   runTotal = modelRuns.length,
   schemaPending,
   modelingWorkerDeclaration = "undeclared",
@@ -470,6 +484,7 @@ export function ModelRunManager({
   workspaceId = null,
   transitFeeds = [],
   initialEngineKey = "deterministic_corridor_v1",
+  scenarioSetId = null,
   initialScenarioEntryId = "",
 }: ModelRunManagerProps) {
   const router = useRouter();
@@ -481,7 +496,8 @@ export function ModelRunManager({
   const [queryText, setQueryText] = useState(defaultQueryText || `Screening run: ${modelTitle}`);
   const [corridorText, setCorridorText] = useState(defaultCorridorText);
   const [scenarioEntryId, setScenarioEntryId] = useState(initialScenarioEntryId);
-  const [attachToScenarioEntry, setAttachToScenarioEntry] = useState(true);
+  const [attachToEmptyEntry, setAttachToEmptyEntry] = useState(true);
+  const [replacement, setReplacement] = useState<string | null>(null);
   const [engineKey, setEngineKey] = useState<ManagedRunModeKey>(initialEngineKey);
   const [zoneGeography, setZoneGeography] = useState<"tract" | "block_group">("tract");
   // Per-run count-calibration opt-in (aequilibrae / behavioral_demand). Default
@@ -538,6 +554,13 @@ export function ModelRunManager({
   // The transit skim runs in the AequilibraE worker, so only the two engines
   // that reach it may name a feed. Offering the control on an engine whose run
   // never skims transit would be a setting with no effect.
+  const isTripGeneration = engineKey === "ite_trip_generation";
+  const usesStudyArea = !isTripGeneration;
+  const attachesResults = launchAttachesToScenarioEntry(engineKey);
+  const previous = selectedScenarioEntry?.attachment;
+  const attachmentKey = previous ? `${scenarioEntryId}:${previous.kind}:${previous.id}` : null;
+  const attachToScenarioEntry = previous ? replacement === attachmentKey : attachToEmptyEntry;
+  const fields = useFieldRefusal<"scenario">(() => "managed-run-scenario");
   const supportsTransitFeed = engineKey === "aequilibrae" || engineKey === "behavioral_demand";
   const selectedTransitFeed = useMemo(
     () => transitFeeds.find((feed) => feed.id === transitFeedId) ?? null,
@@ -620,12 +643,22 @@ export function ModelRunManager({
     setError(null);
     setLaunchNotice(null);
     setExecutionOutlook(null);
+    fields.clear();
+    if (isTripGeneration && !selectedScenarioEntry?.hasTripGeneration) {
+      fields.refuse(
+        "scenario",
+        selectedScenarioEntry
+          ? "This entry has no trip generation land uses ready to run. Check its scenario page or choose another entry."
+          : "Choose the scenario entry whose land uses this run should use."
+      );
+      return;
+    }
     setIsLaunching(true);
 
     try {
       let parsedCorridorGeojson: unknown;
       try {
-        parsedCorridorGeojson = corridorText.trim() ? JSON.parse(corridorText) : null;
+        parsedCorridorGeojson = usesStudyArea && corridorText.trim() ? JSON.parse(corridorText) : null;
       } catch {
         throw new Error("Corridor GeoJSON must be valid JSON");
       }
@@ -635,10 +668,11 @@ export function ModelRunManager({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           title: title.trim() || undefined,
-          queryText: queryText.trim() || undefined,
+          queryText: usesStudyArea ? queryText.trim() || undefined : undefined,
           corridorGeojson: parsedCorridorGeojson || undefined,
           scenarioEntryId: scenarioEntryId || undefined,
-          attachToScenarioEntry: attachToScenarioEntry && Boolean(scenarioEntryId),
+          attachToScenarioEntry: attachesResults && attachToScenarioEntry && Boolean(scenarioEntryId),
+          replaceAttachment: attachesResults && attachToScenarioEntry && previous ? previous : undefined,
           engineKey,
           zoneGeography: engineKey === "aequilibrae" ? zoneGeography : undefined,
           // Sent for the worker-backed engines that can calibrate; other engines
@@ -662,6 +696,7 @@ export function ModelRunManager({
         throw new Error(payload.error || "Failed to launch managed model run");
       }
 
+      setReplacement(null);
       // Only the lanes that leave this process carry a dispatch outcome. Its
       // absence therefore means "this ran here", not "we could not tell" — an
       // in-process run needs no statement about who will execute it.
@@ -688,6 +723,7 @@ export function ModelRunManager({
     }
   }
 
+  const history = linkedRun ? [...modelRuns, linkedRun] : modelRuns;
   const latestRun = modelRuns[0] ?? null;
   const latestRunStatus = latestRun ? managedRunStatusPresentation(latestRun) : null;
   const trafficRuns = modelRuns.filter((run) => run.status === "succeeded" && run.engine_key === "aequilibrae");
@@ -858,7 +894,7 @@ export function ModelRunManager({
           <div>
             <h3 className="text-sm font-semibold text-foreground">Run setup</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Use the model&apos;s defaults, then optionally attach the results to a specific scenario entry.
+              Starts from the model&apos;s defaults.
             </p>
           </div>
 
@@ -870,7 +906,10 @@ export function ModelRunManager({
               id="managed-run-engine"
               className="module-select"
               value={engineKey}
-              onChange={(event) => setEngineKey(event.target.value as ManagedRunModeKey)}
+              onChange={(event) => {
+                fields.clear();
+                setEngineKey(event.target.value as ManagedRunModeKey);
+              }}
             >
               {MANAGED_RUN_MODE_DEFINITIONS.map((mode) => (
                 <option key={mode.key} value={mode.key}>
@@ -920,9 +959,7 @@ export function ModelRunManager({
               ) : null}
               {engineKey === "ite_trip_generation" ? (
                 <p className="mt-2 text-muted-foreground">
-                  <span className="text-foreground">Input:</span> Trip Generation ignores the query
-                  text and study area. It uses the trip generation land uses saved with the selected
-                  scenario entry&apos;s assumptions.
+                  Trip Generation uses the land uses saved with the selected scenario entry.
                 </p>
               ) : null}
             </div>
@@ -1075,82 +1112,97 @@ export function ModelRunManager({
 
           <div className="space-y-1.5">
             <label htmlFor="managed-run-scenario" className="text-compact font-semibold">
-              Scenario entry (optional)
+              {isTripGeneration ? "Scenario entry (required)" : "Scenario entry (optional)"}
             </label>
             <select
               id="managed-run-scenario"
               className="module-select"
               value={scenarioEntryId}
               onChange={(event) => setScenarioEntryId(event.target.value)}
+              aria-required={isTripGeneration}
+              {...fields.propsFor("scenario")}
             >
-              <option value="">Not attached to a scenario entry</option>
+              <option value="">{isTripGeneration ? "Choose a scenario entry" : "Not attached to a scenario entry"}</option>
               {scenarioEntries.map((entry) => (
                 <option key={entry.id} value={entry.id}>
-                  {entry.label} · {entry.entryType} · {entry.assumptionCount} assumptions
+                  {entry.label} · {entry.entryType} · {entry.assumptionCount} assumption{entry.assumptionCount === 1 ? "" : "s"}
                 </option>
               ))}
             </select>
-            {selectedScenarioEntry ? (
+            {fields.noteFor("scenario")}
+            {isTripGeneration && scenarioEntries.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Selected entry is currently {selectedScenarioEntry.status}. If attach is enabled, the completed run will become its attached evidence.
+                {scenarioSetId ? (
+                  <Link href={`/scenarios/${scenarioSetId}`} className="underline underline-offset-2">Open the scenario set to add an entry</Link>
+                ) : (
+                  <Link href={`/models/${modelId}?tab=edit`} className="underline underline-offset-2">Choose a scenario set under Edit model</Link>
+                )}
               </p>
             ) : null}
           </div>
 
-          <label className="module-note flex items-center gap-3 text-sm text-foreground">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-border"
-              checked={attachToScenarioEntry}
-              onChange={(event) => setAttachToScenarioEntry(event.target.checked)}
-              disabled={!scenarioEntryId}
-            />
-            Attach completed run to selected scenario entry
-          </label>
-
-          <div className="space-y-1.5">
-            <label htmlFor="managed-run-query" className="text-compact font-semibold">
-              Query text
-            </label>
-            <Textarea
-              id="managed-run-query"
-              value={queryText}
-              onChange={(event) => setQueryText(event.target.value)}
-              rows={5}
-              placeholder="Describe what this run is analyzing."
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-compact font-semibold">Study area</label>
-            <StudyAreaPicker
-              corridorText={corridorText}
-              onCorridorChange={setCorridorText}
-              // Only while the inherited area is still the one in the box. The
-              // moment a planner changes it, saying where the OLD one came from
-              // would be describing something that is no longer on screen.
-              externalLabel={corridorText === defaultCorridorText ? studyAreaOriginLabel : null}
-            />
-            {studyAreaOriginLabel && corridorText === defaultCorridorText ? (
-              <p className="text-xs text-muted-foreground">
-                Starting from {studyAreaOriginLabel}. Change it here to run somewhere else. This
-                does not alter the source.
-              </p>
-            ) : null}
-            <details className="mt-1 rounded-[0.5rem] border border-border/60 bg-background/60 px-3 py-2">
-              <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-                Advanced: edit raw corridor GeoJSON
-              </summary>
-              <Textarea
-                id="managed-run-corridor"
-                value={corridorText}
-                onChange={(event) => setCorridorText(event.target.value)}
-                rows={8}
-                placeholder='{"type":"Polygon","coordinates":[...]}'
-                className="mt-2 font-mono text-xs"
+          {attachesResults ? (
+            <label className="module-note flex items-center gap-3 text-sm text-foreground">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-border"
+                checked={attachToScenarioEntry}
+                onChange={(event) => previous
+                  ? setReplacement(event.target.checked ? attachmentKey : null)
+                  : setAttachToEmptyEntry(event.target.checked)}
+                disabled={!scenarioEntryId}
               />
-            </details>
-          </div>
+              {previous ? "Replace attached evidence with this run" : "Attach completed run to selected scenario entry"}
+            </label>
+          ) : null}
+
+          {usesStudyArea ? (
+            <>
+              <div className="space-y-1.5">
+                <label htmlFor="managed-run-query" className="text-compact font-semibold">
+                  Analysis question
+                </label>
+                <Textarea
+                  id="managed-run-query"
+                  value={queryText}
+                  onChange={(event) => setQueryText(event.target.value)}
+                  rows={5}
+                  placeholder="Describe what this run is analyzing."
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-compact font-semibold">Study area</label>
+                <StudyAreaPicker
+                  corridorText={corridorText}
+                  onCorridorChange={setCorridorText}
+                  // Only while the inherited area is still the one in the box. The
+                  // moment a planner changes it, saying where the OLD one came from
+                  // would be describing something that is no longer on screen.
+                  externalLabel={corridorText === defaultCorridorText ? studyAreaOriginLabel : null}
+                />
+                {studyAreaOriginLabel && corridorText === defaultCorridorText ? (
+                  <p className="text-xs text-muted-foreground">
+                    Starting from {studyAreaOriginLabel}. Change it here to run somewhere else. This
+                    does not alter the source.
+                  </p>
+                ) : null}
+                <details className="mt-1 rounded-[0.5rem] border border-border/60 bg-background/60 px-3 py-2">
+                  <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+                    Edit boundary (GeoJSON)
+                  </summary>
+                  <Textarea
+                    id="managed-run-corridor"
+                    value={corridorText}
+                    onChange={(event) => setCorridorText(event.target.value)}
+                    rows={8}
+                    placeholder='{"type":"Polygon","coordinates":[...]}'
+                    className="mt-2 font-mono text-xs"
+                  />
+                </details>
+              </div>
+            </>
+          ) : null}
 
           {error ? (
             <p role="alert" className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
@@ -1352,9 +1404,11 @@ export function ModelRunManager({
             <div>
               <h3 className="text-sm font-semibold text-foreground">Run history</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                {runTotal !== null && runTotal > modelRuns.length
-                  ? `The latest ${modelRuns.length} of ${runTotal} runs.`
-                  : "The latest runs launched from this model."}
+                {linkedRun
+                  ? "Recent runs plus the linked run."
+                  : runTotal !== null && runTotal > modelRuns.length
+                    ? `The latest ${modelRuns.length} of ${runTotal} runs.`
+                    : "The latest runs launched from this model."}
               </p>
             </div>
             <StatusBadge tone={runTotal ? "info" : "neutral"}>{runTotal === null ? "Count unavailable" : `${runTotal} stored`}</StatusBadge>
@@ -1382,7 +1436,7 @@ export function ModelRunManager({
             </div>
           ) : null}
 
-          {modelRuns.length === 0 ? (
+          {history.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
               {runTotal === null
                 ? "The runs could not be read. Reload the page to try again."
@@ -1390,7 +1444,7 @@ export function ModelRunManager({
             </div>
           ) : (
             <div className="mt-5 module-record-list">
-              {modelRuns.map((run) => {
+              {history.map((run) => {
                 const resultSummary = run.result_summary_json ?? {};
                 // Through the shared presentation rule, so a composite whose inputs
                 // were missing is withheld here as it is everywhere else.
@@ -1423,7 +1477,7 @@ export function ModelRunManager({
                       <div className="module-record-kicker">
                         <StatusBadge tone={runStatus.tone}>{runStatus.label}</StatusBadge>
                         <StatusBadge tone="neutral">{labelForEngineKey(run.engine_key)}</StatusBadge>
-                        {scenarioLabel ? <StatusBadge tone="neutral">{scenarioLabel}</StatusBadge> : null}
+                        {scenarioLabel ? <StatusBadge tone="neutral">Launched from {scenarioLabel}</StatusBadge> : null}
                         {overallScore !== null ? <StatusBadge tone="neutral">Screening score {overallScore}/100</StatusBadge> : null}
                         {runMode.availability !== "launchable" ? <StatusBadge tone="warning">{runMode.availability === "preflight" ? "Readiness check" : "Prototype"}</StatusBadge> : null}
                       </div>
@@ -1495,14 +1549,9 @@ export function ModelRunManager({
                               : `This run failed ${failureSummary.repeat.priorFailures} ${failureSummary.repeat.priorFailures === 1 ? "time" : "times"} before, with a different recorded reason.`}
                           </p>
                         ) : null}
-                        {failureSummary ? null : (
-                          <p className="module-record-summary">
-                            {run.error_message ||
-                              (run.source_analysis_run_id
-                                ? `Backed by analysis run ${run.source_analysis_run_id}.`
-                                : "Run recorded: no linked analysis results yet.")}
-                          </p>
-                        )}
+                        {!failureSummary && (run.error_message || run.source_analysis_run_id) ? (
+                          <p className="module-record-summary">{run.error_message || "Linked to Corridor analysis."}</p>
+                        ) : null}
                         {/*
                           A RUN THAT HAS STOPPED MAKES NO PROMISES ABOUT WHAT
                           HAPPENS NEXT. `runtimeExpectation` reads "Keeps
@@ -1545,7 +1594,7 @@ export function ModelRunManager({
                         <div className="mt-3 flex flex-wrap gap-2">
                           <Link href={runLink} className="inline-flex">
                             <Button type="button" variant="outline" size="sm">
-                              Open in Studio
+                              Open Corridor analysis
                               <ArrowRight className="h-4 w-4" />
                             </Button>
                           </Link>
@@ -2119,6 +2168,7 @@ function ModelRunStagingAndArtifacts({
           the run did not measure. */}
       {run.status === "succeeded" ? (
         <ModelRunHeadlineAnswer
+          key={run.id}
           modelId={modelId}
           modelRunId={run.id}
           engineKey={run.engine_key}

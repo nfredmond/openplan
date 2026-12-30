@@ -41,6 +41,13 @@ export const POINT_FIT_ZOOM = 14;
  */
 type FitPadding = { top: number; right: number; bottom: number; left: number };
 
+/** Leave the same margin around the open part of the map on first fit and later moves. */
+export function fitPadding({ left, right }: { left: number; right: number }): number | FitPadding {
+  return left || right
+    ? { top: FIT_PADDING, right: FIT_PADDING + right, bottom: FIT_PADDING, left: FIT_PADDING + left }
+    : FIT_PADDING;
+}
+
 export type FitTarget = {
   easeTo(options: { center: Position; zoom: number; duration: number; padding?: FitPadding }): unknown;
   fitBounds(
@@ -76,14 +83,7 @@ export function applyFitInstruction(
     return;
   }
   map.fitBounds(instruction.bbox, {
-    padding: inset
-      ? {
-          top: FIT_PADDING,
-          right: FIT_PADDING + insets.right,
-          bottom: FIT_PADDING,
-          left: FIT_PADDING + insets.left,
-        }
-      : FIT_PADDING,
+    padding: fitPadding(insets),
     maxZoom: FIT_MAX_ZOOM,
     duration: FIT_DURATION_MS,
   });

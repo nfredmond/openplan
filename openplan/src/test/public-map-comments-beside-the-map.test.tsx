@@ -10,6 +10,7 @@
  * panel fits a phone, that colours are legible, or that buildings rise. Those
  * were checked in a browser at 1440 and 390 wide.
  */
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import type { ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -110,8 +111,9 @@ function shellProps(overrides: Partial<ShellProps> = {}): ShellProps {
 async function renderShell(overrides: Partial<ShellProps> = {}) {
   const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
   const view = render(<PublicMapShell {...shellProps(overrides)} />);
+  await mapLibraryLoaded();
   const map = lastFakeMap();
-  act(() => map.loadStyle());
+  act(() => { map.loadStyle(); map.emit("load"); });
   return { ...view, map };
 }
 

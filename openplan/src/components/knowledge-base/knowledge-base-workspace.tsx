@@ -3,6 +3,7 @@
 import { InlineFormError } from "@/components/ui/form";
 import { inWords } from "@/lib/text/words";
 import { useMemo, useRef, useState } from "react";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import Link from "next/link";
 import {
   Download,
@@ -241,6 +242,79 @@ type KnowledgeBaseWorkspaceProps = {
   canWrite: boolean;
 };
 
+const PDF_READING_STATUS = {
+  unknown: "",
+  queued: "Reading queued.",
+  running: "Reading in progress.",
+  failed: "Reading failed.",
+  missing: "No reading request was found.",
+  rejected: "Reading could not be queued.",
+  unavailable: "Reading status unavailable.",
+  updated: "The document changed. Refresh the list for its latest status.",
+} as const;
+type PdfReadingStatus = keyof typeof PDF_READING_STATUS;
+
+// Check on demand so opening a long library does not issue a request per PDF.
+// The server checks the requesting member again and reuses an active job.
+function PdfReading({
+  document, canWrite, status, setStatus,
+}: {
+  document: KbDocumentRow;
+  canWrite: boolean;
+  status: PdfReadingStatus;
+  setStatus: (next: PdfReadingStatus) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const canRetry = canWrite && ["missing", "rejected", "failed"].includes(status);
+  async function request(retry: boolean) {
+    if (busy || (retry && !canRetry)) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/knowledge-base/documents/${document.id}/ocr`, retry ? {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "text" }),
+      } : { method: "GET" });
+      if (!response.ok) {
+        setStatus(retry && response.status === 503 ? "rejected" : "unavailable");
+        return;
+      }
+      const data: {
+        document?: { status?: string };
+        latestJobUnreadable?: boolean;
+        latestJob?: { status?: string } | null;
+        job?: { status?: string };
+      } = await response.json();
+      const job = retry ? data.job : data.latestJob;
+      if (!retry && (!data.document?.status || data.latestJobUnreadable)) setStatus("unavailable");
+      else if (!retry && data.document?.status !== "stored") setStatus("updated");
+      else if (!retry && job === null) setStatus("missing");
+      else if (job?.status === "queued" || job?.status === "running" || job?.status === "failed") setStatus(job.status);
+      else setStatus("unavailable");
+    } catch {
+      setStatus("unavailable");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span role="status">{PDF_READING_STATUS[status]}</span>
+      {canRetry ? (
+        <Button type="button" variant="outline" size="sm" disabled={busy}
+          aria-label={`Retry reading ${document.title}`} onClick={() => void request(true)}>
+          Retry reading
+        </Button>
+      ) : null}
+      <Button type="button" variant="ghost" size="sm" disabled={busy}
+        aria-label={`Check reading status for ${document.title}`} onClick={() => void request(false)}>
+        Check reading status
+      </Button>
+    </div>
+  );
+}
+
 export function KnowledgeBaseWorkspace({
   workspaceId,
   initialDocuments,
@@ -253,6 +327,7 @@ export function KnowledgeBaseWorkspace({
   timeZone = UTC_TIME_ZONE,
   canWrite,
 }: KnowledgeBaseWorkspaceProps) {
+  const [pdfReadings, setPdfReadings] = useState<Record<string, PdfReadingStatus>>({});
   const [documents, setDocuments] = useState<KbDocumentRow[]>(initialDocuments);
   const [documentList, setDocumentList] = useState<KbDocumentListState>(() =>
     readFailures.documents
@@ -268,6 +343,7 @@ export function KnowledgeBaseWorkspace({
   const [docKind, setDocKind] = useState<KbDocKind>("other");
   const [title, setTitle] = useState("");
   const [pasteText, setPasteText] = useState("");
+  useLeaveWarning(Boolean(title.trim() || pasteText.trim()));
   // One selector, two duties: new uploads attach to this project, and the
   // document list narrows to it. "" means no attachment and no filter.
   const [projectId, setProjectId] = useState(initialProjectId ?? "");
@@ -282,7 +358,7 @@ export function KnowledgeBaseWorkspace({
   const [addedFrom, setAddedFrom] = useState("");
   const [addedTo, setAddedTo] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | { documentId: string; text: string } | null>(null);
   /** Which document's OCR request is in flight, so only its own button spins. */
   const [ocrBusyId, setOcrBusyId] = useState<string | null>(null);
   // Library filters: null = every source; the set = only the chips toggled on.
@@ -523,6 +599,7 @@ export function KnowledgeBaseWorkspace({
         error?: string;
         hint?: string;
         warning?: string;
+        job?: { status: string };
         deduped?: boolean;
         stored?: boolean;
         notice?: string;
@@ -532,11 +609,16 @@ export function KnowledgeBaseWorkspace({
       }
       if (payload.document) {
         upsertDocument(payload.document);
-        if (payload.stored) {
+        const { id, source_kind, status } = payload.document;
+        if (source_kind === "uploaded_pdf" && status === "stored" && !payload.deduped) {
+          const reading = payload.warning ? "rejected" : payload.job?.status === "queued" ? "queued" : "unknown";
+          setPdfReadings((previous) => ({ ...previous, [id]: reading }));
+        }
+        if (payload.stored || payload.notice) {
           // The route's own honest sentence: kept, findable, not citable.
           setNotice(`Kept "${payload.document.title}". ${payload.notice ?? KB_STORED_DOCUMENT_NOTICE}`);
         } else if (payload.warning) {
-          setNotice(`Stored "${payload.document.title}", but its text could not be extracted: ${payload.warning}`);
+          setNotice({ documentId: id, text: `Stored "${payload.document.title}". ${payload.warning}` });
         } else if (payload.deduped) {
           setNotice("That document is already in your library.");
         } else {
@@ -658,6 +740,7 @@ export function KnowledgeBaseWorkspace({
           {canWrite ? "Project (optional, attaches new documents and filters the list below)" : "Project (filters the list below)"}
         </span>
         <select
+          data-nothing-to-save
           className="module-select"
           value={projectId}
           onChange={(event) => void changeProject(event.target.value)}
@@ -755,10 +838,8 @@ export function KnowledgeBaseWorkspace({
             />
             <p className="module-note mt-2 flex items-center gap-2">
               {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-              PDF, Word (.docx), plain text, and Markdown are indexed for citation. Extraction runs
-              immediately. Images (JPEG/PNG/TIFF), spreadsheets, CAD files, and other office documents
-              are kept for reference: findable and downloadable, not citable. Up to {maxUploadMiB} MiB
-              per file on this deployment.
+              You can cite PDFs, Word files (.docx), plain text, Markdown and CSV after OpenPlan reads
+              their text. Other files are kept for reference. Up to {maxUploadMiB} MiB per file.
             </p>
           </TabsContent>
 
@@ -783,7 +864,7 @@ export function KnowledgeBaseWorkspace({
 
         <div className="mt-3 grid gap-2">
           <InlineFormError error={error} />
-          {notice ? <p className="module-note">{notice}</p> : null}
+          {notice ? <p className="module-note">{typeof notice === "string" ? notice : notice.text}</p> : null}
         </div>
       </div>
       ) : (
@@ -952,6 +1033,7 @@ export function KnowledgeBaseWorkspace({
           <label className="grid gap-1 text-sm">
             <span className="text-foreground/70">Order</span>
             <select
+              data-nothing-to-save
               className="module-select"
               value={sort}
               aria-label="Order the document list"
@@ -1075,8 +1157,9 @@ export function KnowledgeBaseWorkspace({
                           doc.page_count ? ` · ${doc.page_count} page${doc.page_count === 1 ? "" : "s"}` : ""
                         }`
                       : ""}
-                    {/* The one honest sentence a stored file gets, here too — never "processing". */}
-                    {doc.status === "stored" ? ` · ${KB_STORED_DOCUMENT_NOTICE}` : ""}
+                    {doc.status === "stored" && (doc.source_kind === "uploaded_pdf"
+                      ? " · PDF text has not been read yet. Citations are unavailable."
+                      : ` · ${KB_STORED_DOCUMENT_NOTICE}`)}
                     {/*
                       NOT the stored `extraction_error` verbatim. That string was
                       written at upload time and ends "OCR is not enabled" — a
@@ -1092,6 +1175,17 @@ export function KnowledgeBaseWorkspace({
                       ? ` · ${KB_OCR_PROVENANCE_NOTICE}`
                       : ""}
                   </p>
+                  {doc.status === "stored" && doc.source_kind === "uploaded_pdf" && doc.storage_ref ? (
+                    <PdfReading
+                      document={doc}
+                      canWrite={canWrite}
+                      status={pdfReadings[doc.id] ?? "unknown"}
+                      setStatus={(next) => {
+                        setPdfReadings((previous) => ({ ...previous, [doc.id]: next }));
+                        setNotice((current) => current && typeof current !== "string" && current.documentId === doc.id ? null : current);
+                      }}
+                    />
+                  ) : null}
                   <div className="module-record-meta">
                     <span className="module-record-stamp">{formatDate(doc.created_at, timeZone)}</span>
                     {doc.project_id ? (
@@ -1246,6 +1340,7 @@ export function KnowledgeBaseWorkspace({
             })}
             <label className="module-record-chip inline-flex cursor-pointer items-center gap-2">
               <input
+                data-nothing-to-save
                 type="checkbox"
                 checked={citableOnly}
                 onChange={(event) => setCitableOnly(event.target.checked)}

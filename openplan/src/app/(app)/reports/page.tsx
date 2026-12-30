@@ -81,6 +81,8 @@ import {
   withPlanningContext,
 } from "@/lib/projects/planning-context";
 
+const FUNDING_NOT_CHECKED = "Funding not checked here. Open the report to compare it.";
+
 export const metadata = moduleMetadata("Reports");
 
 type ReportsPageSearchParams = Promise<{
@@ -265,14 +267,15 @@ export default async function ReportsPage({
 
   // Each project's ready crash acquisitions, so a new report can start with
   // its Safety evidence chosen (KI-2026-08-31-015).
-  const safetyEvidenceRead = projectFilterId
-    ? await loadReportSafetyIngestOptions(supabase, membership.workspace_id, projectFilterId)
-      .then(({ data, error }) => ({ data: error ? null : { [projectFilterId]: data ?? [] }, error }))
-    : await loadReportSafetyIngestOptionsByProject(supabase, membership.workspace_id);
-  reads.check("project crash evidence offered to new reports", safetyEvidenceRead);
-
   const reportIds = ((reportsData ?? []) as ReportRow[]).map((report) => report.id);
-  const packetLoad = await loadReportPacketFreshness(supabase, { workspaceId: membership.workspace_id, reportIds });
+  const [safetyEvidenceRead, packetLoad] = await Promise.all([
+    projectFilterId
+      ? loadReportSafetyIngestOptions(supabase, membership.workspace_id, projectFilterId)
+        .then(({ data, error }) => ({ data: error ? null : { [projectFilterId]: data ?? [] }, error }))
+      : loadReportSafetyIngestOptionsByProject(supabase, membership.workspace_id),
+    loadReportPacketFreshness(supabase, { workspaceId: membership.workspace_id, reportIds }),
+  ]);
+  reads.check("project crash evidence offered to new reports", safetyEvidenceRead);
   for (const failure of packetLoad.failures) reads.check(failure.label, { error: failure });
   const packetsById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
   const modelingClaimByCountyRunId = new Map<string, ModelingClaimDecisionOptionRow>();
@@ -347,13 +350,18 @@ export default async function ReportsPage({
         packetMetadataUnavailable,
         evidenceSummary: evidenceChainDigest,
         evidenceChainApplies: reportRecordsProjectEvidence(report),
+        partialComparison: reportRecordsProjectEvidence(report),
         driftSummary: sourceReviewDriftSummary,
         guidedComparison,
       });
-      const rtpReleaseReviewSummary = storedRtpPublicReviewSummary
+      const reviewNow = packet?.livePlan?.reviewNow;
+      const rtpReleaseReviewSummary = storedRtpPublicReviewSummary || (rtpCycle && latestArtifact && packet?.livePlan)
         ? buildRtpReleaseReviewSummary({
             packetFreshnessLabel: packetFreshness.label,
-            publicReviewSummary: storedRtpPublicReviewSummary,
+            publicReviewSummary: packet?.livePlan?.publicReview ?? (reviewNow ? null : storedRtpPublicReviewSummary),
+            savedSource: latestArtifact?.metadata_json?.sourceContext,
+            campaignCounts: packet?.livePlan?.campaignCounts,
+            reviewNow,
           })
         : null;
       const project = Array.isArray(report.projects)
@@ -392,10 +400,19 @@ export default async function ReportsPage({
         project?.name ?? null
       );
 
+      // This list never reads live funding, so a packet that carries some is not known to be current.
+      const fundingUnchecked = Boolean(
+        report.project_id && fundingSnapshot && packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT
+      );
+
       return {
         ...report,
         latestArtifact,
         packetMetadataUnavailable,
+        fundingUnchecked,
+        packetWorkStatus: fundingUnchecked
+          ? { ...getReportPacketWorkStatus(packetFreshness.label), label: "Compare funding", detail: FUNDING_NOT_CHECKED }
+          : getReportPacketWorkStatus(packetFreshness.label),
         project,
         rtpCycle,
         engagementCampaign,
@@ -436,15 +453,14 @@ export default async function ReportsPage({
   const draftCount = reports.filter(
     (report) => report.status === "draft"
   ).length;
-  const refreshRecommendedCount = reports.filter(
-    (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED
-  ).length;
-  const noPacketCount = reports.filter(
-    (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET
-  ).length;
-  const currentPacketCount = reports.filter(
-    (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT
-  ).length;
+  // The figures, filters, rows, queue and project guidance all ask this one question.
+  const matchesFreshness = (report: (typeof reports)[number], filter: ReportFreshnessFilter) =>
+    matchesReportFreshnessFilter(filter, report.packetFreshness.label, report.fundingUnchecked);
+  const countFreshness = (filter: ReportFreshnessFilter) =>
+    reports.filter((report) => matchesFreshness(report, filter)).length;
+  const refreshRecommendedCount = countFreshness("refresh");
+  const noPacketCount = countFreshness("missing");
+  const currentPacketCount = countFreshness("current");
   const evidenceBackedCount = reports.filter(
     (report) => report.evidenceChainDigest?.hasEvidence === true
   ).length;
@@ -458,10 +474,7 @@ export default async function ReportsPage({
   const evidenceTotalsUnavailable = reportsReadFailed || unreadablePacketCount > 0;
   const filteredReports = reports.filter(
     (report) =>
-      matchesReportFreshnessFilter(
-        selectedFreshnessFilter,
-        report.packetFreshness.label
-      ) &&
+      matchesFreshness(report, selectedFreshnessFilter) &&
       (selectedPostureFilter === "all" || !report.packetMetadataUnavailable) &&
       matchesReportPostureFilter(selectedPostureFilter, {
         hasEvidenceChain: report.evidenceChainDigest?.hasEvidence === true,
@@ -470,20 +483,23 @@ export default async function ReportsPage({
         hasBlockedGovernance: Boolean(report.evidenceChainDigest?.blockedGateDetail),
       })
   );
-  const queuedReports = reports.filter(
-    (report) =>
-      report.packetFreshness.label !== PACKET_FRESHNESS_LABELS.CURRENT ||
-      Boolean(report.grantsFollowThrough) ||
-      Boolean(report.storedRtpFundingReview?.needsAttention) ||
-      report.rtpReleaseReviewSummary?.state === "review-loop-open" ||
-      report.rtpReleaseReviewSummary?.state === "comment-basis-forming" ||
-      Boolean(report.evidenceChainDigest?.blockedGateDetail) ||
-      (report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0
-  );
+  const hasOtherWork = (report: (typeof reports)[number]) =>
+    (!report.fundingUnchecked && !matchesFreshness(report, "current")) ||
+    Boolean(report.grantsFollowThrough) ||
+    Boolean(report.storedRtpFundingReview?.needsAttention) ||
+    report.rtpReleaseReviewSummary?.state === "review-loop-open" ||
+    report.rtpReleaseReviewSummary?.state === "comment-basis-forming" ||
+    Boolean(report.evidenceChainDigest?.blockedGateDetail) ||
+    (report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0;
+  // Every current packet with funding stays unchecked here, so those follow the packets with other work.
+  const queuedReports = [
+    ...reports.filter(hasOtherWork),
+    ...reports.filter((report) => report.fundingUnchecked && !hasOtherWork(report)),
+  ];
   const reportQueueItems = queuedReports
     .slice(0, 5)
     .map((report) => {
-      const packetWorkStatus = getReportPacketWorkStatus(report.packetFreshness.label);
+      const { packetWorkStatus } = report;
       const releaseReviewSummary = report.rtpReleaseReviewSummary;
       const grantsFollowThroughFirst =
         packetWorkStatus.key === "release-review" ? report.grantsFollowThrough : null;
@@ -524,6 +540,8 @@ export default async function ReportsPage({
                 ? `First action: ${releaseReviewSummary.nextActionLabel.toLowerCase()} for ${report.title}`
               : report.evidenceChainDigest?.blockedGateDetail
                 ? `First action: check sign-off for ${report.title}`
+              : report.fundingUnchecked
+                ? `First action: compare funding for ${report.title}`
                 : packetWorkStatus.key === "generate-first"
                   ? `First action: generate the first packet for ${report.title}`
                   : packetWorkStatus.key === "refresh"
@@ -535,6 +553,7 @@ export default async function ReportsPage({
           report.storedRtpFundingReview?.detail ??
           (releaseReviewSummary ? releaseReviewSummary.detail : null) ??
           report.evidenceChainDigest?.blockedGateDetail ??
+          (report.fundingUnchecked ? FUNDING_NOT_CHECKED : null) ??
           ((report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0 &&
           report.grantModelingEvidence
             ? report.grantModelingSupport.recommendedNextActionSummary
@@ -589,6 +608,16 @@ export default async function ReportsPage({
       count: currentPacketCount,
       href: buildReportsFilterHref({
         freshness: "current",
+        posture: selectedPostureFilter,
+        projectId: projectFilterId,
+      }),
+    },
+    {
+      value: "funding",
+      label: "Funding not checked",
+      count: countFreshness("funding"),
+      href: buildReportsFilterHref({
+        freshness: "funding",
         posture: selectedPostureFilter,
         projectId: projectFilterId,
       }),
@@ -679,7 +708,7 @@ export default async function ReportsPage({
     // A missing read cannot establish that a packet is current or absent.
     if (report.packetMetadataUnavailable) {
       current.unavailablePacketCount += 1;
-    } else if (finding === PACKET_FRESHNESS_LABELS.CURRENT) {
+    } else if (matchesFreshness(report, "current")) {
       current.currentPacketCount += 1;
     } else if (finding === PACKET_FRESHNESS_LABELS.NO_PACKET) {
       current.noPacketCount += 1;
@@ -831,16 +860,16 @@ export default async function ReportsPage({
             Showing {filteredReports.length} of {reports.length} report{reports.length === 1 ? "" : "s"}
             {selectedFreshnessFilter === "all" && selectedPostureFilter === "all"
               ? "."
-              : ` for ${[
+              : `. Filtered by: ${[
                   selectedFreshnessFilter === "all"
                     ? null
-                    : freshnessFilters.find((filter) => filter.value === selectedFreshnessFilter)?.label.toLowerCase(),
+                    : freshnessFilters.find((filter) => filter.value === selectedFreshnessFilter)?.label,
                   selectedPostureFilter === "all"
                     ? null
-                    : postureFilters.find((filter) => filter.value === selectedPostureFilter)?.label.toLowerCase(),
+                    : postureFilters.find((filter) => filter.value === selectedPostureFilter)?.label,
                 ]
                   .filter(Boolean)
-                  .join(" + ")} filters.`}
+                  .join(", ")}.`}
           </p>
         ) : null}
 
@@ -850,7 +879,7 @@ export default async function ReportsPage({
             description="These reports need review or updated files."
             total={queuedReports.length}
             items={reportQueueItems}
-            emptyLabel={reportsReadFailed ? "Report queue unavailable." : "No queued report packet work right now."}
+            emptyLabel={reportsReadFailed ? "Report queue unavailable." : "No reports need work right now."}
           />
         </div>
 
@@ -861,10 +890,10 @@ export default async function ReportsPage({
             <EmptyState
               title={reportsReadFailed ? "Report list unavailable" : "No reports yet"}
               description={reportsReadFailed
-                ? "The report registry could not be read, so nothing is listed. This does not mean the workspace has no reports. Do not regenerate on the strength of this screen."
-                : !canCreate ? "No reports are available to view here yet."
+                ? "Your reports could not be read, so none are listed. This does not mean there are none. Reload the page before making a new one."
+                : !canCreate || !projectsData?.length ? "No reports are available to view here yet."
                 : "Reports turns work from across OpenPlan into a shareable document, with every number traceable back to its source. Create your first report to assemble findings for a board, a funder, or the public."}
-              action={reportsReadFailed || !canCreate ? undefined : (
+              action={reportsReadFailed || !canCreate || projectsReadFailed || !projectsData?.length ? undefined : (
                 <a href="#create-report" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">Create a report</a>
               )}
             />
@@ -872,20 +901,26 @@ export default async function ReportsPage({
         ) : filteredReports.length === 0 ? (
           <div className="mt-5">
             <EmptyState
-              title={selectedPostureFilter !== "all" && unreadablePacketCount > 0 ? "No verified matches for this filter" : "No reports match this filter"}
-              description="Try a different packet freshness filter or open all packets to resume catalog review."
+              title={selectedPostureFilter !== "all" && unreadablePacketCount > 0 ? "No matches found for this filter" : "No reports match this filter"}
+              description="Choose another filter, or choose All packets and All reports to see everything."
             />
           </div>
         ) : (
           <div className="mt-5 module-record-list">
             {filteredReports.map((report) => {
-              const packetWorkStatus = getReportPacketWorkStatus(report.packetFreshness.label);
+              const { packetWorkStatus } = report;
+              const freshness = report.fundingUnchecked
+                ? { label: "Checked sources match", tone: "neutral" as const, detail: FUNDING_NOT_CHECKED }
+                : report.packetFreshness;
               const releaseReviewSummary = report.rtpReleaseReviewSummary;
+              const reviewInProgress = packetWorkStatus.key === "release-review" && releaseReviewSummary && releaseReviewSummary.state !== "ready";
               const actionLabel = releaseReviewSummary
                 ? releaseReviewSummary.state === "ready"
                   ? "Open release review"
                   : releaseReviewSummary.nextActionLabel
-                : getReportPacketActionLabel(report.packetFreshness.label);
+                : report.fundingUnchecked
+                  ? "Next action: open this report and compare its funding."
+                  : getReportPacketActionLabel(report.packetFreshness.label);
 
               return (
               <CartographicSelectionLink
@@ -898,14 +933,14 @@ export default async function ReportsPage({
                 selection={{
                   kind: "report",
                   title: report.title,
-                  kicker: `${formatReportStatusLabel(report.status)} · ${report.packetFreshness.label}`,
+                  kicker: `${formatReportStatusLabel(report.status)} · ${freshness.label}`,
                   avatarChar: report.title[0],
                   meta: [
                     ...(report.project?.name ? [{ label: "project", value: report.project.name }] : []),
                     ...(report.engagementCampaign
                       ? [{ label: "campaign", value: report.engagementCampaign.title }]
                       : []),
-                    { label: "next", value: actionLabel },
+                    { label: "next", value: actionLabel.replace(/^Next action: /i, "") },
                   ],
                 }}
               >
@@ -915,20 +950,20 @@ export default async function ReportsPage({
                       <StatusBadge tone={reportStatusTone(report.status)}>
                         {formatReportStatusLabel(report.status)}
                       </StatusBadge>
-                      <StatusBadge tone={report.packetFreshness.tone}>{report.packetFreshness.label}</StatusBadge>
+                      <StatusBadge tone={freshness.tone}>{freshness.label}</StatusBadge>
                     </div>
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title transition group-hover:text-primary">{report.title}</h3>
                         <p className="module-record-stamp shrink-0">Updated {formatWorkspaceRecordTime(report.updated_at, calendar)}</p>
                       </div>
-                      <p className="text-sm text-muted-foreground">{report.packetFreshness.detail}</p>
+                      <p className="text-sm text-muted-foreground">{freshness.detail}</p>
                       <p className="module-record-summary line-clamp-2">
                         {report.summary || "No summary provided."}
                       </p>
                       <p className="text-label text-muted-foreground">
                         {report.targetLabel}
-                        {` · ${formatReportTypeLabel(report.report_type)}`}
+                        {` · ${formatReportTypeLabel(report.report_type, report.engagement_campaign_id)}`}
                         {report.latest_artifact_kind ? ` · ${report.latest_artifact_kind.toUpperCase()}` : ""}
                         {(report.latestArtifact?.generated_at ?? report.generated_at) ? ` · Generated ${formatWorkspaceRecordTime(report.latestArtifact?.generated_at ?? report.generated_at, calendar)}` : ""}
                         {(report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0 ? ` · ${report.comparisonSnapshotAggregate!.comparisonSnapshotCount} comparison${report.comparisonSnapshotAggregate!.comparisonSnapshotCount === 1 ? "" : "s"}` : ""}
@@ -943,7 +978,7 @@ export default async function ReportsPage({
                     {report.targetLabel}
                   </span>
                   <span className="module-record-chip">Next step {releaseReviewSummary?.label ?? packetWorkStatus.label}</span>
-                  <span className="module-record-chip">Action {actionLabel}</span>
+                  <span className="module-record-chip">{actionLabel}</span>
                   {report.evidenceChainSummary && report.evidenceChainSummary.scenarioSetLinkCount > 0 ? (
                     <span className="module-record-chip">
                       {report.evidenceChainSummary.scenarioSetLinkCount} scenario set{report.evidenceChainSummary.scenarioSetLinkCount === 1 ? "" : "s"}
@@ -951,7 +986,7 @@ export default async function ReportsPage({
                   ) : null}
                   {report.scenarioSpineSummary ? (
                     report.scenarioSpineSummary.pendingCount > 0 ? (
-                      <span className="module-record-chip">Scenario spine pending</span>
+                      <span className="module-record-chip">Scenario details not available yet</span>
                     ) : (
                       <>
                         {(report.scenarioSpineSummary.assumptionSetCount > 0 || report.evidenceChainSummary?.scenarioSetLinkCount) ? (
@@ -979,7 +1014,7 @@ export default async function ReportsPage({
                         {report.comparisonSnapshotAggregate.comparisonSnapshotCount} saved comparison{report.comparisonSnapshotAggregate.comparisonSnapshotCount === 1 ? "" : "s"}
                       </span>
                       <span className="module-record-chip">
-                        {report.comparisonSnapshotAggregate.indicatorDeltaCount} comparison delta{report.comparisonSnapshotAggregate.indicatorDeltaCount === 1 ? "" : "s"}
+                        {report.comparisonSnapshotAggregate.indicatorDeltaCount} indicator{report.comparisonSnapshotAggregate.indicatorDeltaCount === 1 ? "" : "s"} compared
                       </span>
                       {report.grantModelingReadiness ? (
                         <span className="module-record-chip">{report.grantModelingReadiness.label}</span>
@@ -1020,21 +1055,26 @@ export default async function ReportsPage({
                   {/* Why a packet is or is not current stays on the row: the
                       changed sources and a failed evidence read are the facts
                       that decide whether to rebuild. */}
-                  <p className="flex flex-wrap items-center gap-2">
-                    <StatusBadge tone={report.sourceReviewPosture.state === "ready" ? "success" : "warning"}>
-                      {report.sourceReviewPosture.label}
-                    </StatusBadge>
-                    <span className="text-foreground/90">{report.sourceReviewPosture.headline}</span>
-                    {report.sourceReviewPosture.changedSourceText ? (
-                      <span className="text-muted-foreground">
-                        Changed sources: {report.sourceReviewPosture.changedSourceText}.
-                      </span>
-                    ) : null}
-                  </p>
+                  {(report.fundingUnchecked || reviewInProgress) && report.sourceReviewPosture.state === "ready" ? null : (
+                    <p className="flex flex-wrap items-center gap-2">
+                      <StatusBadge tone={report.sourceReviewPosture.state === "ready" ? "success" : "warning"}>
+                        {report.sourceReviewPosture.label}
+                      </StatusBadge>
+                      <span className="text-foreground/90">{report.sourceReviewPosture.headline}</span>
+                      {report.project_id && report.fundingSnapshot ? (
+                        <span className="text-muted-foreground">Funding is compared in the report.</span>
+                      ) : null}
+                      {report.sourceReviewPosture.changedSourceText ? (
+                        <span className="text-muted-foreground">
+                          Changed sources: {report.sourceReviewPosture.changedSourceText}.
+                        </span>
+                      ) : null}
+                    </p>
+                  )}
                   {report.sourceReviewPosture.state === "ready" ? null : (
                     <p className="text-muted-foreground">{report.sourceReviewPosture.detail}</p>
                   )}
-                  <p className="text-muted-foreground">{packetWorkStatus.label}</p>
+                  {report.fundingUnchecked || reviewInProgress ? null : <p className="text-muted-foreground">{packetWorkStatus.label}</p>}
                   {report.comparisonSnapshotAggregate?.comparisonSnapshotCount ? (
                     <p className="text-muted-foreground">
                       Grant release review: {report.grantModelingEvidence ? report.grantModelingReadiness?.label ?? "No visible support" : "Saved comparisons attached"}.
@@ -1044,7 +1084,7 @@ export default async function ReportsPage({
                   <p className="text-muted-foreground">
                     {report.packetMetadataUnavailable
                       ? "Funding information could not be checked."
-                      : report.fundingDigest?.headline ?? report.storedRtpFundingReview?.label ?? "No funding snapshot on the latest packet."}
+                      : report.fundingDigest?.headline ?? report.storedRtpFundingReview?.label ?? "The latest packet has no funding figures."}
                     {report.grantsFollowThrough ? ` ${report.grantsFollowThrough.actionLabel} in Grants.` : ""}
                   </p>
                 </div>

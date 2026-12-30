@@ -178,6 +178,24 @@ export function unconfirmedInsertResponse(options: { subject: string }): NextRes
   );
 }
 
+/** What the `refuse_cross_workspace_link` trigger raises. Keep the two in step. */
+export const LINKED_RECORD_NOT_FOUND = "Linked record not found in this workspace";
+
+/**
+ * The answer when the database refuses a link because the linked record is not
+ * in the same workspace, or null when `error` is something else.
+ *
+ * Routes check their links before writing, so this is met when the linked
+ * record went away in between, or when an older row already held such a link.
+ * The database gives a missing record and another workspace's record the same
+ * message, so this answer cannot tell anyone that an id is real elsewhere.
+ * `kept` says what an earlier step of the same request already saved.
+ */
+export function linkedRecordRefusal(error: { message?: string | null } | null | undefined, kept = ""): NextResponse | null {
+  if (error?.message !== LINKED_RECORD_NOT_FOUND) return null;
+  return NextResponse.json({ error: `${kept}A linked record was not found in this workspace.` }, { status: 404 });
+}
+
 /**
  * What the ledger's custody triggers say when they refuse a change, and what a
  * planner is told instead. Matched on the trigger's own words as well as its
@@ -187,6 +205,7 @@ const CUSTODY_REFUSALS = [
   { code: "42501", message: "Mapped actuals require a recorded correction", error: "This entry is already part of a contract or work program. Correct it there." },
   { code: "42501", message: "Contract source requires a traceable correction", error: "This entry is already part of a contract or work program. Correct it there." },
   { code: "23514", message: "Reopen the contract before changing its financial source", error: "This entry belongs to a closed contract. Reopen the contract to change it." },
+  { code: "23514", message: "Contract billing identity is retained", error: "This invoice was billed from contract entries, so it cannot be changed or voided once sent. Record a credit under Settlement." },
   { code: "PT409", message: "This accounting period is closed.", error: "This entry is in a closed accounting period. Reopen the period to change it." },
 ] as const;
 
@@ -196,16 +215,21 @@ export function custodyRefusal(error: PostgrestLikeError): NextResponse | null {
 }
 
 /**
+ * Whether Postgres itself refused the statement, so nothing was saved. A lost
+ * connection, or a reply that could not be read back, proves nothing.
+ */
+export function refusedByDatabase(error: PostgrestLikeError): boolean {
+  return /^(?!08)[0-9A-Z]{5}$/.test(error?.code ?? "");
+}
+
+/**
  * Why a save failed, for a planner. The database's own text names tables,
  * constraints and policies, so it goes to the audit log and never to a reply.
  * The one exception is a sentence OpenPlan's own trigger raised with 23514.
- *
- * "Nothing was saved" only when Postgres itself refused the statement. A lost
- * connection, or a reply that could not be read back, proves nothing.
  */
 export function saveFailureDetails(error: PostgrestLikeError): string {
   const code = error?.code ?? "";
-  if (!/^(?!08)[0-9A-Z]{5}$/.test(code)) {
+  if (!refusedByDatabase(error)) {
     return "OpenPlan could not confirm whether this was saved. Check for it before you try again.";
   }
   if (code === "23514" && error?.message && !/\b(constraint|relation)\b/i.test(error.message)) return error.message;
@@ -221,5 +245,8 @@ export function saveFailureDetails(error: PostgrestLikeError): string {
 
 /** The reply for a failed save. Log the database error before calling this. */
 export function saveFailedResponse(error: PostgrestLikeError, message: string): NextResponse {
+  if (error?.code === "23503" && error.message === "Choose an award recorded on this project.") {
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
   return custodyRefusal(error) ?? NextResponse.json({ error: message, details: saveFailureDetails(error) }, { status: 500 });
 }

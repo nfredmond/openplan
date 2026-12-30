@@ -17,7 +17,7 @@ const membershipsEqMock = vi.fn();
 const loadCurrentMock = vi.fn();
 const stripRead = vi.hoisted(() => ({ pending: null as Promise<void> | null }));
 
-vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }) }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }), useRouter: () => ({}) }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
@@ -30,7 +30,10 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: () => loadCurrentMock() }));
+vi.mock("@/lib/workspaces/active-workspace", () => ({
+  readActiveWorkspaceId: () => loadCurrentMock(),
+  readPageWorkspaceId: async () => null,
+}));
 vi.mock("@/app/(app)/invoicing/_components/invoicing-cash-strip", () => ({
   InvoicingCashStrip: ({ workspaceId }: { workspaceId: string }) => {
     if (stripRead.pending) use(stripRead.pending);
@@ -45,6 +48,7 @@ vi.mock("@/app/(app)/invoicing/_components/receivables-lane", () => ({
 }));
 
 import InvoicingPage from "@/app/(app)/invoicing/page";
+import { ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
 
 const MEMBERSHIPS = [
   { workspace_id: "ws-a", role: "owner", workspaces: { name: "County Transportation", created_at: "2026-01-01" } },
@@ -61,7 +65,9 @@ beforeEach(() => {
 describe("invoices open on the current workspace", () => {
   it.each(["reimbursement", "receivables"])("explains review and editing access in plain language for %s", async (direction) => {
     render(await InvoicingPage({ searchParams: Promise.resolve({ direction }) }));
-    expect(screen.getByText(/All workspace members can review these records\. Only workspace owners and administrators can add or change them\./)).toBeInTheDocument();
+    expect(screen.getByText(/Only workspace owners and administrators can add or change these records/)).toBeInTheDocument();
+    expect(screen.queryByText(/All workspace members/)).toBeNull();
+    if(direction==="receivables")expect(screen.getByText(/Invoice balances depend on your contract access/)).toBeInTheDocument();
     expect(screen.queryByText(/Reads are workspace-wide|Nothing here bills you|OpenPlan is free and open source/)).toBeNull();
   });
 
@@ -99,6 +105,17 @@ describe("invoices open on the current workspace", () => {
 
     expect(screen.getByTestId("cash-strip")).toHaveTextContent("ws-a");
     expect(loadCurrentMock).not.toHaveBeenCalled();
+  });
+
+  it("waits behind a switch when the header names another workspace", async () => {
+    const workspaces = [{ id: "ws-a", name: "County Transportation" }, { id: "ws-b", name: "City Streets" }];
+    render(
+      <ReaderWorkspacesProvider currentWorkspaceId="ws-b" workspaces={workspaces}>
+        {await InvoicingPage({ searchParams: Promise.resolve({ workspaceId: "ws-a" }) })}
+      </ReaderWorkspacesProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Open County Transportation" })).toBeInTheDocument();
+    expect(screen.queryByTestId("cash-strip")).toBeNull();
   });
 
   it("still stops on an address naming a workspace this account is not in", async () => {

@@ -19,6 +19,9 @@ type ClientInvoiceStatusControlProps = {
   /** Null when the workspace calendar could not be verified. Sent and paid then wait for a reload. */
   workspaceCalendar: WorkspaceCalendar | null;
   invoiceDate: string | null;
+  dueDate: string | null;
+  /** Billed from contract entries, so the database keeps the due date it was prepared with. */
+  dueDateFixed?: boolean | "unreadable";
   sentDate: string | null;
 };
 
@@ -42,6 +45,8 @@ export function ClientInvoiceStatusControl({
   canWrite,
   workspaceCalendar,
   invoiceDate,
+  dueDate,
+  dueDateFixed = false,
   sentDate,
 }: ClientInvoiceStatusControlProps) {
   const router = useRouter();
@@ -52,6 +57,9 @@ export function ClientInvoiceStatusControl({
   const group = useRecordFocus(dating, savingStatus !== null);
   // Null follows the workspace's current day until the planner picks one.
   const [enteredDay, setEnteredDay] = useState<string | null>(null);
+  const [due,setDue]=useState("");
+  const [noDueChosen,setNoDue]=useState(false);
+  const noDue=dueDateFixed===true||noDueChosen;
   const [enteredInvoiceDay, setEnteredInvoiceDay] = useState<string | null>(null);
   const { today, refreshToday } = useReimbursementCalendarDay(canWrite ? workspaceCalendar : null, dating !== null);
 
@@ -66,7 +74,7 @@ export function ClientInvoiceStatusControl({
         body: JSON.stringify({
           workspaceId,
           status: nextStatus,
-          ...(nextStatus === "sent" ? { sentDate: day, invoiceDate: invoiceDay } : nextStatus === "paid" ? { paidDate: day } : {}),
+          ...(nextStatus === "sent" ? { sentDate: day, invoiceDate: invoiceDay, dueDate: dueDate ? undefined : noDue ? null : due } : nextStatus === "paid" ? { paidDate: day } : {}),
         }),
       });
       const payload = (await response.json()) as { error?: string; details?: string };
@@ -87,6 +95,8 @@ export function ClientInvoiceStatusControl({
     refreshToday();
     setEnteredDay(null);
     setEnteredInvoiceDay(null);
+    setDue("");
+    setNoDue(false);
     setDating(step);
   }
 
@@ -148,7 +158,7 @@ export function ClientInvoiceStatusControl({
 
       {canWrite && dating !== null && dating === nextStep ? (
         <form
-          className="flex w-full flex-wrap items-end gap-2"
+          className="w-full"
           onSubmit={(event) => {
             event.preventDefault();
             if (!workspaceCalendar) return setError(CALENDAR_UNAVAILABLE);
@@ -159,9 +169,10 @@ export function ClientInvoiceStatusControl({
             const day = enteredDay ?? today;
             if (!day) return setError(dating === "sent" ? "Enter the sent date." : "Enter the paid date.");
             if (asksInvoiceDay && !invoiceDay) return setError("Enter the invoice date.");
+            if (dating==="sent" && !dueDate && !noDue && !due) return setError("Enter a due date or choose No due date.");
             void transitionTo(dating, day, asksInvoiceDay && invoiceDay ? invoiceDay : undefined);
           }}
-        >
+        ><fieldset disabled={savingStatus !== null} className="flex min-w-0 flex-wrap items-end gap-2">
           {asksInvoiceDay ? (
             <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
               Invoice date
@@ -175,6 +186,16 @@ export function ClientInvoiceStatusControl({
               />
             </label>
           ) : null}
+          {dating==="sent" && !dueDate && (dueDateFixed===true ? <p className="w-full text-sm">No due date. To add one, void this draft and prepare it again under Billing.</p> : <>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
+              Due date
+              <Input type="date" min={invoiceDay || undefined} required={!noDue} disabled={noDue} value={noDue ? "" : due} onChange={event=>setDue(event.target.value)}/>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={noDue} onChange={event=>setNoDue(event.target.checked)}/> No due date
+            </label>
+            {dueDateFixed==="unreadable" && <p className="w-full text-sm">Could not check whether this invoice was billed from a contract. If it was, choose No due date.</p>}
+          </>)}
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={dateInputId}>
             {dating === "sent" ? "Sent date" : "Paid date"}
             <Input
@@ -189,18 +210,18 @@ export function ClientInvoiceStatusControl({
               onChange={(event) => setEnteredDay(event.target.value)}
             />
           </label>
-          <Button type="submit" size="sm" disabled={savingStatus !== null || !workspaceCalendar}>
+          <Button type="submit" size="sm" disabled={!workspaceCalendar}>
             {dating === "sent"
               ? savingStatus === "sent" ? "Marking sent…" : "Mark sent"
               : savingStatus === "paid" ? "Marking paid…" : "Mark paid"}
           </Button>
-          <Button type="button" variant="ghost" size="sm" disabled={savingStatus !== null} onClick={() => setDating(null)}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setDating(null)}>
             Cancel
           </Button>
           <p id={calendarNoteId} className="w-full text-xs text-muted-foreground">
             Dates use {timeZoneInputLabel(workspaceCalendar)}.
           </p>
-        </form>
+        </fieldset></form>
       ) : null}
 
       {canWrite && nextStep && !workspaceCalendar ? (

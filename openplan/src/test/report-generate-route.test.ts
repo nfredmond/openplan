@@ -1,8 +1,9 @@
+import { meetingNotes } from "@/lib/projects/meeting-date";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { buildSafetySeedPreview } from "@/lib/grants/ss4a-safety-seed";
 import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evidence";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
-import { formatWorkspaceRecordTime } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceTime } from "@/lib/time/workspace-calendar";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
 const verifyGuidedReportMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
@@ -35,6 +36,7 @@ import { address as traceAddress, row as traceDecisionRow } from "./fixtures/eng
 import { parseReportAerialEvidenceSourceContext } from "@/lib/reports/aerial-source-context";
 import { createHash } from "node:crypto";
 import { WORKSPACE_STORAGE_UNREADABLE_MESSAGE, workspaceStorageFullMessage } from "@/lib/workspaces/storage-quota";
+import { censusRoadService, roadCellTable } from "./helpers/road-cells";
 
 // The workspace storage limit (storage-quota.ts). Room by default; a test that
 // wants a full or unreadable workspace queues it.
@@ -45,14 +47,8 @@ vi.mock("@/lib/workspaces/storage-quota", async (importOriginal) => ({
     checkWorkspaceStorageRoomMock(...args) ?? Promise.resolve({ status: "room", usedBytes: 0, quotaBytes: 5 * 1024 ** 3 }),
 }));
 
-const tigerRoadsMock = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/safety/us-road-context-adapter", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/safety/us-road-context-adapter")>()),
-  loadUsTigerRoadContext: (...args: unknown[]) => tigerRoadsMock(...args),
-}));
-const safetyRoadReadMock = vi.fn();
-const safetyRoadWriteMock = vi.fn();
-const safetyRoadSelectMock = vi.fn((_projection: string) => ({ eq: () => ({ eq: () => ({ limit: safetyRoadReadMock }) }) }));
+/** The project's looked-up road cells. */
+let safetyRoadCells = roadCellTable();
 
 const createClientMock = vi.fn();
 const createServiceRoleClientMock = vi.fn();
@@ -137,7 +133,8 @@ const decisionsEqMock = vi.fn(() => ({ order: decisionsOrderMock }));
 const decisionsSelectMock = vi.fn(() => ({ eq: decisionsEqMock }));
 
 const meetingsLimitMock = vi.fn();
-const meetingsOrderMock = vi.fn(() => ({ limit: meetingsLimitMock }));
+const meetingsIdOrderMock = vi.fn(() => ({ limit: meetingsLimitMock }));
+const meetingsOrderMock = vi.fn(() => ({ order: meetingsIdOrderMock, limit: meetingsLimitMock }));
 const meetingsEqMock = vi.fn(() => ({ order: meetingsOrderMock }));
 const meetingsSelectMock = vi.fn(() => ({ eq: meetingsEqMock }));
 
@@ -644,7 +641,7 @@ const fromMock = vi.fn((table: string) => {
     };
   }
 
-  if (table === "safety_road_context_features") return { select: safetyRoadSelectMock };
+  if (table === "safety_road_cells") return safetyRoadCells.from(table);
 
   if (table === "safety_crash_ingests") {
     return { select: safetyIngestSelectMock };
@@ -765,9 +762,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://plans.example.gov");
     vi.clearAllMocks();
     verifyGuidedReportMock.mockReset();
-    safetyRoadReadMock.mockReset().mockResolvedValue({ data: [], error: null });
-    safetyRoadWriteMock.mockReset().mockResolvedValue({ error: null });
-    tigerRoadsMock.mockReset().mockResolvedValue({ roads: [], coverageLimit: "No source road fixture", sourceVintage: null });
+    safetyRoadCells = roadCellTable();
     engagementItemsPaging.reset();
     executionInsertMock.mockReset().mockResolvedValue({ error: null });
 
@@ -1134,7 +1129,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     createServiceRoleClientMock.mockReturnValue({
       from: vi.fn((table: string) => {
         if (table === "report_artifacts") return { insert: serviceArtifactsInsertMock };
-        if (table === "safety_road_context_features") return { upsert: safetyRoadWriteMock };
+        if (table === "safety_road_cells") return safetyRoadCells.from(table);
         if (table === "assistant_action_executions") {
           return {
             insert: executionInsertMock,
@@ -1887,8 +1882,12 @@ describe("POST /api/reports/[reportId]/generate", () => {
         // The file prints the saved generation time, not a second reading of the clock.
         const generatedAt = artifactsInsertMock.mock.calls[0][0].generated_at as string;
         expect(document).toContain(target === "rtp"
-          ? formatWorkspaceRecordTime(generatedAt, { timeZone: "UTC", source: "utc_fallback" })
+          ? `<dt>Generated</dt><dd>${formatWorkspaceTime(generatedAt, { timeZone: "UTC", source: "utc_fallback" }).replace(/ UTC$/, "")}</dd>`
           : formatEvidenceTimestamp(generatedAt));
+        if (target === "rtp") {
+          expect(document).toContain("<dt>All times</dt><dd>UTC</dd>");
+          expect(document).not.toContain("no workspace time zone set");
+        }
         expect(options.generatedAt).toBeNull();
         expect(serviceStorageUploadMock).toHaveBeenCalledTimes(1);
         const [path, bytes] = serviceStorageUploadMock.mock.calls[0];
@@ -2195,16 +2194,16 @@ describe("POST /api/reports/[reportId]/generate", () => {
   });
 
   it.each([
-    ["known source", "ccrs-ca", false, false, false, true, true],
-    ["cache failure", "ccrs-ca", true, false, false, true, false],
-    ["cache throws", "ccrs-ca", true, false, false, true, false],
-    ["road read failure", "ccrs-ca", false, true, false, false, false],
-    ["unknown source", "unknown", false, false, false, false, false],
-    ["missing source", null, false, false, false, false, false],
-    ["missing selection", "ccrs-ca", false, false, true, false, false],
-  ])("selects retained road evidence for an imported packet: %s", async (label, sourceId, cacheFailure, roadReadFailure, missingSelection, fetchExpected, roadExpected) => {
+    ["known source", "ccrs-ca", true, true],
+    ["cache failure", "ccrs-ca", true, false],
+    ["road read failure", "ccrs-ca", false, false],
+    ["table not installed", "ccrs-ca", false, false],
+    ["unknown source", "unknown", false, false],
+    ["missing source", null, false, false],
+    ["missing selection", "ccrs-ca", false, false],
+  ])("selects retained road evidence for an imported packet: %s", async (label, sourceId, fetchExpected, roadExpected) => {
     reportNamesCountyRun({ metadata_json: { safetyIngestSelections: [
-      { ingestId: missingSelection ? "missing" : "ingest-roads" },
+      { ingestId: label === "missing selection" ? "missing" : "ingest-roads" },
     ] } });
     sectionsOrderMock.mockResolvedValueOnce({ data: [{ id: "section-safety", section_key: "project_safety_evidence",
       title: "Reported collisions", enabled: true, sort_order: 0, config_json: {} }], error: null });
@@ -2214,13 +2213,13 @@ describe("POST /api/reports/[reportId]/generate", () => {
       source_label: "Retained source", severity_completeness: "kabco_full", crash_count: 4,
       geocoded_count: 4, years_requested: [2024], truncated: false,
     }], error: null });
-    safetyRoadReadMock.mockResolvedValue({ data: roadReadFailure ? null : [], error: roadReadFailure ? { message: "read failed" } : null });
-    safetyRoadWriteMock.mockResolvedValue({ error: cacheFailure ? { message: "write failed" } : null });
-    if (label === "cache throws") safetyRoadWriteMock.mockRejectedValueOnce(new Error("write failed"));
-    tigerRoadsMock.mockResolvedValue({ roads: [{ id: "tiger-road", name: "Source Road",
-      sourceId: "us-census-tiger-line-cache", sourceLabel: "U.S. Census TIGER/Line roads", vintage: "2025-01-01",
-      geometry: { type: "LineString", coordinates: [[-121.061, 39.218], [-121.061, 39.220]] },
-    }], coverageLimit: "Nearest source line within 150 meters", sourceVintage: "2025-01-01" });
+    const service = censusRoadService({ edition: "January 1, 2025", roads: [
+      { oid: 1, name: "Source Road", line: [[-121.061, 39.218], [-121.061, 39.220]] },
+    ] });
+    vi.stubGlobal("fetch", service.fetch);
+    if (label === "cache failure") safetyRoadCells.writeError = { message: "write failed" };
+    if (label === "road read failure") safetyRoadCells.readError = { message: "read failed" };
+    if (label === "table not installed") safetyRoadCells.readError = { code: "PGRST205", message: "Could not find the table 'public.safety_road_cells' in the schema cache" };
     rpcMock.mockImplementation((name: string) => Promise.resolve({ data:
       name === "safety_ksi_concentrations_for_ingests" ? [{ rank: 1, longitude: -121.061, latitude: 39.219,
         crash_count: 4, fatal_crash_count: 1, serious_injury_crash_count: 3, radius_meters: 150 }]
@@ -2233,16 +2232,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
     }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
     expect(response.status).toBe(200);
     expect(safetyIngestSelectMock).toHaveBeenCalledWith(expect.stringContaining("source_id"));
-    expect(safetyRoadSelectMock).toHaveBeenCalledWith("id, road_name, geometry_geojson, source_id, source_vintage");
-    expect(tigerRoadsMock).toHaveBeenCalledTimes(fetchExpected ? 1 : 0);
-    expect(safetyRoadWriteMock).toHaveBeenCalledTimes(fetchExpected ? 1 : 0);
-    if (fetchExpected) {
-      expect(tigerRoadsMock).toHaveBeenCalledWith([expect.objectContaining({ longitude: -121.061, latitude: 39.219 })]);
-      expect(safetyRoadWriteMock).toHaveBeenCalledWith([expect.objectContaining({
-        workspace_id: "33333333-3333-4333-8333-333333333333", project_id: "44444444-4444-4444-8444-444444444444",
-        country_code: "US", source_id: "us-census-tiger-line-cache", source_vintage: "2025-01-01", source_feature_id: "tiger-road",
-      })], { onConflict: "workspace_id,project_id,source_id,source_vintage,source_feature_id" });
-    }
+    vi.unstubAllGlobals();
+    expect(service.queries.length > 0).toBe(fetchExpected);
+    expect(safetyRoadCells.rows()).toEqual(roadExpected ? [expect.objectContaining({
+      project_id: "44444444-4444-4444-8444-444444444444", source_id: "us-census-tiger-line-cache", source_vintage: "2025-01-01",
+    })] : []);
     const html = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent;
     if (roadExpected) expect(html).toContain("Source Road");
     else expect(html).not.toContain("Source Road");
@@ -2691,7 +2685,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     expect(sourceContext.projectFundingProfileScan).toMatchObject({
       status: "attention",
-      label: "Funding profile needs operator review",
+      label: "Funding needs a check",
       lanes: expect.arrayContaining([
         expect.objectContaining({ id: "funding_target", status: "attention", amount: 600_000 }),
         expect.objectContaining({ id: "local_match", status: "attention", amount: 250_000 }),
@@ -2909,6 +2903,85 @@ describe("POST /api/reports/[reportId]/generate", () => {
         ],
       })
     );
+  });
+
+  it.each([false, true])("orders tied meetings before limiting the packet to eight (reversed=%s)", async (reverse) => {
+    const at = "2026-12-02T00:00:00+00:00";
+    const rows = Array.from({ length: 9 }, (_, index) => ({
+      id: "m" + index, title: "Session " + index, meeting_at: at,
+      notes: index === 0 ? meetingNotes("m0", "Agenda", "2026-12-02", at) : null,
+    }));
+    if (reverse) rows.reverse();
+    meetingsLimitMock.mockImplementationOnce(async (limit: number) => {
+      if (meetingsIdOrderMock.mock.calls.length) rows.sort((a, b) => a.id.localeCompare(b.id));
+      return { data: rows.slice(0, limit), count: rows.length, error: null };
+    });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [{ id: "records", section_key: "decisions_meetings", title: "Meetings", enabled: true, sort_order: 0, config_json: {} }],
+      error: null,
+    });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
+    expect(metadata).toHaveProperty("sourceContext.projectRecordsSnapshot.meetings", { count: 9, latestTitle: "Session 0", latestAt: "2026-12-02" });
+    expect(metadata?.htmlContent).toContain("Session 7");
+    expect(metadata?.htmlContent).not.toContain("Session 8");
+    expect(meetingsOrderMock).toHaveBeenCalledWith("meeting_at", { ascending: false, nullsFirst: false });
+    expect(meetingsIdOrderMock).toHaveBeenCalledWith("id", { ascending: true });
+    expect(meetingsLimitMock).toHaveBeenCalledWith(8);
+  });
+
+  it("prints an explicit outcome day beside a genuine noon decision at the same instant", async () => {
+    const at = "2026-12-10T20:00:00+00:00";
+    const common = { status: "approved", decided_at: at, rationale: "Access" };
+    decisionsLimitMock.mockResolvedValueOnce({ count: 2, error: null, data: [
+      { ...common, id: "d1", title: "Extension", impact_summary: `[OpenPlan decision v1 d1 2026-12-10 ${Date.parse(at)}]\nStop` },
+      { ...common, id: "d2", title: "Transfer", impact_summary: null },
+    ] });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [{ id: "records", section_key: "decisions_meetings", title: "Decisions", enabled: true, sort_order: 0, config_json: {} }],
+      error: null,
+    });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
+    expect(metadata).toHaveProperty("sourceContext.projectRecordsSnapshot.decisions", { count: 2, latestTitle: "Extension", latestAt: "2026-12-10" });
+    expect(decisionsSelectMock).toHaveBeenCalledWith("id, title, rationale, status, impact_summary, decided_at, created_at", { count: "exact" });
+    const doc = new DOMParser().parseFromString(String(metadata?.htmlContent), "text/html");
+    const section = doc.querySelector("#decisions_meetings")?.textContent?.replace(/\s+/g, " ");
+    expect(section).toMatch(/Extension Access Approved • Dec 10, 2026 Transfer Access Approved • Dec 10, 2026, 20:00 UTC/);
+    expect(JSON.stringify(metadata)).not.toContain("OpenPlan decision v1");
+  });
+
+  it("keeps the original day in the saved snapshot and the time of a meeting at the same instant", async () => {
+    const at = "2026-12-02T00:00:00+00:00";
+    meetingsLimitMock.mockResolvedValueOnce({
+      data: [
+        { id: "day", title: "Workshop", notes: meetingNotes("day", "Agenda", "2026-12-02", "2026-12-02T00:00:00.000Z"), meeting_at: at },
+        { id: "timed", title: "Committee", notes: null, meeting_at: at },
+      ], count: 2, error: null,
+    });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [{ id: "records", section_key: "decisions_meetings", title: "Meetings", enabled: true, sort_order: 0, config_json: {} }],
+      error: null,
+    });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
+    expect(metadata).toMatchObject({ sourceContext: { projectRecordsSnapshot: {
+      meetings: { count: 2, latestTitle: "Workshop", latestAt: "2026-12-02" },
+    } } });
+    const doc = new DOMParser().parseFromString(String(metadata?.htmlContent), "text/html");
+    const section = doc.querySelector("#decisions_meetings")?.textContent?.replace(/\s+/g, " ");
+    expect(section).toMatch(/Workshop Agenda Dec 2, 2026 Committee/);
+    expect(section).toMatch(/Committee Dec 2, 2026, 00:00 UTC/);
+    expect(doc.body.textContent).not.toContain("OpenPlan meeting v1");
   });
 
   it("does not present the creation date of an undated meeting as its meeting date", async () => {
@@ -3693,7 +3766,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const FIRST_CAMPAIGN = "99999999-9999-4999-8999-999999999999";
     const SECOND_CAMPAIGN = "88888888-8888-4888-8888-888888888888";
     const ITEM_COLUMNS =
-      "id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at";
+      "id, campaign_id, category_id, status, source_type, created_at, updated_at, " +
+      "visibility:metadata_json->>visibility, private_note:metadata_json->>private_note, internal_note:metadata_json->>internal_note";
 
     function comments(campaignId: string, count: number, prefix: string) {
       return Array.from({ length: count }, (_, index) => ({
@@ -3767,7 +3841,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       // the read order: a read that stops at 1,000 rows undercounts the first
       // campaign and drops the second entirely.
       engagementItemsInMock.mockResolvedValueOnce({
-        data: [...comments(FIRST_CAMPAIGN, 1234, "first"), ...comments(SECOND_CAMPAIGN, 3, "second")],
+        data: [...comments(FIRST_CAMPAIGN, 1234, "first"), ...comments(SECOND_CAMPAIGN, 2, "second"), { ...comments(SECOND_CAMPAIGN, 1, "third")[0], status: "flagged" }],
         error: null,
       });
 
@@ -3775,10 +3849,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
       expect(response.status).toBe(200);
       const sourceContext = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext;
-      // 617 + 2 approved and 617 + 1 pending across the 1,237 comments.
+      // The last campaign contributes one approved, one pending and one flagged comment.
       expect(sourceContext).toMatchObject({
-        engagementApprovedCommentCount: 619,
+        engagementApprovedCommentCount: 618,
         engagementPendingCommentCount: 618,
+        engagementFlaggedCommentCount: 1,
       });
 
       // The projection carries the columns the counts are computed from, the
@@ -3955,7 +4030,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     // pass of its own — the one falsehood a packet cannot be corrected out of
     // once it has been sent.
     expect(stageGateDecisionsSelectMock).toHaveBeenCalledWith(
-      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts",
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id",
       { count: "exact" }
     );
     expect(stageGateDecisionsOrderMock).toHaveBeenCalledWith("decided_at", { ascending: false });

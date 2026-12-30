@@ -26,7 +26,7 @@ const COMPOSED_ENTRY=composedEntryFunctions(readFileSync('supabase/migrations/20
   if(process.env.GITHUB_ACTIONS!=='true'&&!isAbsolute(process.env.OPENPLAN_SUPABASE_WORKDIR??''))throw new Error('Select an explicit isolated Supabase workdir.');
   container=resolveLocalDbContainer();
  });
- function exercise(body:string){
+ function exercise(body:string, metadata='{"size":5}'){
   const actor=randomUUID(),viewer=randomUUID(),project=randomUUID(),opp=randomUUID(),award=randomUUID(),document=randomUUID();
   const terms=awardTermsFixture();terms.noticeSourceId=document;terms.sources[0].id=document;
   const literal=JSON.stringify(terms).replaceAll("'","''");
@@ -38,7 +38,7 @@ const COMPOSED_ENTRY=composedEntryFunctions(readFileSync('supabase/migrations/20
    INSERT INTO public.projects(id,workspace_id,name) SELECT '${project}',w,'Synthetic handoff project' FROM handoff_fixture;
    INSERT INTO public.funding_opportunities(id,workspace_id,project_id,title,pursuit_kind) SELECT '${opp}',w,'${project}','Synthetic grant','grant' FROM handoff_fixture;
    INSERT INTO public.funding_awards(id,workspace_id,project_id,funding_opportunity_id,title) SELECT '${award}',w,'${project}','${opp}','Synthetic award' FROM handoff_fixture;
-   INSERT INTO storage.objects(bucket_id,name,metadata) SELECT 'kb-documents',w||'/${document}/notice.pdf','{"size":5}' FROM handoff_fixture;
+   INSERT INTO storage.objects(bucket_id,name,metadata) SELECT 'kb-documents',w||'/${document}/notice.pdf','${metadata}' FROM handoff_fixture;
    INSERT INTO public.kb_documents(id,workspace_id,title,source_kind,content_type,byte_size,checksum,storage_ref,status) SELECT '${document}',w,'Synthetic notice identity','uploaded_pdf','application/pdf',5,repeat('a',64),'storage://kb-documents/'||w||'/${document}/notice.pdf','stored' FROM handoff_fixture;
    CREATE FUNCTION pg_temp.assert_handoff(ok boolean,reason text) RETURNS void LANGUAGE plpgsql AS $f$ BEGIN IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION '%',reason;END IF;END $f$;
    CREATE FUNCTION pg_temp.handoff_preview(t jsonb DEFAULT '${literal}'::jsonb) RETURNS jsonb LANGUAGE sql AS $f$
@@ -162,6 +162,43 @@ const COMPOSED_ENTRY=composedEntryFunctions(readFileSync('supabase/migrations/20
     PERFORM pg_temp.assert_handoff(position('pg_advisory_xact_lock(713,1)' IN body)=0,'Nested helper introduces row/global inversion: '||name);
    END LOOP;
   END $$;`));
+ it('round trips reviewed numbers and still refuses a changed invoice, source or outcome',()=>exercise(`
+  DO $$ DECLARE p jsonb; t jsonb; receipt jsonb; n integer; BEGIN
+   FOREACH n IN ARRAY ARRAY[0,1,4] LOOP
+    IF n>0 THEN
+     INSERT INTO public.billing_invoice_records(workspace_id,project_id,funding_award_id,invoice_number,status,amount,retention_percent)
+     SELECT w,'__PROJECT__','__AWARD__','Synthetic '||i,'draft',1.01,CASE WHEN i=1 THEN 0.00 ELSE 2.50 END
+     FROM handoff_fixture CROSS JOIN generate_series(CASE WHEN n=1 THEN 1 ELSE 2 END,n) i;
+    END IF;
+    p:=pg_temp.handoff_preview();
+    PERFORM pg_temp.assert_handoff(jsonb_array_length(p#>'{reviewed,state,invoices}')=n,'Wrong request count');
+    PERFORM pg_temp.assert_handoff(p#>'{reviewed,state,sources,0,objectIdentity,metadata,extra}' =
+      jsonb_build_array('1.23',jsonb_build_object('large','9007199254740993','tiny',(1e-80)::text)), 'Nested precision lost');
+    -- Every number still on the wire must survive JSON.parse/stringify unchanged.
+    PERFORM pg_temp.assert_handoff(NOT EXISTS (
+      SELECT FROM jsonb_path_query(p,'strict $.** ? (@.type() == "number")') v
+      WHERE v::text !~ '^-?[0-9]+$' OR abs(v::numeric)>9007199254740991), 'Unstable JSON number');
+    BEGIN
+     receipt:=pg_temp.handoff_apply(p);
+     PERFORM pg_temp.assert_handoff(receipt=pg_temp.handoff_apply(p),'Receipt changed on replay');
+     IF n<4 THEN RAISE SQLSTATE 'T0001'; END IF;
+    EXCEPTION WHEN SQLSTATE 'T0001' THEN NULL; END;
+   END LOOP;
+   t:=p#>'{reviewed,terms}';
+   p:=pg_temp.handoff_preview(t);
+   BEGIN
+    UPDATE public.project_submittals SET notes='Received' WHERE funding_award_id='__AWARD__';
+    PERFORM pg_temp.handoff_apply(p); RAISE EXCEPTION 'Accepted changed outcome';
+   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+   BEGIN
+    UPDATE public.billing_invoice_records SET amount=2.05 WHERE funding_award_id='__AWARD__';
+    PERFORM pg_temp.handoff_apply(p); RAISE EXCEPTION 'Accepted changed amount';
+   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+   BEGIN
+    UPDATE public.funding_opportunities SET title='Amended application' WHERE id='__OPPORTUNITY__';
+    PERFORM pg_temp.handoff_apply(p); RAISE EXCEPTION 'Accepted changed source';
+   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  END $$;`, '{"size":5,"extra":[1.2300,{"large":9007199254740993,"tiny":1e-80}]}'));
  it('records two occurrences once, replays exact receipts and carries an accepted report through amendment',()=>exercise(`
   DO $$ DECLARE p jsonb:=pg_temp.handoff_preview(); receipt jsonb; t jsonb; next jsonb; old_target uuid; BEGIN
    receipt:=pg_temp.handoff_apply(p);

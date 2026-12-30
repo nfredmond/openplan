@@ -61,17 +61,20 @@
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { changedFields } from "@/lib/api/changed-fields";
 import { ExtractionProvenanceChip } from "@/components/rtp/extraction-provenance-chip";
 import {
   transcriptionDocumentHref,
   type TranscriptionRecord,
 } from "@/lib/rtp/extraction/display";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { formatMoney } from "@/lib/money/format";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
 import type { RtpFiscalEntryKind } from "@/lib/rtp/fiscal-constraint";
@@ -99,6 +102,7 @@ export type RtpFinancialLedgerEditorProps = {
   bands: ReadonlyArray<RtpFinancialLedgerBand>;
   lines: ReadonlyArray<RtpFinancialLedgerLine>;
   canWrite: boolean;
+  planBasisYear?: number | null;
   /**
    * Which of these lines were copied out of a document, keyed by line id, so
    * each one can cite its page beside the figure (Nathaniel's Q2 decision,
@@ -157,6 +161,8 @@ function isCostKind(kind: RtpFiscalEntryKind): boolean {
 function formatCurrency(value: number): string {
   return formatMoney(value, { precision: "auto" });
 }
+
+const bandLabelId = (bandId: string) => `rtp-ledger-band-${bandId}`;
 
 const SELECT_CLASS =
   "flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35";
@@ -218,7 +224,8 @@ function subtotalAmounts(lines: readonly RtpFinancialLedgerLine[]): AmountSubtot
  * nothing was left out of it.
  */
 function formatSubtotal(subtotal: AmountSubtotal, lineCount: number): string {
-  if (lineCount > 0 && subtotal.unreadableLineCount === lineCount) return "Not computed";
+  if (lineCount === 0) return "Not recorded";
+  if (subtotal.unreadableLineCount === lineCount) return "Not computed";
   return formatCurrency(subtotal.total);
 }
 
@@ -272,9 +279,11 @@ function draftFromLine(line: RtpFinancialLedgerLine): LineDraft {
 const SOURCE_NAME_MAX_LENGTH = 200;
 const NOTES_MAX_LENGTH = 4000;
 
+type InvalidField = "source" | "amount" | "basis-year";
+
 type DraftValidation =
   | { ok: true; sourceName: string; amount: number; amountBasisYear: number | null; notes: string | null }
-  | { ok: false; message: string };
+  | { ok: false; field: InvalidField; message: string };
 
 /**
  * The blank-is-not-zero rule, in one place so the add form and the edit form
@@ -283,20 +292,21 @@ type DraftValidation =
 function validateDraft(draft: LineDraft): DraftValidation {
   const sourceName = draft.sourceName.trim();
   if (!sourceName) {
-    return { ok: false, message: "Name the source or the cost, so the ledger says where this money comes from or goes." };
+    return { ok: false, field: "source", message: "Name the source or the cost, so the ledger says where this money comes from or goes." };
   }
 
   const rawAmount = draft.amount.trim();
   if (!rawAmount) {
     return {
       ok: false,
+      field: "amount",
       message: "Enter an amount. A blank amount is not zero. A line with no figure would quietly leave money out of the balance.",
     };
   }
 
   const entered = readTypedAmount(rawAmount, "amount");
-  if (!entered.ok) return entered;
-  if (entered.value === null) return { ok: false, message: "Enter an amount." };
+  if (!entered.ok) return { ...entered, field: "amount" };
+  if (entered.value === null) return { ok: false, field: "amount", message: "Enter an amount." };
   const amount = entered.value;
 
   const rawYear = draft.amountBasisYear.trim();
@@ -304,7 +314,7 @@ function validateDraft(draft: LineDraft): DraftValidation {
   if (rawYear) {
     const year = Number(rawYear);
     if (!Number.isInteger(year) || year < 1900 || year > 2200) {
-      return { ok: false, message: "Enter the base year as a four-digit year, or leave it blank to use the plan's base year." };
+      return { ok: false, field: "basis-year", message: "Enter a base year between 1900 and 2200." };
     }
     amountBasisYear = year;
   }
@@ -323,12 +333,17 @@ export function RtpFinancialLedgerEditor({
   bands,
   lines,
   canWrite,
+  planBasisYear,
   transcriptions,
 }: RtpFinancialLedgerEditorProps) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [addingBandId, setAddingBandId] = useState<string | null>(null);
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
+  // The button a closed form gives the keyboard back to: `add:<period>` or `save:<line>`.
+  const [triggerKey, setTriggerKey] = useState<string | null>(null);
+  /** The last write that went through, said beside the period or line it belongs to. */
+  const [done, setDone] = useState<{ key: string; message: string } | null>(null);
   const [draft, setDraft] = useState<LineDraft>(EMPTY_DRAFT);
   // The line as its form opened on it. A save names only what differs.
   const [openedDraft, setOpenedDraft] = useState<LineDraft>(EMPTY_DRAFT);
@@ -338,7 +353,9 @@ export function RtpFinancialLedgerEditor({
   // a form far down the page, waiting for a save that already failed — so it is
   // rendered against the form that caused it, and only a write with no form on
   // screen (a delete) falls back to the top.
-  const [error, setError] = useState<{ scope: string; message: string } | null>(null);
+  const [error, setError] = useState<{ scope: string; field?: InvalidField; message: string } | null>(null);
+
+  useLeaveWarning((addingBandId ?? editingLineId) !== null && Object.keys(changedFields(openedDraft, draft)).length > 0);
 
   // One write at a time. `pendingKey` holds a single key, so a second write
   // started while the first is in flight would take the spinner with it and
@@ -375,16 +392,37 @@ export function RtpFinancialLedgerEditor({
     setError(null);
   }
 
+  const openFormScope = addingBandId ? `add:${addingBandId}` : editingLineId ? `save:${editingLineId}` : null;
+  // Escape closes the form only while nothing typed would be lost.
+  const focus = useInlineFormFocus<HTMLButtonElement>(openFormScope ?? false, () => {
+    if (!isBusy && Object.keys(changedFields(openedDraft, draft)).length === 0) resetForms();
+  });
+
+  /** Closes the form over a saved write and hands the keyboard to the button named by `key`. */
+  function closeSaved(key: string) {
+    resetForms();
+    setTriggerKey(key);
+    setDone({ key, message: "Saved." });
+  }
+
+  function renderDone(key: string) {
+    return done?.key === key ? <p role="status" className="text-label text-muted-foreground">{done.message}</p> : null;
+  }
+
   function openAddForm(bandId: string) {
     setError(null);
+    setDone(null);
+    setTriggerKey(`add:${bandId}`);
     setEditingLineId(null);
     setAddingBandId(bandId);
-    setDraft({ ...EMPTY_DRAFT, horizonBandId: bandId });
+    const blank = { ...EMPTY_DRAFT, horizonBandId: bandId };
+    setDraft(blank);
+    setOpenedDraft(blank);
   }
 
   /** The refusal for one write, rendered where that write was asked for. */
   function renderScopedError(scope: string) {
-    if (!error || error.scope !== scope) return null;
+    if (!error || error.field || error.scope !== scope) return null;
     return (
       <p
         role="alert"
@@ -397,6 +435,8 @@ export function RtpFinancialLedgerEditor({
 
   function openEditForm(line: RtpFinancialLedgerLine) {
     setError(null);
+    setDone(null);
+    setTriggerKey(`save:${line.id}`);
     setAddingBandId(null);
     setEditingLineId(line.id);
     setDraft(draftFromLine(line));
@@ -407,9 +447,10 @@ export function RtpFinancialLedgerEditor({
     key: string,
     method: "POST" | "PATCH" | "DELETE",
     body: Record<string, unknown>,
-    failureMessage: string
+    attempt: string
   ): Promise<boolean> {
     setError(null);
+    setDone(null);
     setPendingKey(key);
 
     try {
@@ -421,13 +462,13 @@ export function RtpFinancialLedgerEditor({
 
       const payload = (await response.json().catch(() => ({}))) as { error?: string; details?: string };
       if (!response.ok) {
-        throw new Error(payload.details || payload.error || failureMessage);
+        throw new Error(payload.details || payload.error || `Could not ${attempt}.`);
       }
 
       router.refresh();
       return true;
     } catch (caught) {
-      setError({ scope: key, message: caught instanceof Error ? caught.message : failureMessage });
+      setError({ scope: key, message: describeRequestFailure(caught, attempt) });
       return false;
     } finally {
       setPendingKey(null);
@@ -439,7 +480,8 @@ export function RtpFinancialLedgerEditor({
     const key = `add:${bandId}`;
     const validated = validateDraft(draft);
     if (!validated.ok) {
-      setError({ scope: key, message: validated.message });
+      setError({ scope: key, field: validated.field, message: validated.message });
+      event.currentTarget.querySelector<HTMLInputElement>(`[name="${validated.field}"]`)?.focus();
       return;
     }
 
@@ -447,10 +489,10 @@ export function RtpFinancialLedgerEditor({
       key,
       "POST",
       lineFields({ ...draft, horizonBandId: bandId }, validated),
-      "Failed to add this ledger line"
+      "add this line"
     );
 
-    if (saved) resetForms();
+    if (saved) closeSaved(key);
   }
 
   async function handleUpdate(event: React.FormEvent<HTMLFormElement>, line: RtpFinancialLedgerLine) {
@@ -458,7 +500,8 @@ export function RtpFinancialLedgerEditor({
     const key = `save:${line.id}`;
     const validated = validateDraft(draft);
     if (!validated.ok) {
-      setError({ scope: key, message: validated.message });
+      setError({ scope: key, field: validated.field, message: validated.message });
+      event.currentTarget.querySelector<HTMLInputElement>(`[name="${validated.field}"]`)?.focus();
       return;
     }
 
@@ -479,17 +522,18 @@ export function RtpFinancialLedgerEditor({
       key,
       "PATCH",
       { assumptionId: line.id, ...changes },
-      "Failed to update this ledger line"
+      "save this line"
     );
 
-    if (saved) resetForms();
+    // A moved line leaves this period with its button, so its new period takes the keyboard.
+    if (saved) closeSaved(horizonBandId === line.horizonBandId ? key : `add:${horizonBandId}`);
   }
 
   async function handleDelete(line: RtpFinancialLedgerLine) {
     // Asked before, not undone after: the row is deleted outright, and it is
     // money in a financial element a board may already have adopted.
     const confirmed = await confirm({
-      headline: "Funding source removal",
+      headline: isCostKind(line.entryKind) ? "Cost removal" : "Funding source removal",
       prompt: `Remove “${line.sourceName}” (${formatAmount(line.amount)}) from this plan's financial element?`,
       consequence:
         "This cannot be undone, and the comparison of costs and revenue will be recomputed without it.",
@@ -497,15 +541,28 @@ export function RtpFinancialLedgerEditor({
     });
     if (!confirmed) return;
 
-    await submitLedgerWrite(
+    const removed = await submitLedgerWrite(
       `delete:${line.id}`,
       "DELETE",
       { assumptionId: line.id },
-      "Failed to remove this ledger line"
+      "remove this line"
     );
+    if (!removed) return;
+    // The line and its buttons are about to go, so the keyboard stays with its period.
+    setDone({ key: `add:${line.horizonBandId}`, message: "Removed." });
+    document.getElementById(bandLabelId(line.horizonBandId))?.focus();
   }
 
   function renderDraftFields(idPrefix: string, options?: { allowBandChange?: boolean }) {
+    const fieldProps = (field: InvalidField) => ({
+      name: field,
+      "aria-invalid": error?.field === field || undefined,
+      "aria-describedby": error?.field === field ? `${idPrefix}-error` : undefined,
+      onChangeCapture: () => { if (error?.field === field) setError(null); },
+    });
+    const fieldError = (field: InvalidField) => error?.field === field
+      ? <p id={`${idPrefix}-error`} role="alert" className="text-sm text-destructive">{error.message}</p>
+      : null;
     return (
       <>
         {options?.allowBandChange ? (
@@ -558,12 +615,14 @@ export function RtpFinancialLedgerEditor({
               Source or cost name
             </label>
             <Input
+              {...fieldProps("source")}
               id={`${idPrefix}-source`}
               maxLength={SOURCE_NAME_MAX_LENGTH}
               value={draft.sourceName}
               onChange={(event) => setDraft((current) => ({ ...current, sourceName: event.target.value }))}
               placeholder="Local sales tax measure, transit operations, …"
             />
+            {fieldError("source")}
           </div>
         </div>
 
@@ -573,6 +632,7 @@ export function RtpFinancialLedgerEditor({
               Amount (US dollars)
             </label>
             <Input
+              {...fieldProps("amount")}
               id={`${idPrefix}-amount`}
               type="text"
               inputMode="decimal"
@@ -580,19 +640,22 @@ export function RtpFinancialLedgerEditor({
               onChange={(event) => setDraft((current) => ({ ...current, amount: event.target.value }))}
               placeholder="0.00"
             />
+            {fieldError("amount")}
           </div>
 
           <div className="space-y-1">
             <label htmlFor={`${idPrefix}-basis-year`} className="text-xs font-medium text-foreground">
-              Base year of this amount (optional)
+              Base year of this amount{planBasisYear ? " (optional)" : ""}
             </label>
             <Input
+              {...fieldProps("basis-year")}
               id={`${idPrefix}-basis-year`}
               type="number"
               value={draft.amountBasisYear}
               onChange={(event) => setDraft((current) => ({ ...current, amountBasisYear: event.target.value }))}
-              placeholder="Leave blank to use the plan's base year"
+              placeholder={planBasisYear ? `Leave blank to use ${planBasisYear}` : "Enter the year of these dollars"}
             />
+            {fieldError("basis-year")}
           </div>
         </div>
 
@@ -620,6 +683,8 @@ export function RtpFinancialLedgerEditor({
       return (
         <li key={line.id}>
           <form
+            ref={focus.formRef}
+            onKeyDown={focus.onKeyDown}
             onSubmit={(event) => handleUpdate(event, line)}
             className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
           ><fieldset disabled={isSaving} className="min-w-0 space-y-3">
@@ -684,7 +749,9 @@ export function RtpFinancialLedgerEditor({
           </p>
           {canWrite ? (
             <div className="flex items-center gap-1">
+              {renderDone(`save:${line.id}`)}
               <Button
+                ref={triggerKey === `save:${line.id}` ? focus.triggerRef : undefined}
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -713,12 +780,6 @@ export function RtpFinancialLedgerEditor({
 
   // Exactly one banner is ever rendered for a given error — two `role="alert"`
   // nodes carrying the same sentence would be announced twice.
-  const openFormScope = addingBandId
-    ? `add:${addingBandId}`
-    : editingLineId
-      ? `save:${editingLineId}`
-      : null;
-
   const errorBanner =
     error && error.scope !== openFormScope ? (
       <p
@@ -789,7 +850,7 @@ export function RtpFinancialLedgerEditor({
             <article key={band.id} className="space-y-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-4 py-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="space-y-0.5">
-                  <p className="text-sm font-semibold text-foreground">{band.label}</p>
+                  <p id={bandLabelId(band.id)} tabIndex={-1} className="text-sm font-semibold text-foreground">{band.label}</p>
                   <p className="text-label text-muted-foreground">
                     {band.startYear}–{band.endYear}
                   </p>
@@ -807,8 +868,10 @@ export function RtpFinancialLedgerEditor({
                       {formatSubtotal(costSubtotal, costLines.length)}
                     </p>
                   </div>
+                  {renderDone(addKey)}
                   {canWrite && !isAdding ? (
                     <Button
+                      ref={triggerKey === addKey ? focus.triggerRef : undefined}
                       type="button"
                       variant="outline"
                       size="sm"
@@ -857,6 +920,8 @@ export function RtpFinancialLedgerEditor({
 
               {isAdding ? (
                 <form
+                  ref={focus.formRef}
+                  onKeyDown={focus.onKeyDown}
                   onSubmit={(event) => handleCreate(event, band.id)}
                   className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
                 ><fieldset disabled={isSavingNew} className="min-w-0 space-y-3">

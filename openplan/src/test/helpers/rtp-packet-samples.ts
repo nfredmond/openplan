@@ -27,7 +27,7 @@ export function samplePackets(): RtpExportHtmlInput[] {
   const list = <T,>(length: number, make: (index: number) => T) => Array.from({ length }, (_, index) => make(index));
   const rate = (rating: () => number | undefined) => Object.fromEntries(RTP_PRIORITY_CRITERIA.map(({ key }) => [key, rating() ?? 0]));
 
-  return list(200, (index) => {
+  const plans = list(200, (index): RtpExportHtmlInput => {
     const calendar = any({ timeZone: "America/New_York", source: "workspace_setting" } as const, { timeZone: "UTC", source: "utc_fallback" } as const, null);
     const basisYear = any(2026, null);
     const inflation = any(0.03, null);
@@ -44,8 +44,9 @@ export function samplePackets(): RtpExportHtmlInput[] {
       amount === null ? [] : [{ id: `${band.id}-${kind}`, horizonBandId: band.id, entryKind: kind as "revenue", sourceName: "Line", amount: Number(amount), amountBasisYear: any(...amountYears) }]));
     const complete = any(true, false);
     const linkedProjects = list(any(0, 1, 2, 4), (n) => {
-      const project = { id: `project-${n}`, name: `Project ${n}`, status: any("active", null), delivery_phase: null, summary: any("Project summary", null) };
-      return { id: `link-${n}`, project_id: project.id, portfolio_role: any("constrained", ...RTP_PORTFOLIO_ROLE_OPTIONS.map((o) => o.value), "other_role"),
+      const row = { id: `project-${n}`, name: `Project ${n}`, status: any("active", null), delivery_phase: null, summary: any("Project summary", null) };
+      const project = index % 10 === 0 ? null : row;
+      return { id: `link-${n}`, project_id: row.id, portfolio_role: any("constrained", ...RTP_PORTFOLIO_ROLE_OPTIONS.map((o) => o.value), "other_role"),
         priority_rationale: any("Reason", null), priority_scores: any(null, rate(() => 5), rate(() => 2), rate(() => 1), { safety: 4 }, rate(() => any(undefined, undefined, 1, 2, 3, 4, 5))),
         horizon_band_id: (complete ? horizonBands[0] : any(...horizonBands, undefined))?.id ?? null, estimated_cost: complete ? 1234567 : any(1000.25, null),
         cost_basis_year: any(...amountYears), projects: project, project };
@@ -98,11 +99,11 @@ export function samplePackets(): RtpExportHtmlInput[] {
       cycle, chapters, linkedProjects, campaigns, priorityCriteria: resolveRtpPriorityCriteria(any(null, ...rtpPriorityFrameworkRegistry.descriptors)),
       options: {
         documentTitle: any("Plan", "Packet"), sectionKeys: [], calendar, horizonBands, financialLines, fundingSnapshot, modelingEvidence,
-        publicReviewSummary: any({ label: "", detail: "", tone: "info", actionItems: [], pendingCommentCount: 1, readyCommentCount: 2 } as const, null) as never,
+        publicReviewSummary: any({ label: "", detail: "", tone: "info", actionItems: [], waitingCommentCount: 1, readyCommentCount: 2, heldCommentCount: comments.filter(c => c.sourceType === "internal").length } as const, null) as never,
         fiscalConstraint: any(true, true, true, false) ? buildRtpFiscalConstraint({
           cycleHorizonStartYear: cycle.horizon_start_year, cycleHorizonEndYear: cycle.horizon_end_year, cycleFinancialBasisYear: basisYear,
           annualInflationRate: inflation, bands: horizonBands, lines: financialLines,
-          projects: linkedProjects.map((link) => ({ linkId: link.id, projectId: link.project_id, projectName: link.project.name, portfolioRole: link.portfolio_role,
+          projects: linkedProjects.map((link) => ({ linkId: link.id, projectId: link.project_id, projectName: link.project?.name ?? null, portfolioRole: link.portfolio_role,
             horizonBandId: link.horizon_band_id, estimatedCost: link.estimated_cost, costBasisYear: link.cost_basis_year })),
         }) : null,
         transcriptions: any(true, true, false) ? Object.fromEntries([...linkedProjects, ...financialLines].map(({ id }) => [id, any(citation(), undefined)])) as never : null,
@@ -113,4 +114,28 @@ export function samplePackets(): RtpExportHtmlInput[] {
       },
     };
   });
+  return [...plans, pricedAfterSpending()];
+}
+
+/** A project in one period and revenue in the next, each priced in a later year than its money is spent. */
+function pricedAfterSpending(): RtpExportHtmlInput {
+  const horizonBands = [2027, 2036].map((year, n) => ({ id: `band-${n}`, label: `Period ${n}`, startYear: year, endYear: year + 8,
+    escalationTargetYear: year, costEstimateBasis: "itemized" as const, sortOrder: n }));
+  const financialLines = [{ id: "late-revenue", horizonBandId: "band-1", entryKind: "revenue" as const, sourceName: "Line", amount: 9e7, amountBasisYear: 2040 }];
+  const project = { id: "project", name: "Project", status: "active", delivery_phase: null, summary: null };
+  const link = { id: "link", project_id: project.id, portfolio_role: "constrained", priority_rationale: null, priority_scores: null,
+    horizon_band_id: "band-0", estimated_cost: 1000, cost_basis_year: 2030, projects: project, project };
+  return {
+    cycle: { id: "plan", workspace_id: "workspace", title: "Plan", status: "draft", geography_label: null, horizon_start_year: 2027, horizon_end_year: 2044,
+      adoption_target_date: null, public_review_open_at: null, public_review_close_at: null, summary: null, updated_at: AT },
+    chapters: [], linkedProjects: [link], campaigns: [], priorityCriteria: resolveRtpPriorityCriteria(null),
+    options: {
+      sectionKeys: [], horizonBands, financialLines,
+      fiscalConstraint: buildRtpFiscalConstraint({
+        cycleHorizonStartYear: 2027, cycleHorizonEndYear: 2044, cycleFinancialBasisYear: 2026, annualInflationRate: 0.03, bands: horizonBands, lines: financialLines,
+        projects: [{ linkId: link.id, projectId: project.id, projectName: project.name, portfolioRole: link.portfolio_role,
+          horizonBandId: link.horizon_band_id, estimatedCost: link.estimated_cost, costBasisYear: link.cost_basis_year }],
+      }),
+    },
+  };
 }

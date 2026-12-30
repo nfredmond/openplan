@@ -527,15 +527,18 @@ export function describeStageGateBinding(
     };
   }
 
-  const headline = `Interim default gates, not ${known ? `${known}'s` : "your jurisdiction's"}`;
+  const headline = known
+    ? `Temporary checklist pending a local choice for ${known}`
+    : "Temporary checklist for a workspace with no stated jurisdiction";
   const consequence = interimDefaultConsequence(binding.jurisdictionLabel);
+  const current = `This workspace temporarily uses the ${binding.templateName} (${binding.jurisdictionLabel}). ${consequence}`;
 
   if (binding.interimDefaultReason === "no_template_for_jurisdiction") {
     return {
       isJurisdictionAssumed: true,
       headline,
-      detail: `OpenPlan has no stage-gate template registered for ${known} yet, so this workspace is showing the ${binding.templateName} (${binding.jurisdictionLabel}) as an explicitly-labeled interim default. ${consequence}`,
-      action: `Choose a registered template that matches how this agency delivers, or track it as a gap until a ${known} pack exists.`,
+      detail: `OpenPlan has no review checklist for ${known} yet. ${current}`,
+      action: "Check the requirements with your agency before using this checklist.",
     };
   }
 
@@ -543,8 +546,8 @@ export function describeStageGateBinding(
     return {
       isJurisdictionAssumed: true,
       headline,
-      detail: `More than one registered stage-gate template covers ${known}, so none was chosen automatically and this workspace is showing the ${binding.templateName} (${binding.jurisdictionLabel}) as an explicitly-labeled interim default. ${consequence}`,
-      action: "Pick the template this agency actually delivers under.",
+      detail: `Several review checklists cover ${known}. ${current}`,
+      action: "Choose the checklist your agency uses.",
     };
   }
 
@@ -552,16 +555,16 @@ export function describeStageGateBinding(
     return {
       isJurisdictionAssumed: true,
       headline,
-      detail: `A stage-gate template IS registered for ${known}, but this workspace is still bound to the ${binding.templateName} (${binding.jurisdictionLabel}) it was created with, as an explicitly-labeled interim default. ${consequence}`,
-      action: `Rebind this workspace to the template registered for ${known}.`,
+      detail: `A review checklist is available for ${known}. ${current}`,
+      action: `Choose the review checklist for ${known}.`,
     };
   }
 
   return {
     isJurisdictionAssumed: true,
     headline,
-    detail: `This workspace has not stated where it works, so no jurisdiction-specific pack could be matched to it and it is showing the ${binding.templateName} (${binding.jurisdictionLabel}) as an explicitly-labeled interim default. ${consequence}`,
-    action: "Set the workspace's home geography so its gates come from its own jurisdiction.",
+    detail: `This workspace has not stated where it works. ${current}`,
+    action: "Set the workspace’s home geography to find a local checklist.",
   };
 }
 

@@ -30,7 +30,7 @@ import {
   resolveRtpPacketWorkPostureFromCounts,
   resolveRtpPacketWorkPostureFromFreshnessLabel,
 } from "@/lib/assistant/rtp-packet-posture";
-import { buildMetricDeltas } from "@/lib/analysis/compare";
+import { buildMetricDeltas, studyAreaRefusal } from "@/lib/analysis/compare";
 import { absentFigureLabel } from "@/lib/analysis/run-evidence";
 import { replyLink, withoutRecordLinks } from "@/lib/assistant/reply-links";
 import { buildInvoicingHref } from "@/lib/invoicing/triage-links";
@@ -43,7 +43,7 @@ import { describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import type { WorkspaceCommandQueueItem, WorkspaceOperationsSummary } from "@/lib/operations/workspace-summary";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatCurrencyTotals } from "@/lib/grants/award-currency";
-import { awardsLeftOutText } from "@/lib/grants/award-handoff";
+import { awardsLeftOutText, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { formatInvoiceTotals } from "@/lib/invoicing/invoice-currency";
 import { formatMoney } from "@/lib/money/format";
 import { GAP_LEAVES_OUT, fundingGapText, noAmountNote } from "@/lib/projects/funding";
@@ -66,7 +66,7 @@ function formatCurrency(value: number | null | undefined): string {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return "$0";
   }
-  return formatMoney(value, { precision: "whole" });
+  return formatMoney(value, { precision: "auto" });
 }
 
 type AssistantFunding = ProjectAssistantContext["fundingSummary"] | ProgramAssistantContext["fundingSummary"];
@@ -253,6 +253,11 @@ function metricLabel(metrics: Record<string, unknown>, key: string): string {
   return value === null ? absentFigureLabel(metrics, key) : `${value}`;
 }
 
+/** A score inside a sentence, where "Withheld" takes no capital. */
+function scoreInSentence(metrics: Record<string, unknown>, key: import("@/lib/analysis/score-presentation").HeadlineScoreKey): string {
+  return metricLabel(metrics, key).toLowerCase();
+}
+
 function packetPressure(summary: WorkspaceOperationsSummary): string {
   const count = summary.counts.reportRefreshRecommended + summary.counts.reportNoPacket;
   if (!summary.readNotice) return String(count);
@@ -276,7 +281,7 @@ function workspaceNextItem(context: WorkspaceAssistantContext): NextStep | null 
 function workspaceWaitingLine(context: WorkspaceAssistantContext): string {
   const waiting = context.operationsSummary.counts.queueDepth;
   if (waiting > 0) return `${counted(waiting, "item")} ${waiting === 1 ? "needs" : "need"} attention.`;
-  return unassessedLine(context) ?? "OpenPlan has no suggested next step right now.";
+  return unassessedLine(context) ?? "Nothing needs attention right now.";
 }
 
 /** The short form of a queue notice. The notice itself, with its reason, stays in the findings. */
@@ -363,7 +368,7 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
 
   return {
     kind: context.kind,
-    title: context.kind === "analysis_studio" ? "Analysis Studio" : context.workspace.name ?? "Your workspace",
+    title: context.kind === "analysis_studio" ? "Corridor analysis" : context.workspace.name ?? "Your workspace",
     summary: context.currentRun ? `You are viewing ${context.currentRun.title}. ${workspaceWaitingLine(context)}` : workspaceWaitingLine(context),
     stats: [
       { label: "Workspace", value: context.workspace.name ?? "Current" },
@@ -374,7 +379,7 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
     facts: [
       context.recentProject ? `Latest project: ${describeProjectState(context.recentProject)}` : "No projects yet.",
       context.currentRun
-        ? `Current run: ${context.currentRun.title}, overall score ${metricLabel(context.currentRun.metrics, "overallScore")}.`
+        ? `Current run: ${context.currentRun.title}, overall score ${scoreInSentence(context.currentRun.metrics, "overallScore")}.`
         : latestRun
           ? `Latest analysis: ${latestRun.title}.`
           : null,
@@ -1283,7 +1288,7 @@ function buildReportPreview(context: ReportAssistantContext): AssistantPreview {
 }
 
 function runScoreLine(metrics: Record<string, unknown>): string {
-  return `Overall ${metricLabel(metrics, "overallScore")}, access ${metricLabel(metrics, "accessibilityScore")}, safety ${metricLabel(metrics, "safetyScore")}, equity ${metricLabel(metrics, "equityScore")}.`;
+  return `Overall score ${scoreInSentence(metrics, "overallScore")}, access ${scoreInSentence(metrics, "accessibilityScore")}, safety ${scoreInSentence(metrics, "safetyScore")}, equity ${scoreInSentence(metrics, "equityScore")}.`;
 }
 
 function runFacts(context: RunAssistantContext): string[] {
@@ -1375,15 +1380,15 @@ function buildWorkspaceResponse(context: WorkspaceAssistantContext, workflowId: 
       workflowId,
       label,
       title: run.title,
-      summary: `Overall score ${metricLabel(run.metrics, "overallScore")}. Access ${metricLabel(run.metrics, "accessibilityScore")}, safety ${metricLabel(run.metrics, "safetyScore")}, equity ${metricLabel(run.metrics, "equityScore")}.`,
+      summary: runScoreLine(run.metrics),
       findings: [
         context.baselineRun ? `Compared with: ${context.baselineRun.title}.` : "No run is set to compare against.",
         ...(confidence ? [`Confidence: ${confidence}.`] : []),
       ],
       nextSteps: [
         context.baselineRun
-          ? `Compare the two runs in ${replyLink("Analysis Studio", "/explore")}.`
-          : `Choose a run to compare against in ${replyLink("Analysis Studio", "/explore")}.`,
+          ? `Compare the two runs in ${replyLink("Corridor analysis", "/explore")}.`
+          : `Choose a run to compare against in ${replyLink("Corridor analysis", "/explore")}.`,
       ],
       evidence: [`Run made ${formatDateTime(run.createdAt)}`],
       caution: "Have a person check these results before you share them.",
@@ -1508,7 +1513,7 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
       ],
       nextSteps: [
         counts.overlayReadyDatasets > 0
-          ? `See the data on a map in ${replyLink("Analysis Studio", "/explore")}.`
+          ? `See the data on a map in ${replyLink("Corridor analysis", "/explore")}.`
           : `Link a dataset in ${replyLink("Data Hub", "/data-hub")}.`,
       ],
       evidence: [],
@@ -1938,10 +1943,11 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
     evidence: [`Created ${formatDateTime(run.createdAt)}`, ...(run.queryText ? [`Question: ${run.queryText}`] : [])],
     quickLinks: buildAssistantOperations(context),
   };
-  const openStep = `Open the run in ${replyLink("Analysis Studio", buildAnalysisHref(run.id, baselineRun?.id ?? null))}.`;
+  const openStep = `Open the run in ${replyLink("Corridor analysis", buildAnalysisHref(run.id, baselineRun?.id ?? null))}.`;
 
   if (workflowId === "run-compare") {
-    const deltas = baselineRun ? buildMetricDeltas(run.metrics, baselineRun.metrics) : [];
+    const area = baselineRun && studyAreaRefusal(run.corridor_geojson, baselineRun.corridor_geojson);
+    const deltas = baselineRun ? buildMetricDeltas(run.metrics, baselineRun.metrics, area) : [];
     const headline = deltas.filter((delta) => ["overallScore", "accessibilityScore", "safetyScore", "equityScore", "totalFatalCrashes"].includes(delta.key));
     // "no change" IS A CLAIM, and it must not be made for a pair that cannot be
     // subtracted. A delta is null either because one run has no value or
@@ -1954,9 +1960,9 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
     return {
       ...shared,
       title: `${run.title} compared with its baseline`,
-      summary: baselineRun
+      summary: area ?? (baselineRun
         ? `Change from ${baselineRun.title}: ${headline.map((item) => `${item.label} ${change(item)}`).join(", ")}.`
-        : runFacts(context).at(-1) ?? "No baseline is attached.",
+        : runFacts(context).at(-1) ?? "No baseline is attached."),
       findings: [
         ...headline.filter(item => !item.incomparable).map(item =>
           `${item.label}: ${item.currentLabel} now, ${item.baselineLabel} in the baseline.`),
@@ -1964,7 +1970,7 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
           .filter((reason, _, reasons) => !reasons.some(other => other !== reason && other.includes(reason))),
         ...(asString(run.metrics.confidence) ? [`Confidence in this run: ${String(run.metrics.confidence)}.`] : []),
       ],
-      nextSteps: [baselineRun ? openStep : `Pick a baseline in ${replyLink("Analysis Studio", buildAnalysisHref(run.id, null))}.`],
+      nextSteps: [baselineRun ? openStep : `Pick a baseline in ${replyLink("Corridor analysis", buildAnalysisHref(run.id, null))}.`],
       ...(baselineRun ? { caution: "Check that both runs used the same map settings, filters and sources before you call a change an effect." } : {}),
     };
   }
@@ -2054,7 +2060,9 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
     : awards.total === 0
       ? "No awards are on record."
       : [
-          ...(countedAwards > 0 ? [`${counted(countedAwards, "award")} worth ${formatCurrencyTotals(awards.awarded)}.`] : []),
+          ...(countedAwards > 0 ? [awards.released?.length
+            ? `${counted(countedAwards, "award")} with ${formatCurrencyTotals(awards.awarded)} committed${releasedAtCloseoutAside(awards)}.`
+            : `${counted(countedAwards, "award")} worth ${formatCurrencyTotals(awards.awarded)}.`] : []),
           ...awards.leftOut.map((item) => awardsLeftOutText(item)),
         ].join(" ");
   const awardDetail = awards && countList([[awards.activeSpending, "being spent"], [awards.riskFlagged, "flagged as at risk"]]);

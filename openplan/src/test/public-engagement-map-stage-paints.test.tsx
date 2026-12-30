@@ -34,6 +34,7 @@
  * built, which popup a pin carries, what the camera is asked to do, and which
  * style URL reaches `setStyle`.
  */
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import type { ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -154,8 +155,9 @@ function shellProps(overrides: Partial<ShellProps> = {}): ShellProps {
 async function renderWithLoadedMap(overrides: Partial<ShellProps> = {}) {
   const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
   const view = render(<PublicMapShell {...shellProps(overrides)} />);
+  await mapLibraryLoaded();
   const map = lastFakeMap();
-  act(() => map.loadStyle());
+  act(() => { map.loadStyle(); map.emit("load"); });
   return { ...view, map };
 }
 
@@ -191,6 +193,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
   // A tap that marks a place saves a draft, and the next render restores it.
   window.localStorage.clear();
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.resetModules();
   resetFakeMaps();
@@ -403,6 +406,7 @@ describe("when the map does not come", () => {
   it("says so, in the resident's own words, when no background ever loaded", async () => {
     const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
     render(<PublicMapShell {...shellProps()} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
 
     expect(screen.queryByTestId("portal-map-stage-unavailable")).not.toBeInTheDocument();
@@ -426,6 +430,136 @@ describe("when the map does not come", () => {
     expect(basemapRadio("satellite")).not.toBeDisabled();
   });
 
+  it("keeps the typed place and focus while the first map appears", async () => {
+    const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
+    const { container } = render(<PublicMapShell {...shellProps()} />);
+    await mapLibraryLoaded();
+    const map = lastFakeMap();
+    act(() => map.loadStyle());
+    const field = container.querySelector("#portal-where-words") as HTMLInputElement;
+    field.focus();
+    fireEvent.change(field, { target: { value: "By the library" } });
+    expect(screen.queryByRole("button", { name: EN_MESSAGES.messages["portal.drawModePoint"] })).toBeNull();
+    act(() => map.emit("load"));
+    expect(screen.getByRole("button", { name: EN_MESSAGES.messages["portal.drawModePoint"] })).toBeEnabled();
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("By the library");
+  });
+
+  it("restarts the deadline when a pending switch is superseded", async () => {
+    vi.useFakeTimers();
+    try {
+      const { map } = await renderWithLoadedMap();
+      fireEvent.click(screen.getByRole("button", { name: /map background/i }));
+      fireEvent.click(basemapRadio("streets"));
+      act(() => { map.loadStyleWhileTilesStream(); vi.advanceTimersByTime(10_000); });
+      fireEvent.click(basemapRadio("satellite"));
+      act(() => { map.settleTiles(); vi.advanceTimersByTime(5_000); map.tap(); });
+      expect(screen.queryByTestId("portal-location-status")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+      act(() => { map.loadStyle(); map.settleTiles(); map.tap(); });
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(screen.getByTestId("portal-location-status")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["error", "stall", "slow sources"])("keeps the mark and text alternative through a background %s", async (failure) => {
+    vi.useFakeTimers();
+    try {
+      const { map } = await renderWithLoadedMap();
+      act(() => map.tap());
+      expect(screen.getByTestId("portal-location-status")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /map background/i }));
+      fireEvent.click(basemapRadio("streets"));
+      if (failure === "error") act(() => map.failStyle());
+      else {
+        if (failure === "slow sources") act(() => map.loadStyleWhileTilesStream());
+        act(() => vi.advanceTimersByTime(15_000));
+      }
+      const retry = screen.getByRole("button", { name: "Try again" });
+      expect(screen.getByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeInTheDocument();
+      expect(screen.getByTestId("portal-location-status")).toBeInTheDocument();
+      if (failure === "slow sources") {
+        act(() => map.settleTiles());
+        expect(map.removed).toBe(false);
+      } else {
+        fireEvent.click(retry);
+        await mapLibraryLoaded();
+        expect(map.removed).toBe(true);
+        const replacement = lastFakeMap();
+        expect(replacement.options.style).toBe(styleUrlFor("streets"));
+        act(() => { map.loadStyle(); map.emit("load"); map.settleTiles(); map.failStyle(); map.tap(); });
+        expect(screen.getByText(EN_MESSAGES.messages["portal.mapLoading"])).toBeInTheDocument();
+        act(() => { replacement.loadStyle(); replacement.emit("load"); });
+      }
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(screen.getByText(EN_MESSAGES.messages["portal.stepWhereHelp"])).toBeInTheDocument();
+      const draw = lastFakeMap().sourceData("engagement-draw");
+      expect(draw).toMatchObject({ features: [{ geometry: { coordinates: [-121.05, 39.2] } }] });
+      fireEvent.keyDown(screen.getByRole("application"), { key: "Backspace" });
+      expect(screen.queryByTestId("portal-location-status")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["Backspace", "Escape", "unfinished line"])("drops a restored point after a background retry and %s", async (edit) => {
+    const key = "openplan-engagement-draft:share-token-12345:new";
+    const point = { type: "Point", coordinates: [-121, 39] };
+    const body = "Please improve the crossing.";
+    const requestId = "11111111-1111-4111-8111-111111111111";
+    localStorage.setItem(key, JSON.stringify({ version: 1, requestId, body, geometry: point }));
+    const draft = () => JSON.parse(localStorage.getItem(key)!);
+    const send = vi.fn(async (_url: string, _init: RequestInit) =>
+      Response.json({ success: true, submissionId: "received-id" }, { status: 201 }));
+    vi.stubGlobal("fetch", send);
+
+    const { map, container } = await renderWithLoadedMap();
+    expect(map.sourceData("engagement-draw")).toMatchObject({ features: [{ geometry: point }] });
+    fireEvent.click(screen.getByRole("button", { name: /map background/i }));
+    fireEvent.click(basemapRadio("streets"));
+    act(() => map.failStyle());
+    expect(screen.getByTestId("portal-location-status")).toBeInTheDocument();
+    const whereWords = edit === "Backspace" ? "" : "By the library";
+    if (whereWords) fireEvent.change(container.querySelector("#portal-where-words")!, { target: { value: whereWords } });
+    expect(draft()).toMatchObject({ geometry: point, body, whereWords });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await mapLibraryLoaded();
+    const replacement = lastFakeMap();
+    act(() => { replacement.loadStyle(); replacement.emit("load"); });
+    expect(replacement.sourceData("engagement-draw")).toMatchObject({ features: [{ geometry: point }] });
+    expect(screen.getByTestId("portal-location-status")).toBeInTheDocument();
+
+    if (edit === "unfinished line") {
+      fireEvent.click(screen.getByRole("button", { name: EN_MESSAGES.messages["portal.drawModeLine"] }));
+      act(() => replacement.tap());
+      expect(replacement.sourceData("engagement-draw")).toMatchObject({
+        features: [{ geometry: { type: "Point", coordinates: [-121.05, 39.2] } }],
+      });
+    } else {
+      fireEvent.keyDown(screen.getByRole("application"), { key: edit });
+      expect(replacement.sourceData("engagement-draw")).toMatchObject({ features: [] });
+    }
+    expect.soft(screen.queryByTestId("portal-location-status")).toBeNull();
+    expect.soft(draft()).toMatchObject({ geometry: null, body, whereWords });
+    for (let step = 0; step < 4; step++) fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const review = screen.getByTestId("portal-review-location");
+    expect.soft(review.textContent).toBe(whereWords ? `Where: ${whereWords}` : EN_MESSAGES.messages["portal.reviewNoLocation"]);
+    expect(send).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" })); });
+    expect(send).toHaveBeenCalledTimes(1);
+    const [url, init] = send.mock.calls[0];
+    expect(url).toBe("/api/engage/share-token-12345/submit");
+    expect(init.method).toBe("POST");
+    const payload = JSON.parse(String(init.body));
+    expect(payload).toMatchObject({ requestId, body: whereWords ? `${body}\n\nWhere: ${whereWords}` : body });
+    expect(payload).not.toHaveProperty("geometry");
+  });
+
   it("keeps the working map when a SWAP fails, and marks only the background that failed", async () => {
     const { map } = await renderWithLoadedMap();
 
@@ -435,7 +569,8 @@ describe("when the map does not come", () => {
     });
     act(() => map.failStyle());
 
-    // Something has drawn before, so the resident still has a usable map.
+    // Keep the picker available and give the resident a way to retry.
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.queryByTestId("portal-map-stage-unavailable")).not.toBeInTheDocument();
     expect(basemapRadio("streets")).toBeDisabled();
     expect(basemapRadio("satellite")).not.toBeDisabled();

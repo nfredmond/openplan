@@ -132,8 +132,7 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
           <ReadOnlyAccessNote />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Click to add polygon vertices. Double-click to close. Right-click removes the last vertex.
-            Save writes the polygon back to the mission so it can be exported as a DJI waypoint file.
+            Save the area to use it in the flight plan.
           </p>
         )}
       </div>
@@ -150,9 +149,8 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
         readOnly ? null : (
         <WorksurfaceSection
           id="aerial-mission-aoi-editor"
-          label="Authoring"
           title="Mission area"
-          description="Geometry stored as GeoJSON. Exports convert the outer ring to DJI waypoints."
+          description="Draw one area as a single shape without holes."
         >
           {seedLoadFailed ? (
             <StateBlock
@@ -167,13 +165,6 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
             missionId={mission.id}
             initialPolygon={initialPolygon}
             seedSources={seedSources}
-          />
-          <StateBlock
-            className="mt-4"
-            title="Editor scope"
-            description="This editor supports a single outer polygon. Multi-polygon boundaries, hole cutting, and terrain-following altitude ship in a future release."
-            tone="info"
-            compact
           />
         </WorksurfaceSection>
         )

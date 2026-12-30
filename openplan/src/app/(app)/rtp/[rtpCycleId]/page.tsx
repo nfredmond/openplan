@@ -15,7 +15,6 @@ import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLink
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type {
   EngagementCampaignRow,
-  EngagementItemSummaryRow,
   ModelingClaimDecisionDefaultRow,
   ProjectRtpLinkRow,
   RtpCycleChapterRow,
@@ -33,17 +32,18 @@ import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-not
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
-import { summarizeEngagementItems } from "@/lib/engagement/summary";
+import { countPlanComments, PUBLIC_COMMENT_FIELDS, type CountedComment } from "@/lib/rtp/comment-response";
 import { counted } from "@/lib/text/words";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { amountsLeftOut, buildProjectFundingStackSummary, countPossibleGaps, noAmountNote } from "@/lib/projects/funding";
 import {
   buildRtpAdoptionRecordProofSummary,
   buildRtpCycleReadiness,
+  planReviewNow,
   buildRtpCycleWorkflowSummary,
   buildRtpPublicReviewSummary,
   formatRtpChapterStatusLabel,
-  formatRtpCycleStatusLabel,
+  recordedPlanStage,
   RTP_CHAPTER_TEMPLATES,
   rtpChapterStatusTone,
   rtpCycleStatusTone,
@@ -86,7 +86,7 @@ import {
   rtpCommentResponseUnreadableFrom,
   type RtpCommentResponseSupabaseLike,
 } from "@/lib/rtp/comment-response";
-import { formatMoney } from "@/lib/money/format";
+import { formatUsdAmount } from "../_components/_helpers";
 import { createClient } from "@/lib/supabase/server";
 import { formatWorkspaceTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
@@ -96,7 +96,7 @@ import { PAGE_TAB_QUERY_KEY, resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildRtpCycleTabs } from "./_tabs";
 import { RtpCycleOverviewSummary } from "./_components/rtp-cycle-overview-summary";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
-import { CAMPAIGN_ITEM_SUMMARY_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
+import { readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
 import { loadPublicCommentLinks, type PublicCommentLinkSupabaseLike } from "@/lib/engagement/public-comment-link";
 import { publicPlanInvitesComments } from "@/lib/rtp/public-review-window";
@@ -179,7 +179,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="mt-4">
             <Link href="/rtp" className="module-inline-action w-fit">
               <ArrowLeft className="h-4 w-4" />
-              Back to RTP registry
+              Back to regional plans
             </Link>
           </div>
         </div>
@@ -210,7 +210,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     readPlanCampaigns<EngagementCampaignRow>(
       supabase,
       cycle,
-      "id, title, summary, status, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
+      "id, title, summary, status, share_token, allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
     ),
     readEveryPageAsResult<RtpPacketReportRow>(
       (from, to) =>
@@ -268,10 +268,10 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // draft-review surfaces; it returns the raw results too, so THIS page decides
   // how each failure is disclosed. A failed read here may not render as "this
   // plan has recorded no revenue".
-  const financialElement = await loadRtpFinancialElement(
-    supabase as unknown as RtpFinancialElementSupabaseLike,
-    cycle.id
-  );
+  const [financialElement, transcriptionProvenance] = await Promise.all([
+    loadRtpFinancialElement(supabase as unknown as RtpFinancialElementSupabaseLike, cycle.id),
+    loadRtpTranscriptionProvenance(supabase as unknown as RtpTranscriptionSupabaseLike, cycle.id),
+  ]);
   const horizonBandsState = classifyRead(reads, "the horizon periods of this plan", financialElement.results.bands);
   const financialAssumptionsState = classifyRead(
     reads,
@@ -296,10 +296,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     which is disclosed by name rather than left to look like figures nobody
     transcribed.
   */
-  const transcriptionProvenance = await loadRtpTranscriptionProvenance(
-    supabase as unknown as RtpTranscriptionSupabaseLike,
-    cycle.id
-  );
   classifyRead(
     reads,
     "which figures in this plan were copied out of a document",
@@ -404,15 +400,15 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   }));
   const engagementCampaignIds = engagementCampaigns.map((campaign) => campaign.id);
   // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
-  const engagementItemsResult = await readEveryCampaignItem<EngagementItemSummaryRow>(
+  const engagementItemsResult = await readEveryCampaignItem<CountedComment>(
     supabase,
     engagementCampaignIds,
-    CAMPAIGN_ITEM_SUMMARY_COLUMNS
+    PUBLIC_COMMENT_FIELDS
   );
   const engagementItemsState = classifyRead(reads, "public comments on this cycle", engagementItemsResult);
   const engagementItems = engagementItemsResult.error
     ? []
-    : ((engagementItemsResult.data ?? []) as EngagementItemSummaryRow[]);
+    : ((engagementItemsResult.data ?? []) as CountedComment[]);
 
   const packetReportsState = classifyRead(reads, "the board packet records for this cycle", packetReportsResult);
   const packetReports = packetReportsResult.data ?? [];
@@ -443,7 +439,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     }
   }
 
-  const engagementSummary = summarizeEngagementItems([], engagementItems);
+  const engagementSummary = countPlanComments(engagementItems);
   const generatedPacketCount = packetReportsWithComparison.filter((report) => Boolean(report.generatedAt)).length;
 
   // Which of the public-review numbers below are answers and which are only the
@@ -471,14 +467,28 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
   });
-  const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness });
+  const reviewNow = planReviewNow(cycle, {
+    calendar, now: commentPlaceNow, campaigns: campaignsState === "failed" ? null : engagementCampaigns,
+  });
+  const workflow = buildRtpCycleWorkflowSummary({
+    status: cycle.status,
+    readiness,
+    reviewNow,
+    done: {
+      projects: projectLinksState === "ok" ? projectLinks.length > 0 : undefined,
+      chapters: chaptersState === "ok"
+        ? chapters.some((chapter) => chapter.status !== "not_started" || Boolean(chapter.content_markdown?.trim()))
+        : undefined,
+      engagement: campaignsState === "ok" ? engagementCampaigns.length > 0 : undefined,
+    },
+  });
   const publicReviewSummary = buildRtpPublicReviewSummary({
     status: cycle.status,
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
     cycleLevelCampaignCount: cycleLevelCampaigns.length,
     chapterCampaignCount: engagementCampaigns.length - cycleLevelCampaigns.length,
-    campaigns: engagementCampaigns,
+    reviewNow,
     // A failed packet read is NOT "no packets": counting it as zero would have
     // this card tell a cycle that already has a generated packet to create one.
     packets: packetRecordsUnavailable
@@ -488,9 +498,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           recordCount: packetReportsWithComparison.length,
           generatedCount: generatedPacketCount,
         },
-    waitingCommentCount: engagementSummary.moderationQueue.actionableCount,
-    approvedCommentCount: engagementSummary.moderationQueue.approvedCount,
-    readyCommentCount: engagementSummary.moderationQueue.readyForHandoffCount,
+    waitingCommentCount: engagementSummary.pending + engagementSummary.flagged,
+    approvedCommentCount: engagementSummary.approved,
+    readyCommentCount: engagementSummary.ready,
   });
 
   // What the public said about this plan and what the agency said back. The
@@ -617,6 +627,22 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     comments: { campaigns: campaignsState === "failed", items: engagementItemsState === "failed" },
   });
 
+  const details = {
+    rtpCycleId: cycle.id,
+    initialTitle: cycle.title,
+    initialGeographyLabel: cycle.geography_label,
+    initialHorizonStartYear: cycle.horizon_start_year,
+    initialHorizonEndYear: cycle.horizon_end_year,
+    initialFinancialBasisYear: cycle.financial_basis_year,
+    initialAnnualInflationRate: toOptionalNumber(cycle.annual_inflation_rate),
+    initialAdoptionTargetDate: cycle.adoption_target_date,
+    initialPublicReviewOpenAt: cycle.public_review_open_at,
+    initialPublicReviewCloseAt: cycle.public_review_close_at,
+    initialSummary: cycle.summary,
+    initialAnchorLatitude: toOptionalNumber(cycle.anchor_latitude),
+    initialAnchorLongitude: toOptionalNumber(cycle.anchor_longitude),
+    calendar,
+  };
   const activeTab = resolvePageTab(cycleTabs, resolvedSearchParams[PAGE_TAB_QUERY_KEY], "overview");
 
   return (
@@ -629,7 +655,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         title={cycle.title}
         status={
           <>
-            <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge>
+            <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{recordedPlanStage(cycle.status)}</StatusBadge>
             <StatusBadge tone={readiness.tone}>{readiness.label}</StatusBadge>
           </>
         }
@@ -709,20 +735,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
         {canWritePlans ? (
           <>
-            <RtpCycleDetailsEditor
-              rtpCycleId={cycle.id}
-              initialTitle={cycle.title}
-              initialGeographyLabel={cycle.geography_label}
-              initialHorizonStartYear={cycle.horizon_start_year}
-              initialHorizonEndYear={cycle.horizon_end_year}
-              initialAdoptionTargetDate={cycle.adoption_target_date}
-              initialPublicReviewOpenAt={cycle.public_review_open_at}
-              initialPublicReviewCloseAt={cycle.public_review_close_at}
-              initialSummary={cycle.summary}
-              initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
-              initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
-              calendar={calendar}
-            />
+            <RtpCycleDetailsEditor {...details} />
 
             <RtpCyclePhaseControls
               cycle={{ id: cycle.id, status: cycle.status }}
@@ -753,12 +766,12 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <Link href={`/rtp/${cycle.id}/document`} className="module-inline-action">
               Open plan document
             </Link>
-            <Link href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" className="module-inline-action">
+            <a href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" rel="noreferrer" className="module-inline-action">
               Open printable page
-            </Link>
-            <Link href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" className="module-inline-action">
+            </a>
+            <a href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" rel="noreferrer" className="module-inline-action">
               Open PDF
-            </Link>
+            </a>
           </div>
 
           {packetReportsWithComparison.length > 0 ? (
@@ -873,7 +886,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <StateBlock
               tone="danger"
               title="Linked projects unavailable"
-              description="The projects attached to this cycle could not be loaded, so none are listed and the funding posture above is unavailable. This is not a finding that the cycle has no portfolio. Do not re-attach projects on the strength of this page."
+              description="This plan's projects could not be loaded, so none are listed and the funding figures are not shown. This does not mean the plan has none. Reload the page before you add a project."
             />
           ) : projectLinks.length === 0 ? (
             <EmptyState
@@ -921,17 +934,17 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                   </div>
                   <div className="module-metric-card">
                     <p className="module-metric-label">Paid reimbursements</p>
-                    <p className="module-metric-value text-sm">{formatMoney(paidReimbursementTotal, { precision: "auto" })}</p>
+                    <p className="module-metric-value text-sm">{formatUsdAmount(paidReimbursementTotal)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">Linked award invoices already marked paid.</p>
                   </div>
                   <div className="module-metric-card">
                     <p className="module-metric-label">Outstanding requests</p>
-                    <p className="module-metric-value text-sm">{formatMoney(outstandingReimbursementTotal, { precision: "auto" })}</p>
+                    <p className="module-metric-value text-sm">{formatUsdAmount(outstandingReimbursementTotal)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">Submitted or approved requests still awaiting payment.</p>
                   </div>
                   <div className="module-metric-card">
                     <p className="module-metric-label">Uninvoiced awards</p>
-                    <p className="module-metric-value text-sm">{formatMoney(uninvoicedAwardTotal, { precision: "auto" })}</p>
+                    <p className="module-metric-value text-sm">{formatUsdAmount(uninvoicedAwardTotal)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">Committed award dollars not yet tied to linked invoice requests.</p>
                   </div>
                 </div>
@@ -966,6 +979,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
       <PageTabPanel tabKey="financial" active={activeTab === "financial"} className="mt-6 space-y-4">
         <RtpFinancialElementSection
+          basisEditor={canWritePlans ? <RtpCycleDetailsEditor {...details} financialOnly /> : null}
           rtpCycleId={cycle.id}
           plan={cycle}
           projects={projectLinks.map((link) => ({
@@ -1140,11 +1154,13 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              <StatusBadge tone={publicReviewSummary.tone}>{publicReviewSummary.label}</StatusBadge>
-              <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge>
+              <StatusBadge className="max-w-full whitespace-normal" tone={reviewNow.tone}>{reviewNow.label}</StatusBadge>
             </div>
 
-            <p className="text-sm text-muted-foreground">{publicReviewSummary.detail}</p>
+            <p className="text-sm text-muted-foreground">{reviewNow.detail}</p>
+            {!publicReviewInputsUnavailable && publicReviewSummary.detail !== reviewNow.detail ? (
+              <p className="text-sm text-muted-foreground">{publicReviewSummary.detail}</p>
+            ) : null}
 
             {publicReviewInputsUnavailable ? (
               <p className="rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -1190,23 +1206,26 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               <div className="module-metric-card">
                 <p className="module-metric-label">Approved comments</p>
                 <p className="module-metric-value text-sm">
-                  {commentCountsUnavailable ? "—" : engagementSummary.moderationQueue.readyForHandoffCount}
+                  {commentCountsUnavailable ? "—" : engagementSummary.ready}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {commentCountsUnavailable
                     ? "Public comments could not be read, so this is not a count of zero."
-                    : "Sorted by topic and ready for the packet."}
+                    : engagementSummary.ready > 0
+                      ? "Sorted by topic and ready for the packet."
+                      : "Counts approved comments sorted by topic."}
+                  {!commentCountsUnavailable && engagementSummary.held > 0 ? ` Staff or private notes: ${engagementSummary.held}.` : null}
                 </p>
               </div>
               <div className="module-metric-card">
                 <p className="module-metric-label">Pending comments</p>
                 <p className="module-metric-value text-sm">
-                  {commentCountsUnavailable ? "—" : engagementSummary.moderationQueue.pendingCount}
+                  {commentCountsUnavailable ? "—" : engagementSummary.pending}
                 </p>
                 {commentCountsUnavailable ? (
                   <p className="mt-1 text-xs text-muted-foreground">Pending comments could not be counted. Some may need review.</p>
-                ) : engagementSummary.moderationQueue.flaggedCount > 0 ? (
-                  <p className="mt-1 text-xs text-muted-foreground">Flagged comments: {engagementSummary.moderationQueue.flaggedCount}</p>
+                ) : engagementSummary.flagged > 0 ? (
+                  <p className="mt-1 text-xs text-muted-foreground">Flagged comments: {engagementSummary.flagged}</p>
                 ) : null}
               </div>
             </div>
@@ -1251,7 +1270,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             </div>
 
             <ul className="space-y-1 text-sm text-foreground">
-              {publicReviewSummary.actionItems.filter((item) => item !== publicReviewSummary.detail).map((item) => (
+              {publicReviewSummary.actionItems.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
@@ -1272,14 +1291,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <StateBlock
               tone="danger"
               title="Engagement campaigns unavailable"
-              description="The campaigns attached to this cycle could not be loaded, so none are listed here or against the chapters above. This is not a finding that no public review target exists. Creating a second one from this page would duplicate it."
+              description="This plan's campaigns could not be loaded, so none are listed. Reload the page before creating one."
             />
           ) : cycleLevelCampaigns.length === 0 ? (
             <EmptyState
-              title="No whole-cycle campaigns yet"
+              title="No planwide campaigns"
               description={
-                canWritePlans
-                  ? "Create one above if you want a planwide comment or review target for this RTP update."
+                canWritePlans && reviewNow.actionItems.length > 0
+                  ? "Create one above to collect comments on the whole plan."
                   : undefined
               }
             />

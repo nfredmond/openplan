@@ -1,3 +1,4 @@
+import { publicOperator } from "@/lib/public-operator";
 import Link from "next/link";
 import { buildOpenPlanPublicMetadata } from "@/lib/public-page-metadata";
 import { PolicyList, ReadingPage, TopicList } from "../reading-page";
@@ -50,6 +51,7 @@ const changeExpectations = [
 ];
 
 export default function TermsPage() {
+  const operator = publicOperator();
   return (
     <ReadingPage
       title="Terms of use"
@@ -62,7 +64,11 @@ export default function TermsPage() {
         {
           id: "operator",
           title: "Site operator",
-          content: <p>Nat Ford Planning operates this installation of OpenPlan. Direct questions about these terms to the operator.</p>,
+          content: operator.customized ? (
+            <p>{operator.name} operates this installation of OpenPlan.{operator.contact || " Direct questions about these terms to the operator."}</p>
+          ) : (
+            <p>Nat Ford Planning operates this installation of OpenPlan. Direct questions about these terms to the operator.</p>
+          ),
         },
       ]}
     >

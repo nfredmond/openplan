@@ -2,8 +2,8 @@
 
 import { formatMilesFirst } from "@/lib/text/lengths";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import type mapboxgl from "mapbox-gl";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -34,7 +34,9 @@ import {
   returnHomeNote,
   type ParsedFlightSnapshot,
 } from "@/lib/aerial/flight-exports";
+import { useMapStartup } from "@/lib/maps/use-map-startup";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 /** Mapbox with a public key, else MapLibre with the operator's open style. */
 const MAP_ENGINE = deploymentMapEngine();
@@ -126,6 +128,7 @@ export function FlightPlanEditor({
   const [title, setTitle] = useState(() =>
     `${missionTitle?.startsWith("Repeat visit: ") ? "" : "Repeat visit: "}${missionTitle ?? ""}`.slice(0, 200));
   const [created, setCreated] = useState<{ missionId: string; settingsSaved: boolean } | null>(null);
+  useLeaveWarning(draftArea !== null && created === null);
   const sourceRow = repeat?.row;
   const visitLink = useRef<HTMLAnchorElement>(null);
   const boundaryButton = useRef<HTMLButtonElement>(null);
@@ -321,7 +324,8 @@ export function FlightPlanEditor({
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const mapReadyRef = useRef(false);
   // The browser could not start the map library (no WebGL), or MapLibre never arrived.
-  const [mapCannotStart, setMapCannotStart] = useState(false);
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
+  const [mapDrawn, setMapDrawn] = useState(false);
 
   const aoiRing = hasAoi ? (aoiGeojson as AoiPolygon).coordinates[0] : null;
 
@@ -335,7 +339,7 @@ export function FlightPlanEditor({
     if (!hasAoi || !container || mapRef.current || MAP_ENGINE.kind === "none") return;
     const ring = (aoiGeojson as AoiPolygon).coordinates[0];
     const bounds = ringBounds(ring);
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl, firstDraw) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -351,6 +355,7 @@ export function FlightPlanEditor({
       // Mapbox, OpenStreetMap and any open style's sources require visible attribution.
       map.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");
       map.on("load", () => {
+        if (mapRef.current !== map) return;
         // Same visual family as mission-aoi-editor: sky-blue AOI; the flight
         // grid gets amber lines and small amber trigger points over it.
         map.addSource("flight-plan-aoi", {
@@ -396,21 +401,24 @@ export function FlightPlanEditor({
           },
           filter: ["==", ["geometry-type"], "Point"],
         });
-        mapReadyRef.current = true;
         const source = map.getSource("flight-plan-grid") as mapboxgl.GeoJSONSource | undefined;
         if (source && displayLinesRef.current) {
           source.setData(gridFeatureCollection(displayLinesRef.current));
         }
+        mapReadyRef.current = true;
+        firstDraw();
+        setMapDrawn(true);
       });
       mapRef.current = map;
       return () => {
         stopSizing();
         mapReadyRef.current = false;
-        map.remove();
+        setMapDrawn(false);
         mapRef.current = null;
+        map.remove();
       };
-    }, () => setMapCannotStart(true));
-  }, [hasAoi, aoiGeojson, editingArea, created]);
+    }, startup);
+  }, [hasAoi, aoiGeojson, editingArea, created, cannotStart, attempt, startup]);
 
   // The load handler above may run before the first grid exists; keep the
   // latest lines in a ref so either side (map ready / lines changed) can draw.
@@ -607,6 +615,7 @@ export function FlightPlanEditor({
 
   // ---- render -------------------------------------------------------------
   if (!hasAoi) {
+    if (!canEdit) return <p className="text-sm text-muted-foreground">No mission area has been drawn yet.</p>;
     return (
       <StateBlock
         tone="info"
@@ -645,6 +654,18 @@ export function FlightPlanEditor({
       : null;
 
   const fieldClass = "flex flex-col gap-1 text-xs text-muted-foreground";
+
+  const mapNotice = (
+    <MapUnavailableNotice
+      title="Map preview unavailable"
+      cause={cannotStart || delayed ? "cannot_start" : "not_set_up"}
+      className={delayed && !cannotStart ? "absolute inset-0 overflow-auto bg-background" : undefined}
+      unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
+      stillWorks={repeat ? "Check the boundary on the mission map before flying." : "Generation, statistics, saving and exports still work."}
+    >
+      {cannotStart || delayed ? <MapRetryButton mapRef={mapContainerRef} onRetry={retry} /> : null}
+    </MapUnavailableNotice>
+  );
 
   const form = (
     <div className="space-y-4">
@@ -935,14 +956,14 @@ export function FlightPlanEditor({
         />
       ) : null}
 
-      {editingArea ? null : MAP_ENGINE.kind !== "none" && !mapCannotStart ? (
+      {editingArea ? null : MAP_ENGINE.kind !== "none" && !cannotStart ? (
         <div className="relative overflow-hidden rounded-xl border border-border">
           <div
             ref={mapContainerRef}
             aria-label="Flight plan preview map"
             className="h-[380px] w-full bg-muted/10"
           />
-          {displaySource ? (
+          {!mapDrawn ? delayed ? mapNotice : <MapUnavailableNotice cause="loading" /> : displaySource ? (
             <div className="absolute bottom-3 left-3 rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
               {displaySource === "generated"
                 ? previewStale
@@ -953,12 +974,7 @@ export function FlightPlanEditor({
           ) : null}
         </div>
       ) : (
-        <MapUnavailableNotice
-          title="Map preview unavailable"
-          cause={mapCannotStart ? "cannot_start" : "not_set_up"}
-          unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
-          stillWorks={repeat ? "Check the boundary on the mission map before flying." : "Generation, statistics, saving and exports still work."}
-        />
+        mapNotice
       )}
 
       {stats ? (

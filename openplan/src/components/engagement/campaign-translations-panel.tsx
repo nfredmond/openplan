@@ -606,7 +606,7 @@ export function CampaignTranslationsPanel({
                   {row.isSourceLocale ? null : (
                     <p className="mt-1 text-xs text-muted-foreground">
                       {rowChrome.complete
-                        ? "OpenPlan's own page text: fully translated."
+                        ? "All catalog phrases are translated. Some map and personal detail labels may appear in English."
                         : // Named through the constant, not spelled "en": which
                           // language OpenPlan's own copy falls back to is a
                           // property of the catalog, and a literal here would go
