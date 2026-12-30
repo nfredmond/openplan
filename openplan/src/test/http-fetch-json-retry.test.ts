@@ -16,11 +16,15 @@ async function expectUncachedRequests(urls: readonly string[]) {
   }
   vi.stubGlobal("fetch", fetchMock as typeof fetch);
 
-  for (const [index, url] of urls.entries()) {
-    const result = await fetchJsonWithRetry<{ source: string }>(url, undefined, {
+  // A later request must not mutate an earlier response.
+  const results = [];
+  for (const url of urls) {
+    results.push(await fetchJsonWithRetry<{ source: string }>(url, undefined, {
       cacheTtlMs: 30_000,
       retries: 0,
-    });
+    }));
+  }
+  for (const [index, result] of results.entries()) {
     expect(result).toEqual({ source: `network-${index + 1}` });
   }
   expect(fetchMock).toHaveBeenCalledTimes(urls.length);
