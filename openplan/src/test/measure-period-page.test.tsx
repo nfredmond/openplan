@@ -92,7 +92,9 @@ beforeEach(() => {
 });
 
 async function showFund() {
-  render(await MeasureFundPage({ params: Promise.resolve({ programId: program }) }));
+  const page = () => MeasureFundPage({ params: Promise.resolve({ programId: program }) });
+  const view = render(await page());
+  return async () => view.rerender(await page());
 }
 
 function quarter(number: number) {
@@ -178,13 +180,15 @@ describe("filing and allocating under the same period rule", () => {
     }
   });
 
-  it("protects an unsent payment when another tab has a pending withdrawal", async () => {
+  it.each(["discard", "refresh"])("protects an unsent payment when another tab has a pending withdrawal (%s)", async step => {
     retainedClaim();
     records.measure_retention_payments = [{ id: "p", claim_id: "claim-1", day: "2025-10-18", amount: "40", withdrawn: false }];
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: "withdrawal" }) }));
-    await showFund();
+    const refresh = await showFund();
     fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
     fireEvent.change(screen.getByLabelText("Payment date"), { target: { value: "2025-10-19" } });
+    fireEvent.change(screen.getByLabelText("Payment reference"), { target: { value: "Transfer 54" } });
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Partial release" } });
     const amount = screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" });
     fireEvent.change(amount, { target: { value: "$35.00" } });
     const key = "measure-retention:operator:fund:claim-1";
@@ -202,6 +206,40 @@ describe("filing and allocating under the same period rule", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Keep entry" }));
       expect(amount).toHaveValue("$35.00");
       expect(localStorage.getItem(key)).toBe(pending);
+      if (step === "refresh") {
+        localStorage.removeItem(key);
+        records.measure_retention_payments.push({ ...records.measure_retention_payments[0], id: "withdrawal", corrects: "p", withdrawn: true });
+        await refresh();
+        expect(screen.getByLabelText("Payment date")).toHaveValue("2025-10-19");
+        expect(screen.getByLabelText("Payment reference")).toHaveValue("Transfer 54");
+        expect(screen.getByLabelText("Note")).toHaveValue("Partial release");
+        expect(screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" })).toHaveValue("$35.00");
+        fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" }));
+        const save = screen.getByRole("button", { name: "Save payment" });
+        expect(save).toBeDisabled();
+        expect(document.body).toHaveTextContent("Review the updated claim and payment history");
+        fireEvent.submit(save.closest("form")!);
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "I reviewed changes" }));
+        expect(save).toBeEnabled();
+        fireEvent.click(save);
+        const confirm = within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" });
+        records.measure_claims[0].updated_at = "2025-10-15T11:00:00.000124+00:00";
+        await refresh();
+        expect(save).toBeDisabled();
+        fireEvent.click(confirm);
+        const review = await screen.findByRole("button", { name: "I reviewed changes" });
+        expect(fetch).not.toHaveBeenCalled();
+        fireEvent.click(review);
+        fireEvent.click(save);
+        fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" }));
+        expect(await screen.findByText("Payment saved.")).toBeInTheDocument();
+        expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)).toMatchObject({
+          expectedCount: 2, expectedUpdatedAt: records.measure_claims[0].updated_at,
+          amount: "35.00", day: "2025-10-19", reference: "Transfer 54", note: "Partial release",
+        });
+        return;
+      }
       fireEvent.click(retry);
       fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard and retry" }));
       expect(await screen.findByText("Payment withdrawn.")).toBeInTheDocument();
@@ -211,6 +249,59 @@ describe("filing and allocating under the same period rule", () => {
     } finally {
       localStorage.removeItem(key);
     }
+  });
+
+  it("retains a displaced retry verbatim even when a newer command and a refresh intervene", async () => {
+    retainedClaim();
+    const refresh = await showFund();
+    const key = "measure-retention:operator:fund:claim-1";
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(
+      { ok: true, json: async () => ({ id: "saved" }) }));
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+      fireEvent.change(screen.getByLabelText("Payment date"), { target: { value: "2025-10-19" } });
+      fireEvent.change(screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" }), { target: { value: "35" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
+      fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" }));
+      const retry = await screen.findByRole("button", { name: "Retry" });
+      const first = vi.mocked(fetch).mock.calls[0][1]?.body as string;
+      const other = JSON.stringify({ ...JSON.parse(first), requestId: crypto.randomUUID(), amount: "12.00" });
+      localStorage.setItem(key, other);
+      fireEvent.click(retry);
+      expect(await screen.findByText("Record $12.00 on 2025-10-19")).toBeInTheDocument();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("Record $35.00 on 2025-10-19")).toBeInTheDocument();
+      records.measure_retention_payments.push({ id: "saved", claim_id: "claim-1", day: "2025-10-19", amount: "12", withdrawn: false });
+      await refresh();
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("Payment saved.")).toBeInTheDocument();
+      expect(vi.mocked(fetch).mock.calls.map(call => call[1]?.body)).toEqual([first, other, first]);
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
+  it("keeps a superseded correction readable through unavailable history without retargeting it", async () => {
+    retainedClaim();
+    const payment = { id: "p", claim_id: "claim-1", day: "2025-10-18", amount: "40", withdrawn: false };
+    records.measure_retention_payments = [payment];
+    const refresh = await showFund();
+    fireEvent.click(screen.getByRole("button", { name: "Correct payment" }));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Returned check" } });
+    failure = "measure_retention_payments";
+    await refresh();
+    expect(screen.getByLabelText("Reason")).toHaveValue("Returned check");
+    expect(screen.getByRole("button", { name: "Save correction" })).toBeDisabled();
+    failure = null;
+    records.measure_retention_payments.push({ ...payment, id: "new", corrects: "p", amount: "20" });
+    await refresh();
+    expect(screen.getByLabelText("Reason")).toHaveValue("Returned check");
+    expect(screen.getByRole("button", { name: "Save correction" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "I reviewed changes" })).toBeNull();
+    expect(document.body).toHaveTextContent("This payment was already changed");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Correct payment" })).toBeEnabled();
   });
 
   it("does not offer a blind retry when a correction target is missing from this tab", async () => {

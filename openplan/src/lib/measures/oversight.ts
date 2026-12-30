@@ -15,6 +15,7 @@ import type {
   MeasureReserveRead,
 } from "@/lib/measures/receipts";
 import { formatMoney } from "@/lib/money/format";
+import { sumMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { joinList } from "@/lib/text/words";
 
 /**
@@ -399,7 +400,7 @@ export function claimCoverageSentence(
         `${ledger.withdrawnCount} withdrawn.`
     );
   }
-  if (what === "paid" && ledger.retentionWithheld > 0) {
+  if (what === "paid" && ledger.retentionWithheld) {
     parts.push(
       `${formatOversightMoney(ledger.retentionWithheld, currencyCode)} is recorded as held back on paid ` +
         "claims and is not part of this figure. " + retentionNote(ledger.retentionPaid, ledger.retentionHeld, currencyCode)
@@ -422,14 +423,14 @@ export function claimCoverageSentence(
  * The one piece of arithmetic: claims rolled up per recipient
  * ------------------------------------------------------------------ */
 
-function retentionNote(paid: number | null, held: number | null, currency: string) {
+function retentionNote(paid: ExactMoneyAmount | null, held: ExactMoneyAmount | null, currency: string) {
   if (paid === null) return "Retention payments could not be loaded.";
   if (held === null) return `${formatOversightMoney(paid, currency)} paid since, more than was held back on a claim.`;
   return (paid ? `${formatOversightMoney(paid, currency)} paid since.` : "No later payment recorded.") +
     ` ${formatOversightMoney(held, currency)} still held according to these records.`;
 }
 
-function paymentNotes(lines: MeasureClaimLedger["lines"], currency: string, original: number) {
+function paymentNotes(lines: MeasureClaimLedger["lines"], currency: string, original: ExactMoneyAmount) {
   const balance = retentionBalance(lines);
   const withheld = formatOversightMoney(balance?.withheld ?? original, currency);
   const note = `${withheld} recorded as held back on ${lines.length} paid ${plural(lines.length, "claim", "claims")}.`;
@@ -451,7 +452,7 @@ export type MeasureRecipientOutcome = {
   paidNet: number;
   paidCount: number;
   /** Original retention on paid claims. */
-  paidRetention: number;
+  paidRetention: ExactMoneyAmount;
   paidRetentionCount: number;
   approvedUnpaidNet: number;
   approvedUnpaidCount: number;
@@ -526,7 +527,7 @@ export function summarizeMeasureRecipientOutcomes(
     if (line.isPaid) {
       row.paidCount += 1;
       row.paidNet = roundCurrencyAmount(row.paidNet + line.netAmount);
-      row.paidRetention = roundCurrencyAmount(row.paidRetention + line.retentionWithheld);
+      row.paidRetention = sumMoney([row.paidRetention, line.retentionWithheld]);
       if (line.retentionWithheld > 0) row.paidRetentionCount += 1;
     } else if (line.isClaimed) {
       row.unpaidRetention = roundCurrencyAmount(row.unpaidRetention + line.retentionWithheld);
