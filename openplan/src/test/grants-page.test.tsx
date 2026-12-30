@@ -830,6 +830,7 @@ describe("GrantsPage", () => {
       }));
       expect(invoiceRecordsEqMock.mock.calls).toEqual([["workspace_id", "workspace-1"]]);
       const columns = invoiceRecordsSelectMock.mock.calls[0][0].split(", ");
+      expect(columns).toContain("updated_at");
       for (const column of ["id", "project_id", "funding_award_id", "invoice_number", "status", "due_date", "amount", "net_amount", "retention_amount", "retention_percent"]) expect(columns).toContain(column);
     } finally {
       vi.useRealTimers();
