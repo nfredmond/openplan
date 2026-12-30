@@ -4,6 +4,7 @@ import { managedCloseout } from "@/lib/grants/award-handoff-server";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { closeoutReviewSchema } from "@/lib/grants/award-closeout-review";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProjectAccess } from "@/lib/programs/api";
@@ -31,6 +32,7 @@ import {
   actOnFundingAwardClosure,
   evaluateFundingAwardFinancialCloseout,
   fundingAwardRetentionRefusal,
+  financialCloseoutRefusal,
   obligationMilestoneRow,
   rebuildFundingAwardProjectPosture,
   type CloseableFundingAward,
@@ -202,6 +204,7 @@ const patchFundingAwardSchema = z
      * closing it wrote a compliance sign-off they never composed.
      */
     closeoutNote: z.string().trim().max(4000).optional(),
+    closeoutReview: closeoutReviewSchema.optional(),
     recordClosedOnImport: recordClosedOnImportSchema.optional(),
     reopen: reopenIntentSchema.optional(),
   })
@@ -319,6 +322,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         },
         { status: 400 }
       );
+    }
+
+    if (payload.closeoutReview && payload.spendingStatus !== FUNDING_AWARD_CLOSED_SPENDING_STATUS) {
+      return NextResponse.json({ error: "Reviewed amounts belong only to a financial close-out." }, { status: 400 });
     }
 
     // A close-out note with no close-out would be accepted, stored nowhere, and
@@ -1042,14 +1049,14 @@ async function handleEarnedCloseout({
     award,
     userId: user.id,
     event: "earned_coverage",
-    reviewedCoverage: coverage,
-    calendarDate: evaluation.calendarDate,
+    evaluation,
+    closeoutReview: payload.closeoutReview,
     note,
     audit,
   });
 
   if (act.outcome === "refused") {
-    return NextResponse.json({ error: act.message, details: act.detail ?? undefined, coverage }, { status: act.status });
+    return NextResponse.json(financialCloseoutRefusal(act, coverage), { status: act.status });
   }
 
   audit.info("funding_award_closed_via_patch", {

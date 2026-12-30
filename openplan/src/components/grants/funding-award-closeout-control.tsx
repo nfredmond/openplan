@@ -10,6 +10,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
 import { FundingAwardClosureHistory } from "@/components/grants/funding-award-closure-history";
 import { formatCurrency } from "@/lib/grants/award-currency";
+import { closeoutReviewSchema, type CloseoutReview } from "@/lib/grants/award-closeout-review";
+import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
@@ -298,7 +300,9 @@ function FundingAwardCloseoutRow({
   const [note, setNote] = useState("");
   // Paid in full, or finished under the ceiling with the rest released
   // (closure basis reconciled_with_balance, 20261117000000). Asked, not guessed.
-  const [closeBasis, setCloseBasis] = useState<"earned_coverage" | "reconciled_with_balance">("earned_coverage");
+  const [closeBasis, setCloseBasis] = useState<CloseoutReview["basis"]>("earned_coverage");
+  const [review, setReview] = useState<CloseoutReview | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
   const [outcome, setOutcome] = useState<CloseoutOutcome | null>(null);
   const [isReopening, setIsReopening] = useState(false);
   const [historyRefresh, setHistoryRefresh] = useState(0);
@@ -313,15 +317,28 @@ function FundingAwardCloseoutRow({
   // that drifts from the column's value would silently offer the wrong one.
   const isClosed = award.spendingStatus === FUNDING_AWARD_CLOSED_SPENDING_STATUS;
 
+  function changeBasis(basis: CloseoutReview["basis"]) {
+    setReview(null);
+    setConfirmed(false);
+    setCloseBasis(basis);
+  }
+
   async function handleCloseout() {
+    if (isSubmitting || (review && !confirmed)) return;
     setIsSubmitting(true);
+    setConfirmed(false);
     setOutcome(null);
 
     try {
       const response = await fetch(`/api/funding-awards/${award.id}/closeout`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ notes:note.trim()||undefined,expectedCurrentRevisionId:award.currentRevisionId??undefined,...(closeBasis==="reconciled_with_balance"?{basis:closeBasis}:{}) }),
+        body: JSON.stringify({
+          notes: note.trim() || undefined,
+          expectedCurrentRevisionId: award.currentRevisionId ?? undefined,
+          basis: closeBasis === "reconciled_with_balance" ? closeBasis : undefined,
+          closeoutReview: review ?? undefined,
+        }),
       });
 
       // A gateway or a crash can answer with something that is not JSON at all;
@@ -353,6 +370,20 @@ function FundingAwardCloseoutRow({
           releasedAmount: typeof payload?.releasedAmount === "number" ? payload.releasedAmount : null,
         });
         router.refresh();
+        return;
+      }
+
+      if (response.status === 409 && payload?.code === "closeout_review_required") {
+        const parsed = closeoutReviewSchema.safeParse(payload.closeoutReview);
+        if (parsed.success && !award.currentRevisionId && parsed.data.awardId === award.id &&
+            parsed.data.basis === closeBasis && moneyCents(parsed.data.ceiling) > BigInt(0) &&
+            (moneyCents(parsed.data.paid) < moneyCents(parsed.data.ceiling)) === (closeBasis === "reconciled_with_balance")) {
+          setReview(parsed.data);
+        } else {
+          setReview(null);
+          setIsConfirming(false);
+          setOutcome({ kind: "refused", message: "Could not verify the close-out figures for this award. Reload and review the award before trying again." });
+        }
         return;
       }
 
@@ -495,6 +526,8 @@ function FundingAwardCloseoutRow({
               disabled={isSubmitting}
               onClick={() => {
                 setOutcome(null);
+                setReview(null);
+                setConfirmed(false);
                 setIsConfirming(true);
               }}
             >
@@ -619,7 +652,7 @@ function FundingAwardCloseoutRow({
         </div>
       ) : null}
 
-      {isConfirming ? (
+      {isConfirming && canClose && !isClosed && !award.rescinded ? (
         <div className="mt-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-3 py-3">
           <p className="text-sm font-semibold">Close out {award.title}?</p>
           <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
@@ -643,14 +676,14 @@ function FundingAwardCloseoutRow({
           </ul>
 
           {award.currentRevisionId ? null : (
-            <fieldset className="mt-3 space-y-1.5 text-xs">
+            <fieldset disabled={isSubmitting} className="mt-3 space-y-1.5 text-xs">
               <legend className="text-label font-semibold text-muted-foreground">Award closeout basis</legend>
               <label className="flex items-start gap-2">
                 <input
                   type="radio"
                   name={`closeout-basis-${award.id}`}
                   checked={closeBasis === "earned_coverage"}
-                  onChange={() => setCloseBasis("earned_coverage")}
+                  onChange={() => changeBasis("earned_coverage")}
                 />
                 <span>Paid in full: paid requests cover the awarded amount.</span>
               </label>
@@ -659,7 +692,7 @@ function FundingAwardCloseoutRow({
                   type="radio"
                   name={`closeout-basis-${award.id}`}
                   checked={closeBasis === "reconciled_with_balance"}
-                  onChange={() => setCloseBasis("reconciled_with_balance")}
+                  onChange={() => changeBasis("reconciled_with_balance")}
                 />
                 <span>Under the ceiling: mark the unclaimed balance as released. A note is required.</span>
               </label>
@@ -675,10 +708,14 @@ function FundingAwardCloseoutRow({
             </label>
             <Textarea
               id={`closeout-note-${award.id}`}
+              disabled={isSubmitting}
               rows={2}
               maxLength={4000}
               value={note}
-              onChange={(event) => setNote(event.target.value)}
+              onChange={(event) => {
+                setConfirmed(false);
+                setNote(event.target.value);
+              }}
               placeholder="What this close-out certifies, and against which final invoice."
             />
             <p className="text-xs text-muted-foreground">
@@ -687,8 +724,26 @@ function FundingAwardCloseoutRow({
             </p>
           </div>
 
+          {review ? (
+            <div className="mt-3 space-y-2 rounded-md border border-border px-3 py-2 text-sm">
+              <div role="alert" className="[overflow-wrap:anywhere]">
+                <p className="font-semibold">Review the latest deposits before closing.</p>
+                <p>{formatCurrency(review.paid)} paid against a {formatCurrency(review.ceiling)} award.</p>
+                <p>{review.basis === "reconciled_with_balance"
+                  ? `Closing will release ${formatCurrency(moneyFromCents(moneyCents(review.ceiling) - moneyCents(review.paid)))} of the award.`
+                  : "Closing will release no balance."}</p>
+                <p>Check that your note agrees with these figures.</p>
+              </div>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" className="mt-1" checked={confirmed} disabled={isSubmitting}
+                  onChange={event => setConfirmed(event.currentTarget.checked)} />
+                I reviewed these amounts and the close-out note.
+              </label>
+            </div>
+          ) : null}
+
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" size="sm" disabled={isSubmitting} onClick={() => void handleCloseout()}>
+            <Button type="button" size="sm" disabled={isSubmitting || Boolean(review && !confirmed)} onClick={() => void handleCloseout()}>
               {isSubmitting ? (
                 <span className="inline-flex items-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -835,7 +890,7 @@ export function FundingAwardCloseoutPanel({
         {awards.map((award) => (
           <FundingAwardCloseoutRow
             workspaceCalendar={workspaceCalendar}
-            key={`award-closeout-${award.id}`}
+            key={`award-closeout-${award.id}-${award.currentRevisionId ?? "ordinary"}`}
             award={award}
             projectName={projectName}
             canClose={canClose}

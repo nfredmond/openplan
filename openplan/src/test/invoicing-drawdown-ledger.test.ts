@@ -289,7 +289,7 @@ describe("award drawdown ledger — the worked example", () => {
     // be closed; the ledger is what a planner reads. Different numbers there is
     // the defect this assertion exists to prevent.
     const evaluation = await evaluateFundingAwardCloseoutCoverage({
-      supabase: fakeInvoiceClient({ data: INVOICES }),
+      supabase: fakeInvoiceClient({ data: INVOICES.map(row => ({ request_receipts: [], ...row })) }),
       award: {
         id: "award-1",
         workspace_id: "workspace-1",
@@ -506,6 +506,7 @@ function fakeInvoiceClient({ data }: { data: DrawdownInvoiceLike[] }) {
           expect(columns).toContain("amount");
           expect(columns).toContain("retention_percent");
           expect(columns).toContain("retention_amount");
+          expect(columns).toContain("request_receipts:request_receipt_history");
           return query;
         },
       };

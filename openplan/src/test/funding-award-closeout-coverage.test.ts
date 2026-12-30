@@ -19,7 +19,8 @@ const award: CloseableFundingAward = {
 };
 
 function read(rows: BillingInvoiceRecordLike[] | null, count: number | null = rows?.length ?? null) {
-  const secondEq = vi.fn().mockResolvedValue({ data: rows, count, error: null });
+  const data = rows?.map(row => ({ request_receipts: [], ...row })) ?? null;
+  const secondEq = vi.fn().mockResolvedValue({ data, count, error: null });
   const firstEq = vi.fn(() => ({ eq: secondEq }));
   const select = vi.fn(() => ({ eq: firstEq }));
   const from = vi.fn(() => ({ select }));

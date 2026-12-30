@@ -42,11 +42,118 @@ function openConfirmStep() {
   fireEvent.click(screen.getByRole("button", { name: "Close out award" }));
 }
 
+const receiptAward = { ...OPEN_AWARD, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" };
+const review = { awardId: receiptAward.id, basis: "reconciled_with_balance", ceiling: "1000.00", paid: "850.01" };
+const reviewResponse = (closeoutReview: unknown) => ({
+  ok: false, status: 409, json: async () => ({ code: "closeout_review_required", closeoutReview }),
+});
+
+function startReconciliation() {
+  renderPanel({ awards: [receiptAward] });
+  openConfirmStep();
+  fireEvent.click(screen.getByRole("radio", { name: /Under the ceiling/ }));
+  fireEvent.change(screen.getByLabelText("Close-out note (required)"), { target: { value: "Release $100." } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+}
+
 describe("FundingAwardCloseoutPanel", () => {
   beforeEach(() => {
     refreshMock.mockReset();
     vi.restoreAllMocks();
   });
+
+  it("requires a new decision on exact deposit amounts and preserves the editable note after a correction", async () => {
+    const updated = { ...review, paid: "850.02" };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(reviewResponse(review))
+      .mockResolvedValueOnce(reviewResponse(updated))
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ releasedAmount: 149.98 }) });
+    vi.stubGlobal("fetch", fetchMock);
+    startReconciliation();
+    expect(screen.getByRole("radio", { name: /Paid in full/ })).toBeDisabled();
+    expect(screen.getByLabelText("Close-out note (required)")).toBeDisabled();
+    const check = await screen.findByRole("checkbox", { name: /reviewed/i });
+    const amounts = normalizedTextOf(screen.getByRole("alert"));
+    expect(amounts).toContain("$850.01 paid");
+    expect(amounts).toContain("$1,000.00");
+    expect(amounts).toContain("$149.99");
+    const note = screen.getByLabelText("Close-out note (required)");
+    expect(note).toHaveValue("Release $100.");
+    const confirm = screen.getByRole("button", { name: "Confirm close-out" });
+    expect(confirm).toBeDisabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refreshMock).not.toHaveBeenCalled();
+    fireEvent.change(note, { target: { value: "Release $149.99." } });
+    fireEvent.click(check);
+    fireEvent.click(confirm);
+    expect(await screen.findByText(/\$149\.98/)).toBeVisible();
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      basis: review.basis, notes: "Release $149.99.", closeoutReview: review,
+    });
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    expect(confirm).toBeDisabled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(note).toHaveValue("Release $149.99.");
+    fireEvent.change(note, { target: { value: "Release $149.98." } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(confirm);
+    expect(await screen.findByRole("status")).toHaveTextContent("$149.98 recorded as released.");
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
+      basis: review.basis, notes: "Release $149.98.", closeoutReview: updated,
+    });
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("confirms earned coverage and revokes confirmation when the note changes", async () => {
+    const earned = { ...review, basis: "earned_coverage", paid: "1000.00" };
+    const fetchMock = vi.fn().mockResolvedValueOnce(reviewResponse(earned))
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ awardId: earned.awardId }) });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel({ awards: [receiptAward] });
+    openConfirmStep();
+    const confirm = screen.getByRole("button", { name: "Confirm close-out" });
+    fireEvent.click(confirm);
+    const check = await screen.findByRole("checkbox");
+    expect(screen.getByRole("alert")).toHaveTextContent("Closing will release no balance.");
+    fireEvent.click(check);
+    fireEvent.change(screen.getByLabelText("Close-out note (optional)"), { target: { value: "All deposits received." } });
+    expect(check).not.toBeChecked();
+    expect(confirm).toBeDisabled();
+    fireEvent.click(check);
+    fireEvent.click(confirm);
+    expect(await screen.findByRole("status")).toHaveTextContent("Closed out");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ notes: "All deposits received.", closeoutReview: earned });
+  });
+
+  it.each(["cancel", "change basis"])("forgets a deposit confirmation on %s", async (action) => {
+    const fetchMock = vi.fn().mockResolvedValue(reviewResponse(review));
+    vi.stubGlobal("fetch", fetchMock);
+    startReconciliation();
+    fireEvent.click(await screen.findByRole("checkbox"));
+    if (action === "cancel") {
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      openConfirmStep();
+    } else {
+      fireEvent.click(screen.getByRole("radio", { name: /Paid in full/ }));
+      fireEvent.click(screen.getByRole("radio", { name: /Under the ceiling/ }));
+    }
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+    expect(await screen.findByRole("checkbox")).not.toBeChecked();
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).not.toHaveProperty("closeoutReview");
+  });
+
+  it.each([{ awardId: "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa" }, { basis: "earned_coverage" }, { paid: "850" }, { paid: "1000.00" }])(
+    "refuses a mismatched or malformed deposit review %j", async (change) => {
+      const fetchMock = vi.fn().mockResolvedValue(reviewResponse({ ...review, ...change }));
+      vi.stubGlobal("fetch", fetchMock);
+      startReconciliation();
+      expect(await screen.findByRole("alert")).toHaveTextContent(/could not verify/i);
+      expect(screen.queryByRole("checkbox")).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(refreshMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("shows the full award title and the retention limit before the planner chooses close-out", () => {
     const title = "Pedestrian inventory, public meeting records and scope reconciliation for three locations";

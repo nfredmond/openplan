@@ -41,7 +41,8 @@ const invoicesEqSecondMock = vi.fn();
 // remain untouched so truncated and missing-count reads can be tested.
 const invoicesEqFirstMock = vi.fn(() => ({ eq: async (...args: unknown[]) => {
   const result = await invoicesEqSecondMock(...args);
-  return Object.hasOwn(result, "count") ? result : { ...result, count: result.data?.length ?? null };
+  const data = result.data?.map((row: object) => ({ request_receipts: [], ...row })) ?? null;
+  return { count: data?.length ?? null, ...result, data };
 } }));
 const invoicesSelectMock = vi.fn(() => ({ eq: invoicesEqFirstMock }));
 /** The award's obligation milestone as it stands after the save. */
