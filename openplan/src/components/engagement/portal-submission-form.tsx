@@ -843,8 +843,9 @@ export function PortalSubmissionForm({
       absence — and its sentence ends "describe the place in your own words",
       which until this field existed was a promise nothing on the page kept.
     */
+    // Preserve the focused field when drawing controls appear or disappear.
     const wordsField = (
-      <div className="space-y-1.5">
+      <div key="where-words" className="space-y-1.5">
         <label htmlFor="portal-where-words" className="text-sm font-medium">
           {t("portal.whereInWords")} <span className="text-xs text-muted-foreground">({optionalHint})</span>
         </label>

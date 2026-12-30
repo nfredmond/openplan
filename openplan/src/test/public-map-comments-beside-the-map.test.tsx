@@ -113,7 +113,7 @@ async function renderShell(overrides: Partial<ShellProps> = {}) {
   const view = render(<PublicMapShell {...shellProps(overrides)} />);
   await mapLibraryLoaded();
   const map = lastFakeMap();
-  act(() => map.loadStyle());
+  act(() => { map.loadStyle(); map.emit("load"); });
   return { ...view, map };
 }
 

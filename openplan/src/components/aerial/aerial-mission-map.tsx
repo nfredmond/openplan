@@ -35,6 +35,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { Map as MapIcon } from "lucide-react";
 
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
+import { useMapStartup } from "@/lib/maps/use-map-startup";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { extractArtifactGeoref } from "@/lib/aerial/artifact-custody";
 import { isAoiPolygonGeoJson } from "@/lib/aerial/aoi-polygon";
@@ -205,7 +206,7 @@ export function AerialMissionMap({
   aoi = null,
 }: AerialMissionMapProps) {
   const [photoState, setPhotoState] = useState<PhotoState>({ status: "loading" });
-  const [mapStartupFailed, setMapStartupFailed] = useState(false);
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
   const [mapDrawn, setMapDrawn] = useState(false);
   const [showOrtho, setShowOrtho] = useState(true);
   const [showPhotos, setShowPhotos] = useState(true);
@@ -280,7 +281,7 @@ export function AerialMissionMap({
     const style = styleForEngine(MAP_ENGINE, MAPBOX_SATELLITE_STYLE);
     if (!style) return;
 
-    return startMap(MAP_ENGINE, (gl) => {
+    return startMap(MAP_ENGINE, (gl, firstDraw) => {
       const map = new gl.Map({
         container,
         style,
@@ -298,6 +299,7 @@ export function AerialMissionMap({
 
       // Bound at construction, so it cannot miss the event.
       map.on("load", () => {
+        if (mapRef.current !== map) return;
         const { area, bounds, preview, photoPoints, showOrtho, showPhotos, showArea } = latestDrawRef.current;
         const visibility = (shown: boolean) => (shown ? "visible" : "none");
 
@@ -362,8 +364,6 @@ export function AerialMissionMap({
             "circle-opacity": 0.9,
           },
         });
-        styleLoadedRef.current = true;
-        setMapDrawn(true);
 
         // Frame the mission's own evidence: the ortho if placed, else its photos,
         // and its area to fly either way. Never a place constant: everything
@@ -379,19 +379,22 @@ export function AerialMissionMap({
         if (!fit.isEmpty()) {
           map.fitBounds(fit, { padding: 48, maxZoom: 18, duration: 0 });
         }
+        styleLoadedRef.current = true;
+        firstDraw();
+        setMapDrawn(true);
       });
 
       return () => {
         stopSizing();
-        map.remove();
         mapRef.current = null;
+        map.remove();
         styleLoadedRef.current = false;
         setMapDrawn(false);
       };
-    }, setMapStartupFailed);
+    }, startup);
     // Rebuild on retry or a change in whether anything can be drawn. New photo data
     // rides in through the source-update effect below without a teardown.
-  }, [hasSomethingToDraw, mapStartupFailed]);
+  }, [hasSomethingToDraw, cannotStart, attempt, startup]);
 
   // Carry later-arriving photo points into the live map. Before `load` there is
   // no source, and the load handler draws from the ref instead.
@@ -443,6 +446,17 @@ export function AerialMissionMap({
     });
   }
 
+  const mapNotice = (
+    <MapUnavailableNotice
+      title="Mission map unavailable"
+      cause="cannot_start"
+      className={cannotStart ? undefined : "absolute inset-0 overflow-auto bg-background"}
+      stillWorks="The mission's imagery is still available from the imagery panel and the processing jobs list."
+    >
+      <MapRetryButton mapRef={containerRef} onRetry={retry} />
+    </MapUnavailableNotice>
+  );
+
   return (
     <div className="space-y-3" data-testid="aerial-mission-map">
       {notices.length > 0 ? (
@@ -478,14 +492,8 @@ export function AerialMissionMap({
               : "When a processing run reports a georeferenced preview, or uploaded photos carry GPS in their EXIF, they appear here."}
           </p>
         </div>
-      ) : mapStartupFailed ? (
-        <MapUnavailableNotice
-          title="Mission map unavailable"
-          cause="cannot_start"
-          stillWorks="The mission's imagery is still available from the imagery panel and the processing jobs list."
-        >
-          <MapRetryButton mapRef={containerRef} onRetry={() => setMapStartupFailed(false)} />
-        </MapUnavailableNotice>
+      ) : cannotStart ? (
+        mapNotice
       ) : (
         <div className="relative">
           <div
@@ -493,13 +501,13 @@ export function AerialMissionMap({
             data-testid="aerial-mission-map-canvas"
             className={`${mapClassName} w-full overflow-hidden rounded-[0.5rem] border border-border/70 bg-muted/10`}
           />
-          {mapDrawn ? null : <MapUnavailableNotice cause="loading" />}
+          {mapDrawn ? null : delayed ? mapNotice : <MapUnavailableNotice cause="loading" />}
         </div>
       )}
 
       <div data-nothing-to-save className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
         {/* The open style is a street map; satellite imagery is a Mapbox style. */}
-        {MAP_ENGINE.kind === "maplibre" && hasSomethingToDraw && !mapStartupFailed ? (
+        {MAP_ENGINE.kind === "maplibre" && hasSomethingToDraw && !cannotStart ? (
           <span data-testid="aerial-mission-map-no-satellite">No satellite background on this installation.</span>
         ) : null}
         {area ? (

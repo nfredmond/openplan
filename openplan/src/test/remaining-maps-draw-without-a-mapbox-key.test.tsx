@@ -166,6 +166,35 @@ function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 }
 
+async function checkFirstView(renderMap: () => Promise<void>, source: string, retry: boolean) {
+  vi.useFakeTimers();
+  try {
+    await renderMap();
+    await act(async () => { await vi.dynamicImportSettled(); });
+    const first = lastFakeMap();
+    act(() => { first.loadStyle(); vi.advanceTimersByTime(15_000); });
+    const button = screen.getByRole("button", { name: "Try again" });
+    expect(first.removed).toBe(false);
+    expect(screen.queryByText("Loading the map…")).toBeNull();
+    if (retry) {
+      fireEvent.click(button);
+      await act(async () => { await vi.dynamicImportSettled(); });
+      expect(first.removed).toBe(true);
+      act(() => first.emit("load"));
+      expect(first.sourceIds()).toEqual([]);
+      expect(screen.getByText("Loading the map…")).toBeInTheDocument();
+      act(() => lastFakeMap().loadStyle());
+    }
+    act(() => lastFakeMap().emit("load"));
+    expect(lastFakeMap().sourceIds()).toContain(source);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByText("Loading the map…")).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 // ── aerial mission map ───────────────────────────────────────────────────────
 
 describe("aerial mission map", () => {
@@ -225,6 +254,11 @@ describe("aerial mission map", () => {
     fireEvent.click(screen.getByLabelText(/Orthomosaic preview/));
     loadMap(map);
     expect(map.layer("aerial-mission-ortho-preview-layer")?.spec.layout).toEqual({ visibility: "none" });
+  });
+
+  it.each([false, true])("times the first mission view and accepts late loads only on the active map (retry %s)", async (retry) => {
+    stubImagery();
+    await checkFirstView(renderMission, "aerial-mission-area", retry);
   });
 
   it("can retry the map without fetching the imagery again", async () => {
@@ -395,6 +429,10 @@ describe("flight plan editor", () => {
     useMapboxKey();
     await renderEditor();
     expectMapbox(await waitForMap(), MAPBOX_DARK);
+  });
+
+  it.each([false, true])("times the first flight preview and accepts late loads only on the active map (retry %s)", async (retry) => {
+    await checkFirstView(renderEditor, "flight-plan-aoi", retry);
   });
 
   it("retries just the preview after a startup failure", async () => {

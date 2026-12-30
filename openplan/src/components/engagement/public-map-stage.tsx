@@ -4,7 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { deploymentMapEngine, labelFontsFor, startMap } from "@/lib/maps/map-engine";
+import { useMapStartup } from "@/lib/maps/use-map-startup";
+import { deploymentMapEngine, labelFontsFor, startMap, trackMapView, type MapViewState } from "@/lib/maps/map-engine";
 import { expandCluster } from "@/lib/maps/expand-cluster";
 import { cn } from "@/lib/utils";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
@@ -270,7 +271,7 @@ export function PublicMapStage({
   drawMode = "point",
   initialGeometry = null,
   onGeometryChange,
-  onStartupFailure,
+  onViewChange,
   basemapChoices,
   selectedBasemapId,
   onBasemapSelect,
@@ -300,7 +301,7 @@ export function PublicMapStage({
   drawMode?: EngagementDrawMode;
   initialGeometry?: EngagementGeometry | null;
   onGeometryChange?: (geometry: EngagementGeometry | null) => void;
-  onStartupFailure?: (failed: boolean) => void;
+  onViewChange?: (state: MapViewState) => void;
   /**
    * From `resolvePublicBasemapConfig` on the server. EMPTY MEANS NO MAP, not
    * "no choice of background": there is no default style to fall back to, and
@@ -327,30 +328,18 @@ export function PublicMapStage({
   const glRef = useRef<typeof mapboxgl | null>(null);
   /** Bumped when an asynchronously loaded map exists, so the paint runs on it. */
   const [mapGeneration, setMapGeneration] = useState(0);
-  /** Bumped by "Try again", which starts over with a new map. */
-  const [attempt, setAttempt] = useState(0);
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
+  const viewRef = useRef<ReturnType<typeof trackMapView> | null>(null);
   const [draw, setDraw] = useState<DrawState>(() => drawStateFrom(initialGeometry, drawMode));
   const [announcement, setAnnouncement] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const instructionsId = useId();
 
-  /*
-    THE MAP NEVER CAME UP. A token can be present and still be revoked, scoped
-    to the wrong thing, restricted to another site's URL, or blocked by a
-    network the resident is on — and Mapbox reports every one of those as an
-    `error` EVENT rather than by throwing. Without this the page a resident
-    opened, on which the map IS the question, is a grey rectangle with a caption
-    inviting them to tap it, forever, with nothing on the screen saying so.
+  const [style, setStyle] = useState<MapViewState>("loading");
+  const viewState = cannotStart || delayed ? "failed" : style;
+  const ready = viewState === "loaded";
+  useEffect(() => { onViewChange?.(viewState); }, [onViewChange, viewState]);
 
-    Only a style that has never loaded counts. A tile that 404s mid-pan or a
-    single failed source is a hiccup on a working map, and blanking a map a
-    resident is already using over one of those would be its own defect.
-  */
-  const [cannotStart, setCannotStart] = useState(false);
-  /** The first background: on its way, on the map, or not coming. */
-  const [style, setStyle] = useState<"loading" | "switching" | "loaded" | "failed">("loading");
-  /** The background whose style reported an error, so the picker can mark it. */
-  const [failedBasemapId, setFailedBasemapId] = useState<PublicBasemapId | null>(null);
   /**
    * Dismissed by the resident, or by their first move of the map — the "nobody
    * framed this" notice has done its job once they have taken the camera over.
@@ -402,16 +391,6 @@ export function PublicMapStage({
   const translatorRef = useRef(translator);
   /** The style currently applied to the live map, so a repaint knows whether it must wait for a swap. */
   const appliedStyleRef = useRef<string | null>(null);
-  /** Whether the style on the map RIGHT NOW has finished loading. */
-  const styleLoadedRef = useRef(false);
-  /** Whether any style has ever loaded — the difference between a blank stage and a failed swap. */
-  const everLoadedRef = useRef(false);
-  /** Which background the error handler should blame, read at error time. */
-  const selectedBasemapIdRef = useRef(selectedBasemapId);
-
-  useEffect(() => {
-    selectedBasemapIdRef.current = selectedBasemapId;
-  }, [selectedBasemapId]);
 
   useEffect(() => {
     drawRef.current = draw;
@@ -537,12 +516,12 @@ export function PublicMapStage({
   // starts a fresh shape — the previous vertices belong to a different geometry
   // type and silently reinterpreting them would submit a shape nobody drew.
   useEffect(() => {
-    if (!drawEnabled || style !== "loaded" || !styleLoadedRef.current) return;
+    if (!drawEnabled || !ready || !viewRef.current?.ready) return;
     setDraw((previous) => {
       if (previous.mode === drawMode) return previous;
       return { mode: drawMode, vertices: [], areaClosed: false };
     });
-  }, [drawMode, drawEnabled, style]);
+  }, [drawMode, drawEnabled, ready]);
 
   useEffect(() => {
     const container = mapContainerRef.current;
@@ -582,38 +561,11 @@ export function PublicMapStage({
 
       map.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");
 
-      /*
-        ═══ THE TWO HANDLERS THAT DECIDE WHETHER THIS STAGE IS HONEST ═══
-
-        `style.load` is the only proof a background actually arrived. It clears
-        the failure state, so a resident who switches to a background that works
-        gets the map back with no reload.
-      */
-      map.on("style.load", () => {
-        if (mapRef.current !== map) return;
-        firstDraw();
-        onStartupFailure?.(false);
-        styleLoadedRef.current = true;
-        everLoadedRef.current = true;
-        setStyle("loaded");
-        setFailedBasemapId((previous) => (previous === selectedBasemapIdRef.current ? null : previous));
-      });
-
-      map.on("error", () => {
-        // The style on screen is up: this is a tile or a source, not the map.
-        if (mapRef.current !== map || styleLoadedRef.current) return;
-        setFailedBasemapId(selectedBasemapIdRef.current);
-        // Something has drawn before, so the resident still has a usable map on
-        // the previous background — mark the failed choice and leave the map
-        // alone. Nothing has ever drawn: the stage is blank and must say so.
-        if (!everLoadedRef.current) {
-          setStyle("failed");
-          onStartupFailure?.(true);
-        }
-      });
+      const view = trackMapView(map, firstDraw, setStyle);
+      viewRef.current = view;
 
       // The notice about an unframed map is for a resident who has not moved yet.
-      map.on("movestart", () => setUnframedNoticeDismissed(true));
+      map.on("movestart", () => { if (mapRef.current === map) setUnframedNoticeDismissed(true); });
 
       // The stage can be mounted inside a collapsed sheet or a hidden tab, which
       // measures 0x0; the observer re-measures the moment it gets a box.
@@ -652,7 +604,7 @@ export function PublicMapStage({
         inside it to mark. Those comments open from the list instead.
       */
       map.on("click", (event) => {
-        if (mapRef.current !== map || !styleLoadedRef.current) return;
+        if (!view.ready) return;
         const current = drawRef.current;
         const next = drawCoordinate(event.lngLat.lng, event.lngLat.lat);
         const drawing = drawEnabledRef.current;
@@ -717,7 +669,7 @@ export function PublicMapStage({
       }
 
       map.on("contextmenu", (event) => {
-        if (mapRef.current !== map || !styleLoadedRef.current || !drawEnabledRef.current) return;
+        if (!view.ready || !drawEnabledRef.current) return;
         event.preventDefault();
         undo();
       });
@@ -731,35 +683,24 @@ export function PublicMapStage({
       appliedStyleRef.current = selectedStyleUrl;
 
       return () => {
-        styleLoadedRef.current = false;
-        everLoadedRef.current = false;
+        view.dispose();
+        viewRef.current = null;
+        mapRef.current = null;
+        framedRef.current = false;
+        flownToRef.current = null;
         stopSizing();
         map.remove();
-        mapRef.current = null;
         glRef.current = null;
         buildingsControlRef.current = null;
       };
-    }, {
-      onCannotStart: (failed) => {
-        setCannotStart(failed);
-        if (failed) onStartupFailure?.(true);
-      },
-      onDelayed: (delayed) => {
-        if (!delayed) return;
-        onStartupFailure?.(true);
-        setFailedBasemapId(selectedBasemapIdRef.current);
-        setStyle("failed");
-      },
-    });
+    }, startup);
     // Registered once per attempt; the handlers above read live state through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt, cannotStart]);
+  }, [attempt, cannotStart, startup]);
 
-  const retry = () => {
-    setCannotStart(false);
+  const retryMap = () => {
     setStyle("loading");
-    setFailedBasemapId(null);
-    setAttempt((previous) => previous + 1);
+    retry();
   };
 
   /*
@@ -775,34 +716,11 @@ export function PublicMapStage({
   */
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-
-    /*
-      THE STYLE SWAP HAPPENS HERE, not in an effect of its own, and that ordering
-      is the whole reason this is one effect. `setStyle` wipes every source and
-      layer asynchronously; a separate effect would race this one, and the loser
-      paints the community's pins onto a style that is about to be thrown away —
-      a satellite toggle that silently empties the map.
-    */
-    const desiredStyle = selectedStyleUrl;
-    if (!desiredStyle) return;
-    /*
-      `appliedStyleRef` is seeded where the map is CONSTRUCTED, and that is not
-      a detail: it was declared here and only ever written inside this branch,
-      so it stayed null forever, `styleChanged` was never true, and `setStyle`
-      was never called. The background picker moved its radio, the sr-only
-      readout changed, and the map underneath stayed on the background it opened
-      with — a control that did nothing, with a test-visible field agreeing that
-      it had.
-    */
-    const styleChanged = appliedStyleRef.current !== desiredStyle;
-    if (styleChanged) {
-      appliedStyleRef.current = desiredStyle;
-      // The map is between styles from here until `style.load`, so an error
-      // reported in that window belongs to the background being switched TO.
-      styleLoadedRef.current = false;
-      if (everLoadedRef.current) setStyle("switching");
-      map.setStyle(desiredStyle);
+    const view = viewRef.current;
+    if (!map || !view || !selectedStyleUrl) return;
+    if (appliedStyleRef.current !== selectedStyleUrl) {
+      appliedStyleRef.current = selectedStyleUrl;
+      view.switchStyle(selectedStyleUrl);
     }
 
     const pointItems: (ParticipantMapItem & { latitude: number; longitude: number })[] = [];
@@ -838,7 +756,9 @@ export function PublicMapStage({
       })),
     };
 
+    let active = true;
     const paint = () => {
+      if (!active || !view.installed) return;
       /*
         THE COMMUNITY'S INPUT IS DATA ON THE MAP, NOT DOM ELEMENTS OVER IT.
         Pins used to be one HTML marker each, which every approved comment now
@@ -1028,12 +948,13 @@ export function PublicMapStage({
       bringSelectedIntoView(map);
     };
 
-    // `styleLoadedRef`, not `isStyleLoaded()`, which answers false while tiles
-    // stream in after a pan; the `once` fallback would then wait for a
-    // `style.load` that never comes, and a filter or vote would not repaint.
-    if (!styleChanged && styleLoadedRef.current) paint();
+    // Paint can run while tiles stream. Only the latest pending paint may run.
+    if (view.installed) paint();
     else map.once("style.load", paint);
-    // `basemap` is a dependency because a style swap wipes the registry above.
+    return () => {
+      active = false;
+      map.off("style.load", paint);
+    };
   }, [items, contextLayers, initialView, selectedStyleUrl, visibleLayerIds, mapGeneration]);
 
   /*
@@ -1045,12 +966,12 @@ export function PublicMapStage({
   useEffect(() => {
     const map = mapRef.current;
     /*
-      `styleLoadedRef`, not `map.isStyleLoaded()`. Mapbox answers false while
+      `view.installed`, not `map.isStyleLoaded()`. Mapbox answers false while
       tiles are still streaming in, long after `style.load`, so a shared link
       that selected a comment in that window never moved the camera (seen in a
       browser on 2026-10-10). Before `style.load`, the paint runs this instead.
     */
-    if (!map || !styleLoadedRef.current) return;
+    if (!map || !viewRef.current?.installed) return;
     (map.getSource(SELECTED_SOURCE) as mapboxgl.GeoJSONSource | undefined)?.setData(selectedFeatureCollection());
     bringSelectedIntoView(map);
     // Runs on a selection change only; a vote must not re-run the camera.
@@ -1074,7 +995,7 @@ export function PublicMapStage({
     const flipped = appliedBuildingsRef.current !== buildings3d;
     appliedBuildingsRef.current = buildings3d;
     const map = mapRef.current;
-    if (!flipped || !map || !styleLoadedRef.current) return;
+    if (!flipped || !map || !viewRef.current?.installed) return;
     syncBuildings(map, buildings3d);
     map.easeTo(buildings3d ? { pitch: BUILDINGS_PITCH } : { pitch: 0, bearing: 0 });
   }, [buildings3d, t, mapGeneration]);
@@ -1083,7 +1004,7 @@ export function PublicMapStage({
   // paths share.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !styleLoadedRef.current) return;
+    if (!map || !viewRef.current?.installed) return;
     const source = map.getSource("engagement-draw") as mapboxgl.GeoJSONSource | undefined;
     source?.setData(buildPreviewFeatureCollection(draw));
   }, [draw]);
@@ -1138,7 +1059,7 @@ export function PublicMapStage({
     // zoom-in button would commit a stray vertex and cancel the button.
     if (event.target !== event.currentTarget) return;
     const map = mapRef.current;
-    if (!map || !styleLoadedRef.current) return;
+    if (!map || !viewRef.current?.ready) return;
     if (!drawEnabledRef.current && ["Enter", " ", "Backspace", "Delete", "c", "C", "Escape"].includes(event.key)) return;
     switch (event.key) {
       case "ArrowUp":
@@ -1210,7 +1131,17 @@ export function PublicMapStage({
   */
   if (!MAP_ENGINE) return null;
 
-  const mapUnavailable = !selectedStyleUrl || cannotStart || style === "failed";
+  const mapUnavailable = !selectedStyleUrl || viewState === "failed";
+  const switchFailed = viewState === "switchFailed";
+  const unavailableNotice = (
+    <MapUnavailableNotice
+      className="m-auto max-w-md bg-background"
+      title={t("portal.mapMissingTitle")}
+      residentMessage={t("portal.mapMissingBody")}
+    >
+      {selectedStyleUrl ? <MapRetryButton label={t("portal.mapRetry")} mapRef={mapContainerRef} onRetry={retryMap} /> : null}
+    </MapUnavailableNotice>
+  );
 
   /*
     NOTHING ANYWHERE SAYS WHERE THIS CAMPAIGN IS. Not just "no campaign area":
@@ -1225,13 +1156,13 @@ export function PublicMapStage({
     items.some(hasEngagementLocation) ||
     (contextLayers?.layers ?? []).some((layer) => Boolean(layer.bbox));
 
-  const showUnframedNotice = !mapUnavailable && !hasSomethingToShow && !unframedNoticeDismissed;
+  const showUnframedNotice = !mapUnavailable && !switchFailed && !hasSomethingToShow && !unframedNoticeDismissed;
 
   return (
     <div className={cn("relative isolate h-full w-full overflow-hidden bg-muted/20", className)} data-testid="portal-map-stage">
       <div
         ref={mapContainerRef}
-        inert={mapUnavailable || undefined}
+        inert={mapUnavailable || switchFailed || undefined}
         role="application"
         tabIndex={0}
         aria-roledescription={t("portal.mapRoleDescription")}
@@ -1245,10 +1176,10 @@ export function PublicMapStage({
         className="h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       />
 
-      {!mapUnavailable && style === "loading" ? (
+      {!mapUnavailable && !switchFailed && !ready ? (
         <MapUnavailableNotice cause="loading" residentMessage={t("portal.mapLoading")} />
       ) : null}
-      {isFocused && drawEnabled && style === "loaded" ? (
+      {isFocused && drawEnabled && ready ? (
         // The crosshair Enter places a vertex at. Only once there is a map to see
         // and mark, and only while focused, because
         // pointer users aim with the cursor and a permanent reticle in the
@@ -1289,11 +1220,17 @@ export function PublicMapStage({
 
       {mapUnavailable ? null : (
         <div
-          className="pointer-events-none absolute left-3 top-3 z-10 flex w-[min(16rem,calc(100%-6rem))] flex-col gap-2"
+          className={cn(
+            "pointer-events-none absolute left-3 top-3 z-10 flex w-[min(16rem,calc(100%-6rem))] flex-col gap-2",
+            switchFailed && "pointer-events-auto max-h-[calc(100%-1.5rem)] overflow-auto"
+          )}
           // The open comment list covers this column; what it covers must not
           // take keyboard focus (WCAG 2.4.11).
           inert={feed?.open || undefined}
         >
+        {switchFailed ? (
+          <div>{unavailableNotice}</div>
+        ) : null}
         {/* Place search uses Mapbox's geocoder, so it needs the Mapbox key. */}
         {placeSearch && MAPBOX_ACCESS_TOKEN ? (
           <div className="pointer-events-auto">
@@ -1329,7 +1266,7 @@ export function PublicMapStage({
           basemapChoices={MAP_ENGINE === "maplibre" ? NO_BASEMAP_CHOICES : translatedBasemapChoices}
           selectedBasemapId={selectedBasemapId}
           onBasemapSelect={onBasemapSelect}
-          failedBasemapId={failedBasemapId}
+          failedBasemapId={switchFailed ? selectedBasemapId : null}
           /*
             OpenPlan's own words, in the language the rest of the page is in.
             These were the picker components' English defaults rendered under
@@ -1397,13 +1334,7 @@ export function PublicMapStage({
           inert={feed?.open || undefined}
         >
           {feed?.button ? <div className="w-full max-w-64">{feed.button}</div> : null}
-          <MapUnavailableNotice
-            className="m-auto max-w-md"
-            title={t("portal.mapMissingTitle")}
-            residentMessage={t("portal.mapMissingBody")}
-          >
-            {selectedStyleUrl ? <MapRetryButton label={t("portal.mapRetry")} mapRef={mapContainerRef} onRetry={retry} /> : null}
-          </MapUnavailableNotice>
+          {unavailableNotice}
         </div>
       ) : null}
 
