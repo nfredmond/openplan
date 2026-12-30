@@ -1,17 +1,24 @@
 import { z } from "zod";
+import { isUuid } from "@/lib/uuid";
 import { escapeCsvField } from "@/lib/export/csv";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { readTypedDecimal } from "@/lib/money/typed-amount";
 
-const text = z.string().min(1).max(500).refine(value => !!value.trim(), "Enter a name or reference.");
-const name = z.string().min(1).max(200).regex(/^\S+(?: \S+)*$/, "Use single spaces between words.");
+// JSONB cannot store NUL or unpaired surrogates. PostgreSQL counts Unicode
+// characters, while JavaScript string length counts UTF-16 code units.
+const storable = (value: string) => !value.includes("\0") && !/[\ud800-\udfff]/u.test(value);
+const field = (max: number) => z.string().min(1).refine(storable, "Remove unsupported characters.")
+  .refine(value => value.length <= max || (value.length <= 2 * max && [...value].length <= max), `Use up to ${max} characters.`);
+const text = field(500).refine(value => !!value.trim(), "Enter a name or reference.");
+const name = field(200).regex(/^\S+(?: \S+)*$/, "Use single spaces between words.");
+const yearLabel = field(200).refine(value => value.trim() === value, "Remove spaces around the year name.");
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date.");
 const limit = z.object({
-  fund: name, year: text, amount: z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/, "Enter dollars and cents."),
+  fund: name, year: yearLabel, amount: z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/, "Enter dollars and cents."),
 }).strict();
-const line = limit.extend({ project: text, projectId: z.string().uuid().nullish(), phase: name });
+const line = limit.extend({ project: text, projectId: z.string().refine(isUuid).nullish(), phase: name });
 const content = z.object({
-  years: z.array(z.object({ label: text, start: day, end: day }).strict()).min(1).max(30),
+  years: z.array(z.object({ label: yearLabel, start: day, end: day }).strict()).min(1).max(30),
   lines: z.array(line), limits: z.array(limit),
 }).strict();
 const decision = { decisionBody: text, decisionReference: text, decisionDay: day };
@@ -20,7 +27,7 @@ export const scheduleCommand = z.object({
   entry: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("opening"), content, sourceNote: text, ...decision }).strict(),
     z.object({ kind: z.literal("draft"), content, sourceNote: text.optional() }).strict(),
-    z.object({ kind: z.literal("correction"), content, sourceNote: text.optional(), reason: text, ...decision }).strict(),
+    z.object({ kind: z.literal("correction"), content, sourceNote: text.nullish(), reason: text, ...decision }).strict(),
     z.object({ kind: z.literal("adopted"), ...decision }).strict(),
     z.object({ kind: z.literal("discarded") }).strict(),
   ]),
@@ -155,9 +162,10 @@ export async function reviewScheduleCsv(csv: string, schedule: Schedule): Promis
     try {
       if (record.length !== fields.length) throw new Error("Use five columns.");
       const [project, phase, fund, year, amount] = values;
-      if (!project || project.length > 500) throw new Error("Enter a project of up to 500 characters.");
+      if (!values.every(storable)) throw new Error("Remove unsupported characters from this row.");
+      if (!text.safeParse(project).success) throw new Error("Enter a project of up to 500 characters.");
       if (!name.safeParse(fund).success || !name.safeParse(phase).success) throw new Error("Check the fund and phase names and spacing.");
-      if (!schedule.years.some(item => item.label === year && year)) throw new Error("Use a year listed above.");
+      if (!yearLabel.safeParse(year).success || !schedule.years.some(item => item.label === year)) throw new Error("Use a year listed above.");
       for (const [names, value] of [[funds, fund], [phases, phase]] as const) {
         const previous = names.get(value.toLowerCase());
         if (previous && value !== previous) throw new Error(`Use the spelling “${previous}”.`);
