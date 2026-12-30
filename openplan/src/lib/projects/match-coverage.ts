@@ -48,8 +48,9 @@ export function readMatchFacts(record: Record<string, unknown>): MatchFacts {
 }
 
 export function savedMatchLimitation(facts: (MatchFacts & { comparableFunding?: ComparableFunding }) | null) {
-  return facts && !facts.comparableFunding && facts.recordedMatchRequirement !== undefined && !Number.isFinite(facts.committedMatchAmount)
-    ? "Saved match contributions unavailable" : null;
+  if (!facts || facts.comparableFunding) return null;
+  if (facts.recordedMatchRequirement === undefined) return "Saved match contributions unverified";
+  return Number.isFinite(facts.committedMatchAmount) ? null : "Saved match contributions unavailable";
 }
 
 /** A legacy combined date can prove an advance, never a retreat when the
@@ -61,6 +62,14 @@ export function fundingDateChange(before: string | null | undefined, after: stri
     return previousLatest === currentLatest ? null : { before: previousLatest, after: currentLatest };
   }
   return previousLatest && after && Date.parse(after) > Date.parse(previousLatest) ? { before: previousLatest, after } : null;
+}
+
+/** Older packets collapsed blank into zero. A positive target still proves a change. */
+export function matchTargetChanged(before: MatchFacts, after: number | null) {
+  const target = before.localMatchNeedAmount;
+  if (!before.awardMatches && target === null) return false;
+  if (!before.awardMatches && target === 0) return after !== null && after > 0;
+  return target !== after;
 }
 
 /** Only compare fields the packet retained and both reads can establish. */

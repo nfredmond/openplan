@@ -1,4 +1,4 @@
-import { compareMatchFacts, fundingDateChange, matchDescription, savedMatchLimitation, type MatchFacts } from "@/lib/projects/match-coverage";
+import { compareMatchFacts, fundingDateChange, matchDescription, matchTargetChanged, savedMatchLimitation, type MatchFacts } from "@/lib/projects/match-coverage";
 import { comparableFundingChanges } from "@/lib/grants/award-currency";
 import { releasedAtCloseoutAside, type ComparableFunding } from "@/lib/grants/award-handoff";
 import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
@@ -80,10 +80,15 @@ export function buildFundingPostureDriftItem(
   }
 
   const match = compareMatchFacts(storedFundingSnapshot, liveFundingSnapshot);
-  const comparableMatch = !storedFundingSnapshot.comparableFunding && !liveFundingSnapshot.comparableFunding
-    && storedFundingSnapshot.recordedMatchRequirement !== undefined && liveFundingSnapshot.recordedMatchRequirement !== undefined;
-  const limitation = comparableMatch && !match.contributionsChecked
+  const ordinary = !storedFundingSnapshot.comparableFunding && !liveFundingSnapshot.comparableFunding;
+  const liveLedger = ordinary && liveFundingSnapshot.recordedMatchRequirement !== undefined;
+  const comparableMatch = liveLedger && storedFundingSnapshot.recordedMatchRequirement !== undefined;
+  const limitation = liveLedger && !match.contributionsChecked
     ? savedMatchLimitation(storedFundingSnapshot) ?? "Match contributions unavailable" : null;
+  if (ordinary && !comparableMatch && matchTargetChanged(storedFundingSnapshot, liveFundingSnapshot.localMatchNeedAmount)) {
+    const before = storedFundingSnapshot.localMatchNeedAmount === 0 ? "Not recorded or $0" : formatRecordedAmount(storedFundingSnapshot.localMatchNeedAmount);
+    fundingValueChanges.push(`Project match target: ${before} -> ${formatRecordedAmount(liveFundingSnapshot.localMatchNeedAmount)}.`);
+  }
   if (comparableMatch) {
     if (match.requirementsChanged || match.contributionsChanged) {
       const before = matchDescription(storedFundingSnapshot, { withContributions: match.contributionsChecked });
@@ -161,7 +166,7 @@ export function buildFundingPostureDriftItem(
         ...fundingLabelChanges,
         timing ? `Funding source timing: ${formatCompactDateTime(timing.before, calendar)} -> ${formatCompactDateTime(timing.after, calendar)}.` : null,
         limitation ? limitation + "." : null,
-        limitation && !match.requirementsChanged && Number.isFinite(liveFundingSnapshot.committedMatchAmount) ? `Current match. ${matchDescription(liveFundingSnapshot)}` : null,
+        limitation && comparableMatch && !match.requirementsChanged && Number.isFinite(liveFundingSnapshot.committedMatchAmount) ? `Current match. ${matchDescription(liveFundingSnapshot)}` : null,
       ].filter((value): value is string => Boolean(value)).join(" ") ||
       "Funding counts, posture labels, and reimbursement state still match the latest artifact snapshot.",
   };

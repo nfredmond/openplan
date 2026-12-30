@@ -637,6 +637,7 @@ export const fundingWords = (saved: string): string => PLAIN_FUNDING_WORDS[saved
 
 export function buildProjectFundingProfileScan(input: {
   summary: ProjectFundingStackSummary | ProjectFundingSnapshot;
+  profileUnread?: boolean;
   hasComparisonEvidence?: boolean;
   comparisonStanding?: PacketFreshnessStanding;
   comparisonGovernanceHold?: boolean;
@@ -672,7 +673,12 @@ export function buildProjectFundingProfileScan(input: {
   const obligationDaysUntil = calendarDaysUntil(summary.nextObligationAt, now, input.timeZone);
   const lanes: ProjectFundingProfileScanLane[] = [];
 
-  if (!summary.hasTargetNeed) {
+  if (input.profileUnread) {
+    lanes.push({
+      id: "funding_target", label: "Funding target", status: "unknown", statusLabel: "Funding profile unavailable",
+      detail: "The project funding need could not be read.", nextAction: "Reload the project to check the funding target.", amount: null,
+    });
+  } else if (!summary.hasTargetNeed) {
     lanes.push({
       id: "funding_target",
       label: "Funding target",
@@ -718,7 +724,7 @@ export function buildProjectFundingProfileScan(input: {
   }
 
   const match = { id: "local_match", label: "Local match", amount: null } as const;
-  const detail = matchDescription(summary);
+  const detail = matchDescription(summary, { targetUnread: input.profileUnread });
   const missingTarget = !Number.isFinite(summary.localMatchNeedAmount)
     || (!summary.awardMatches && summary.localMatchNeedAmount === 0);
   const conflict = hasMatchConflict(summary);
@@ -732,6 +738,12 @@ export function buildProjectFundingProfileScan(input: {
         : minimum ? "Check the missing requirements and contributions before relying on the total."
         : "Find an eligible match source, or state the gap in the application.",
       amount: gap, amountLabel: "match still missing", ...(minimum ? { amountLimit: "At least" as const } : {}),
+    });
+  } else if (input.profileUnread) {
+    lanes.push({
+      ...match, status: "unknown", statusLabel: "Match target unavailable",
+      detail: detail ?? "Project match target unavailable.",
+      nextAction: "Reload the project to check the match target.",
     });
   } else if (missingTarget && (!summary.awardCount || !summary.awardMatches)) {
     lanes.push({

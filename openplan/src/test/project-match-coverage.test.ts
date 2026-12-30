@@ -129,6 +129,32 @@ describe("award requirements and confirmed contributions", () => {
     expect(lane({ ...legacy, recordedMatchRequirement: undefined })).toMatchObject({ amount: null, status: "unknown" });
   });
 
+  it("compares known pre-ledger targets even when a later invoice masks the profile edit", () => {
+    const current = snapshot({ histories: new Map([["a", { current: [], past: [], repeated: [] }]]) });
+    const old = { ...current, recordedMatchRequirement: undefined, awardMatches: undefined, latestFundingRecordAt: undefined,
+      committedMatchAmount: 50000, remainingMatchGap: 0, latestSourceUpdatedAt: "2026-04-01" };
+    const saved = parseStoredFundingSnapshot(JSON.parse(JSON.stringify({ sourceContext: { projectFundingSnapshot: old } })))!;
+    const compare = (target: number | null, latest = "2026-04-01", previous = 50000) =>
+      buildFundingPostureDriftItem({ ...saved, localMatchNeedAmount: previous },
+        { ...current, localMatchNeedAmount: target, latestSourceUpdatedAt: latest, latestFundingRecordAt: latest }, null)!;
+    for (const date of ["2026-04-01", "2026-04-02"]) {
+      const changed = compare(80000, date);
+      expect(changed.status).toBe("updated");
+      expect(changed.detail).toContain("Project match target: $50,000 -> $80,000.");
+      expect(changed.detail).toContain("Saved match contributions unverified");
+      expect(changed.detail).not.toMatch(/Confirmed contributions \$50,000|Contribution history changed/);
+    }
+    expect(compare(null).detail).toContain("$50,000 -> Not recorded");
+    expect(compare(0).detail).toContain("$50,000 -> $0");
+    expect(compare(50000).status).toBe("unassessed");
+    expect(compare(80000, "2026-04-01", 0).detail).toContain("Not recorded or $0 -> $80,000");
+    for (const target of [null, 0]) {
+      const ambiguous = compare(target, "2026-04-01", 0);
+      expect(ambiguous.status).toBe("unassessed");
+      expect(ambiguous.detail).not.toContain("Project match target: $0");
+    }
+  });
+
   it("does not turn newly readable history into a change in a legacy funding date", () => {
     const current = snapshot({ histories: new Map([["a", { current: [entry], past: [], repeated: [] }]]) });
     const saved = { ...current, latestFundingRecordAt: undefined, latestSourceUpdatedAt: "2026-03-15",

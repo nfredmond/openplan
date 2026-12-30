@@ -14,7 +14,12 @@ import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 
 const createClientMock = vi.fn();
 const packetProjectionMock = vi.fn();
-/** Rows only the regional plan comparison reads. */
+const retainedMatch = {
+  localMatchNeedAmount: 100000, committedMatchAmount: 50000, recordedMatchRequirement: 50000,
+  remainingMatchGap: 50000, latestContributionAt: "2026-03-28T19:00:00.000Z",
+  awardMatches: [{ id: "award", posture: "secured", required: 50000, confirmed: 50000 }],
+};
+/** Live rows read by packet comparisons. */
 let planTables: Db = {};
 let unreadableComments = false;
 vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
@@ -229,7 +234,13 @@ describe("ReportsPage", () => {
   );
 
   beforeEach(() => {
-    planTables = {};
+    const scope = { workspace_id: "workspace-1", project_id: "project-1" };
+    planTables = {
+      project_funding_profiles: [{ ...scope, id: "profile", local_match_need_amount: 100000 }],
+      funding_awards: [{ ...scope, id: "award", match_posture: "secured", match_amount: 50000 }],
+      award_contributions: [{ workspace_id: scope.workspace_id, id: "entry", award_id: "award", recorded_at: retainedMatch.latestContributionAt,
+        status: "confirmed", currency_code: "USD", amount: "50000.00", received_amount: "0.00" }],
+    };
     unreadableComments = false;
     vi.clearAllMocks();
     reportCreatorMock.mockReset();
@@ -365,13 +376,11 @@ describe("ReportsPage", () => {
                 projectUpdatedAt: "2026-03-28T19:40:00.000Z",
                 latestSourceUpdatedAt: "2026-03-28T19:45:00.000Z",
                 fundingNeedAmount: 1200000,
-                localMatchNeedAmount: 100000,
+                ...retainedMatch,
                 committedFundingAmount: 300000,
-                committedMatchAmount: 50000,
                 likelyFundingAmount: 400000,
                 totalPotentialFundingAmount: 700000,
                 remainingFundingGap: 900000,
-                remainingMatchGap: 50000,
                 unfundedAfterLikelyAmount: 500000,
                 requestedReimbursementAmount: 0,
                 paidReimbursementAmount: 0,
@@ -518,6 +527,7 @@ describe("ReportsPage", () => {
   const project = { id: "project-1", name: "Synthetic funding review", jurisdiction_context: null };
   /** Finished packets whose compared sources match. All but "no-funding" saved their funding, fully covered. "sign-off" is older and has a blocked gate. */
   const fundingRows = (ids: string[]) => {
+    planTables.project_funding_profiles[0].local_match_need_amount = 50000;
     const row = (id: string) => ({ id, workspace_id: "workspace-1", project_id: "project-1", title: `Packet ${id}`, report_type: "project_status",
       status: "generated", summary: null, rtp_cycle_id: null, latest_artifact_kind: "html", generated_at: at, updated_at: id === "sign-off" ? "2026-10-17T00:00:00Z" : at, created_at: at, projects: project });
     projectsOrderMock.mockResolvedValueOnce({ data: [project], error: null });
@@ -525,7 +535,8 @@ describe("ReportsPage", () => {
     reportArtifactsOrderMock.mockResolvedValueOnce({ data: ids.map((id) => ({ report_id: id, generated_at: at, metadata_json: { sourceContext: {
       evidenceChainSummary: { linkedRunCount: 1, ...(id === "sign-off" ? { stageGateHoldCount: 1, stageGateBlockedGateLabel: "Funding gate" } : {}) },
       jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload(project, jurisdictionReadinessRegistrySha256()),
-      ...(id !== "no-funding" ? { projectFundingSnapshot: { fundingNeedAmount: 100, awardCount: 1,
+      ...(id !== "no-funding" ? { projectFundingSnapshot: { ...retainedMatch, localMatchNeedAmount: 50000, remainingMatchGap: 0,
+        fundingNeedAmount: 100000, awardCount: 1,
         unfundedAfterLikelyAmount: 0, outstandingReimbursementAmount: 0, uninvoicedAwardAmount: 0 } } : {}) } } })), error: null });
   };
 
@@ -555,6 +566,18 @@ describe("ReportsPage", () => {
       "First action: check sign-off for Packet sign-off",
       ...["a", "b", "c", "d"].map((id) => `First action: compare funding for Packet ${id}`),
     ]);
+  });
+
+  it("sends a withdrawn match to refresh even when the other funding sources still need review", async () => {
+    fundingRows(["with-funding"]);
+    planTables.award_contributions.push({ ...planTables.award_contributions[0], id: "withdrawal",
+      corrects: "entry", withdrawn: true, recorded_at: "2026-10-19T00:00:00Z" });
+    await renderPage();
+    expect(document.body).toHaveTextContent("Changed sources: Match contributions.");
+    expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Checked sources match")).toBeNull();
+    expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({ reportGuidanceByProject: expect.objectContaining({
+      "project-1": expect.objectContaining({ currentPacketCount: 0, refreshRecommendedCount: 1 }) }) }));
   });
 
   it("does not call a report ready when only its funding is unchecked", async () => {
@@ -923,13 +946,11 @@ describe("ReportsPage", () => {
                 projectUpdatedAt: "2026-03-28T19:20:00.000Z",
                 latestSourceUpdatedAt: "2026-03-28T19:20:00.000Z",
                 fundingNeedAmount: 1200000,
-                localMatchNeedAmount: 100000,
+                ...retainedMatch,
                 committedFundingAmount: 300000,
-                committedMatchAmount: 50000,
                 likelyFundingAmount: 400000,
                 totalPotentialFundingAmount: 700000,
                 remainingFundingGap: 900000,
-                remainingMatchGap: 50000,
                 unfundedAfterLikelyAmount: 500000,
                 gapAtMost: true,
                 pursuedWithoutAmountCount: 1,
