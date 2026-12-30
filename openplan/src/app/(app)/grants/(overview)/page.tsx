@@ -286,11 +286,11 @@ export default async function GrantsPage({
       (from, to) =>
         supabase
           .from("project_funding_profiles")
-          .select("project_id, funding_need_amount, local_match_need_amount, notes")
+          .select("project_id, funding_need_amount, local_match_need_amount, notes", { count: "exact" })
           .eq("workspace_id", membership.workspace_id)
           .order("project_id", { ascending: true })
           .range(from, to),
-      "this workspace has more funding profiles than could be read"
+      "The project funding profiles could not be read in full.", { exactCount: "required" }
     ),
     // Latest screening per project via the DISTINCT ON view â€” bounded by
     // project count, so no workspace-wide row cap can drop an older project's

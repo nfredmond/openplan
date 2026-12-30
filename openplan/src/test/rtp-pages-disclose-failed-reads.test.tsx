@@ -100,7 +100,7 @@ function makeQuery(fixture: QueryResult, table?: string) {
     }
     return result.error || !Array.isArray(result.data)
       ? result
-      : { data: result.data.slice(from, from + Math.min(toInclusive - from + 1, POSTGREST_MAX_ROWS)), error: null };
+      : { count: result.count, data: result.data.slice(from, from + Math.min(toInclusive - from + 1, POSTGREST_MAX_ROWS)), error: null };
   });
   return query;
 }
@@ -1451,6 +1451,8 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
 
   it.each(DISCLOSED_FUNDING_READS)("discloses a $table read that breaks on a later page, and keeps none of its rows", async ({ table, label }) => {
     seedLinkedFunding(name);
+    // The first row is only part of the counted response. The next request must fail.
+    tableResults[table].count = 2;
     failFromRow[table] = 1;
 
     await renderPage();

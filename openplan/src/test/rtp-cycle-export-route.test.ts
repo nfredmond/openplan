@@ -158,7 +158,9 @@ function baseRows(): Record<string, Row[]> {
 function chainable(table: string) {
   const node: Record<string, unknown> = {};
   const self = () => node;
-  node.select = (columns: string) => {
+  let count: number | undefined;
+  node.select = (columns: string, options?: { count?: string }) => {
+    if (options?.count === "exact") count = rows[table]?.length ?? 0;
     (selects[table] ??= []).push(columns);
     return node;
   };
@@ -173,7 +175,7 @@ function chainable(table: string) {
   node.range = async (from: number, toInclusive: number) =>
     errors[table] || from >= (failFromRow[table] ?? Number.POSITIVE_INFINITY)
       ? { data: null, error: errors[table] ?? { message: "connection lost" } }
-      : { data: (rows[table] ?? []).slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
+      : { count, data: (rows[table] ?? []).slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
   node.then = (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve);
   return node;
 }

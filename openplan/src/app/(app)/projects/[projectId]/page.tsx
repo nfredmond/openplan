@@ -1,3 +1,4 @@
+import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { projectScenarioSets, projectScenarioReadiness } from "./_components/_scenario-readiness";
 import { currentModelResultRows } from "@/lib/models/attempt-output-read";
@@ -290,11 +291,7 @@ export default async function ProjectDetailPage({
       // gets its invoices; rows from this path simply carry no profile fields.
       return current.error && looksLikePendingSchema(current.error.message) ? selectProjectInvoices(projectInvoiceSelectLegacy) : current;
     },
-    projectFundingProfileResult: () => supabase
-      .from("project_funding_profiles")
-      .select("id, project_id, funding_need_amount, local_match_need_amount, notes, updated_at")
-      .eq("project_id", project.id)
-      .maybeSingle(),
+    projectFundingProfileResult: () => readProjectFundingProfile(supabase, project.id),
     // The closure-provenance columns (20260729000001) are selected here because
     // the funding panel cannot tell an earned close-out from one asserted on
     // import without them — and a `.select()` string is not schema-checked, so a

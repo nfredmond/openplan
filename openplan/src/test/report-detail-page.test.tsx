@@ -135,8 +135,8 @@ const scenarioIndicatorSnapshotsSelectMock = vi.fn(() => ({ in: scenarioIndicato
 const scenarioComparisonSnapshotsInMock = vi.fn();
 const scenarioComparisonSnapshotsSelectMock = vi.fn(() => ({ in: scenarioComparisonSnapshotsInMock }));
 
-const projectFundingProfileMaybeSingleMock = vi.fn();
-const projectFundingProfileEqMock = vi.fn(() => ({ maybeSingle: projectFundingProfileMaybeSingleMock }));
+const projectFundingProfileLimitMock = vi.fn();
+const projectFundingProfileEqMock = vi.fn(() => ({ limit: projectFundingProfileLimitMock }));
 const projectFundingProfileSelectMock = vi.fn(() => ({ eq: projectFundingProfileEqMock, in: vi.fn(async () => ({ data: [], count: 0, error: null })) }));
 
 const contributionQuery = {
@@ -950,15 +950,15 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     scenarioDataPackagesInMock.mockResolvedValue({ data: [], error: null });
     scenarioIndicatorSnapshotsInMock.mockResolvedValue({ data: [], error: null });
     scenarioComparisonSnapshotsInMock.mockResolvedValue({ data: [], error: null });
-    projectFundingProfileMaybeSingleMock.mockResolvedValue({
-      data: {
+    projectFundingProfileLimitMock.mockResolvedValue({
+      data: [{
         id: "profile-1",
         funding_need_amount: 1000000,
         local_match_need_amount: 100000,
         notes: null,
         updated_at: "2026-03-28T15:00:00.000Z",
-      },
-      error: null,
+      }],
+      count: 1, error: null,
     });
     fundingAwardsOrderMock.mockResolvedValue({
       data: [
@@ -2877,6 +2877,13 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(screen.getAllByText("$800,000 awarded, $100,000 match. The funding gap has not been assessed.").length).toBeGreaterThan(0);
       expect(document.body).not.toHaveTextContent(revisionId);
       expect(document.body).not.toHaveTextContent("800000 USD");
+    });
+
+    it("withholds the funding comparison on a missing profile response", async () => {
+      artifactsOrderMock.mockResolvedValueOnce({ data: [FUNDING_ARTIFACT], error: null });
+      projectFundingProfileLimitMock.mockResolvedValueOnce({ data: null, count: null, error: null });
+      await renderReport("history");
+      expect(document.body).toHaveTextContent(/this project's live funding awards, opportunities and invoices/i);
     });
 
     it("withholds the funding-posture drift row when the live funding reads FAILED", async () => {

@@ -68,7 +68,7 @@ const invoiceRecordsSelectMock = vi.fn((_columns: string) => ({ eq: invoiceRecor
 
 const projectFundingProfilesEqMock = vi.fn();
 const projectFundingProfilesSelectMock = vi.fn(() => ({
-  eq: () => pagingFake(() => projectFundingProfilesEqMock(), { serverCap: 1000 }).chain,
+  eq: () => pagingFake(() => projectFundingProfilesEqMock(), { serverCap: 1000, exactCount: true }).chain,
 }));
 
 const reportsOrderMock = vi.fn();
@@ -1345,7 +1345,17 @@ describe("GrantsPage", () => {
     expect(contributions.select).toHaveBeenCalledWith(expect.stringContaining("amount::text, received_amount::text"), { count: "exact" });
     expect(contributions.eq).toHaveBeenCalledWith("funding_awards.project_id", "project-1");
     expect(contributions.eq).toHaveBeenCalledWith("workspace_id", "workspace-1");
-    expect(projectFundingProfilesSelectMock).toHaveBeenCalledWith(expect.stringContaining("local_match_need_amount"));
+    expect(projectFundingProfilesSelectMock).toHaveBeenCalledWith(expect.stringContaining("local_match_need_amount"), { count: "exact" });
+  });
+
+  it("keeps the award gap when the profile response is missing", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    fundingAwardsOrderMock.mockResolvedValue({ data: [{ ...award, match_posture: "secured", match_amount: 50000 }], error: null });
+    projectFundingProfilesEqMock.mockResolvedValue({ data: null, count: null, error: null });
+    await renderPage({ tab: "awards" });
+    expect(document.body).toHaveTextContent("Project match target unavailable");
+    expect(document.body).toHaveTextContent("Award shortfall $50,000.");
   });
 
   it("keeps a failed target and failed contributions separate from a blank or empty register", async () => {
@@ -1875,7 +1885,7 @@ it.each(["projects", "needs"])("shows no gaps when the second page of the %s fai
   const needs = { data: ids.map((project_id) => ({ project_id, funding_need_amount: null, local_match_need_amount: null, notes: null })), error: null };
   projectsOrderMock.mockResolvedValue(projects);
   projectFundingProfilesEqMock.mockResolvedValue(needs);
-  const failing = pagingFake(() => (list === "projects" ? projects : needs), { serverCap: 1000 });
+  const failing = pagingFake(() => (list === "projects" ? projects : needs), { serverCap: 1000, exactCount: list === "needs" });
   failing.failPage(2, { message: "timeout" });
   // Each page is a request of its own, so both pages are answered here.
   const select = list === "projects" ? projectsSelectMock : projectFundingProfilesSelectMock;

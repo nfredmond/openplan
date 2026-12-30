@@ -192,8 +192,8 @@ const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: orderFiles, m
 const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
 
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
-const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
-  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
+const paged = (read: (...args: unknown[]) => unknown, exactCount = false) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000, exactCount }).chain;
 
 /** Records of this plan: `.select(...).in("rtp_cycle_id", [...])`, paged, saved before the packet was made. */
 const ofPlan = (read: () => Promise<{ data: object[] | null; error: unknown }>) => ({
@@ -221,10 +221,10 @@ const engagementItemsSelectMock = vi.fn((...args: unknown[]) => {
 
 // The four RTP funding reads, all `.select(...).in("project_id", [...])`.
 const rtpFundingProfilesInMock = vi.fn();
-const rtpFundingProfilesSelectMock = vi.fn(() => ({ in: paged(rtpFundingProfilesInMock) }));
+const rtpFundingProfilesSelectMock = vi.fn(() => ({ in: paged(rtpFundingProfilesInMock, true) }));
 
 const rtpFundingAwardsInMock = vi.fn();
-const rtpFundingAwardsSelectMock = vi.fn(() => ({ in: paged(rtpFundingAwardsInMock) }));
+const rtpFundingAwardsSelectMock = vi.fn(() => ({ in: paged(rtpFundingAwardsInMock, true) }));
 
 const rtpFundingOpportunitiesInMock = vi.fn();
 const rtpFundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(rtpFundingOpportunitiesInMock) }));

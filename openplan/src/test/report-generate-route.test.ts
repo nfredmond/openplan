@@ -140,13 +140,13 @@ const meetingsEqMock = vi.fn(() => ({ order: meetingsOrderMock }));
 const meetingsSelectMock = vi.fn(() => ({ eq: meetingsEqMock }));
 
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
-const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
-  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
+const paged = (read: (...args: unknown[]) => unknown, exactCount = false) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000, exactCount }).chain;
 
-const fundingProfilesMaybeSingleMock = vi.fn();
+const fundingProfilesLimitMock = vi.fn();
 const fundingProfilesInMock = vi.fn();
-const fundingProfilesEqMock = vi.fn(() => ({ maybeSingle: fundingProfilesMaybeSingleMock }));
-const fundingProfilesSelectMock = vi.fn(() => ({ eq: fundingProfilesEqMock, in: paged(fundingProfilesInMock) }));
+const fundingProfilesEqMock = vi.fn(() => ({ limit: fundingProfilesLimitMock }));
+const fundingProfilesSelectMock = vi.fn(() => ({ eq: fundingProfilesEqMock, in: paged(fundingProfilesInMock, true) }));
 
 type FundingReadResult = { data: unknown[] | null; error: unknown; count?: unknown };
 type FundingSelectOptions = { count?: string };
@@ -171,7 +171,7 @@ const fundingAwardsSelectMock = vi.fn((_columns: string, options?: FundingSelect
     const query = fundingAwardsEqMock(...args);
     return { order: (...orderArgs: unknown[]) => countedFundingRead(query.order(...orderArgs), options) };
   },
-  in: paged(fundingAwardsInMock),
+  in: paged(fundingAwardsInMock, true),
 }));
 
 const fundingOpportunitiesOrderMock = vi.fn();
@@ -920,7 +920,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     issuesLimitMock.mockResolvedValue({ data: [], error: null });
     decisionsLimitMock.mockResolvedValue({ data: [], error: null });
     meetingsLimitMock.mockResolvedValue({ data: [], error: null });
-    fundingProfilesMaybeSingleMock.mockResolvedValue({ data: null, error: null });
+    fundingProfilesLimitMock.mockResolvedValue({ data: [], count: 0, error: null });
     fundingProfilesInMock.mockResolvedValue({ data: [], error: null });
     fundingAwardsOrderMock.mockResolvedValue({ data: [], error: null });
     fundingAwardsInMock.mockResolvedValue({ data: [], error: null });
@@ -2599,7 +2599,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
   });
 
   it("withholds match coverage on a partial contribution read", async () => {
-    fundingProfilesMaybeSingleMock.mockResolvedValueOnce({ data: { funding_need_amount: 100000, local_match_need_amount: 50000 }, error: null });
+    fundingProfilesLimitMock.mockResolvedValueOnce({ data: [{ funding_need_amount: 100000, local_match_need_amount: 50000 }], count: 1, error: null });
     fundingAwardsOrderMock.mockResolvedValueOnce({ data: [{ id: "a", awarded_amount: 100000, match_amount: 50000, match_posture: "unfunded" }], error: null });
     contributionQuery.range.mockResolvedValueOnce({ data: [], count: 1, error: null });
     const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST",
@@ -2623,14 +2623,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
       id: "entry", award_id: "award-1", status: "confirmed", amount: "150000", received_amount: "50000",
       currency_code: "USD", recorded_at: "2026-05-10T15:00:00.000Z", withdrawn: false, corrects: null,
     }] });
-    fundingProfilesMaybeSingleMock.mockResolvedValueOnce({
-      data: {
+    fundingProfilesLimitMock.mockResolvedValueOnce({
+      data: [{
         id: "funding-profile-1",
         funding_need_amount: 2_000_000,
         local_match_need_amount: 400_000,
         updated_at: "2026-05-09T12:00:00.000Z",
-      },
-      error: null,
+      }],
+      count: 1, error: null,
     });
     fundingAwardsOrderMock.mockResolvedValueOnce({
       data: [
@@ -5364,6 +5364,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
       modelingEvidence: [],
     });
     expect(countyRunsLimitMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses to retain a blank target from a missing profile response", async () => {
+    fundingProfilesLimitMock.mockResolvedValueOnce({ data: null, count: null, error: null });
+    const response = await generatePendingSchemaReport();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ error: "Failed to load this project's funding records" });
+    expect(artifactsInsertMock).not.toHaveBeenCalled();
   });
 
   it("refuses the project packet when a funding read fails, instead of totalling it to zero", async () => {

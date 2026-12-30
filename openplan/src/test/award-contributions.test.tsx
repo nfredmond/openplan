@@ -108,6 +108,12 @@ describe("match contributions on the award", () => {
     range.mockResolvedValueOnce({ data: [row, { ...row, id: "w", withdrawn: true, corrects: row.id }], count: 2 });
     expect((await load()).histories?.get("first")?.current).toEqual([]);
   });
+  it("rejects a malformed duplicate-reference response even after a complete history", async () => {
+    const { load, range, query } = database();
+    range.mockResolvedValueOnce({ data: [row], count: 1 }).mockResolvedValueOnce({ data: {}, count: 0 });
+    expect((await load()).histories).toBeNull();
+    expect(query.select).toHaveBeenNthCalledWith(2, expect.stringContaining("reference, corrects, withdrawn"), { count: "exact" });
+  });
   it("does not suggest a reload when the table is not installed", async () => {
     const { load, range } = database();
     const message = "Could not find the table 'public.award_contributions' in the schema cache";

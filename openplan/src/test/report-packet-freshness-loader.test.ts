@@ -1,3 +1,5 @@
+import { createClient } from "@supabase/supabase-js";
+import { readPlanFunding } from "@/lib/rtp/plan-reads";
 import { MY_WORK_LOADER_SOURCES } from "@/lib/my-work/stale-evidence";
 import { PROJECT_PLACE_SCOPE_COLUMNS } from "@/lib/projects/project-place";
 import { describeReportSourceReviewPosture, reportRecordsProjectEvidence } from "@/lib/reports/source-review-posture";
@@ -348,6 +350,64 @@ describe("loadReportPacketFreshness", () => {
     const mixed = await load(db);
     expect(mixed.byId.get("r-current")?.standing.state).not.toBe("current");
     expect(mixed.selects.award_contributions).toBeUndefined();
+  });
+
+  it.each([200, 204, 404])("rejects empty HTTP %i match responses even when the client reports no error", async status => {
+    const transport = createClient(`https://fixture-${status}.invalid`, "fixture", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async () => new Response(null, { status }) },
+    });
+    const normalized = await transport.from("project_funding_profiles").select("id", { count: "exact" });
+    expect(normalized).toMatchObject({ status: status === 404 ? 204 : status, data: null, error: null, count: null });
+    const db = matchDb();
+    const metadata = db.report_artifacts[0].metadata_json as { sourceContext: Record<string, unknown> };
+    metadata.sourceContext.projectFundingSnapshot = {
+      awardCount: 0, localMatchNeedAmount: null, recordedMatchRequirement: 0, awardMatches: [],
+      committedMatchAmount: 0, remainingMatchGap: null, latestContributionAt: null,
+    };
+    db.project_funding_profiles = [];
+    db.funding_awards = [];
+    expect((await load(db)).byId.get("r-current")?.standing.state).toBe("current");
+    for (const table of ["project_funding_profiles", "funding_awards"]) {
+      const { client } = createFakeSupabase(db, {}, (result, query) => query.table === table ? normalized : result);
+      const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+      expect(result.entries.find(row => row.reportId === "r-current")?.standing.state, table).toBe("unassessed");
+      expect(result.failures).toHaveLength(1);
+    }
+  });
+
+  it.each(["project_funding_profiles", "funding_awards", "award_contributions"])("requires every counted page of %s", async table => {
+    const db = matchDb();
+    for (const count of [null, 0, 2]) {
+      const { client, countSelects } = createFakeSupabase(db, {}, (result, query) =>
+        query.table === table ? { ...result, count } : result);
+      const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+      expect(countSelects[table]).toBe("exact");
+      expect(result.entries.find(row => row.reportId === "r-current")?.standing.state, String(count)).toBe("unassessed");
+      expect(result.failures).toHaveLength(1);
+    }
+  });
+
+  it.each(["project_funding_profiles", "funding_awards"])("withholds RTP match evidence without a count for %s", async table => {
+    const { client } = createFakeSupabase(matchDb(), {}, (result, query) =>
+      query.table === table ? { ...result, count: null } : result);
+    const funding = await readPlanFunding(client as unknown as Parameters<typeof readPlanFunding>[0], [FRESH_P1]);
+    const failed = table === "funding_awards" ? funding.awards : funding.profiles;
+    expect(failed.error).toBeTruthy();
+    expect(failed.data).toBeNull();
+  });
+
+  it("keeps a verified withdrawal when the profile response is missing", async () => {
+    const db = matchDb();
+    db.award_contributions.push({ ...db.award_contributions[0], id: "two", corrects: "one", withdrawn: true, recorded_at: LATER });
+    const { client } = createFakeSupabase(db, {}, (result, { table }) =>
+      table === "project_funding_profiles" ? { data: null, count: null, error: null } : result);
+    const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+    const entry = result.entries.find(row => row.reportId === "r-current")!;
+    expect(entry.standing.state).toBe("stale");
+    expect(entry.evaluation.sourceReviewDriftSummary).toMatchObject({
+      labels: ["Match contributions"], unassessedLabels: ["Project match target unavailable"],
+    });
   });
 
   it.each(["award_contributions", "funding_awards", "project_funding_profiles"])("withholds current standing on denied %s", async table => {

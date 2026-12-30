@@ -1,3 +1,4 @@
+import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
 import { loadMatchEvidence } from "@/lib/projects/match-coverage";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
@@ -259,15 +260,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
               .order("sort_order", { ascending: true }),
           [] as Array<Record<string, unknown>>
         ),
-        safeOptionalQuery(
-          () =>
-            supabase
-              .from("project_funding_profiles")
-              .select("id, funding_need_amount, local_match_need_amount, updated_at")
-              .eq("project_id", report.project_id)
-              .maybeSingle(),
-          null
-        ),
+        readProjectFundingProfile(supabase, report.project_id),
         safeOptionalQuery(
           () =>
             supabase

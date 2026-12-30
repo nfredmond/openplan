@@ -1,3 +1,4 @@
+import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
 import { loadMatchEvidence } from "@/lib/projects/match-coverage";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
@@ -1591,11 +1592,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       // `looksLikePendingSchema` was consolidated, so the set of failures that
       // silently zeroed this project's funding had quietly GROWN. Refuse
       // instead; a pending migration still gets its own 503 below.
-      supabase
-        .from("project_funding_profiles")
-        .select("id, funding_need_amount, local_match_need_amount, updated_at")
-        .eq("project_id", report.project_id)
-        .maybeSingle(),
+      readProjectFundingProfile(supabase, report.project_id),
       supabase
         .from("funding_awards")
         .select(FUNDING_AWARD_COLUMNS,{count:"exact"})

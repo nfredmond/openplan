@@ -6,8 +6,8 @@ import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
-const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
-  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
+const paged = (read: (...args: unknown[]) => unknown, exactCount = false) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000, exactCount }).chain;
 
 vi.mock("server-only", () => ({}));
 
@@ -76,10 +76,10 @@ const reportsSelectMock = vi.fn((columns?: string) =>
   columns?.includes("report_artifacts!") ? newestFilesQuery : { in: reportsInMock });
 
 const fundingProfilesInMock = vi.fn();
-const fundingProfilesSelectMock = vi.fn(() => ({ in: paged(fundingProfilesInMock) }));
+const fundingProfilesSelectMock = vi.fn(() => ({ in: paged(fundingProfilesInMock, true) }));
 
 const fundingAwardsInMock = vi.fn();
-const fundingAwardsSelectMock = vi.fn(() => ({ in: paged(fundingAwardsInMock) }));
+const fundingAwardsSelectMock = vi.fn(() => ({ in: paged(fundingAwardsInMock, true) }));
 
 const fundingOpportunitiesInMock = vi.fn();
 const fundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(fundingOpportunitiesInMock) }));

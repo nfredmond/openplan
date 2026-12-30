@@ -346,9 +346,8 @@ const rtpLink = {
   estimated_cost: null, cost_basis_year: null,
 };
 
-const projectFundingProfileMaybeSingleMock = vi.fn();
 const projectFundingProfileLimitMock = vi.fn();
-const projectFundingProfileEqMock = vi.fn(() => ({ maybeSingle: projectFundingProfileMaybeSingleMock, limit: projectFundingProfileLimitMock }));
+const projectFundingProfileEqMock = vi.fn(() => ({ limit: projectFundingProfileLimitMock }));
 const projectFundingProfileSelectMock = vi.fn(() => ({ eq: projectFundingProfileEqMock }));
 
 const fundingAwardsLimitMock = vi.fn();
@@ -1016,8 +1015,7 @@ describe("ProjectDetailPage", () => {
     datasetLinksOrderMock.mockResolvedValue({ data: [], error: null });
     projectRtpLinksOrderMock.mockResolvedValue({ data: [], count: 0, error: null });
     rtpCyclesOrderMock.mockResolvedValue({ data: [], count: 0, error: null });
-    projectFundingProfileMaybeSingleMock.mockResolvedValue({ data: null, error: null });
-    projectFundingProfileLimitMock.mockResolvedValue({ data: [], error: null });
+    projectFundingProfileLimitMock.mockResolvedValue({ data: [], count: 0, error: null });
     fundingAwardsLimitMock.mockResolvedValue({ data: [], error: null });
     // Reset per test: the money and obligation tests below seed these.
     awardInvoicesLimitMock.mockResolvedValue({ data: [], error: null });
@@ -3706,10 +3704,29 @@ describe("ProjectDetailPage", () => {
       ).toBeNull();
     });
 
+    it.each([
+      ["missing response", { data: null, count: null, error: null }],
+      ["missing count", { data: [], count: null, error: null }],
+      ["missing array", { data: null, count: 0, error: null }],
+      ["partial response", { data: [], count: 1, error: null }],
+      ["duplicate profiles", { data: [{}, {}], count: 2, error: null }],
+      ["denied", { data: null, count: null, error: { message: "permission denied" } }],
+    ] as const)("withholds the profile editor for %s", async (_fault, result) => {
+      projectFundingProfileLimitMock.mockResolvedValueOnce(result);
+      projectMembershipMaybeSingleMock.mockResolvedValueOnce({ data: { role: "owner" }, error: null });
+      await renderPage("funding");
+      expect(document.body).toHaveTextContent("Funding profile unavailable");
+      expect(screen.queryByTestId("project-funding-profile-editor")).toBeNull();
+      expect(document.body).not.toHaveTextContent("Project match target not recorded");
+    });
+
     it.each(["owner", "viewer"])("leads with the budget and keeps empty funding brief for a %s", async (role) => {
       reportsLimitMock.mockResolvedValue({ data: [], count: 0, error: null });
       projectMembershipMaybeSingleMock.mockResolvedValueOnce({ data: { role }, error: null });
       await renderPage("funding");
+      expect(projectFundingProfileSelectMock).toHaveBeenCalledWith(
+        expect.stringContaining("funding_need_amount, local_match_need_amount, notes, updated_at"), { count: "exact" });
+      expect(projectFundingProfileEqMock).toHaveBeenCalledWith("project_id", "70000000-0000-4000-8000-000000000001");
       const budget = screen.getByText("Budget and actual spending");
       const awards = screen.getByText("Funding needs and awards");
       expect(budget.compareDocumentPosition(awards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

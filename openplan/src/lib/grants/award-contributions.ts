@@ -40,15 +40,13 @@ export async function loadContributions(client: Pick<SupabaseClient, "from">,
   const projects = typeof projectId === "string" ? [projectId] : projectId;
   if (!projects.length || histories.size !== awardIds.length || awardIds.some(id => !id)) return UNREAD;
   try {
-    const history = await readEveryPageByIds<Contribution>(projects, async (ids, from, to) => {
+    const history = await readEveryPageByIds<Contribution>(projects, (ids, from, to) => {
       const query = client.from("award_contributions")
         .select("id, award_id, contributor, form, status, amount::text, received_amount::text, received_on, currency_code, reference, evidence, corrects, withdrawn, reason, recorded_at, funding_awards!inner(project_id)", { count: "exact" })
         .eq("workspace_id", workspaceId);
-      const page = await (ids.length === 1 ? query.eq("funding_awards.project_id", ids[0]) : query.in("funding_awards.project_id", ids))
+      return (ids.length === 1 ? query.eq("funding_awards.project_id", ids[0]) : query.in("funding_awards.project_id", ids))
         .order("recorded_at", { ascending: false }).order("id").range(from, to);
-      if (!page.error && (!page.data || page.count == null)) throw new Error("Missing contributions");
-      return page;
-    }, CONTRIBUTIONS_UNREAD, { exactCount: true });
+    }, CONTRIBUTIONS_UNREAD, { exactCount: "required" });
     if (!history.data) return isMissingPublicTable(history.error, "award_contributions") ? NOT_INSTALLED : UNREAD;
     const rows = history.data;
     if (new Set(rows.map(row => row.id)).size !== rows.length) return UNREAD;
@@ -70,16 +68,14 @@ export async function loadContributions(client: Pick<SupabaseClient, "from">,
       } else list.past.push(row);
     }
     if (byReference.size) {
-      const other = await readEveryPage(async (from, to) => {
+      const other = await readEveryPage((from, to) => {
         const query = client.from("award_contributions")
           .select("id, award_id, contributor, reference, corrects, withdrawn, funding_awards!inner(project_id)", { count: "exact" })
           .eq("workspace_id", workspaceId);
         // A plan can have too many projects for a single exclusion filter.
-        const page = await (projects.length === 1 ? query.neq("funding_awards.project_id", projects[0]) : query)
+        return (projects.length === 1 ? query.neq("funding_awards.project_id", projects[0]) : query)
           .order("recorded_at", { ascending: false }).order("id").range(from, to);
-        if (!page.data || page.count == null) throw new Error("Missing references");
-        return page;
-      }, { exactCount: true });
+      }, { exactCount: "required" });
       if (!other.complete || new Set(other.rows.map(row => row.id)).size !== other.rows.length) return UNREAD;
       other.rows.filter(active(other.rows)).filter(row => !histories.has(row.award_id)).forEach(include);
       for (const list of histories.values()) {

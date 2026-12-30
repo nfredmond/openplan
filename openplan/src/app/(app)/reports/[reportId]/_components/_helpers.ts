@@ -1,3 +1,4 @@
+import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { createClient } from "@/lib/supabase/server";
@@ -332,27 +333,6 @@ type ReportDetailClientLike = {
   };
 };
 
-type ProjectFundingQueryClientLike = {
-  from: (table: string) => {
-    select: (columns: string, options?: {count:"exact"}) => {
-      eq: (
-        column: string,
-        value: string
-      ) => {
-        // `error` is narrowed to its message here — unlike the loose `unknown`
-        // elsewhere in this file — because the caller has to be able to SAY
-        // which read failed, and a page that cannot name the failure ends up
-        // presenting the empty result instead.
-        maybeSingle: () => Promise<{ data: unknown; error?: { message?: string | null } | null }>;
-        order: (
-          column: string,
-          options: { ascending: boolean }
-        ) => Promise<{ data: unknown; error?: { message?: string | null } | null }>;
-      };
-    };
-  };
-};
-
 /**
  * The project's live funding source rows (profile, awards, opportunities,
  * award-linked invoices) in the exact shape `buildProjectFundingSnapshot`
@@ -376,13 +356,9 @@ export async function loadProjectFundingSourceRows(
     return { profile: null, awards: [], opportunities: [], invoices: [], unreadable: false, unreadableMessage: null };
   }
 
-  const client = supabase as ProjectFundingQueryClientLike;
+  const client = supabase as Pick<Awaited<ReturnType<typeof createClient>>, "from">;
   const [profileResult, awardsResult, opportunitiesResult, invoicesResult] = await Promise.all([
-    client
-      .from("project_funding_profiles")
-      .select("id, funding_need_amount, local_match_need_amount, notes, updated_at")
-      .eq("project_id", projectId)
-      .maybeSingle(),
+    readProjectFundingProfile(client, projectId),
     client
       .from("funding_awards")
       .select(FUNDING_AWARD_COLUMNS,{count:"exact"})

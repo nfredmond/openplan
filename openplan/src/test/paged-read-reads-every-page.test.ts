@@ -150,6 +150,19 @@ describe("readEveryPage", () => {
     expect(asked).toHaveLength(2);
   });
 
+  it("requires a counted array on every page only when requested", async () => {
+    const strict = { exactCount: "required" } as const;
+    const missing = async () => ({ data: null, count: 0, error: null });
+    expect((await readEveryPage(missing, { exactCount: true })).complete).toBe(true);
+    expect((await readEveryPage(missing, strict)).complete).toBe(false);
+    const read = await readEveryPage(async from => ({
+      data: from ? [2] : [1], count: from ? null : 2, error: null,
+    }), strict);
+    expect(read).toEqual({ rows: [], complete: false, error: null });
+    const { fetchPage } = server(3, 1, 3);
+    expect(await readEveryPage(fetchPage, strict)).toEqual({ rows: [0, 1, 2], complete: true, error: null });
+  });
+
   it("never takes a stated total below the rows held as the end", async () => {
     // A stand-in that never refuses a range, so only the comparison is on trial.
     const fetchPage = async (from: number, to: number): Promise<PagedReadPage<number>> => ({

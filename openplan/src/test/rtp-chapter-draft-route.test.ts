@@ -132,7 +132,7 @@ function chainable(fixture: ReadFixture, onSelect?: (columns: string) => void) {
      * returned the whole fixture would model a server with no row cap — the one
      * server on which that defect cannot appear.
      */
-    range: vi.fn(pagingFake(() => result, { serverCap: 1000 }).range),
+    range: vi.fn(pagingFake(() => result, { serverCap: 1000, exactCount: true }).range),
   };
   chain.select = vi.fn((columns: string) => {
     onSelect?.(columns);

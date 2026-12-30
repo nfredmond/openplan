@@ -124,7 +124,7 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete, { exactCount: true }
+      "The project match targets could not be read in full.", { exactCount: "required" }
     ),
     readEveryPageByIds<PlanFundingAwardRow, PlanReadError>(
       projectIds,
@@ -135,7 +135,7 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete, { exactCount: true }
+      "The award records could not be read in full.", { exactCount: "required" }
     ),
     readEveryPageByIds<PlanFundingOpportunityRow, PlanReadError>(
       projectIds,

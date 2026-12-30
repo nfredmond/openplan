@@ -88,8 +88,8 @@ export const DEFAULT_PAGED_READ_MAX_PAGES = 200;
 export type PagedReadOptions = {
   pageSize?: number;
   maxPages?: number;
-  /** Set when the query selects with `{ count: "exact" }`: holding exactly that total also ends the read. */
-  exactCount?: boolean;
+  /** With `{ count: "exact" }`, true allows early completion. "required" also rejects missing pages or totals. */
+  exactCount?: boolean | "required";
   /**
    * No page ceiling, for a job that must reach every row however few the server
    * returns at a time. Every row must hold a unique value: a page that starts
@@ -129,6 +129,13 @@ export async function readEveryPage<Row, Err = { message: string }>(
       return { rows: [], complete: false, error };
     }
 
+    // A missing HTTP body can arrive as a successful null result, even on the last page.
+    if (
+      options.exactCount === "required" &&
+      (!Array.isArray(data) || typeof count !== "number" || !Number.isSafeInteger(count) || from + data.length > count)
+    ) {
+      return { rows: [], complete: false, error: null };
+    }
     const batch = Array.isArray(data) ? data : [];
     if (options.untilEnd && batch.length) {
       const start = JSON.stringify(batch[0]);

@@ -107,7 +107,7 @@ describe("secondary funding reader projections", () => {
         const query = {
           select(columns: string) { selected = columns.split(",").map((key) => key.trim()); projections[table] = selected; return query; },
           eq(column: string, value: string) { scopes.push([table, column, value]); return query; },
-          maybeSingle: async () => ({ data: null, error: null }),
+          limit: async () => result(),
           order: async () => result(),
         };
         return query;
@@ -129,7 +129,7 @@ describe("secondary funding reader projections", () => {
   it("the report source loader refuses successful but incomplete financial sets", async () => {
     const query = {
       select: () => query, eq: () => query,
-      maybeSingle: async () => ({ data: null, error: null }),
+      limit: async () => ({ data: [], count: 0, error: null }),
       order: async () => ({ data: [], error: null, count: 1 }),
     };
     await expect(loadProjectFundingSourceRows({ from: () => query }, "project-1"))

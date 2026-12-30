@@ -126,6 +126,7 @@ function chainable(fixture: ReadFixture, onSelect?: (columns: string, options?: 
 function installClient(overrides?: {
   report?: Record<string, unknown> | null;
   membership?: Record<string, unknown> | null;
+  profile?: ReadFixture;
   financialReads?: Partial<Record<FinancialTable, ReadFixture>>;
 }) {
   const financialSelects: FinancialSelect[] = [];
@@ -169,8 +170,8 @@ function installClient(overrides?: {
         });
       }
       if (table === "project_funding_profiles") {
-        return chainable({
-          data: { id: "profile-1", funding_need_amount: 500000, local_match_need_amount: 0, updated_at: null },
+        return chainable(overrides?.profile ?? {
+          data: [{ id: "profile-1", funding_need_amount: 500000, local_match_need_amount: 0, updated_at: null }],
           error: null,
         });
       }
@@ -470,6 +471,14 @@ describe("/api/reports/[reportId]/narrative-draft", () => {
       expect(draftInsertMock).not.toHaveBeenCalled();
     }
   );
+
+  it("refuses to draft from a missing profile response", async () => {
+    installClient({ profile: { data: null, count: null, error: null } });
+    const response = await postNarrativeDraft(jsonRequest(), routeContext());
+    expect(await response.json()).toEqual({ error: "Failed to load report source records" });
+    expect(generateTextMock).not.toHaveBeenCalled();
+    expect(draftInsertMock).not.toHaveBeenCalled();
+  });
 
   it("report financial completeness keeps a failed read in its named source-error branch", async () => {
     const reads = financialReads();

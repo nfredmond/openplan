@@ -28,7 +28,7 @@ import { packetSafetyStanding, type PacketSafetyStanding } from "./packet-safety
 import { describeUncomparedSources, formatDriftLabelList, reportUncomparedSourceLabel, type ReportDriftSummary } from "./source-review-posture";
 import type { ProjectJurisdictionRow } from "@/lib/projects/project-jurisdiction";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
-import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { inBatches, readEveryPageAsResult, type PagedReadOptions } from "@/lib/supabase/paged-read";
 
 /** The report columns the registry rule reads. */
 export type RegistryFreshnessReport = {
@@ -360,10 +360,10 @@ function failure(label: string, error: ReadError): PacketFreshnessReadFailure {
 async function readPaged(
   label: string,
   build: (from: number, toInclusive: number) => PromiseLike<PageResult>,
-  pageSize?: number,
+  options: PagedReadOptions = {},
 ): Promise<{ rows: Array<Record<string, unknown>>; failure: PacketFreshnessReadFailure | null }> {
   try {
-    const result = await readEveryPageAsResult<unknown, ReadError>(build, `The ${label} read stopped before its last page.`, { pageSize, exactCount: true });
+    const result = await readEveryPageAsResult<unknown, ReadError>(build, `The ${label} read stopped before its last page.`, { exactCount: true, ...options });
     if (result.error) return { rows: [], failure: failure(label, result.error) };
     return { rows: (result.data ?? []) as Array<Record<string, unknown>>, failure: null };
   } catch (error) {
@@ -436,7 +436,7 @@ async function readReportPacketFreshness(
         .order("id", { ascending: false, referencedTable: "report_artifacts" })
         .limit(1, { referencedTable: "report_artifacts" })
         .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to);
-    }, REPORT_PAGE_SIZE)
+    }, { pageSize: REPORT_PAGE_SIZE })
   )));
   const verifiedCycle = (row: Record<string, unknown>) => {
     const cycle = asRecord(row.rtp_cycles);
@@ -499,11 +499,11 @@ async function readReportPacketFreshness(
   const profileReads = inBatches([...profiles]).map(ids => () =>
     readPaged("project match targets", (from, to) => client.from("project_funding_profiles")
       .select("project_id, local_match_need_amount", COUNTED).eq("workspace_id", options.workspaceId)
-      .in("project_id", ids).order("id", { ascending: true }).range(from, to)));
+      .in("project_id", ids).order("id", { ascending: true }).range(from, to), { exactCount: "required" }));
   const awardReads = inBatches([...awards]).map(ids => () =>
     readPaged("award match requirements", (from, to) => client.from("funding_awards")
       .select("id, project_id, match_amount, match_posture, currency_code, latest_handoff_revision_id, current_handoff_revision_id", COUNTED)
-      .eq("workspace_id", options.workspaceId).in("project_id", ids).order("id", { ascending: true }).range(from, to)));
+      .eq("workspace_id", options.workspaceId).in("project_id", ids).order("id", { ascending: true }).range(from, to), { exactCount: "required" }));
   const batches = await readPacketBatches([...metadataReads, ...safetyReads, ...profileReads, ...awardReads]);
   const { rows: metadataRows, failure: metadataFailure } = completeRead(batches.splice(0, metadataReads.length));
   const { rows: safetyRows, failure: safetyFailure } = completeRead(batches.splice(0, safetyReads.length));
