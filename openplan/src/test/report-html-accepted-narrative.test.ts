@@ -12,6 +12,7 @@ import {
 } from "@/lib/reports/html";
 import {
   buildAcceptedSectionNarratives,
+  buildReportSectionFacts,
   type AcceptedSectionNarrative,
 } from "@/lib/reports/narrative-drafts";
 
@@ -404,6 +405,21 @@ describe("buildAcceptedSectionNarratives", () => {
 });
 
 describe("the funding note in a printed report", () => {
+  it("qualifies a mixed-currency match in print and new draft evidence", () => {
+    const projectFundingSnapshot = buildProjectFundingSnapshot({ profile: null, awards: [
+      { awarded_amount: 100, match_amount: 0, match_posture: "unfunded" },
+      { awarded_amount: 500, match_amount: 120, currency_code: "CAD", current_handoff_revision_id: "revision" },
+    ] });
+    const data = baseData({ projectFundingSnapshot, sections: [
+      { id: "section-1", section_key: "project_overview", title: "Project", enabled: true, sort_order: 0, config_json: {} },
+    ] });
+    const qualification = "120 CAD; 1 award left out of match: zero or not entered";
+    expect(buildReportHtml(data)).toContain(qualification);
+    const facts = buildReportSectionFacts({ report: data.report, project: data.project, runs: [],
+      citedModelRuns: [], citedCountyRuns: [], projectFundingSnapshot }, "executive_summary");
+    expect(facts.some(fact => fact.claim_text.includes(qualification))).toBe(true);
+  });
+
   it.each([[50, "$50"], [100, "$0"]] as const)("prints the commitment after releasing $%i separately from the award limit", (release, net) => {
     const revision = "20000000-0000-4000-8000-000000000001";
     const snapshot = buildProjectFundingSnapshot({ profile: null, awards: [{

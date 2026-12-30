@@ -1,5 +1,5 @@
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
-import { CURRENT_TERMS_SELECT, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
+import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { generateText } from "ai";
@@ -271,7 +271,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           () =>
             supabase
               .from("funding_awards")
-              .select(`id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`,{count:"exact"})
+              .select(FUNDING_AWARD_COLUMNS,{count:"exact"})
               .eq("project_id", report.project_id),
           [] as Array<Record<string, unknown>>
         ),

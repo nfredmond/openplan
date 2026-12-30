@@ -545,7 +545,7 @@ export type AssistantModuleLaneSummary =
 export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
   "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)";
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
-  `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, closure_basis, closure_released_amount, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
+  `id, title, awarded_amount, match_amount, match_posture, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, closure_basis, closure_released_amount, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
   `id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id), ${REQUEST_RECEIPT_COLUMNS}`;
 export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, currency_code, due_date";
@@ -2400,7 +2400,7 @@ async function loadProjectContext(
       .eq("project_id", project.id),
     supabase
       .from("funding_awards")
-      .select(`id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
+      .select(`id, project_id, funding_opportunity_id, awarded_amount, match_amount, match_posture, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("project_id", project.id),
     supabase
       .from("billing_invoice_records")
@@ -3277,7 +3277,7 @@ async function loadProgramContext(
       .eq("program_id", program.id),
     supabase
       .from("funding_awards")
-      .select(`id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
+      .select(`id, project_id, funding_opportunity_id, awarded_amount, match_amount, match_posture, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("program_id", program.id),
     program.project_id
       ? supabase.from("project_submittals").select("id", { count: "exact" }).eq("project_id", program.project_id).eq("submittal_type", "reimbursement")

@@ -1,6 +1,6 @@
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
-import { CURRENT_TERMS_SELECT, assessedFundingNumber } from "@/lib/grants/award-handoff";
+import { FUNDING_AWARD_COLUMNS, assessedFundingNumber } from "@/lib/grants/award-handoff";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   amountsLeftOut,
@@ -87,7 +87,7 @@ export async function rebuildProjectRtpPosture({
 
   const awardsResult = await supabase
     .from("funding_awards")
-    .select(`awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`, {count:"exact"})
+    .select(FUNDING_AWARD_COLUMNS, {count:"exact"})
     .eq("workspace_id", workspaceId)
     .eq("project_id", projectId);
 

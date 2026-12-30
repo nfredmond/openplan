@@ -129,6 +129,10 @@ export const handoffRequestSchema = z.discriminatedUnion("operation", [
  */
 export const CURRENT_TERMS_SELECT =
   "current_terms:funding_award_handoff_revisions!funding_awards_current_handoff_revision_id_id_project_id_w_fkey(state:terms->issuanceDisposition->>state)";
+
+/** Keep the award terms and the distinction between an unstated and a zero match in every funding snapshot. */
+export const FUNDING_AWARD_COLUMNS =
+  `id, awarded_amount, match_amount, match_posture, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`;
 type CurrentTermsRead = { state: string | null };
 
 export type ComparableAward = {
@@ -381,8 +385,10 @@ export function comparableFundingText(facts: ComparableFunding, field: "ceiling"
   const totals = comparableFundingTotals(facts, field).map(({ amount, currency }) => `${amount} ${currency}`);
   // A snapshot saved earlier holds reasons with no closing period.
   if (totals.length === 0) return `Unassessed: ${facts.reasons.map((reason) => reason.replace(/\.$/, "")).join("; ") || "Comparable currency and terms are not established"}`;
-  const released = field === "ceiling" ? releasedAtCloseoutText(facts) : null;
-  return [totals.join(" and "), ...(released ? [released] : []), ...(facts.leftOut ?? []).map((item) => `${item.count} left out, ${item.reason}`)].join("; ");
+  // Retained snapshots also store match-only omissions in their reasons, separate from excluded awards.
+  const qualification = field === "ceiling" ? releasedAtCloseoutText(facts)
+    : facts.reasons.find(reason => /^\d+ awards? left out of match\b/.test(reason))?.replace(/\.$/, "");
+  return [totals.join(" and "), ...(qualification ? [qualification] : []), ...(facts.leftOut ?? []).map((item) => `${item.count} left out, ${item.reason}`)].join("; ");
 }
 /** What a printed document says where a comparable snapshot's `reason` tells staff which screen to use. */
 export const COMPARISON_BASIS_NOT_ESTABLISHED = "The target currency and cost basis are not established.";

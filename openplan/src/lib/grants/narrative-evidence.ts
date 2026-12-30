@@ -1,5 +1,5 @@
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
-import { CURRENT_TERMS_SELECT, assertCompleteFundingRead, comparableFundingDisclosure, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
+import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead, comparableFundingDisclosure, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { counted } from "@/lib/text/words";
 /**
  * Opportunity evidence assembly for grounded grant drafting.
@@ -348,7 +348,7 @@ export async function assembleOpportunityEvidence(
         .maybeSingle(),
       client
         .from("funding_awards")
-        .select(`id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`,{count:"exact"})
+        .select(FUNDING_AWARD_COLUMNS,{count:"exact"})
         .eq("project_id", opportunity.project_id),
       client
         .from("funding_opportunities")
