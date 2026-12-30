@@ -548,6 +548,8 @@ describe("a hallucinated figure produces zero rows", () => {
     ["FY1999−00 Million miles: 7", "0"],
     ["FY2025−26 million miles", "-26000000"],
     ["FY1998−03 Million miles", "-3000000"],
+    ["for the six-year program FY2025 −30 Million miles", "-30000000"],
+    ["for the six-year program FY2025 −30 Million miles\tActual: 7 by 2030", "-30000000"],
     ["FY2025−30 Million miles", "-30000000"],
   ])("does not verify a quantity from a plausible fiscal range %s", (range, targetValue) => {
     const quote = "VMT target " + range;
@@ -587,6 +589,16 @@ describe("a hallucinated figure produces zero rows", () => {
     "VMT target FY2025 −30 Million vehicle miles (source: MPO; target: 7)",
     "VMT target FY2025 −30 Million vehicle miles (source: MPO, target: 7)",
     "VMT target FY2025 −30 Million vehicle miles [source: 2024 RTP, 2030 target: 7]",
+    "VMT target FY2025 −30 Million vehicle miles\tAnnual target: 7 by 2030",
+    "VMT target FY2025 -30 Million vehicle miles | Adopted plan target: ≤7",
+    "VMT target FY2025 −30 Million vehicle miles\nRegional goal: 7 by 2030",
+    "VMT target FY2025 −30 Million vehicle miles\t2030: 7",
+    "VMT target FY2025 −30 Million vehicle miles\t2030\t7",
+    "VMT target FY2025 −30 Million vehicle miles | 2030 target: | 7",
+    "VMT target FY2025 −30 Million vehicle miles (2030: 7%)",
+    "VMT target FY2025 −30 Million vehicle miles (2028 = 7)",
+    "VMT target FY2025 −30 Million vehicle miles\tFY 2030: 7",
+    "VMT target FY2025 −30 Million vehicle miles\tAdopted target year: 2030, annual target: 7",
     "VMT target FY2025 −30 Million vehicle miles (FY2028 target: 7)",
     "VMT target FY2025 −30 Million vehicle miles (target for 2030: ≤7)",
     "VMT target FY2025 −30 Million vehicle miles\tTarget: 7 (Source: MPO)",
@@ -606,6 +618,24 @@ describe("a hallucinated figure produces zero rows", () => {
     });
     expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual(["7"]);
     expect(checked.discarded.map(row => row.field)).toEqual(Array(5).fill("targetValue"));
+  });
+
+  it.each([
+    ["Annual target: −2030", "-2030"],
+    ["Adopted target: 2030.5", "2030.5"],
+    ["Annual target: 2,030", "2030"],
+    ["Annual target: 2030%", "2030"],
+    ["2030: −7.5%", "-7.5"],
+  ])("reads complete quantities in the next field (%s)", (field, value) => {
+    const quote = "VMT target FY2025 −30 Million vehicle miles\t" + field;
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+      candidates: ["-30000000", value].map(targetValue =>
+        candidate({ quote, fields: { label: "VMT", targetValue } })),
+    });
+    expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual([value]);
+    expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
   });
 
   it.each(["target: 7 by 2030", "2030 target: 7", "FY2030 target: 7, source: MPO"])(
@@ -668,6 +698,17 @@ describe("a hallucinated figure produces zero rows", () => {
     ["FY2025 −30%", " (Source: Table 2, Target: 7)\tActual: 28%", "-30"],
     ["FY2025 −30%", "\tActual: −28%", "-30"],
     ["FY2025 -30 million vehicle miles", "\nActual: 28", "-30000000"],
+    ["FY2025 −30%", " (target year: 2030)", "-30"],
+    ["FY2025 -30%", " [Target year = FY 2030]", "-30"],
+    ["FY2025 −30%", "\tTarget: 2030", "-30"],
+    ["FY2025 −30 million vehicle miles", " (target year: 2030, baseline: 100)", "-30000000"],
+    ["FY2025 −30%", " (15 million fewer miles)", "-30"],
+    ["FY2025 −30%", " (FY2030: 8%)", "-30"],
+    ["FY2025 −30%", "\t2030 actual: 8%", "-30"],
+    ["FY2025 −30%", "\tRidership: 800 (target year: 2030)", "-30"],
+    ["FY2025 −30%", " relative to 10%", "-30"],
+    ["from FY2025 −30 million vehicle miles", " vs. baseline: 100", "-30000000"],
+    ["FY2025 −30%", "\t2024: 8%", "-30"],
     ["FY2025 −30%", " (actual: 28%)", "-30"],
     ["FY2025 −30%", " compared with 2019 (target: 9%).", "-30"],
     ["FY2025 −30%", " from baseline: 100 million vehicle miles.", "-30"],
