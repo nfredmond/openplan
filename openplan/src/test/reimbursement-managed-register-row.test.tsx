@@ -128,6 +128,34 @@ describe("reviewing award suggestions in the reimbursement register", () => {
   });
 });
 
+it("waits for the register to catch up with a newer cost list without fetching it twice", async () => {
+  const id = crypto.randomUUID();
+  const seen = "2026-05-01T10:00:00.123456+00:00";
+  const lane = async (updated_at: string) => {
+    sources.rows = [invoice({ id, status: "internal_review", updated_at })];
+    return ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} });
+  };
+  const read = vi.fn().mockResolvedValueOnce(Response.json({ owner: "owner", record: {
+    id, seen, status: "internal_review", gross: "100.01", canEdit: false, canRelease: false,
+    readOnly: "terms", costs: [], history: [],
+  } }));
+  vi.stubGlobal("fetch", read);
+  try {
+    const view = render(await lane("2026-05-01T10:00:00.123455+00:00"));
+    const submit = () => view.getByRole("button", { name: "Mark submitted" });
+    expect(submit()).toBeEnabled();
+    expect(read).not.toHaveBeenCalled();
+    fireEvent.click(view.getByText("Costs in this request"));
+    await view.findByText("No costs listed");
+    expect(submit()).toBeDisabled();
+    view.rerender(await lane(seen));
+    expect(submit()).toBeEnabled();
+    expect(read).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("keeps the costs panel in place when a save gives the request a new version", async () => {
   const lane = async (updated_at: string) => {
     sources.rows = [invoice({ updated_at })];

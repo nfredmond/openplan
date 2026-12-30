@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { InvoiceStatusAdvanceButton } from "@/components/invoicing/invoice-status-advance-button";
 import { RequestCosts } from "@/components/invoicing/request-costs";
 import { listedCosts, type CostRecord } from "@/lib/invoicing/request-costs";
 
@@ -87,6 +88,101 @@ describe("listed project costs", () => {
 
   const later = "2026-04-20T09:00:00.5+00:00";
   const answer = (saved: CostRecord) => fetcher.mockResolvedValueOnce(Response.json({ owner, record: saved }));
+
+  it.each([false, true])("blocks review during delayed and failed reads, including a ceiling retry (%s)", async ceiling => {
+    const row = (updatedAt: string) => (
+      <RequestCosts invoiceId={invoiceId} updatedAt={updatedAt} canWrite calendar={null}>
+        <InvoiceStatusAdvanceButton invoiceId={invoiceId} updatedAt={updatedAt} workspaceId="workspace"
+          currentStatus={ceiling ? "draft" : "internal_review"} canWrite workspaceCalendar={null} />
+      </RequestCosts>
+    );
+    answer({ ...record, history: [change] });
+    const view = render(row(seen));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    await screen.findByText("Cost history");
+    if (ceiling) {
+      fetcher.mockResolvedValueOnce(Response.json({ code: "over_award_ceiling", overCeilingReview: { gross: 1400 } }, { status: 422 }));
+      fireEvent.click(screen.getByText("Move to internal review"));
+      fireEvent.change(await screen.findByRole("textbox", { name: /Why claim/ }), { target: { value: "Agreement" } });
+    }
+    const action = () => screen.getByRole("button", { name: ceiling ? "Save with note" : "Mark submitted" });
+    const delayed = Promise.withResolvers<Response>();
+    fetcher.mockReturnValueOnce(delayed.promise);
+    view.rerender(row(later));
+    const reads = ceiling ? 3 : 2;
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(reads));
+    expect(action()).toBeDisabled();
+    fireEvent.click(action());
+    expect(fetcher).toHaveBeenCalledTimes(reads);
+    delayed.resolve(Response.json({}, { status: 503 }));
+    await screen.findByText(/Costs could not be loaded/);
+    expect(action()).toBeDisabled();
+    if (ceiling) fireEvent.submit(action().closest("form")!);
+    else fireEvent.click(action());
+    expect(fetcher).toHaveBeenCalledTimes(reads);
+    answer({ ...record, seen: later, history: [{ ...change, description: "Replacement" }] });
+    fireEvent.click(screen.getByText("Try again"));
+    await screen.findByText(/Replacement/, { selector: "div" });
+    expect(action()).toBeEnabled();
+    fetcher.mockResolvedValueOnce(Response.json({}));
+    fireEvent.click(action());
+    await screen.findByText(ceiling ? "Moved to internal review." : "Moved to submitted.");
+    expect(JSON.parse(fetcher.mock.calls.at(-1)![1].body)).toMatchObject(ceiling
+      ? { reviewedAt: seen, overCeilingNote: "Agreement" }
+      : { reviewedAt: later, status: "submitted" });
+  });
+
+  it("rechecks shared costs on reopening, retaining typed amounts across a failed read", async () => {
+    open({ ...record, history: [change] });
+    fireEvent.change(await screen.findByLabelText("Amount claimed"), { target: { value: "51.23" } });
+    const history = screen.getByText("Cost history");
+    const toggled = new Promise(resolve => history.closest("details")!.addEventListener("toggle", resolve, { once: true }));
+    fireEvent.click(history);
+    await toggled;
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const summary = screen.getByText("Costs in this request");
+    fireEvent.click(summary);
+    await waitFor(() => expect(summary.closest("details")).not.toHaveAttribute("open"));
+    fetcher.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(summary);
+    await screen.findByText(/Costs could not be loaded/);
+    answer({ ...record, history: [change], costs: [{ ...cost, held: cost.amount, vendor: "New vendor" }] });
+    fireEvent.click(screen.getByText("Try again"));
+    await screen.findByText("Cost changed after it was linked");
+    expect(screen.getByLabelText("Amount claimed")).toHaveValue("51.23");
+    expect(screen.getByText("Left to claim: $8.77")).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("updates the balance in another open request after saving a share, without duplicate reads", async () => {
+    const second = crypto.randomUUID();
+    const panel = (id: string, updatedAt: string) =>
+      <RequestCosts invoiceId={id} projectId="project" updatedAt={updatedAt} canWrite calendar={null} />;
+    const rows = (updatedAt: string) => <>{panel(invoiceId, updatedAt)}{panel(second, seen)}</>;
+    const view = render(rows(seen));
+    const [first, other] = screen.getAllByText("Costs in this request");
+    answer(record);
+    fireEvent.click(first);
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.change(screen.getByLabelText("Amount claimed"), { target: { value: "60" } });
+    answer({ ...record, id: second, history: [change] });
+    fireEvent.click(other);
+    await screen.findByText("Cost history");
+    const input = screen.getAllByLabelText("Amount claimed")[1];
+    fireEvent.change(input, { target: { value: "55.50" } });
+    expect(screen.getByText("Left to claim: $1,304.60")).toBeTruthy();
+    const held = { ...cost, held: "260.10" };
+    fetcher.mockImplementation(async (url: string, init: RequestInit) => init.method === "POST"
+      ? Response.json({ updatedAt: later })
+      : Response.json({ owner, record: { ...record, history: [change], costs: [held],
+          ...(url.includes(second) ? { id: second } : { seen: later }) } }));
+    fireEvent.click(screen.getAllByText("Save costs")[0]);
+    await screen.findByText("Saved.");
+    view.rerender(rows(later));
+    await screen.findByText("Left to claim: $1,244.60");
+    expect(input).toHaveValue("55.50");
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
 
   it("keeps the panel open after a save and says so by the button", async () => {
     const refresh = open(record);
