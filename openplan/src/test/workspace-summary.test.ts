@@ -690,6 +690,30 @@ describe("workspace summary reads that failed", () => {
     expect(summary.fullCommandQueue).not.toContainEqual(expect.objectContaining({ key: "record-awarded-funding" }));
   });
 
+  it.each(["limited", "failed", "complete"] as const)("checks the award list before recommending grant work (%s)", async (state) => {
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(createWorkspaceOperationsSupabaseStub({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+      project_funding_profiles: [{ project_id: "p", funding_need_amount: 1000, local_match_need_amount: 0 }],
+      funding_opportunities: [{
+        id: "one", title: "Program", project_id: "p", has_source_backed_issuance: false, opportunity_status: "open",
+        decision_state: "monitor", decision_due_at: "2020-01-01", closes_at: new Date(Date.now() + 3 * 86400000).toISOString(),
+        expected_award_amount: 100, updated_at: GENERATED,
+      }],
+      funding_awards: state === "limited" ? { rows: [], count: 1 } : state === "failed" ? failedRead("funding_awards") : [],
+    }), "workspace-1");
+    const complete = state === "complete";
+    expect(summary.counts.fundingOpportunities).toBe(1);
+    expect(summary.counts.projectFundingDecisionProjects).toBe(complete ? 1 : 0);
+    for (const key of ["advance-project-funding-decisions", "resolve-overdue-funding-decisions", "funding-windows-closing"]) {
+      expect(summary.fullCommandQueue.some(item => item.key === key)).toBe(complete);
+    }
+    if (!complete) {
+      expect(summary.readNotice).toContain("funding awards");
+      expect(summary.grantModelingSummary?.leadDecisionDetail).toBeNull();
+      expect(buildAssistantChatContextLines(assistantWorkspace(summary)).join(" ")).not.toContain("0 open");
+    }
+  });
+
   it("avoids a pursue recommendation when the missing opportunities might include a decision", async () => {
     const summary = await loadWorkspaceOperationsSummaryForWorkspace(createWorkspaceOperationsSupabaseStub({
       projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],

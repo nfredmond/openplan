@@ -2,8 +2,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
-  collectHelperCallSites,
-  collectSupabaseWriteSites,
+  collectWritePolicySites,
   parseWriteSitesFromSource,
   type SupabaseWriteSite,
 } from "./supabase-call-sites";
@@ -69,7 +68,6 @@ import { loadSchemaInventory } from "./migrations/schema-inventory";
 
 const inventory = loadPolicyInventory();
 const schema = loadSchemaInventory();
-const writeSites = collectSupabaseWriteSites();
 
 /** Everything not provably service-role is treated as the caller's client. */
 function callerWrites(): SupabaseWriteSite[] {
@@ -365,14 +363,12 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   "src/lib/safety/ingest.ts": 2,
 };
 
-  // 30s, not vitest's 5s default. These guards call `collectSupabaseWriteSites`,
-  // which parses the WHOLE `src/` tree with the TypeScript compiler — several
-  // seconds on its own, and more under full-suite parallelism. Left at the
-  // default they fail INTERMITTENTLY, and the failure reads "timed out" rather
-  // than "a write escaped the guard", which sends the next person to the wrong
-  // question entirely. `the-timetable-is-not-persisted.test.ts` hit this first
-  // and was fixed alone; these two share the cause and were missed, which is
-  // why the note is now on all three.
+const functions = [
+  ...Object.values(SERVICE_ROLE_ONLY_WRITES).flatMap((entry) => entry.functions),
+  ...SERVICE_ROLE_FORWARDERS.map((entry) => entry.entry),
+];
+const { writeSites, calls } = collectWritePolicySites(functions);
+
 describe("write policy coverage", () => {
   it("never writes through the caller's client to a table with no permissive policy", { timeout: 30_000 }, () => {
     const gaps = callerWrites()
@@ -411,11 +407,6 @@ describe("write policy coverage", () => {
   it("proves every allowlisted module is handed a service-role client", { timeout: 30_000 }, () => {
     // Direct-write entries keep their existing module-level census. A forwarding
     // entry exempts only the checked call, after all callers prove provenance.
-    const functions = [
-      ...Object.values(SERVICE_ROLE_ONLY_WRITES).flatMap((entry) => entry.functions),
-      ...SERVICE_ROLE_FORWARDERS.map((entry) => entry.entry),
-    ];
-    const calls = collectHelperCallSites(functions);
     const forwarded = new Set<string>();
     for (const entry of SERVICE_ROLE_FORWARDERS) {
       const callers = calls.filter((site) => site.fn === entry.entry);
