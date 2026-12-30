@@ -160,8 +160,11 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
   history: History; artifact: GeneratedFile; userId: string; workspaceId: string; storageKey: string;
 }) {
   const artifactId = artifact.id;
-  const [form, setForm] = useState<{ fileIdentity: FileIdentity; row?: Delivery; withdraw?: boolean } | null>(null);
+  const [form, setForm] = useState<{
+    fileIdentity: FileIdentity; row?: Delivery; withdraw?: boolean; restored?: Omit<Command, "requestId">;
+  } | null>(null);
   const [retries, setRetries] = useState<Command[]>([]);
+  const [otherDrafts, setOtherDrafts] = useState<Command[]>([]);
   const [pending = null, ...displaced] = retries;
   const [busy, setBusy] = useState(false);
   const mounted = useRef(false);
@@ -224,6 +227,19 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
     setForm(null);
   }
 
+  function restoreDraft({ requestId, ...entry }: Command) {
+    const row = entry.corrects ? history.current.find(item => item.id === entry.corrects)
+      ?? history.past.find(item => item.id === entry.corrects) : undefined;
+    // Never turn a correction into a new receipt or apply it to a replacement.
+    if (entry.corrects && !row) {
+      setNotice("The original delivery is missing. Reload its history before correcting it.");
+      return;
+    }
+    setOtherDrafts(current => current.filter(item => item.requestId !== requestId));
+    draftRequests.current.set(JSON.stringify(entry), requestId);
+    setForm({ fileIdentity: entry.fileIdentity, row, withdraw: entry.withdrawn, restored: entry });
+  }
+
   function draft(element: HTMLFormElement, current: NonNullable<typeof form>): Omit<Command, "requestId"> {
     // FormData omits the disabled controls while a retry is in progress.
     const value = (name: string) => (element.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement).value.trim();
@@ -272,7 +288,8 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
       }
       // Protect the request before posting, even if another tab takes the
       // shared slot while this response is in flight.
-      sessionStorage.setItem(key, JSON.stringify(pending ? retries : [command]));
+      const copy = JSON.stringify(pending ? retries : [command]);
+      if (sessionStorage.getItem(key) !== copy) sessionStorage.setItem(key, copy);
       // A file change may block receipt lookup. Only a correction whose target
       // was already replaced can be settled on that refusal.
       const result = await sendRecoverableSave(url, key, command, pending, userId, {
@@ -315,6 +332,11 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
       const own = form && editor.current &&
         draftRequests.current.get(JSON.stringify(draft(editor.current, form))) === command.requestId;
       if (own && result.outcome === "saved") closeForm();
+      // After a reload the retry may be the only copy of this editor's work.
+      if (pending && !own && result.outcome === "refused") {
+        if (!form && !remaining.length) restoreDraft(command);
+        else setOtherDrafts(current => [...current.filter(item => item.requestId !== command.requestId), command]);
+      }
       if (remaining.length) {
         setNotice(result.outcome === "saved" ? "Other save confirmed. Retry your save below." : result.body.error ?? "Other save refused.");
       } else if (result.outcome === "refused") {
@@ -330,6 +352,7 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
 
   const date = (day: string) => formatWorkspaceRecordTime(day, calendar);
   const row = form?.row;
+  const values = form?.restored ?? row;
   const action = form?.withdraw ? "Withdraw" : row ? "Correct" : "Record";
   // Several files and organizations share a page, so each control names its own.
   const file = `${artifact.artifact_kind.toUpperCase()} generated ${formatWorkspaceTime(artifact.generated_at, calendar)}`;
@@ -364,6 +387,10 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
     </>}
     {notice && <p role="status">{notice}</p>}
     {ready && pending && <RetrySave what={pending.organization ?? pending.reason} busy={busy} onRetry={() => void save(pending)} />}
+    {ready && otherDrafts.map(item => <Button type="button" variant="outline" key={item.requestId}
+      disabled={!canStart} onClick={() => restoreDraft(item)}>
+      Review refused draft for {item.organization ?? item.reason}
+    </Button>)}
     {canStart && <Button variant="outline" size="sm" aria-label={label("Record")} onClick={() => void startEntry()}>Record delivery</Button>}
     {form && <form ref={editor} onSubmit={async event => {
       event.preventDefault();
@@ -381,11 +408,11 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
       <fieldset disabled={!ready || busy || !!pending} aria-label={label(action, row)} className="grid min-w-0 gap-2">
         <legend className="font-medium">{row ? title(action, row) : "Record delivery"}</legend>
         {!form.withdraw && <>
-          <label>Organization<Input name="organization" defaultValue={row?.organization} required maxLength={200} /></label>
-          <label>Date received<Input name="day" type="date" defaultValue={row?.day} required /></label>
-          <label>Note (optional)<Textarea name="note" defaultValue={row?.note ?? ""} maxLength={1000} /></label>
+          <label>Organization<Input name="organization" defaultValue={values?.organization} required maxLength={200} /></label>
+          <label>Date received<Input name="day" type="date" defaultValue={values?.day} required /></label>
+          <label>Note (optional)<Textarea name="note" defaultValue={values?.note ?? ""} maxLength={1000} /></label>
         </>}
-        {row && <label>Reason<Input name="reason" required maxLength={500} /></label>}
+        {row && <label>Reason<Input name="reason" defaultValue={form.restored?.reason} required maxLength={500} /></label>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit">{busy ? "Saving…" : form.withdraw ? "Withdraw record" : "Save record"}</Button>
           <Button type="button" variant="outline" onClick={closeForm}>Cancel</Button>

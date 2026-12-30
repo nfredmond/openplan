@@ -193,6 +193,83 @@ describe("delivery records in Generated files", () => {
     expect(localStorage.getItem(storageKey)).toBeNull();
   });
 
+  it.each(["record", "correct", "withdraw"])("restores a refused %s draft after reloading an uncertain save", async action => {
+    const change = action !== "record";
+    const withdraw = action === "withdraw";
+    const open = () => change ? loaded(board) : loaded();
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      if (url.includes("?artifactId=")) return verified();
+      if (init.method !== "POST") return open();
+      posts.push(String(init.body));
+      return Response.json({ error: "Check the entry" }, { status: posts.length === 1 ? 503 : 422 });
+    }));
+    const page = panel();
+    fireEvent.click(await screen.findByText(withdraw ? "Withdraw" : change ? "Correct" : "Record delivery"));
+    if (!withdraw) {
+      await screen.findByLabelText("Organization");
+      type("Organization", "Review committee");
+      type("Date received", "2024-12-01");
+      type("Note (optional)", "Keep this note");
+    }
+    if (change) type("Reason", "Keep this reason");
+    const submit = async () => {
+      press(withdraw ? "Withdraw record" : "Save record");
+      if (withdraw) fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Withdraw record" }));
+    };
+    await submit();
+    await screen.findByText("Retry");
+    page.unmount();
+    panel();
+    const retry = await screen.findByText("Retry");
+    const write = Storage.prototype.setItem;
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (this === sessionStorage) throw new DOMException("full", "QuotaExceededError");
+      write.call(this, key, value);
+    });
+    fireEvent.click(retry);
+    await screen.findByText(/retry was refused/i);
+    full.mockRestore();
+    expect(posts).toEqual([posts[0], posts[0]]);
+    if (!withdraw) {
+      expect(screen.getByLabelText("Organization")).toHaveValue("Review committee");
+      expect(screen.getByLabelText("Date received")).toHaveValue("2024-12-01");
+      expect(screen.getByLabelText("Note (optional)")).toHaveValue("Keep this note");
+    }
+    if (change) expect(screen.getByLabelText("Reason")).toHaveValue("Keep this reason");
+    await submit();
+    await screen.findByRole("alert");
+    expect(posts[2]).toBe(posts[0]);
+    type(change ? "Reason" : "Note (optional)", "Amended");
+    await submit();
+    await waitFor(() => expect(posts).toHaveLength(4));
+    expect(JSON.parse(posts[3]).requestId).not.toBe(JSON.parse(posts[0]).requestId);
+  });
+
+  it("keeps a refused delivery from another tab separate from the current draft", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified())
+      .mockResolvedValueOnce(Response.json({ error: "Check the date" }, { status: 422 }));
+    vi.stubGlobal("fetch", fetch);
+    panel();
+    fireEvent.click(await screen.findByText("Record delivery"));
+    await screen.findByLabelText("Organization");
+    type("Organization", "New draft");
+    type("Date received", board.day);
+    localStorage.setItem(storageKey, JSON.stringify({
+      requestId: "elsewhere", artifactId: "new", workspaceId: "workspace", fileIdentity,
+      organization: board.organization, day: "2024-12-01", note: "Other draft",
+    }));
+    press("Save record");
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText(/retry was refused/i);
+    expect(screen.getByLabelText("Organization")).toHaveValue("New draft");
+    press("Cancel");
+    press("Review refused draft for Transit Board");
+    expect(screen.getByLabelText("Note (optional)")).toHaveValue("Other draft");
+    expect(screen.getByLabelText("Date received")).toHaveValue("2024-12-01");
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   async function retryInOtherTab(status: number, loseReply = false) {
     let refuse!: (response: Response) => void;
     const first = new Promise<Response>(resolve => { refuse = resolve; });
