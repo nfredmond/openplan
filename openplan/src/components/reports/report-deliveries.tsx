@@ -169,6 +169,9 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
     return () => { mounted.current = false; };
   }, []);
   const submitted = useRef<string | null>(null);
+  // Another tab can still retry a refused request. Reuse its ID whenever
+  // this draft submits the same values, even after an edit and a revert.
+  const draftRequests = useRef(new Map<string, string>());
   const [notice, setNotice] = useState("");
   const { confirm, confirmDialog } = useConfirmDialog();
   const refusal = useEntryRefusal();
@@ -212,6 +215,13 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
     } catch {
       setNotice("This browser could not update your saves. Keep this tab open and check the records.");
     }
+  }
+
+  function closeForm() {
+    draftRequests.current.clear();
+    submitted.current = null;
+    refusal.clear();
+    setForm(null);
   }
 
   async function startEntry() {
@@ -290,8 +300,8 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
       if (denied) return;
       const own = submitted.current === command.requestId;
       if (own) {
-        submitted.current = null;
-        if (result.outcome === "saved") setForm(null);
+        if (result.outcome === "saved") closeForm();
+        else submitted.current = null;
       }
       if (remaining.length) {
         setNotice(result.outcome === "saved" ? "Other save confirmed. Retry your save below." : result.body.error ?? "Other save refused.");
@@ -352,11 +362,15 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
         headline: "Withdraw delivery record?", prompt: `${row.organization} · ${date(row.day)}`,
         consequence: "The entry will stay in delivery history.", confirmLabel: "Withdraw record",
       })) return;
-      await save({
-        requestId: crypto.randomUUID(), artifactId, workspaceId, fileIdentity: form.fileIdentity,
+      const entry: Omit<Command, "requestId"> = {
+        artifactId, workspaceId, fileIdentity: form.fileIdentity,
         ...(row ? { corrects: row.id, reason: value("reason") } : {}),
         ...(form.withdraw ? { withdrawn: true } : { organization: value("organization"), day: value("day"), note: value("note") }),
-      });
+      };
+      const payload = JSON.stringify(entry);
+      const requestId = draftRequests.current.get(payload) ?? crypto.randomUUID();
+      draftRequests.current.set(payload, requestId);
+      await save({ requestId, ...entry });
     }}>
       <fieldset disabled={!ready || busy || !!pending} aria-label={label(action, row)} className="grid min-w-0 gap-2">
         <legend className="font-medium">{row ? title(action, row) : "Record delivery"}</legend>
@@ -368,7 +382,7 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
         {row && <label>Reason<Input name="reason" required maxLength={500} /></label>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit">{busy ? "Saving…" : form.withdraw ? "Withdraw record" : "Save record"}</Button>
-          <Button type="button" variant="outline" onClick={() => { setForm(null); refusal.clear(); }}>Cancel</Button>
+          <Button type="button" variant="outline" onClick={closeForm}>Cancel</Button>
         </div>
       </fieldset>
     </form>}

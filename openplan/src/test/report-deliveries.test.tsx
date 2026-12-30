@@ -176,6 +176,89 @@ describe("delivery records in Generated files", () => {
     expect(localStorage.getItem(storageKey)).toBeNull();
   });
 
+  it.each([409, 429])("does not duplicate a receipt when another tab retries after an initial %i", async status => {
+    let refuse!: (response: Response) => void;
+    const first = new Promise<Response>(resolve => { refuse = resolve; });
+    const posts: string[] = [];
+    // Like the RPC, only a repeated request ID returns the same receipt.
+    const receipts = new Map<string, typeof board>();
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      if (url.includes("?artifactId=")) return verified();
+      if (init.method !== "POST") return loaded(...receipts.values());
+      const body = String(init.body);
+      posts.push(body);
+      if (posts.length === 1) return first;
+      const { requestId } = JSON.parse(body);
+      receipts.set(requestId, { ...board, id: requestId });
+      return Response.json({ id: requestId });
+    }));
+    const a = within(panel().container);
+    fireEvent.click(await a.findByText("Record delivery"));
+    await a.findByLabelText("Organization");
+    type("Organization", board.organization);
+    type("Date received", board.day);
+    press("Save record");
+    await waitFor(() => expect(posts).toHaveLength(1));
+
+    // B sees only shared storage. Put A's private copy back before its response.
+    const privateCopy = sessionStorage.getItem(storageKey)!;
+    sessionStorage.removeItem(storageKey);
+    const b = within(panel().container);
+    const retry = await b.findByText("Retry");
+    sessionStorage.setItem(storageKey, privateCopy);
+    await act(async () => refuse(Response.json({ error: "Try again" }, { status })));
+    expect(await a.findByRole("alert")).toHaveTextContent("Try again");
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    fireEvent.click(retry);
+    await b.findByText(board.organization, { selector: "strong" });
+    expect(a.getByText("No delivery recorded")).toBeInTheDocument();
+    expect(a.getByLabelText("Organization")).toHaveValue(board.organization);
+    fireEvent.click(a.getByText("Save record"));
+    await a.findByText("Record delivery", { selector: "button" });
+    expect(a.getAllByText(board.organization, { selector: "strong" })).toHaveLength(1);
+    expect(posts).toEqual([posts[0], posts[0], posts[0]]);
+
+    // An explicitly opened new entry can record a second, identical delivery.
+    fireEvent.click(a.getByText("Record delivery"));
+    await a.findByLabelText("Organization");
+    type("Organization", board.organization);
+    type("Date received", board.day);
+    fireEvent.click(a.getByText("Save record"));
+    await a.findByText("Record delivery", { selector: "button" });
+    expect(a.getAllByText(board.organization, { selector: "strong" })).toHaveLength(2);
+    expect(JSON.parse(posts[3]).requestId).not.toBe(JSON.parse(posts[0]).requestId);
+  });
+
+  it("keeps separate request IDs for edited and cancelled drafts after a refusal", async () => {
+    const refused = () => Response.json({ error: "Try again" }, { status: 429 });
+    const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified())
+      .mockResolvedValueOnce(refused()).mockResolvedValueOnce(refused()).mockResolvedValueOnce(refused())
+      .mockResolvedValueOnce(verified()).mockResolvedValueOnce(Response.json({ id: "one" })).mockResolvedValueOnce(loaded(board));
+    vi.stubGlobal("fetch", fetch);
+    panel();
+    async function open() {
+      fireEvent.click(await screen.findByText("Record delivery"));
+      await screen.findByLabelText("Organization");
+      type("Organization", board.organization);
+      type("Date received", board.day);
+    }
+    await open();
+    for (const note of ["", "Office copy", "  "]) {
+      type("Note (optional)", note);
+      press("Save record");
+      await screen.findByRole("alert");
+    }
+    press("Cancel");
+    await open();
+    press("Save record");
+    await screen.findByText("Saved.");
+    const ids = fetch.mock.calls.filter(([, init]) => init.method === "POST").map(([, init]) => JSON.parse(init.body).requestId);
+    expect(ids).toHaveLength(4);
+    expect(ids[2]).toBe(ids[0]);
+    expect(new Set(ids).size).toBe(3);
+  });
+
   it.each(["submit", "refresh"])("keeps this draft when another tab has a pending save on %s", async via => {
     const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified());
     if (via === "refresh") fetch.mockResolvedValueOnce(loaded());
@@ -215,10 +298,13 @@ describe("delivery records in Generated files", () => {
     type("Organization", board.organization);
     type("Date received", board.day);
     press("Save record");
+    await waitFor(() => expect(fetch).toHaveBeenNthCalledWith(3, "/api/reports/report/deliveries",
+      expect.objectContaining({ method: "POST", body: expect.stringContaining(board.organization) })));
     page.rerender(audit());
     page.rerender(audit(true, true));
     await waitFor(() => expect(screen.getAllByText("No delivery recorded")).toHaveLength(3));
     await act(async () => finish(Response.json({ id: "one" })));
+    await screen.findByText(board.organization, { selector: "strong" });
     await act(async () => stale(Response.json({}, { status: 403 })));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getAllByRole("button", { name: /^Record delivery/ })).toHaveLength(3);
@@ -448,6 +534,8 @@ describe("delivery records in Generated files", () => {
     fireEvent.click(await screen.findByText("Correct"));
     type("Reason", "Change A");
     press("Save record");
+    await waitFor(() => expect(fetch).toHaveBeenNthCalledWith(2, "/api/reports/report/deliveries",
+      expect.objectContaining({ method: "POST", body: expect.stringContaining("Change A") })));
     first.unmount();
     const second = panel();
     fireEvent.click(await screen.findByText("Retry"));
