@@ -26,6 +26,7 @@ import { resolveReimbursementProfile } from "@/lib/invoicing/reimbursement-profi
  * prints what was recorded, with "Not recorded" for what was not.
  */
 
+const reviewedAt = "2026-12-29T20:00:00.123456+00:00";
 const WORKSPACE = "11111111-1111-4111-8111-111111111111";
 const INVOICE = "99999999-9999-4999-8999-999999999999";
 
@@ -59,7 +60,7 @@ describe("the request status control", () => {
       for (const [index, to] of path.slice(1).entries()) {
         const from = path[index];
         const { unmount } = render(
-          <InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus={from} canWrite />
+          <InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} updatedAt={reviewedAt} currentStatus={from} canWrite />
         );
         const click = () => fireEvent.click(screen.getByRole("button", { name: labels[to] }));
         fetchMock.mockClear();
@@ -73,6 +74,7 @@ describe("the request status control", () => {
         }
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
         expect(sentBody(), `${number} from ${from}`).toMatchObject({ workspaceId: WORKSPACE, status: to });
+        if (to === "submitted" || to === "internal_review") expect(sentBody().reviewedAt).toBe(reviewedAt);
         unmount();
       }
     }
@@ -83,15 +85,17 @@ describe("the request status control", () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 422, json: async () => ({
       code: "over_award_ceiling", error: "One cent over the ceiling.", overCeilingReview: review,
     }) });
-    render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="draft" canWrite />);
+    const button = (updatedAt: string) => <InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} updatedAt={updatedAt} currentStatus="draft" canWrite />;
+    const view = render(button(reviewedAt));
     fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
     const message = await screen.findByLabelText(/Why claim above the award .*appears on the worksheet/);
     expect(refreshMock).not.toHaveBeenCalled();
     await waitFor(() => expect(message).toHaveFocus());
+    view.rerender(button("2026-12-29T20:00:00.123457+00:00"));
     fireEvent.change(message, { target: { value: "  See agreement 3  " } });
     fireEvent.click(screen.getByRole("button", { name: "Save with note" }));
     await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
-    expect(sentBody()).toEqual({ workspaceId: WORKSPACE, status: "internal_review", overCeilingReview: review, overCeilingNote: "See agreement 3" });
+    expect(sentBody()).toEqual({ workspaceId: WORKSPACE, status: "internal_review", reviewedAt, overCeilingReview: review, overCeilingNote: "See agreement 3" });
   });
 
   it("does not offer stale terms when a race needs another review", async () => {
@@ -101,7 +105,7 @@ describe("the request status control", () => {
       .mockResolvedValueOnce(answer(422, { code: "over_award_ceiling", overCeilingReview: review, error: "Review this amount." }))
       .mockResolvedValueOnce(answer(409, { error: "The request changed again." }))
       .mockResolvedValueOnce(answer(422, { code: "over_award_ceiling", overCeilingReview: { ...review, claimedAfter: 120 }, error: "Updated figures." }));
-    render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="draft" canWrite />);
+    render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} updatedAt={reviewedAt} currentStatus="draft" canWrite />);
     const retry = () => fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
     retry();
     expect(await screen.findByRole("alert")).toHaveTextContent("Try the action again");
@@ -124,7 +128,7 @@ describe("the request status control", () => {
   // it, so a keyboard user was sent to the top of the page.
   it("keeps keyboard focus on the request after a move, including the last one", async () => {
     const calendar = { timeZone: "UTC", source: "utc_fallback" } as const;
-    const show = (currentStatus: string) => <InvoiceStatusAdvanceButton workspaceCalendar={calendar} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus={currentStatus} canWrite />;
+    const show = (currentStatus: string) => <InvoiceStatusAdvanceButton workspaceCalendar={calendar} invoiceId={INVOICE} workspaceId={WORKSPACE} updatedAt={reviewedAt} currentStatus={currentStatus} canWrite />;
     const { rerender } = render(show("draft"));
     const group = screen.getByRole("group", { name: "Request status" });
     expect(group).not.toHaveFocus();
@@ -148,7 +152,7 @@ describe("the request status control", () => {
   it("leaves focus where the user went during a slow save", async () => {
     render(<>
       <input aria-label="Another request" />
-      <InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="draft" canWrite />
+      <InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} updatedAt={reviewedAt} currentStatus="draft" canWrite />
     </>);
     fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
     screen.getByLabelText("Another request").focus();

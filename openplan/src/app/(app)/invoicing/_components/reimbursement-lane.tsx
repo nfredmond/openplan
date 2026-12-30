@@ -890,6 +890,7 @@ export async function ReimbursementLane({
                   */}
                   <div className="mt-3 flex flex-wrap items-start gap-2">
                     <InvoiceStatusAdvanceButton
+                      updatedAt={invoice.updated_at}
                       invoiceId={invoice.id}
                       workspaceId={workspaceId}
                       workspaceCalendar={workspaceCalendar}

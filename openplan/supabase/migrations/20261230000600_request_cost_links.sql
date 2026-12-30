@@ -16,7 +16,7 @@ create table public.request_cost_links (
   recorded_at timestamptz not null default now(),
   sequence bigint generated always as identity,
   unique (invoice_id, request_id, line),
-  check (amount < 0 or (kind='link' and spend_day is not null and description is not null and spend_amount is not null)),
+  check ((kind='release' and amount < 0) or (kind='link' and spend_day is not null and description is not null and spend_amount is not null)),
   check (kind='link' or coalesce(length(btrim(reason)),0) between 1 and 500)
 );
 create index request_cost_links_spend on public.request_cost_links(spend_entry_id);
@@ -43,9 +43,11 @@ grant execute on function public.work_program_claimed_entries(uuid[]) to authent
 -- p_entry: {"lines":[{"spendEntryId":"..","amount":"60.00"}]} is the full list, or {"release":"reason"}.
 create function public.set_request_costs(p_invoice uuid, p_seen timestamptz, p_request uuid, p_entry jsonb)
 returns timestamptz language plpgsql security definer set search_path='' as $$
-declare i public.billing_invoice_records; s public.project_spend_entries; l record;
+declare under_terms boolean; project_checked boolean := false; i public.billing_invoice_records; s public.project_spend_entries; l record;
   h text := encode(sha256(convert_to(p_entry::text,'UTF8')),'hex'); saved text; n integer := 0; total numeric := 0; others numeric; stamp timestamptz;
 begin
+  if current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'Listing costs requires read committed' using errcode='25000'; end if;
   perform pg_advisory_xact_lock(713,1);
   select * into i from public.billing_invoice_records where id=p_invoice for update;
   if not found then raise exception 'Record not found' using errcode='PT404'; end if;
@@ -75,11 +77,11 @@ begin
       raise exception 'Costs are set while the request is a draft or in internal review' using errcode='22023'; end if;
     if p_entry - 'lines' <> '{}' or jsonb_typeof(p_entry->'lines') is distinct from 'array' then raise exception 'List the costs' using errcode='22023'; end if;
     if jsonb_array_length(p_entry->'lines') > 500 then raise exception 'Use at most 500 costs on a request' using errcode='22023'; end if;
-    if jsonb_array_length(p_entry->'lines') > 0 then
-      if i.award_handoff_revision_id is not null or coalesce(i.currency_code,'USD') <> 'USD' then
-        raise exception 'Costs cannot be linked to a request under award conditions yet' using errcode='22023'; end if;
-      if not exists (select from public.projects where id=i.project_id and workspace_id=i.workspace_id) then raise exception 'Choose the project for this request first' using errcode='22023'; end if;
-    end if;
+    -- The first pending handoff also makes an unbound request ambiguous.
+    -- Keep existing lines removable without allowing a replacement or increase.
+    under_terms := i.award_handoff_revision_id is not null or i.handoff_applicable_revision_id is not null
+      or exists (select from public.funding_awards a where a.id=i.funding_award_id
+        and (a.latest_handoff_revision_id is not null or a.current_handoff_revision_id is not null));
     if exists (select from jsonb_array_elements(p_entry->'lines') e
         where jsonb_typeof(e->'amount') is distinct from 'string'
            or coalesce(e->>'spendEntryId','') !~* '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$') then
@@ -99,9 +101,16 @@ begin
       continue when l.wanted = l.held;
       -- The spend guard already owns this row and never waits for the invoice
       -- or advisory lock. After waiting here, read the current amount and holds.
-      select * into s from public.project_spend_entries where id=l.id for update;
+      select * into s from public.project_spend_entries where id=l.id and project_id=i.project_id for update;
       if l.wanted > 0 then
-        if s.id is null or s.project_id is distinct from i.project_id then
+        if under_terms or coalesce(i.currency_code,'USD') <> 'USD' then
+          raise exception 'Costs cannot be linked to a request under award conditions yet' using errcode='22023'; end if;
+        if not project_checked then
+          perform from public.projects where id=i.project_id and workspace_id=i.workspace_id for share;
+          if not found then raise exception 'Choose the project for this request first' using errcode='22023'; end if;
+          project_checked := true;
+        end if;
+        if s.id is null then
           raise exception 'A listed cost is not recorded on this project' using errcode='22023'; end if;
         if exists (select from public.work_program_reimbursement_sources r
             cross join lateral public.work_program_claimed_entries(array[r.claim_id]) e
@@ -110,6 +119,12 @@ begin
         select coalesce(sum(amount),0) into others from public.request_cost_links where spend_entry_id=s.id and invoice_id<>i.id;
         if others + l.wanted > s.amount then
           raise exception 'Only % of this cost is left to claim: %', greatest(s.amount-others,0), s.description using errcode='22023'; end if;
+      elsif s.id is null then
+        -- A project deletion cascades to spending, but the history still needs a snapshot.
+        select spend_day, description, vendor, spend_amount
+          into strict s.entry_date, s.description, s.vendor_label, s.amount
+          from public.request_cost_links where invoice_id=i.id and spend_entry_id=l.id and kind='link'
+          order by sequence desc limit 1;
       end if;
       n := n + 1;
       insert into public.request_cost_links(invoice_id,line,spend_entry_id,kind,amount,spend_day,description,vendor,spend_amount,request_id,request_hash,recorded_by)
@@ -131,7 +146,8 @@ begin
   if new.workspace_id is distinct from old.workspace_id and exists
      (select from public.request_cost_links where invoice_id=old.id) then
     raise exception 'A request with cost history stays in its workspace' using errcode='23514'; end if;
-  if held > 0 and (new.award_handoff_revision_id is not null or coalesce(new.currency_code,'USD') <> 'USD') then
+  if held > 0 and (new.award_handoff_revision_id is not null or new.handoff_applicable_revision_id is not null
+      or coalesce(new.currency_code,'USD') <> 'USD') then
     raise exception 'Remove listed costs before changing the terms or currency' using errcode='23514'; end if;
   if new.project_id is distinct from old.project_id and held <> 0
      and (new.project_id is not null or exists (select from public.projects where id=old.project_id)) then
@@ -140,13 +156,30 @@ begin
     raise exception 'Linked costs of % are more than this request of %', held, new.amount using errcode='23514'; end if;
   return new;
 end $$;
-create trigger request_costs_guard before update of status, project_id, workspace_id, amount, award_handoff_revision_id, currency_code on public.billing_invoice_records
+create trigger request_costs_guard before update of status, project_id, workspace_id, amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code on public.billing_invoice_records
   for each row execute function public.guard_request_costs();
+
+-- The linked-record move guard already requires read committed and locks the
+-- project before an id or workspace change. Check holds after that lock.
+create function public.guard_claimed_project() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  if exists (select from public.project_spend_entries s join public.request_cost_links l on l.spend_entry_id=s.id
+      where s.project_id=old.id group by s.id having sum(l.amount)>0) then
+    raise exception 'Remove or release claimed costs before moving this project' using errcode='23514'; end if;
+  return new;
+end $$;
+create trigger claimed_project_guard after update of id, workspace_id on public.projects
+  for each row when (old.id is distinct from new.id or old.workspace_id is distinct from new.workspace_id)
+  execute function public.guard_claimed_project();
 
 create function public.guard_claimed_spend() returns trigger
 language plpgsql security definer set search_path='' as $$
 declare held numeric; unpaid numeric;
 begin
+  if tg_op='UPDATE' and new.id=old.id and new.project_id=old.project_id and new.amount=old.amount then return new; end if;
+  if current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'Changing project costs requires read committed' using errcode='25000'; end if;
   select coalesce(sum(l.amount),0), coalesce(sum(l.amount) filter (where i.status<>'paid'),0) into held, unpaid
     from public.request_cost_links l join public.billing_invoice_records i on i.id=l.invoice_id where l.spend_entry_id=old.id;
   if held <> 0 and exists (select from public.projects where id=old.project_id) then
@@ -169,6 +202,8 @@ declare s public.project_spend_entries;
 begin
   -- This also runs when a corrected packet keeps a source it already reserved.
   if new.source_identity like 'spend:%' then
+    if current_setting('transaction_isolation') <> 'read committed' then
+      raise exception 'Reserving project costs requires read committed' using errcode='25000'; end if;
     select * into s from public.project_spend_entries where id=substr(new.source_identity,7)::uuid for update;
     if (select coalesce(sum(amount),0) from public.request_cost_links where spend_entry_id=s.id) > 0
        and exists (select from public.work_program_claimed_entries(array[new.claim_id]) e where e.entry_id=new.entry_id) then
@@ -179,7 +214,7 @@ end $$;
 create trigger work_program_cost_source_guard before insert on public.work_program_reimbursement_sources
   for each row execute function public.guard_work_program_cost_source();
 
-revoke all on function public.guard_request_costs(), public.guard_claimed_spend(),
+revoke all on function public.guard_request_costs(), public.guard_claimed_project(), public.guard_claimed_spend(),
   public.guard_work_program_cost_source() from public, anon, authenticated, service_role;
 revoke all on function public.set_request_costs(uuid,timestamptz,uuid,jsonb) from public, anon, service_role;
 grant execute on function public.set_request_costs(uuid,timestamptz,uuid,jsonb) to authenticated;
@@ -210,25 +245,27 @@ returns jsonb language sql stable security invoker set search_path='' as $$
       ) order by s.entry_date desc,s.id)
       from public.project_spend_entries s
       cross join lateral (select coalesce(sum(l.amount),0) total, coalesce(sum(l.amount) filter (where l.invoice_id=i.id),0) mine,
-          coalesce(bool_or(l.invoice_id=i.id),false) listed
+          coalesce(sum(l.amount) filter (where l.invoice_id=i.id and l.kind='link'),0)>0 listed
         from public.request_cost_links l where l.spend_entry_id=s.id) h
-      where s.project_id=i.project_id and (h.listed or access.edit)
+      where s.project_id=i.project_id and (h.listed or (access.edit and rule.stop is null))
     ),'[]'::jsonb)
   )), '[]'::jsonb)
   from public.billing_invoice_records i
   join public.workspace_members m on m.workspace_id=i.workspace_id and m.user_id=auth.uid()
   -- Why a request that is still open cannot list costs.
   cross join lateral (select case
-    when i.award_handoff_revision_id is not null then 'terms'
+    when i.award_handoff_revision_id is not null or i.handoff_applicable_revision_id is not null
+      or exists (select from public.funding_awards a where a.id=i.funding_award_id
+        and (a.latest_handoff_revision_id is not null or a.current_handoff_revision_id is not null)) then 'terms'
     when coalesce(i.currency_code,'USD')<>'USD' then 'currency'
     when not exists (select from public.projects where id=i.project_id and workspace_id=i.workspace_id) then 'project' end as stop) rule
   cross join lateral (
-    select g.manage, g.open, g.open and (rule.stop is null or (rule.stop='project' and i.project_id is null
-        and exists (select from public.request_cost_links where invoice_id=i.id))) as edit
+    select g.manage, g.open, g.open and (rule.stop is null or ((rule.stop='terms' or (rule.stop='project' and i.project_id is null))
+        and (select coalesce(sum(amount),0) from public.request_cost_links where invoice_id=i.id)>0)) as edit
       from (select p_picker and m.role in ('owner','admin') as manage,
         p_picker and m.role in ('owner','admin') and i.status in ('draft','internal_review') as open) g
   ) access
-  cross join lateral (select case when access.edit then array(
+  cross join lateral (select case when access.edit and rule.stop is null then array(
     select substr(r.source_identity,7)::uuid from public.work_program_reimbursement_sources r
       join public.work_program_claimed_entries(array(select distinct q.claim_id from public.work_program_reimbursement_sources q
         where q.workspace_id=i.workspace_id and q.source_identity like 'spend:%')) e on e.claim_id=r.claim_id and e.entry_id=r.entry_id

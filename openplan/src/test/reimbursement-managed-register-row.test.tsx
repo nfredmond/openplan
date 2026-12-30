@@ -461,6 +461,18 @@ describe("actual reimbursement register row",()=>{
     expect(sources.composerCalendars).toEqual([{timeZone:timeZone??"UTC",source}]);
     expect(sources.selects).toContainEqual({table:"workspaces",columns:"time_zone, home_country_code"});
   });
+  it("submits the exact version read in the register", async () => {
+    const reviewedAt = "2026-12-20T18:00:00.123456+00:00";
+    sources.rows = [invoice({ status: "internal_review", updated_at: reviewedAt })];
+    const send = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ error: "Reload the request." }, { status: 409 }));
+    vi.stubGlobal("fetch", send);
+    render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));
+    const item = within(document.getElementById("invoice-record-i1")!);
+    fireEvent.click(item.getByRole("button", { name: "Mark submitted" }));
+    await item.findByText("Reload the request.");
+    expect(JSON.parse(String(send.mock.calls[0][1].body))).toEqual({ workspaceId: "w1", status: "submitted", reviewedAt });
+  });
+
   it("lets a writer correct a draft and update its documents from the row, with the version it read", async () => {
     sources.rows = [invoice({ status: "draft", updated_at: "2026-12-20T18:00:00+00:00", period_start: "2026-10-01", period_end: null })];
     render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));

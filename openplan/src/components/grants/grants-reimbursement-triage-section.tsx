@@ -217,6 +217,7 @@ export function GrantsReimbursementTriageSection({
                       </div>
                     ) : (
                       <InvoiceStatusAdvanceButton
+                        updatedAt={invoice.updated_at}
                         workspaceCalendar={workspaceCalendar}
                         invoiceId={invoice.id}
                         workspaceId={workspaceId}

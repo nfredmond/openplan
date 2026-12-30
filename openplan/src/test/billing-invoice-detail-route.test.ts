@@ -72,6 +72,8 @@ vi.mock("@/lib/observability/audit", () => ({
 
 import { DELETE as deleteInvoice, PATCH as patchInvoice } from "@/app/api/invoicing/invoices/[invoiceId]/route";
 
+const reviewedAt = "2026-12-29T20:00:00.123456+00:00";
+
 function jsonRequest(payload: unknown) {
   return new NextRequest("http://localhost/api/invoicing/invoices/invoice-1", {
     method: "PATCH",
@@ -113,6 +115,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         project_id: null,
         funding_award_id: null,
         invoice_date: null,
+        updated_at: reviewedAt,
         status: "approved_for_payment",
         amount: "400.00",
       },
@@ -196,7 +199,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const response = await patchInvoice(
       jsonRequest({
         workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        status: "submitted",
+        status: "submitted", reviewedAt,
       }),
       { params: Promise.resolve({ invoiceId: "99999999-9999-4999-8999-999999999999" }) }
     );
@@ -235,7 +238,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const response = await patchInvoice(
       jsonRequest({
         workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        status: "submitted",
+        status: "submitted", reviewedAt,
       }),
       { params: Promise.resolve({ invoiceId: "99999999-9999-4999-8999-999999999999" }) }
     );
@@ -256,7 +259,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const response = await patchInvoice(
       jsonRequest({
         workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        status: "submitted",
+        status: "submitted", reviewedAt,
       }),
       { params: Promise.resolve({ invoiceId: "99999999-9999-4999-8999-999999999999" }) }
     );
@@ -663,6 +666,25 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     afterEach(() => {
       billingInvoicesSelectMock.mockImplementation(() => ({ eq: billingInvoicesEqMock }));
       fundingAwardsSelectMock.mockImplementation(() => ({ eq: fundingAwardsEqMock }));
+    });
+
+    it.each(["internal_review", "submitted"])("matches the reviewed cost list atomically for %s", async status => {
+      const state = arrange();
+      state.invoice.status = status === "submitted" ? "internal_review" : "draft";
+      state.invoice.updated_at = reviewedAt;
+      const send = (version?: string) => patchInvoice(jsonRequest({ ...workspace, status, reviewedAt: version }), invoiceParams);
+      expect((await send()).status).toBe(400);
+      expect((await send("2026-12-29T20:00:00.123455+00:00")).status).toBe(409);
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+      // Replacing costs leaves every other invoice filter, including gross, unchanged.
+      const replacement = "2026-12-29T20:00:00.123457+00:00";
+      state.beforeWrite = () => { state.invoice.updated_at = replacement; };
+      const raced = await send(reviewedAt);
+      expect(raced.status).toBe(409);
+      expect(state.saved).toEqual([]);
+      expect(state.conditions[0]).toContainEqual(["updated_at", "eq", reviewedAt]);
+      expect((await send(replacement)).status).toBe(200);
+      expect(state.saved).toEqual([expect.objectContaining({ status })]);
     });
 
     it("accepts an older form sending the recorded currency alone for an ordinary award", async () => {

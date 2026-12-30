@@ -88,6 +88,8 @@ const patchBillingInvoiceSchema = z
       awardProjectId: z.string().uuid().nullable(),
     }).strict().optional(),
     status: z.enum(["draft", "internal_review", "submitted", "approved_for_payment", "paid", "rejected"]).optional(),
+    /** The exact request version, including listed costs, seen before claiming or submitting. */
+    reviewedAt: z.string().datetime({ offset: true }).optional(),
     /** Required with `status: "rejected"`: why the funder returned the request. */
     rejectionReason: z.string().trim().min(1).max(2000).optional(),
     /** Required with `status: "paid"`: the date the funder paid, YYYY-MM-DD. */
@@ -123,6 +125,10 @@ const patchBillingInvoiceSchema = z
   .refine((value) => (value.edit === undefined) === (value.editedFrom === undefined), {
     message: "An edit names the version it was made from",
     path: ["editedFrom"],
+  })
+  .refine((value) => (value.status === "internal_review" || value.status === "submitted") === (value.reviewedAt !== undefined), {
+    message: "Review the current request before moving it to internal review or submitting it",
+    path: ["reviewedAt"],
   })
   .refine((value) => value.reviewedLink === undefined || value.fundingAwardId !== undefined, {
     message: "A reviewed link requires an award link or unlink",
@@ -279,7 +285,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Invoice is not available in the requested workspace" }, { status: 404 });
     }
 
-    const { edit, editedFrom, supportingDocsStatus } = parsed.data;
+    const { edit, editedFrom, reviewedAt, supportingDocsStatus } = parsed.data;
+    const expectedVersion = editedFrom ?? reviewedAt;
+    if (reviewedAt && invoice.updated_at !== reviewedAt) return NextResponse.json({ error: REQUEST_CHANGED }, { status: 409 });
     if (supportingDocsStatus && ["paid", "rejected"].includes(invoice.status)) {
       return NextResponse.json({ error: `The document status of a ${invoice.status} request cannot change.` }, { status: 409 });
     }
@@ -564,8 +572,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           .filter("workspace_id", invoice.workspace_id == null ? "is" : "eq", invoice.workspace_id ?? null)
           .filter("amount", invoice.amount == null ? "is" : "eq", invoice.amount ?? null)
           .filter("invoice_date", invoice.invoice_date == null ? "is" : "eq", invoice.invoice_date ?? null)
-          // An edit also has to match the version the planner was reading.
-          .match(editedFrom ? { updated_at: editedFrom } : {})
+          // A concurrent cost replacement can leave the gross and all other fields unchanged.
+          .match(expectedVersion ? { updated_at: expectedVersion } : {})
           .select(columns)
           .single();
         if (writeMatchedNoRows(result)) {

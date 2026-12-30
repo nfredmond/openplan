@@ -68,6 +68,7 @@ export function InvoiceStatusAdvanceButton({
   invoiceId,
   workspaceId,
   currentStatus,
+  updatedAt,
   canWrite,
   canResubmit = false,
   workspaceCalendar,
@@ -75,6 +76,7 @@ export function InvoiceStatusAdvanceButton({
   invoiceId: string;
   workspaceId: string;
   currentStatus: string;
+  updatedAt?: string | null;
   canWrite: boolean;
   workspaceCalendar: WorkspaceCalendar | null;
   /** A rejected request on an award, with no resubmission yet. */
@@ -181,7 +183,9 @@ export function InvoiceStatusAdvanceButton({
                 setMode("paid");
                 return;
               }
-              void send({ status: nextStatus }, `Moved to ${nextStatus?.replace(/[_-]+/g, " ")}.`);
+              const review = nextStatus === "internal_review" || nextStatus === "submitted";
+              if (review && !updatedAt) return setError("Reload the request to check its costs before continuing.");
+              void send({ status: nextStatus, ...(review ? { reviewedAt: updatedAt } : {}) }, `Moved to ${nextStatus?.replace(/[_-]+/g, " ")}.`);
             }}
           >
             {isSaving ? spinner : actionLabel}
