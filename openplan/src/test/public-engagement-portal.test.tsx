@@ -334,6 +334,21 @@ describe("PublicEngagementPortal", () => {
     expect(screen.queryByText(framed.summary)).toBeNull();
   });
 
+  it.each([false, true])("describes public disclosure before sending a comment (preview %s)", (previewMode) => {
+    renderPortal({ previewMode, demographicsEnabled: true });
+    writeComment("Crossing by the school");
+    openStep("you");
+    expect(screen.getByTestId("portal-demographics")).toHaveTextContent(/excluded from public comments and downloads/i);
+    expect(document.getElementById("portal-name")).toHaveAccessibleDescription(/may appear/i);
+    openStep("send");
+    const send = screen.getByRole("button", { name: EN.messages.messages["portal.submit"] });
+    expect(send).toHaveAccessibleDescription(/after approval.*may appear here and in public downloads.*display name.*photo.*exact location.*type.*identify you/i);
+    const notice = screen.getByText(EN.messages.messages["portal.reviewNotice"]);
+    expect(notice).toBeVisible();
+    expect(notice.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((send as HTMLButtonElement).disabled).toBe(previewMode);
+  });
+
   it("renders submission guidance and optionality cues from the message catalog", () => {
     renderPortal({
       categories: [

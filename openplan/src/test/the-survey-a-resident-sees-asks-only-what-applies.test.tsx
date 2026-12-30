@@ -249,6 +249,22 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
     expect(screen.queryByText(/server draft|nobody else can open/i)).toBeNull();
   });
 
+  it.each([false, true])("takes Enter in a field to the survey disclosure before sending (preview %s)", async (previewMode) => {
+    await openSurveyTab({ previewMode });
+    const send = screen.getByRole("button", { name: EN.messages.messages["survey.submit"] });
+    const name = screen.getByLabelText(/name/i, { selector: "#survey-submitted-by" });
+    name.focus();
+    expect(fireEvent.keyDown(name, { key: "Enter", isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(name, { key: "Enter" })).toBe(false);
+    const notice = screen.getByText(EN.messages.messages["survey.reviewNotice"]).closest("p");
+    expect(notice).toHaveFocus();
+    expect(notice).toBeVisible();
+    expect(notice?.nextElementSibling).toBe(send);
+    expect(send).toHaveAccessibleDescription(/does not publish your answers.*if approved.*may appear in public downloads.*exact locations.*photos.*filenames.*identifying details you type.*omit the separate name field/i);
+    expect((send as HTMLButtonElement).disabled).toBe(previewMode);
+    expect(fireEvent.keyDown(send, { key: "Enter" })).toBe(true);
+  });
+
   it("stacks the review note and submit button on a phone", async () => {
     await openSurveyTab();
     const submit = screen.getByRole("button", { name: EN.messages.messages["survey.submit"] });

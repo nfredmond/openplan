@@ -422,6 +422,7 @@ export function PortalSubmissionForm({
   */
   const stepCounterId = useId();
   const nameHintId = useId();
+  const reviewNoticeId = useId();
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const replyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1397,7 +1398,9 @@ export function PortalSubmissionForm({
                 </dl>
               ) : null}
             </div>
-            <p className="text-xs text-muted-foreground">{t("portal.reviewNotice")}</p>
+            <p id={reviewNoticeId} className="text-sm text-foreground [overflow-wrap:anywhere]">
+              {t("portal.reviewNotice")}
+            </p>
           </div>
         ) : null}
       </div>
@@ -1422,6 +1425,7 @@ export function PortalSubmissionForm({
                 type="button"
                 variant="outline"
                 className="h-auto min-h-11 whitespace-normal"
+                aria-describedby={reviewNoticeId}
                 onClick={() => {
                   clearGeometry();
                   // The button that was pressed goes with the mark.
@@ -1466,6 +1470,7 @@ export function PortalSubmissionForm({
         {step === "send" ? (
           <Button
             key="portal-send"
+            aria-describedby={reviewNoticeId}
             type="submit"
             disabled={isSubmitting || previewMode}
             className="h-auto min-h-11 min-w-0 flex-auto justify-center whitespace-normal [overflow-wrap:anywhere]"
