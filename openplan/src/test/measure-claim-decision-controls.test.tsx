@@ -82,7 +82,7 @@ describe("retention payment focus", () => {
     expect(await screen.findByRole("button", { name: "Record retention payment" })).toBeEnabled();
   });
 
-  it("keeps an uncertain payment when storage is unreadable or dismissal fails", () => {
+  it("keeps an uncertain payment when storage is unreadable or dismissal fails", async () => {
     const key = `measure-retention:u:w:${fund}:${saved.id}`;
     const pending = JSON.stringify({ requestId: "r", expectedUpdatedAt: saved.updatedAt, expectedCount: 0, day: payment.day, amount: payment.amount });
     localStorage.setItem(key, pending);
@@ -96,7 +96,7 @@ describe("retention payment focus", () => {
     read.mockRestore();
     vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("blocked"); });
     fireEvent.click(button("I checked, dismiss it"));
-    expect(screen.getByText(/could not dismiss/)).toBeVisible();
+    expect(await screen.findByText(/could not dismiss/)).toBeVisible();
     expect(localStorage.getItem(key)).toBe(pending);
     expect(button("Retry")).toBeEnabled();
     vi.restoreAllMocks();

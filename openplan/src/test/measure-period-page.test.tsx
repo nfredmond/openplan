@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MeasureFundPage from "@/app/(app)/programs/[programId]/measure/page";
 import { readMeasureBatches, readMeasureRows } from "@/lib/measures/fund-reads";
@@ -330,7 +330,7 @@ describe("filing and allocating under the same period rule", () => {
         expect(screen.getByLabelText("Payment reference")).toHaveValue("Transfer 54");
         expect(screen.getByLabelText("Note")).toHaveValue("Partial release");
         expect(screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" })).toHaveValue("$35.00");
-        fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" }));
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" })); });
         const save = screen.getByRole("button", { name: "Save payment" });
         expect(save).toBeDisabled();
         expect(document.body).toHaveTextContent("Review the updated claim and payment history");
@@ -395,7 +395,7 @@ describe("filing and allocating under the same period rule", () => {
       await refresh();
       for (const amount of ["12", "35"]) {
         expect(screen.getByText(`Record $${amount}.00 on 2025-10-19`)).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" }));
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" })); });
       }
       expect(Object.keys(localStorage).filter(name => name.startsWith(retentionKey))).toEqual([]);
     } finally {
@@ -450,7 +450,7 @@ describe("filing and allocating under the same period rule", () => {
         await refresh();
         expect(warnsOnReload()).toBe(true);
         expect(screen.getByText("Record $8.00 on 2025-10-19")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" }));
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" })); });
         expect(warnsOnReload()).toBe(true);
         vi.restoreAllMocks();
       } else {
@@ -463,7 +463,7 @@ describe("filing and allocating under the same period rule", () => {
         refresh = await showFund();
         if (step === "another save") {
           expect(screen.getByText("Record $8.00 on 2025-10-19")).toBeInTheDocument();
-          fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" }));
+          await act(async () => { fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" })); });
         }
       }
       expect(screen.getByText("Record $35.00 on 2025-10-19")).toBeInTheDocument();
@@ -517,7 +517,7 @@ describe("filing and allocating under the same period rule", () => {
       await showFund();
       expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
       expect(document.body).toHaveTextContent("Refresh before retrying");
-      fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" }));
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" })); });
       expect(screen.getByRole("button", { name: "Record retention payment" })).toBeEnabled();
     } finally {
       localStorage.removeItem(key);

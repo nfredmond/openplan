@@ -222,10 +222,12 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
     return [command, ...pending.filter(item => item.requestId !== command.requestId)];
   }
 
-  function dismissRetry() {
+  async function dismissRetry() {
     if (!retry || snapshot().busy) return;
+    update({ busy: true });
     try {
-      const kept = readCommand(key) && dropKeptSave(key, retry);
+      const kept = await dropKeptSave(key, retry);
+      if (kept?.requestId === retry.requestId) throw new Error("Save still pending");
       localStorage.removeItem(key + ":" + retry.requestId);
       const remaining = retries.slice(1);
       update({ retries: kept ? prioritize(kept, remaining) : remaining });
@@ -233,7 +235,7 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
     } catch {
       update({ unprotected: true });
       setNotice("The browser could not dismiss this save. Check the payment history.");
-    }
+    } finally { update({ busy: false }); }
     region.focus();
   }
 
@@ -268,6 +270,7 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
         localStorage.removeItem(key + ":" + command.requestId);
       }
       if (result.outcome === "held" || result.outcome === "unknown") {
+        if (result.outcome === "unknown" && result.message) setNotice(result.message);
         update({ retries: prioritize(result.outcome === "held" ? result.command : command, retries) });
         region.focus();
       } else if (result.outcome === "refused") {

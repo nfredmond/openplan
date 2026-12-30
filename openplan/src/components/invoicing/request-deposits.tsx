@@ -108,6 +108,7 @@ function DepositEditor({ invoice, calendar, owner, totals, draft, setDraft }: Pr
     } else if (outcome.outcome === "held") {
       setRetry({ command: outcome.command, own: false });
     } else {
+      if (outcome.message) setError(outcome.message);
       setRetry(retry ?? { command, own: true });
     }
   }

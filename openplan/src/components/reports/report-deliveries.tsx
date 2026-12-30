@@ -117,6 +117,7 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId }: Co
     refusal.clear();
     try {
       const result = await sendRecoverableSave(url, key, command, pending, userId);
+      if (result.outcome === "unknown" && result.message) setNotice(result.message);
       if (result.outcome === "unknown" || result.outcome === "held") {
         if (result.outcome === "held") {
           heldDraft.current = true;

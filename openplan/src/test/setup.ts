@@ -6,6 +6,15 @@ import { installJsdomDialogShim } from './guided-flow-jsdom-dialog-shim'
 // models and — more importantly — what no test using it may claim.
 installJsdomDialogShim()
 
+// jsdom has a single event loop and no Web Locks. Run synchronous storage
+// sections inline here. Real cross-tab scheduling needs a browser check.
+if (typeof window !== 'undefined' && !window.navigator.locks) {
+  Object.defineProperty(window.navigator, 'locks', {
+    configurable: true,
+    value: { request: async (_name: string, work: () => unknown) => work() },
+  })
+}
+
 // Testing Library's findBy and waitFor give up after one second by default.
 // Five seconds only lengthens a wait that was going to fail; a passing test
 // returns as soon as its element appears. It did not fix the

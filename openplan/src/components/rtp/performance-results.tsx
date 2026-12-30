@@ -57,6 +57,7 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
     refusal.clear();
     try {
       const result = await sendRecoverableSave("/api/rtp-cycles/" + cycleId + "/performance-measures", key, command, pending, plan.userId);
+      if (result.outcome === "unknown" && result.message) setMessage(result.message);
       if (result.outcome === "held" || result.outcome === "unknown") {
         setPending(result.outcome === "held" ? result.command : command);
         return;

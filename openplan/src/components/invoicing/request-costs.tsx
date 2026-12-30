@@ -209,6 +209,7 @@ function CostPanel({ invoiceId, projectId, viewerId, updatedAt, canWrite, calend
     refusal.clear();
     if (!retry) ownSave.current = command.requestId;
     const result = await sendRecoverableSave(url, storage(owner, invoiceId), command, retry, owner);
+    if (result.outcome === "unknown" && result.message) setProblem(result.message);
     if (result.outcome === "saved") {
       setRetry(null);
       if (ownSave.current === command.requestId) {

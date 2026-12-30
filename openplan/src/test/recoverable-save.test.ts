@@ -54,7 +54,7 @@ describe("a save kept in a browser with two tabs open", () => {
     try {
       expect((await send(X, null)).outcome).toBe("refused");
       expect(fetched).not.toHaveBeenCalled();
-      expect(dropKeptSave(KEY, X)).toEqual(X);
+      expect(await dropKeptSave(KEY, X)).toEqual(X);
       expect((await send(X, X)).outcome).toBe("saved");
       expect(fetched).toHaveBeenCalledOnce();
     } finally { fail.mockRestore(); }
@@ -71,7 +71,7 @@ describe("a save kept in a browser with two tabs open", () => {
     expect((await send(Y, null)).outcome).toBe("held");
   });
 
-  it.each([401, 403, 404, 429])("keeps another tab's uncertain retry when the original request gets a late %i", async (status) => {
+  it.each([401, 403, 404, 409, 429])("keeps another tab's uncertain retry when the original request gets a late %i", async (status) => {
     let refuse!: (response: Response) => void;
     const first = new Promise<Response>(resolve => { refuse = resolve; });
     const fetch = vi.fn().mockReturnValueOnce(first).mockImplementationOnce(lost);
@@ -87,6 +87,64 @@ describe("a save kept in a browser with two tabs open", () => {
     server(saved);
     expect((await send(X, X)).outcome).toBe("saved");
     expect(localStorage.length).toBe(0);
+  });
+
+  it("serializes storage decisions across tabs without locking the network", async () => {
+    let locked = false;
+    const names = new Set<string>();
+    const guards: boolean[] = [];
+    const locks = { request: async (name: string, work: () => unknown) => {
+      names.add(name);
+      locked = true;
+      try { return work(); } finally { locked = false; }
+    } };
+    vi.stubGlobal("navigator", { locks });
+    const originals = (["getItem", "setItem", "removeItem"] as const).map(method => {
+      const apply = Storage.prototype[method];
+      return vi.spyOn(Storage.prototype, method).mockImplementation(function (this: Storage, ...args: string[]) {
+        guards.push(locked);
+        return Reflect.apply(apply, this, args);
+      });
+    });
+    try {
+      const network: boolean[] = [];
+      server(() => { network.push(locked); return Response.json({}, { status: 409 }); });
+      expect((await send(X, null)).outcome).toBe("refused");
+      server(lost);
+      expect((await send(Y, null)).outcome).toBe("unknown");
+      expect(await dropKeptSave(KEY, Y)).toBeNull();
+      expect(guards.length).toBeGreaterThan(4);
+      expect(guards.every(Boolean)).toBe(true);
+      expect(names.size).toBe(1);
+      expect(network).toEqual([false]);
+    } finally { originals.forEach(spy => spy.mockRestore()); }
+  });
+
+  it("leaves saves untouched if cross-tab locking is unavailable", async () => {
+    const fetched = server(saved);
+    vi.stubGlobal("navigator", {});
+    expect(await send(X, null)).toMatchObject({ outcome: "refused", body: { error: expect.stringMatching(/browser/i) } });
+    localStorage.setItem(KEY, JSON.stringify(X));
+    expect(await send(X, X)).toMatchObject({ outcome: "unknown", message: expect.stringMatching(/browser/i) });
+    expect(await dropKeptSave(KEY, X)).toEqual(X);
+    expect(stored()).toEqual(X);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("holds the second command when two tabs save at once", async () => {
+    const fetched = server(lost);
+    const [first, second] = await Promise.all([send(X, null), send(Y, null)]);
+    expect(first.outcome).toBe("unknown");
+    expect(second).toEqual({ outcome: "held", command: X });
+    expect(stored()).toEqual(X);
+    expect(fetched).toHaveBeenCalledOnce();
+  });
+
+  it("explains a blocked retry if the browser prevents all access to storage", async () => {
+    const fetched = server(saved);
+    vi.stubGlobal("localStorage", undefined);
+    expect(await send(X, X)).toMatchObject({ outcome: "unknown", message: expect.stringMatching(/storage/i) });
+    expect(fetched).not.toHaveBeenCalled();
   });
 
   it("leaves no partial copy if storage fills up while keeping a save", async () => {
@@ -131,16 +189,16 @@ describe("a save kept in a browser with two tabs open", () => {
     const fetched = server(saved);
     expect((await send(Y, null)).outcome).toBe("refused");
     expect(fetched).not.toHaveBeenCalled();
-    expect(dropKeptSave(KEY, X)).toEqual(X);
+    expect(await dropKeptSave(KEY, X)).toEqual(X);
     expect((await send(X, X)).outcome).toBe("saved");
     expect(localStorage.getItem(KEY)).toBe(raw);
   });
 
-  it("dismisses only the save it was offered", () => {
+  it("dismisses only the save it was offered", async () => {
     localStorage.setItem(KEY, JSON.stringify(Y));
-    expect(dropKeptSave(KEY, X)).toEqual(Y);
+    expect(await dropKeptSave(KEY, X)).toEqual(Y);
     expect(stored()).toEqual(Y);
-    expect(dropKeptSave(KEY, Y)).toBeNull();
+    expect(await dropKeptSave(KEY, Y)).toBeNull();
     expect(stored()).toBeNull();
   });
 

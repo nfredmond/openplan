@@ -284,6 +284,7 @@ function ScheduleEditor(state: ReturnType<typeof useScheduleDraft>) {
         .finally(() => savingSchedules.delete(state.storageKey));
       savingSchedules.set(state.storageKey, reply);
       const result = await reply;
+      if (result.outcome === "unknown" && result.message) setNotice(result.message);
       if (result.outcome === "held" || result.outcome === "unknown") {
         // Only our own confirmed submission may advance a recovered form.
         // A command held by a different tab may concern another revision.

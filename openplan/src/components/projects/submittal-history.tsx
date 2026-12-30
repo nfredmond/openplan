@@ -137,6 +137,7 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
     refusal.clear();
     try {
       const result = await sendRecoverableSave(url, keyFor(history.userId, url), command, retry, history.userId);
+      if (result.outcome === "unknown" && result.message) setError(result.message);
       if (result.outcome === "saved") {
         onClose("Review saved.");
         router.refresh();

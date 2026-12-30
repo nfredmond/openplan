@@ -279,7 +279,7 @@ describe("programming schedule", () => {
       fireEvent.change(screen.getByLabelText("Project"), { target: { value: "Submitted ramp" } });
       click("Save draft");
     }
-    expect(saves).toHaveLength(1);
+    await waitFor(() => expect(saves).toHaveLength(1));
     view.unmount();
     if (when === "before") {
       render(<Funding {...props} />);
@@ -498,6 +498,7 @@ describe("programming schedule", () => {
     localStorage.setItem(key, JSON.stringify(command));
     const retry = render(<Funding {...props} />);
     fireEvent.click(await screen.findByText("Retry"));
+    await waitFor(() => expect(saves).toHaveLength(1));
     expect(JSON.parse(saves[0])).toEqual(command);
     retry.unmount();
     if (when === "before") render(<Funding {...props} />);
@@ -520,6 +521,7 @@ describe("programming schedule", () => {
     fireEvent.click(await screen.findByText("Edit draft"));
     click("Save draft");
     view.unmount();
+    await waitFor(() => expect(saves).toHaveLength(1));
     const key = `program-schedule:${props.userId}:${workspaceId}:${props.programId}:amendment`;
     const next = { ...JSON.parse(saves[0]), requestId: crypto.randomUUID(), expected: 5 };
     next.entry.content.lines[0].project = "Another tab";

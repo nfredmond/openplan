@@ -444,9 +444,10 @@ describe("listed project costs", () => {
     fetcher.mockReturnValueOnce(delayed.promise);
     fireEvent.click(screen.getByText("Retry save"));
     expect(move).toBeDisabled();
-    const posts = fetcher.mock.calls.filter(([, init]) => init.method === "POST");
-    expect(posts).toHaveLength(2);
-    expect(posts[1][1].body).toEqual(posts[0][1].body);
+    const posts = () => fetcher.mock.calls.filter(([, init]) => init.method === "POST");
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1][1].body).toEqual(posts()[0][1].body);
+    expect(move).toBeDisabled();
     answer(saved);
     delayed.resolve(Response.json({ updatedAt: later }));
     await screen.findByText("Saved.");

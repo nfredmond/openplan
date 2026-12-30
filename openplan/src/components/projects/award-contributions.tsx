@@ -100,6 +100,7 @@ function ContributionList({ award, history, workspaceId, writer, calendar }: Pro
     refusal.clear();
     try {
       const result = await sendRecoverableSave(`/api/funding-awards/${award.id}/contributions`, key, command, retry, writer);
+      if (result.outcome === "unknown" && result.message) setNotice(result.message);
       if (result.outcome === "held" || result.outcome === "unknown") {
         if (result.outcome === "held") {
           held.current = true;

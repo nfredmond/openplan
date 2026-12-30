@@ -32,7 +32,7 @@ export function ReimbursementPanel({ programId, userId, reports }: { programId: 
    const result = await sendRecoverableSave(url, key, command, pending);
    setPending(result.outcome === "unknown" ? command : result.outcome === "held" ? result.command : null);
    if (result.outcome !== "saved") {
-    const why = result.outcome === "refused" ? result.body : result.outcome === "held" ? { error: HELD_SAVE } : null;
+    const why = result.outcome === "refused" ? result.body : result.outcome === "held" ? { error: HELD_SAVE } : result.message ? { error: result.message } : null;
     if (!why || pending || !refusal.refuse(why)) { setMessage(why ? why.error ?? "This was not saved. Try again." : ""); notice.focus(); }
     return;
    }
