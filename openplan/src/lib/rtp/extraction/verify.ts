@@ -234,12 +234,13 @@ function ambiguousSpacing(prefix: string, number: string, trailing: string): boo
 
 // A unit may start the next column after an abbreviated fiscal range.
 // Withhold a possible endpoint when the years are consecutive (including
-// 99 to 00), the text labels a range, or the heading gives its own value.
+// 99 to 00), the text labels a range, or a heading ends in a colon.
+// Its value may be in the next cell. A new sentence is a separate fact.
 function possibleFiscalEndpoint(cell: string, year: MeasureToken, start: number, number: string): boolean {
   if (!year.value || !/^\d{2}$/.test(number) || !/^\s?$/.test(cell.slice(year.end, start))) return false;
   return Number(number) === (Number(year.value) + 1) % 100 ||
     /\b(?:fiscal years|year range)\s+FY\s?$/i.test(cell.slice(0, year.start)) ||
-    /^[^:;\d]*:\s*[-−+]?\d/.test(cell.slice(start + 1 + number.length));
+    /^[^:;.!?…\d]*:/.test(cell.slice(start + 1 + number.length));
 }
 
 /** Parse signs, digit groups and scale factors only within their own cell. */

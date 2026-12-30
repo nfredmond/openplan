@@ -539,6 +539,9 @@ describe("a hallucinated figure produces zero rows", () => {
     ["FY2025−2026 Million miles: 7", "-2026000000"],
     ["FY2025−26 Million miles: 7", "-26000000"],
     ["FY2025−30 Percent change: 7", "-30"],
+    ["FY2025−30 Million vehicle miles:  7", "-30000000"],
+    ["FY2025−30 Million vehicle miles:\t7", "-30000000"],
+    ["FY2025−30 Million vehicle miles:\n7", "-30000000"],
     ["fiscal years FY2025−30 million miles", "-30000000"],
     ["fiscal year range FY2025−30 percentage points", "-30"],
     ["FY2025 −26 Million miles: 7", "-26000000"],
@@ -549,9 +552,21 @@ describe("a hallucinated figure produces zero rows", () => {
     const checked = verifyExtractionCandidates({
       targetKind: "performance_measure",
       passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
-      candidates: [candidate({ quote, fields: { label: "VMT", targetValue } })],
+      candidates: [candidate({ quote: quote.replace(/\s+/g, " "), fields: { label: "VMT", targetValue } })],
     });
     expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
+  });
+
+  it.each([
+    ["−15%", "-15"], ["−15 million vehicle miles", "-15000000"],
+  ])("stops checking for a heading at the end of a sentence after %s", (change, targetValue) => {
+    const quote = "VMT change target FY2025 " + change + ".";
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content: quote + " Baseline: 7" }],
+      candidates: [candidate({ quote, fields: { label: "VMT", targetYear: 2025, targetValue } })],
+    });
+    expect(checked.accepted[0]?.proposedJson.targetValue).toBe(targetValue);
   });
 
   it("distinguishes a signed result beside a year from a year range", () => {
