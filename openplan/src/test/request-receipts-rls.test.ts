@@ -19,10 +19,11 @@ const setup = `
     values ('${a}','${w}','${p}','A',1000,'2025-01-01'), ('${b}','${w}','${p}','B',1000,'2025-01-01');
   ${login(owner)}`;
 const approve = `update public.billing_invoice_records set status='approved_for_payment' where workspace_id='${w}';`;
-const link = `insert into public.funding_opportunities(id,workspace_id,project_id,title,pursuit_kind)
+const createAward = `insert into public.funding_opportunities(id,workspace_id,project_id,title,pursuit_kind)
     values ('${opportunity}','${w}','${p}','Synthetic','grant');
   insert into public.funding_awards(id,workspace_id,project_id,funding_opportunity_id,title,awarded_amount,spending_status)
-    values ('${award}','${w}','${p}','${opportunity}','Synthetic',1000,'active');
+    values ('${award}','${w}','${p}','${opportunity}','Synthetic',1000,'active');`;
+const link = `${createAward}
   update public.billing_invoice_records set funding_award_id='${award}' where id='${a}';`;
 const close = `select public.funding_award_closeout_command('${owner}','${award}','earned_coverage',null,current_date);`;
 const seen = (id: string) => `(select updated_at from public.billing_invoice_records where id='${id}')`;
@@ -183,15 +184,66 @@ function refuses(sql: string, code = "22023") {
     expect(result).toBe("1001|980.00|20.00|Shared|980.00|20.00");
   });
 
-  it.each(["partial", "short", "withdraw", "retention"] as const)("keeps a %s deposit unbound when the award later gains conditions", kind => {
+  const revision = `(select current_handoff_revision_id from public.funding_awards where id='${award}')`;
+  const coverage = `select public.managed_award_closeout('${owner}','${award}',${revision},'earned_coverage',null);`;
+
+  function applyTerms() {
     const terms = awardTermsFixture();
     terms.noticeSourceId = terms.sources[0].id = document;
     terms.ceiling = "1000.00";
+    return `
+        INSERT INTO storage.buckets(id,name) VALUES ('kb-documents','kb-documents') ON CONFLICT (id) DO NOTHING;
+        INSERT INTO storage.objects(bucket_id,name,metadata) VALUES('kb-documents','${w}/${document}/notice.pdf','{"size":5}');
+        INSERT INTO public.kb_documents(id,workspace_id,title,source_kind,content_type,byte_size,checksum,storage_ref,status)
+          VALUES('${document}','${w}','Synthetic notice identity','uploaded_pdf','application/pdf',5,repeat('a',64),
+            'storage://kb-documents/${w}/${document}/notice.pdf','stored');
+        SET LOCAL ROLE service_role;
+        DO $setup$ DECLARE preview jsonb; receipt jsonb; BEGIN
+          preview:=public.award_handoff_command('${owner}','${award}','preview',jsonb_build_object(
+            'requestKey',gen_random_uuid(),'opportunityId','${opportunity}','terms','${JSON.stringify(terms)}'::jsonb));
+          receipt:=public.award_handoff_command('${owner}','${award}','apply',preview->'reviewed',preview->>'reviewHash',
+            (SELECT jsonb_agg(jsonb_build_object('id',s->>'id','checksum',s->>'checksum','byteSize',s->'byteSize','objectIdentity',s->'objectIdentity'))
+              FROM jsonb_array_elements(preview->'reviewed'->'state'->'sources') s));
+        END $setup$;`;
+  }
+
+  it.each(["approved_for_payment", "paid"])("preserves currency on first managed binding of a request with status %s", status => {
+    const edit = (fields: string) => `update public.billing_invoice_records set ${fields} where id='${a}';`;
+    const bind = edit(`funding_award_id='${award}', award_handoff_revision_id=${revision}, currency_code='USD'`);
+    for (const currency of ["CAD", "USD", null]) {
+      const conflict = currency === "CAD";
+      const closes = !conflict && status === "paid";
+      const beforeBinding = currency ? "currency_code=null" : "currency_code='USD'";
+      expect(trial(`${createAward}
+        ${edit(`currency_code=${currency ? `'${currency}'` : "null"}, retention_amount=0, net_amount=amount`)}
+        ${edit("status='approved_for_payment'")}
+        ${status === "paid" ? manual : ""}
+        ${applyTerms()}
+        set local role authenticated;
+        ${refuses(edit("status='draft', paid_date=null"), "23514")}
+        -- Reject changing or clearing the original currency in a separate update, too.
+        ${refuses(edit(beforeBinding), "23514")}
+        ${conflict ? refuses(edit("currency_code='USD'"), "23514") + refuses(bind, "23514") : bind}
+        set local role service_role;
+        ${closes ? coverage : refuses(coverage)}
+        select i.status, i.paid_date, i.currency_code, i.net_amount,
+          i.funding_award_id, i.award_handoff_revision_id=f.current_handoff_revision_id,
+          f.spending_status, c.basis->>'currency', c.basis->>'paid', c.basis->'invoices'->0->>'id'
+        from public.billing_invoice_records i cross join public.funding_awards f
+        left join public.funding_award_closure_receipts c on c.award_id=f.id
+        where i.id='${a}' and f.id='${award}';`))
+        .toBe([
+          status, status === "paid" ? "2025-01-02" : "", conflict ? "CAD" : "USD", "1000.00",
+          conflict ? "" : award, conflict ? "" : "t",
+          closes ? "fully_spent" : "active", closes ? "USD" : "", closes ? "1000.00" : "", closes ? a : "",
+        ].join("|"));
+    }
+  });
+
+  it.each(["partial", "short", "withdraw", "retention"] as const)("keeps a %s deposit unbound when the award later gains conditions", kind => {
     const received = kind === "short" ? "980" : "400";
     const details = { disallowed: kind === "short" ? "20" : "0", note: "Excluded costs" };
-    const revision = `(select current_handoff_revision_id from public.funding_awards where id='${award}')`;
     const bind = `update public.billing_invoice_records set award_handoff_revision_id=${revision} where id='${a}';`;
-    const coverage = `select public.managed_award_closeout('${owner}','${award}',${revision},'earned_coverage',null);`;
     const correction = correct([update(received, "first", { ...details, reference: "revised" })]);
     const withdraw = correct([{ corrects: "first", withdrawn: true, reason: "Wrong request" }]);
     const finish = kind === "withdraw"
@@ -206,19 +258,7 @@ function refuses(sql: string, code = "22023") {
         ${save([deposit(received, { ...details, reference: "first" })])}
         update public.billing_invoice_records set funding_award_id='${award}', retention_amount=0, net_amount=amount,
           currency_code=null where id='${b}';
-        INSERT INTO storage.buckets(id,name) VALUES ('kb-documents','kb-documents') ON CONFLICT (id) DO NOTHING;
-        INSERT INTO storage.objects(bucket_id,name,metadata) VALUES('kb-documents','${w}/${document}/notice.pdf','{"size":5}');
-        INSERT INTO public.kb_documents(id,workspace_id,title,source_kind,content_type,byte_size,checksum,storage_ref,status)
-          VALUES('${document}','${w}','Synthetic notice identity','uploaded_pdf','application/pdf',5,repeat('a',64),
-            'storage://kb-documents/${w}/${document}/notice.pdf','stored');
-        SET LOCAL ROLE service_role;
-        DO $setup$ DECLARE preview jsonb; receipt jsonb; BEGIN
-          preview:=public.award_handoff_command('${owner}','${award}','preview',jsonb_build_object(
-            'requestKey',gen_random_uuid(),'opportunityId','${opportunity}','terms','${JSON.stringify(terms)}'::jsonb));
-          receipt:=public.award_handoff_command('${owner}','${award}','apply',preview->'reviewed',preview->>'reviewHash',
-            (SELECT jsonb_agg(jsonb_build_object('id',s->>'id','checksum',s->>'checksum','byteSize',s->'byteSize','objectIdentity',s->'objectIdentity'))
-              FROM jsonb_array_elements(preview->'reviewed'->'state'->'sources') s));
-        END $setup$;
+        ${applyTerms()}
       ${refuses(bind, "23514")} ${refuses(coverage)}
       set local role authenticated;
       update public.billing_invoice_records set status='approved_for_payment' where id='${b}';

@@ -344,9 +344,9 @@ BEGIN
       RAISE EXCEPTION 'A reimbursement request keeps its identity and workspace' USING ERRCODE = '23514';
     END IF;
     -- A one-step payment has no deposit rows to protect its currency.
-    -- The earlier handoff guard checks the currency on first binding to current terms.
-    IF OLD.status <> 'draft' AND NEW.award_handoff_revision_id IS NULL
-       AND NEW.currency_code IS DISTINCT FROM OLD.currency_code THEN
+    -- The handoff guard checks current terms. Binding may fill a missing currency only.
+    IF OLD.status <> 'draft' AND NEW.currency_code IS DISTINCT FROM OLD.currency_code
+       AND (OLD.currency_code IS NOT NULL OR NEW.award_handoff_revision_id IS NULL) THEN
       RAISE EXCEPTION 'Keep the currency recorded when the request left draft' USING ERRCODE = '23514';
     END IF;
     IF NEW.over_ceiling_history IS DISTINCT FROM OLD.over_ceiling_history
