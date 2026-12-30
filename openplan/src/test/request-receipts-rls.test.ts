@@ -25,7 +25,13 @@ const createAward = `insert into public.funding_opportunities(id,workspace_id,pr
     values ('${award}','${w}','${p}','${opportunity}','Synthetic',1000,'active');`;
 const link = `${createAward}
   update public.billing_invoice_records set funding_award_id='${award}' where id='${a}';`;
-const close = `select public.funding_award_closeout_command('${owner}','${award}','earned_coverage',null,current_date);`;
+const command = (event: string, paid?: number | null, ceiling: number | null = 1000) => {
+  const args = `'${owner}','${award}','${event}','Finished',current_date`;
+  return paid === undefined
+    ? `select public.funding_award_closeout_command(${args});`
+    : `select public.reviewed_funding_award_closeout(${args},${paid},${ceiling});`;
+};
+const close = command("earned_coverage", 1000);
 const seen = (id: string) => `(select updated_at from public.billing_invoice_records where id='${id}')`;
 const deposit = (amount: string, extra = {}) => ({ kind: "payment", day: "2025-01-02", amount, ...extra });
 const save = (rows: object[], id = a, request: string = randomUUID(), stamp = seen(id)) =>
@@ -73,9 +79,38 @@ function refuses(sql: string, code = "22023") {
     expect(trial(`${link} ${approve} ${refuses(save([short]))}
       ${save([{ ...short, note: "Excluded", reference: "first" }])}
       ${refuses(correct([{ corrects: "first", withdrawn: true, reason: "Wrong" }]))}
-      set local role service_role; ${refuses(close)}
+      set local role service_role; ${refuses(command("earned_coverage", 980))}
       select status,amount,paid,disallowed from public.billing_invoice_records i,
         lateral public.request_receipt_totals(i.id) where i.id='${a}';`)).toBe("paid|1000.00|980.00|20.00");
+  });
+
+  it.each([
+    ["reconciled_with_balance", 900, 850, "150.00", "100.00"],
+    ["earned_coverage", 1000, 1000, "", ""],
+  ] as const)("requires receipt-aware review for %s, even after rolling back the app", (event, amount, paid, release, oneStep) => {
+    const legacy = command(event);
+    const reviewed = command(event, paid);
+    const claim = `${link} update public.billing_invoice_records set amount=${amount} where id='${a}'; ${approve}`;
+    const result = `select spending_status, closure_released_amount,
+      (select count(*) from public.project_milestones where funding_award_id='${award}')
+      from public.funding_awards where id='${award}';`;
+    const depositRow = deposit(String(paid), { disallowed: String(amount - paid), note: "Settlement" });
+    const states = run(`begin; ${setup} ${claim}
+      set local role authenticated; ${save([depositRow])}
+      set local role service_role; ${refuses(legacy, "PT409")}
+      ${refuses(command(event, paid - 1), "PT409")} ${result}
+      ${reviewed} ${result} ${legacy} rollback;`).slice(-4);
+    expect(states[0]).toBe("active||0");
+    expect(JSON.parse(states[1])).toMatchObject({ status: "closed", closureBasis: event });
+    expect(states[2]).toBe(`fully_spent|${release}|1`);
+    expect(JSON.parse(states[3]).status).toBe("already_closed");
+    // A deposit on an unrelated request must not interrupt the old one-step flow.
+    expect(trial(`${claim} ${manual} ${save([deposit("50")], b)}
+      set local role service_role;
+      ${refuses(command(event, null, null), "PT409")}
+      ${refuses(command(event, amount, null), "PT409")}
+      ${refuses(command(event, null), "PT409")}
+      ${legacy} ${result}`)).toBe(`fully_spent|${oneStep}|1`);
   });
 
   it("corrects two swapped amounts and the last day together, refusing an imbalance or a second correction", () => {
@@ -116,7 +151,7 @@ function refuses(sql: string, code = "22023") {
   it("blocks early and excess retention, then closes after the release and freezes changes", () => {
     const release = save([deposit("100", { kind: "retention" })]);
     expect(trial(`${link} update public.billing_invoice_records set retention_amount=100 where id='${a}';
-      ${approve} ${refuses(release)} ${save([deposit("900")])} ${refuses(close)}
+      ${approve} ${refuses(release)} ${save([deposit("900")])} ${refuses(command("earned_coverage", 900))}
       ${refuses(save([deposit("1", {kind:"retention",day:"2025-01-01"})]))}
       ${refuses(save([deposit("100.01", {kind:"retention"})]))}
       ${release} set local role service_role; ${close} reset role;
@@ -284,12 +319,12 @@ function refuses(sql: string, code = "22023") {
   it.each(["CAD", "USD", "ZZZ", null])("checks ordinary award currency %s under lock for both financial bases", currency => {
     for (const paid of [1000, 980]) {
       const event = paid === 1000 ? "earned_coverage" : "reconciled_with_balance";
-      const command = `select public.reviewed_funding_award_closeout('${owner}','${award}','${event}','Finished',current_date,${paid},1000);`;
+      const reviewed = command(event, paid);
       expect(trial(`${link}
         update public.billing_invoice_records set currency_code='USD' where id='${a}';
         ${approve} ${save([deposit(String(paid), { disallowed: String(1000-paid), note: "Statement" })])}
         update public.funding_awards set currency_code=${currency ? `'${currency}'` : "null"} where id='${award}';
-        set local role service_role; ${currency ? refuses(command) : command}
+        set local role service_role; ${currency ? refuses(reviewed) : reviewed}
         select spending_status, currency_code, (select count(*) from public.project_milestones where funding_award_id='${award}'),
           (select paid from public.request_receipt_totals('${a}')) from public.funding_awards where id='${award}';`))
         .toBe(`${currency ? `active|${currency}|0` : "fully_spent||1"}|${paid}.00`);
@@ -385,7 +420,7 @@ function refuses(sql: string, code = "22023") {
     run(`begin; ${setup} ${closing ? link : ""} ${approve} ${closing ? initial : ""} commit;`);
     const stamp = run(`select ${seen(a)};`)[0];
     const first = closing ? correct([update("950", "first", { disallowed: "50", note: "Correction" })]) : payment;
-    const reviewed = `select public.reviewed_funding_award_closeout('${owner}','${award}','reconciled_with_balance','Finished',current_date,980,1000);`;
+    const reviewed = command("reconciled_with_balance", 980);
     const second = closing ? reviewed : save([deposit("300")], a, randomUUID(), `'${stamp}'`);
     try {
       const blocker = spawn("docker", args);
@@ -421,8 +456,8 @@ function refuses(sql: string, code = "22023") {
         expect(run(`begin; set local role authenticated; ${refuses(reviewed, "42501")}
           set local role service_role;
           ${refuses(reviewed.replace(owner, viewer), "42501")}
-          ${refuses(reviewed.replace("980,1000", "950,999"), "PT409")}
-          ${reviewed.replace("980,1000", "950,1000")}
+          ${refuses(command("reconciled_with_balance", 950, 999), "PT409")}
+          ${command("reconciled_with_balance", 950)}
           select closure_released_amount from public.funding_awards where id='${award}'; rollback;`).at(-1)).toBe("50.00");
         return;
       }

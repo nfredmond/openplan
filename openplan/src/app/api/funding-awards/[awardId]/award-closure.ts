@@ -35,13 +35,9 @@ import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
  * the two functions below instead, so there is exactly one answer to "is this
  * covered" and exactly one act of closing.
  *
- * WHERE THE ACT HAPPENS. Since 20261117000000 the database refuses any change
- * to an award's closure columns except inside `funding_award_closeout_command`
- * (or the managed command for awards with conditions). The coverage numbers
- * below explain a refusal before the command is called; the command repeats
- * the arithmetic in SQL, inside the transaction that writes the close-out, and
- * its answer is the one that counts. The asserted closure recorded on import
- * runs through the same command and files no milestone.
+ * The ordinary award command checks paid coverage and the ceiling under lock.
+ * Older callers cannot close an award financially once a request has deposit
+ * history. Awards with conditions use the separate managed command.
  */
 
 /**
@@ -379,15 +375,10 @@ export type FundingAwardClosureActResult =
   | FundingAwardClosureRefusal;
 
 /**
- * Close, reconcile, record as closed on import, or reopen an award with no
- * handoff revision. Every one of these acts runs in the SQL command
- * `funding_award_closeout_command` (20261117000000): the database refuses a
- * change to the closure columns from anywhere else, so this is the only path.
- * The command re-reads the requests inside its transaction, refuses while any
- * is open, checks paid coverage and files the close-out milestone on the
- * workspace's calendar day. The audit event below records the figures it
- * returns, because ordinary awards keep no closure receipt row. The posture rebuild
- * stays here because it reads through the caller's session.
+ * Close, reconcile, record an imported closure or reopen an ordinary award.
+ * SQL files the first financial milestone on the workspace day. Imported
+ * closures file none. Audit the returned figures because ordinary awards
+ * keep no closure receipt. Rebuild posture through the caller's session.
  */
 export async function actOnFundingAwardClosure({
   supabase,

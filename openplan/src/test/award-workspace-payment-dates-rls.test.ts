@@ -561,6 +561,8 @@ const literal = (value: string | null) => value === null ? "NULL" : `'${value.re
     DO $test$ DECLARE signature text; role_name text; BEGIN
       FOREACH signature IN ARRAY ARRAY[
         'public.funding_award_closeout_command(uuid,uuid,text,text,date,text)',
+        'public.apply_funding_award_closeout(uuid,uuid,text,text,date,text,numeric,numeric)',
+        'public.reviewed_funding_award_closeout(uuid,uuid,text,text,date,numeric,numeric)',
         'public.managed_award_closeout(uuid,uuid,uuid,text,text)',
         'public.managed_award_closeout(uuid,uuid,uuid,text,text,text)'] LOOP
         FOREACH role_name IN ARRAY ARRAY['anon','authenticated'] LOOP

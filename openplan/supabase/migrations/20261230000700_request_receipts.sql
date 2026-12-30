@@ -455,14 +455,17 @@ BEGIN
   RETURN NEW;
 END $$;
 
--- Preserve 20261215000300 except for the deposit adjustment.
-CREATE OR REPLACE FUNCTION public.funding_award_closeout_command(
+-- Both server commands use the same locked amounts and calendar checks.
+-- Only the prior command lacks reviewed figures, and it cannot account for deposits.
+CREATE FUNCTION public.apply_funding_award_closeout(
   p_actor uuid,
   p_award uuid,
   p_event text,
   p_note text,
   p_calendar_date date,
-  p_reopen_spending_status text DEFAULT NULL
+  p_reopen_spending_status text,
+  p_paid numeric,
+  p_ceiling numeric
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY INVOKER
@@ -527,6 +530,18 @@ BEGIN
       RAISE EXCEPTION 'The award and its linked requests cannot be compared in US dollars' USING ERRCODE = '22023';
     END IF;
     paid := NULL;
+  END IF;
+  IF p_event IN ('earned_coverage', 'reconciled_with_balance') THEN
+    IF p_paid IS NOT NULL OR p_ceiling IS NOT NULL THEN
+      IF paid IS DISTINCT FROM p_paid OR a.awarded_amount IS DISTINCT FROM p_ceiling THEN
+        RAISE EXCEPTION 'The award amounts changed since review. Reload and check the close-out again.' USING ERRCODE = 'PT409';
+      END IF;
+    ELSIF a.spending_status <> 'fully_spent' AND EXISTS (
+      SELECT FROM public.billing_invoice_records i JOIN public.request_receipts r ON r.invoice_id = i.id
+       WHERE i.funding_award_id = a.id
+    ) THEN
+      RAISE EXCEPTION 'Review the deposits and award amounts in the updated app before closing.' USING ERRCODE = 'PT409';
+    END IF;
   END IF;
   SELECT coalesce(jsonb_object_agg(s.status, s.n), '{}'::jsonb) INTO open_statuses
   FROM (SELECT i.status, count(*) AS n FROM public.billing_invoice_records i
@@ -649,24 +664,33 @@ BEGIN
   );
 END $$;
 
--- Both financial routes submit the figures they reviewed. Compare with the
--- locked command result inside this transaction. A conflict rolls back the
--- award, milestone and posture changes together, even for the same basis.
+REVOKE ALL ON FUNCTION public.apply_funding_award_closeout(uuid,uuid,text,text,date,text,numeric,numeric)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.apply_funding_award_closeout(uuid,uuid,text,text,date,text,numeric,numeric)
+  TO service_role;
+
+-- Keep the old signature during upgrades and rollbacks, including reopens.
+CREATE OR REPLACE FUNCTION public.funding_award_closeout_command(
+  p_actor uuid, p_award uuid, p_event text, p_note text, p_calendar_date date,
+  p_reopen_spending_status text DEFAULT NULL
+) RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = '' AS $$
+  SELECT public.apply_funding_award_closeout(p_actor, p_award, p_event, p_note,
+    p_calendar_date, p_reopen_spending_status, NULL, NULL)
+$$;
+
 CREATE FUNCTION public.reviewed_funding_award_closeout(
   p_actor uuid, p_award uuid, p_event text, p_note text, p_calendar_date date,
   p_paid numeric, p_ceiling numeric
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
-DECLARE
-  receipt jsonb;
 BEGIN
   IF p_event IS NULL OR p_event NOT IN ('earned_coverage', 'reconciled_with_balance') THEN
     RAISE EXCEPTION 'Choose a financial close-out basis' USING ERRCODE = '22023';
   END IF;
-  receipt := public.funding_award_closeout_command(p_actor, p_award, p_event, p_note, p_calendar_date);
-  IF (receipt->>'paid')::numeric IS DISTINCT FROM p_paid OR (receipt->>'ceiling')::numeric IS DISTINCT FROM p_ceiling THEN
-    RAISE EXCEPTION 'The award amounts changed since review. Reload and check the close-out again.' USING ERRCODE = 'PT409';
+  IF p_paid IS NULL OR p_ceiling IS NULL THEN
+    RAISE EXCEPTION 'Review both award amounts before closing.' USING ERRCODE = 'PT409';
   END IF;
-  RETURN receipt;
+  RETURN public.apply_funding_award_closeout(p_actor, p_award, p_event, p_note,
+    p_calendar_date, NULL, p_paid, p_ceiling);
 END $$;
 REVOKE ALL ON FUNCTION public.reviewed_funding_award_closeout(uuid,uuid,text,text,date,numeric,numeric)
   FROM PUBLIC, anon, authenticated;
