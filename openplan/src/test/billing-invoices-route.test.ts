@@ -405,6 +405,9 @@ describe("POST /api/invoicing/invoices", () => {
 
     expect(response.status).toBe(201);
     expect(billingInvoicesInsertMock).toHaveBeenCalledTimes(2);
+    for (const attempt of [1, 2]) {
+      expect(billingInvoicesSelectMock).toHaveBeenNthCalledWith(attempt, expect.stringMatching(/\bupdated_at\b/));
+    }
     const retryPayload = (billingInvoicesInsertMock.mock.calls[1] as unknown[])[0] as Record<string, unknown>;
     expect(retryPayload).not.toHaveProperty("reimbursement_profile_id");
     expect(retryPayload).not.toHaveProperty("reimbursement_posture");

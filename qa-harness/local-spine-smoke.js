@@ -335,7 +335,7 @@ async function main() {
     // Saved as a draft (migration 20261117000100), then submitted.
     await expectAppFetch(
       `/api/invoicing/invoices/${ids.invoiceId}`,
-      { workspaceId: ids.workspaceId, status: 'submitted' },
+      { workspaceId: ids.workspaceId, status: 'submitted', reviewedAt: invoicePayload.invoice.updated_at },
       200,
       'Reimbursement invoice submission',
       'PATCH'
