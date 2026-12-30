@@ -33,8 +33,20 @@ const fields = z.object({
     limits: z.array(amount), lines: z.array(amount.extend({ project: field, projectId: field.nullish(), phase: field })),
   }),
 });
-const keptForm = fields.extend({ queued: z.array(fields.extend({ kind: z.literal("draft") })).optional() });
+const keptForm = fields.extend({ queued: z.array(fields).optional() });
 type Form = z.infer<typeof keptForm>;
+
+function refusedForm({ expected, entry }: ScheduleCommand): Form | null {
+  if (entry.kind === "discarded") return null;
+  // A retry holds the original schedule revision, but no separate decision
+  // number. Never copy decision details or content from a newer edition.
+  return {
+    decisionBody: "", decisionDay: "", decisionReference: "", reason: "",
+    ...entry, expected, corrects: null,
+    sourceNote: entry.kind === "adopted" ? "" : entry.sourceNote ?? "",
+    content: entry.kind === "adopted" ? { years: [], lines: [], limits: [] } : entry.content,
+  };
+}
 
 function nextForm(form: Form) {
   const [next, ...queued] = form.queued ?? [];
@@ -169,7 +181,7 @@ function useScheduleDraft(props: Props & { storageKey: string }) {
   const amendmentKept = useKeptDraft(keepAmendment ? amendmentKey : null, keepAmendment ? amendment ?? null : null, value => {
     if (!keepAmendment) return;
     const saved = keptForm.safeParse(value);
-    if (saved.success && saved.data.kind === "draft") setAmendment(saved.data);
+    if (saved.success && saved.data.kind === "draft" && !saved.data.queued?.some(item => item.kind !== "draft")) setAmendment(saved.data);
     setEntryRetry(recover(key));
     setDraftRetry(recover(amendmentKey));
   });
@@ -192,14 +204,18 @@ function useScheduleDraft(props: Props & { storageKey: string }) {
   // Older tabs kept every request at the original key. Retry those in place.
   const suspended = entryRetry && !isAmendment(entryRetry) && !canRecord;
   const pending = (!suspended && entryRetry) || draftRetry;
-  const showAmendment = entry?.kind !== "draft" && (restricted || (pending ? isAmendment(pending) : !entry && !!amendment));
+  // Let the planner repair a draft link while its adoption details stay
+  // attached to the original revision. Saving the repair makes them stale.
+  const heldAdoption = canRecord && entry?.kind === "adopted" && amendment ? entry.expected : null;
+  const showAmendment = entry?.kind !== "draft" &&
+    (restricted || (pending ? isAmendment(pending) : heldAdoption !== null || (!entry && !!amendment)));
   function saveTarget(command: ScheduleCommand) {
     return isAmendment(command) && command !== entryRetry
       ? { key: amendmentKey, setPending: setDraftRetry }
       : { key, setPending: setEntryRetry };
   }
   return { ...props, data, reload, url, returning, pending, suspended, notice, setNotice, saving, setSaving,
-    saveTarget, showAmendment, setAmendment,
+    saveTarget, showAmendment, setAmendment, heldAdoption,
     form: showAmendment ? amendment : entry, setForm: showAmendment ? setAmendment : setEntry,
     kept: showAmendment ? amendmentKept : entryKept };
 }
@@ -227,11 +243,13 @@ function ScheduleEditor(state: ReturnType<typeof useScheduleDraft>) {
   const stale = !!draft && current?.revision !== draft.based_on;
   const different = !!form && form.expected !== data?.latest;
   const prepared = form && form.kind !== "adopted" ? prepare(form.content) : null;
-  // A concurrent draft can advance the revision without changing the
-  // decision being corrected. Never transfer a correction to another one.
+  // With append-only history, a decision still in force from at or before
+  // the retry's revision is the one being corrected, even after draft edits.
+  const sameDecision = form?.kind === "correction" && current && data && data.latest >= form.expected &&
+    (form.corrects === null ? current.revision <= form.expected : form.corrects === current.revision);
   const comparison = different && current && form
     ? form.kind === "draft" ? draft ?? current
-      : form.kind === "correction" && form.corrects === current.revision ? current : null
+      : sameDecision ? current : null
     : null;
   const action = form?.kind === "draft" ? (comparison && draft ? "Replace draft" : "Save draft")
     : form?.kind === "correction" ? (comparison ? "Confirm correction" : "Record correction") : "Record adoption";
@@ -278,13 +296,10 @@ function ScheduleEditor(state: ReturnType<typeof useScheduleDraft>) {
       const retry = pending && scheduleCommand.safeParse({ workspaceId, expected: form?.expected, requestId: command.requestId, entry: entry() });
       const matches = !retry || (retry.success && JSON.stringify(retry.data) === JSON.stringify(command));
       if (result.outcome === "refused") {
-        if (!result.kept && !matches && command.entry.kind === "draft") {
-          // A different tab may have submitted the only copy. Keep this tab's
-          // edits first and let the planner review the refused amendment next.
-          const recovered = {
-            ...command.entry, expected: command.expected, sourceNote: command.entry.sourceNote ?? "",
-            corrects: null, decisionBody: "", decisionDay: "", decisionReference: "", reason: "",
-          };
+        const recovered = !result.kept && !matches && refusedForm(command);
+        if (recovered) {
+          // A different tab may have submitted the only copy. Keep this
+          // tab's edits first and review the refused entry separately.
           const keepBoth = (latest?: Form | null) => latest
             ? { ...latest, queued: [...(latest.queued ?? []), recovered] } : recovered;
           updateStoredForm(formKey, keepBoth);
@@ -378,7 +393,9 @@ function ScheduleEditor(state: ReturnType<typeof useScheduleDraft>) {
       ? <RetrySave busy={busy} what={scheduleTitles[pending.entry.kind]} onRetry={() => void save(pending)} />
       : <p role="alert">You need owner or admin access to retry your last save.</p>)}
     {canEdit && form && <form key={form.kind + (form.queued?.length ?? 0)} className="space-y-3" onSubmit={e => { e.preventDefault(); void submit(); }}>
-      {!!form.queued?.length && <p role="status">Another amendment is kept in this tab. Save or cancel these edits to review it.</p>}
+      {!!form.queued?.length && <p role="status">Another {form.queued[0].kind === "draft" ? "amendment" : "decision"} is kept in this tab. Save or cancel these edits to review it.</p>}
+      {state.showAmendment && state.heldAdoption !== null &&
+        <p role="status">This tab keeps the adoption details for draft {state.heldAdoption}. They apply only to that draft.</p>}
       {!kept && <p role="alert">This tab cannot keep unsaved edits after a reload.</p>}
       {different && data && <p role="alert">The schedule changed. {comparison
         ? "Review the differences below before saving." : "Cancel your edits and review the latest edition."}</p>}
@@ -400,6 +417,8 @@ function ScheduleEditor(state: ReturnType<typeof useScheduleDraft>) {
           </label>)}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={reviewing || (different && !comparison)}>{busy ? "Saving…" : action}</Button>
+          {form.kind === "adopted" && draft && !different &&
+            <Button type="button" variant="outline" onClick={() => start("draft")}>Edit draft</Button>}
           <Button type="button" variant="outline" onClick={async () => {
             if (await confirm({ headline: "Cancel edits?", consequence: "Unsaved changes will be lost.", confirmLabel: "Cancel edits" })) {
               setForm(nextForm(form)); setReviewing(false); refusal.clear();

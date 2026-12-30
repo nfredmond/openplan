@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/programs/[programId]/schedule/route";
 import { expectedUserHeader } from "@/lib/http/expected-user";
+import { sendRecoverableSave } from "@/lib/http/recoverable-save";
 
 const programId = crypto.randomUUID(), userId = crypto.randomUUID();
 const context = { params: Promise.resolve({ programId }) };
@@ -101,6 +102,37 @@ describe("program schedule route", () => {
     const response = await POST(request(body), context);
     expect(response.status).toBe(status);
     expect((await response.json()).error === "Check this entry").toBe([409,422].includes(status));
+  });
+
+  it("releases a retry for project repair only after a definitive link refusal", async () => {
+    const projectId = crypto.randomUUID();
+    const line = { project: "Park", projectId, fund: "City", phase: "Design", year: "One", amount: "1" };
+    const command = { ...body, entry: { ...body.entry, content: { ...content, lines: [line] } } };
+    rpc.mockResolvedValue({ error: { code: "PT404", message: "Project not found" } });
+    access.mockResolvedValueOnce({ allowed: false, program: null, membership: null });
+    expect((await POST(request(command), context)).status).toBe(404);
+    expect((await POST(request({ ...command, workspaceId: crypto.randomUUID() }), context)).status).toBe(404);
+    expect(rpc).not.toHaveBeenCalled();
+    rpc.mockResolvedValueOnce({ error: { code: "PT404", message: "Record not found" } });
+    expect((await POST(request(command), context)).status).toBe(404);
+
+    const key = "schedule-link-" + command.requestId;
+    localStorage.setItem(key, JSON.stringify(command));
+    const send = vi.fn((_url: string, init: RequestInit) => POST(request(JSON.parse(String(init.body)), init.headers), context));
+    vi.stubGlobal("fetch", send);
+    try {
+      const result = await sendRecoverableSave("/schedule", key, command, command, userId);
+      expect((await send.mock.results[0].value).status).toBe(422);
+      expect(result).toMatchObject({ outcome: "refused", body: { error: expect.stringContaining("Keep name only") } });
+      expect(JSON.stringify(result)).not.toContain(projectId);
+      expect(localStorage.getItem(key)).toBeNull();
+      expect(rpc).toHaveBeenLastCalledWith("save_program_schedule", {
+        p_program: programId, p_workspace: workspaceId, p_expected: command.expected, p_request: command.requestId, p_entry: command.entry,
+      });
+    } finally {
+      localStorage.removeItem(key);
+      vi.unstubAllGlobals();
+    }
   });
 
   it("distinguishes an empty schedule from a failed read and fetches an older comparison only on request", async () => {

@@ -339,6 +339,151 @@ describe("programming schedule", () => {
     expect(JSON.parse(saves[2]).requestId).not.toBe(JSON.parse(saves[0]).requestId);
   });
 
+  const decision = { decisionBody: "Council", decisionDay: "2025-01-04", decisionReference: "Minutes 5" };
+  const correction = { kind: "correction", ...decision, sourceNote: null, reason: "Wrong limit",
+    content: { ...before, limits: [{ ...before.limits[0], amount: "90000" }] } };
+  const opening = { kind: "opening", ...decision, sourceNote: "Exhibit A",
+    content: { ...after, lines: [{ ...line, amount: "91000" }] } };
+  const adoption = { kind: "adopted", ...decision };
+  const entryKey = `program-schedule:${props.userId}:${workspaceId}:${props.programId}`;
+  // The sending tab closed after losing its reply. Only the exact request remains.
+  function lostDecision(entry: typeof correction | typeof opening | typeof adoption) {
+    const command = { workspaceId, expected: entry.kind === "opening" ? 0 : 4, requestId: crypto.randomUUID(), entry };
+    localStorage.setItem(entryKey, JSON.stringify(command));
+    return command;
+  }
+
+  it.each([correction, opening, adoption])("keeps the refused $kind tied to its original revision", async entry => {
+    const command = lostDecision(entry);
+    const newer = { latest: 6, current: { ...current, revision: 5 }, selected: { ...draft, revision: 6, based_on: 5 } };
+    const saves: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") return Response.json(newer);
+      saves.push(String(init.body));
+      return Response.json({ error: "Changed" }, { status: 409 });
+    }));
+    const view = render(<Funding {...props} />);
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText(/retry was refused/i);
+    expect(saves.map(text => JSON.parse(text))).toEqual([command]);
+    expect(localStorage.length).toBe(0);
+    view.unmount();
+    const member = render(<Funding {...props} canRecord={false} />);
+    await screen.findByText("In force · Edition 5");
+    expect(screen.queryByDisplayValue(decision.decisionReference)).toBeNull();
+    expect(screen.getByText("Edit draft")).toBeEnabled();
+    member.rerender(<Funding {...props} />);
+    expect(await screen.findByLabelText("Resolution or minutes reference")).toHaveValue(decision.decisionReference);
+    expect(screen.getByLabelText("Adopting body")).toHaveValue(decision.decisionBody);
+    expect(screen.getByLabelText("Date adopted")).toHaveValue(decision.decisionDay);
+    expect(JSON.parse(sessionStorage.getItem(entryKey + ":entry")!)).toMatchObject({ expected: command.expected, kind: entry.kind });
+    expect(screen.queryByRole("region", { name: "Changes from edition 5" })).toBeNull();
+    expect(screen.getByText(entry.kind === "correction" ? "Record correction" : "Record adoption")).toBeDisabled();
+    expect(mayHaveUnsavedWork()).toBe(true);
+    if (entry.kind === "correction") {
+      expect(screen.getByLabelText("Reason for correction")).toHaveValue("Wrong limit");
+      expect(screen.getByLabelText("Limit")).toHaveValue("90000");
+    } else if (entry.kind === "opening") {
+      expect(screen.getByLabelText("Source document")).toHaveValue("Exhibit A");
+      expect(screen.getByLabelText("Amount")).toHaveValue("91000");
+    } else expect(screen.getByText("Adoption of draft 4")).toBeVisible();
+    expect(saves).toHaveLength(1);
+  });
+
+  it.each([opening, correction])("keeps a refused $kind alongside a separate decision across navigation", async entry => {
+    const { finish, saves } = delaySave();
+    const editor = render(<Funding {...props} />);
+    fireEvent.click(await screen.findByText("Correct entry"));
+    fireEvent.change(screen.getByLabelText("Reason for correction"), { target: { value: "Local reason" } });
+    editor.unmount();
+    const command = lostDecision(entry);
+    const retry = render(<Funding {...props} />);
+    fireEvent.click(await screen.findByText("Retry"));
+    retry.unmount();
+    await finish(422);
+    render(<Funding {...props} />);
+    await screen.findByText("In force · Edition 3");
+    expect(JSON.parse(saves[0])).toEqual(command);
+    expect(screen.getByLabelText("Reason for correction")).toHaveValue("Local reason");
+    expect(screen.queryByText("Retry")).toBeNull();
+    expect(screen.getByText(/Another decision/)).toBeVisible();
+    click("Cancel edits");
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel edits" }));
+    expect(await screen.findByDisplayValue("Minutes 5")).toBeEnabled();
+    if (entry.kind === "opening") {
+      expect(screen.getByLabelText("Amount")).toHaveValue("91000");
+      expect(screen.getByText("Record adoption")).toBeDisabled();
+    } else {
+      expect(screen.getByLabelText("Limit")).toHaveValue("90000");
+      expect(screen.getByLabelText(/Source document/)).toHaveValue("");
+      expect(screen.getByLabelText("Reason for correction")).toHaveValue("Wrong limit");
+      expect(screen.getByText("Record correction")).toBeEnabled();
+    }
+  });
+
+  it("repairs a retired link without losing or reassigning the refused adoption", async () => {
+    const command = lostDecision(adoption);
+    const linked = { ...after, lines: [{ ...line, projectId: crypto.randomUUID() }] };
+    const saves: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") {
+        const saved = saves.length === 2;
+        const revision = saved ? 5 : 4;
+        return Response.json({ latest: revision, current, selected: { ...draft, revision,
+          content_json: saved ? JSON.parse(saves[1]).entry.content : linked } });
+      }
+      saves.push(String(init.body));
+      return saves.length === 1 ? Response.json({ error: "Check the project link." }, { status: 422 })
+        : Response.json({ revision: 5 });
+    }));
+    const view = render(<Funding {...props} />);
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText(/retry was refused/i);
+    expect(JSON.parse(saves[0])).toEqual(command);
+    expect(screen.getByLabelText("Adopting body")).toHaveValue("Council");
+    click("Edit draft");
+    click("Keep name only");
+    expect(screen.getByLabelText("Project")).toHaveValue("Ramp");
+    view.unmount();
+    render(<Funding {...props} />);
+    await screen.findByText("In force · Edition 3");
+    expect(screen.queryByText("Keep name only")).toBeNull();
+    expect(screen.getByText(/keeps the adoption details for draft 4/)).toBeVisible();
+    click("Save draft");
+    await screen.findByText("Draft amendment · Edition 5");
+    expect(saves).toHaveLength(2);
+    expect(JSON.parse(saves[1]).requestId).not.toBe(command.requestId);
+    expect(JSON.parse(saves[1]).entry).toEqual({ kind: "draft", sourceNote: "Program",
+      content: { ...after, lines: [{ ...line, projectId: null }] } });
+    expect(screen.getByText("Adoption of draft 4")).toBeVisible();
+    expect(screen.getByLabelText("Resolution or minutes reference")).toHaveValue("Minutes 5");
+    expect(screen.getByText("Record adoption")).toBeDisabled();
+  });
+
+  it("requires review of the same decision after a refused correction and a newer draft", async () => {
+    const command = lostDecision(correction);
+    const saves: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") return Response.json({ ...sample, latest: 5, selected: { ...draft, revision: 5 } });
+      saves.push(String(init.body));
+      return saves.length === 1 ? Response.json({ error: "Changed" }, { status: 409 })
+        : Response.json({ revision: 6 });
+    }));
+    const view = render(<Funding {...props} />);
+    await screen.findByText("In force · Edition 3");
+    click("Retry");
+    await screen.findByText(/retry was refused/i);
+    view.unmount();
+    render(<Funding {...props} />);
+    expect(await screen.findByRole("region", { name: "Changes from edition 3" })).toHaveTextContent(/75000.*90000/);
+    click("Confirm correction");
+    expect(saves).toHaveLength(1);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Confirm correction" }));
+    await screen.findByText("Saved edition 6.");
+    expect(JSON.parse(saves[1])).toMatchObject({ expected: 5, entry: command.entry });
+    expect(JSON.parse(saves[1]).requestId).not.toBe(command.requestId);
+  });
+
   it.each(["before", "after"])("keeps both amendments when the program reopens %s a refused retry", async when => {
     const { saves, finish } = delaySave();
     const local = render(<Funding {...props} />);

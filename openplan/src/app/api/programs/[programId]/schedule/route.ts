@@ -68,7 +68,12 @@ export async function POST(request: NextRequest, context: Context) {
   });
   if (error || !data) {
     audit.warn("schedule_refused", { programId, code: error?.code });
-    if (error?.code === "PT404") return refuse("Program or project not found", 404);
+    // This specific PT404 follows the RPC's authority, program lock and
+    // replay checks. Other PT404s cannot settle an earlier attempt.
+    if (error?.code === "PT404" && error.message === "Project not found") {
+      return refuse("A project link is unavailable. Edit the schedule and choose another project or Keep name only.", 422);
+    }
+    if (error?.code === "PT404") return refuse("Program not found", 404);
     if (error?.code === "PT409") return refuse(error.message, 409);
     if (error?.code === "22023" || error?.code === "23514") return refuse(error.message, 422);
     return refuse("The save could not be confirmed. Try again.", 503);
