@@ -54,7 +54,7 @@ describe("delivery records in Generated files", () => {
   it("keeps downloads on a failed read without claiming an empty history", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
     panel();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Delivery records could not be loaded");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Delivery history could not be loaded");
     expect(screen.queryByText("No delivery recorded")).toBeNull();
     expect(screen.getByRole("link", { name: "Download PDF" })).toBeInTheDocument();
   });
@@ -240,7 +240,7 @@ describe("delivery records in Generated files", () => {
 
   it.each(["response lost", "signed in as another", "failed refresh and reload", "reload before retry"])("keeps a displaced retry's original request id (%s)", async outcome => {
     const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified());
-    if (outcome === "signed in as another") fetch.mockResolvedValueOnce(Response.json({ code: "signed_in_as_another", error: "Sign back in" }, { status: 403 }));
+    if (outcome === "signed in as another") fetch.mockResolvedValueOnce(Response.json({ code: "signed_in_as_another", error: "Sign back in" }, { status: 403 })).mockResolvedValueOnce(loaded());
     else fetch.mockRejectedValueOnce(new Error("response lost"));
     if (outcome === "reload before retry") fetch.mockResolvedValueOnce(loaded());
     fetch.mockResolvedValueOnce(Response.json({ id: "two" }));
@@ -254,6 +254,12 @@ describe("delivery records in Generated files", () => {
     type("Organization", board.organization);
     type("Date received", board.day);
     press("Save record");
+    if (outcome === "signed in as another") {
+      await screen.findByText("Retry history");
+      expect(screen.queryByLabelText("Organization")).toBeNull();
+      expect(screen.queryByText("Retry")).toBeNull();
+      press("Retry history");
+    }
     await screen.findByText("Retry");
     const first = fetch.mock.calls[2][1];
     // The second tab already retried the first request and is now waiting on its own.
@@ -270,7 +276,8 @@ describe("delivery records in Generated files", () => {
       panel();
     }
     await screen.findByText(board.organization, { selector: "strong" });
-    if (!outcome.includes("reload")) expect(screen.getByText("Save record")).toBeDisabled();
+    if (outcome === "response lost") expect(screen.getByText("Save record")).toBeDisabled();
+    else expect(screen.queryByText("Save record")).toBeNull();
     fireEvent.click(await screen.findByText("Retry"));
     await screen.findByText("Saved.");
     const posts = fetch.mock.calls.filter(([, init]) => init.method === "POST");
@@ -278,6 +285,123 @@ describe("delivery records in Generated files", () => {
     expect(posts[2][1]).toEqual(first);
     expect(screen.queryByText("Save record")).toBeNull();
     expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it.each([401, 403, 404])("keeps an uncertain receipt private and retries the same request after a %i", async status => {
+    const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified())
+      .mockRejectedValueOnce(new Error("receipt saved but response lost"))
+      .mockResolvedValueOnce(Response.json({}, { status }))
+      .mockResolvedValueOnce(loaded(board)).mockResolvedValueOnce(Response.json({ id: board.id }))
+      .mockResolvedValueOnce(loaded(board));
+    vi.stubGlobal("fetch", fetch);
+    const page = panel();
+    fireEvent.click(await screen.findByText("Record delivery"));
+    await screen.findByLabelText("Organization");
+    type("Organization", board.organization);
+    type("Date received", board.day);
+    press("Save record");
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Retry history");
+    expect(screen.queryByText("No delivery recorded")).toBeNull();
+    expect(screen.queryByText("Retry")).toBeNull();
+    expect(screen.queryByLabelText("Organization")).toBeNull();
+    const original = fetch.mock.calls[2][1];
+    expect(localStorage.getItem(storageKey)).toBe(original.body);
+    expect(JSON.parse(sessionStorage.getItem(storageKey)!)).toEqual([JSON.parse(original.body)]);
+    page.unmount();
+    panel();
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Saved.");
+    expect(fetch.mock.calls[3][1]).toEqual(original);
+    expect(fetch.mock.calls[5][1]).toEqual(original);
+    expect(screen.queryByText("Save record")).toBeNull();
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it.each(["history", "file", "correction"])("hides all files' private history and drafts after denied %s access", async operation => {
+    const fetch = vi.fn().mockResolvedValueOnce(loaded(board, row("two", "html", "Other agency")))
+      .mockResolvedValueOnce(Response.json({}, { status: operation === "history" ? 401 : operation === "file" ? 403 : 404 }))
+      .mockResolvedValueOnce(loaded());
+    vi.stubGlobal("fetch", fetch);
+    const page = panel(true, true);
+    await screen.findByText(board.organization);
+    const pdf = within(document.getElementById("artifact-new")!);
+    fireEvent.click(pdf.getByText("Correct"));
+    type("Reason", "Private reason");
+    if (operation === "history") page.rerender(audit(true, true));
+    else if (operation === "file") fireEvent.click(within(document.getElementById("artifact-html")!).getByText("Record delivery"));
+    else press("Save record");
+    await screen.findByText("Retry history");
+    expect(screen.queryByText(board.organization)).toBeNull();
+    expect(screen.queryByText("Other agency")).toBeNull();
+    expect(screen.queryByLabelText("Reason")).toBeNull();
+    expect(screen.queryByText("Record delivery")).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+    press("Retry history");
+    expect(await screen.findAllByText("Record delivery")).toHaveLength(3);
+    expect(screen.queryByText("Retry")).toBeNull();
+  });
+
+  it("settles only the submitted request when the tab has kept another request during the save", async () => {
+    let finish!: (response: Response) => void;
+    const fetch = vi.fn().mockResolvedValueOnce(loaded(board))
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(loaded(board));
+    vi.stubGlobal("fetch", fetch);
+    panel();
+    fireEvent.click(await screen.findByText("Correct"));
+    type("Reason", "Spelling");
+    press("Save record");
+    const [sent] = JSON.parse(sessionStorage.getItem(storageKey)!);
+    const later = { ...sent, requestId: "later", organization: "Other" };
+    sessionStorage.setItem(storageKey, JSON.stringify([sent, later]));
+    await act(async () => finish(Response.json({ id: "two" })));
+    expect(JSON.parse(sessionStorage.getItem(storageKey)!)).toEqual([later]);
+    expect(screen.getByText("Other")).toBeInTheDocument();
+    expect(screen.getByText("Retry")).toBeEnabled();
+  });
+
+  it("keeps a displaced retry through a late response from a previous mount", async () => {
+    let finish!: (response: Response) => void;
+    const fetch = vi.fn().mockResolvedValueOnce(loaded(board))
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(loaded(board)).mockResolvedValueOnce(Response.json({ id: "a" }))
+      .mockResolvedValueOnce(loaded(board)).mockRejectedValueOnce(new Error("lost B"))
+      .mockResolvedValueOnce(Response.json({ id: "c" })).mockResolvedValueOnce(Response.json({}, { status: 503 }))
+      .mockResolvedValueOnce(loaded(board)).mockResolvedValueOnce(Response.json({ id: "b" })).mockResolvedValueOnce(loaded(board));
+    vi.stubGlobal("fetch", fetch);
+    const first = panel();
+    fireEvent.click(await screen.findByText("Correct"));
+    type("Reason", "Change A");
+    press("Save record");
+    first.unmount();
+    const second = panel();
+    fireEvent.click(await screen.findByText("Retry"));
+    fireEvent.click(await screen.findByText("Correct"));
+    type("Reason", "Change B");
+    press("Save record");
+    await screen.findByText("Retry");
+    const b = fetch.mock.calls[5][1];
+    localStorage.setItem(storageKey, JSON.stringify({ ...JSON.parse(b.body), requestId: "c", organization: "Other" }));
+    press("Retry");
+    await screen.findByText("Other");
+    press("Retry");
+    await screen.findByText("Retry history");
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem(storageKey)!)).toEqual([JSON.parse(b.body)]);
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    const remove = vi.spyOn(Storage.prototype, "removeItem");
+    await act(async () => finish(Response.json({ id: "a" })));
+    expect(write.mock.contexts).not.toContain(sessionStorage);
+    expect(remove.mock.contexts).not.toContain(sessionStorage);
+    expect(JSON.parse(sessionStorage.getItem(storageKey)!)).toEqual([JSON.parse(b.body)]);
+    second.unmount();
+    panel();
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Saved.");
+    expect(fetch.mock.calls[9][1]).toEqual(b);
     expect(sessionStorage.getItem(storageKey)).toBeNull();
   });
 
