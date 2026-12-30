@@ -182,18 +182,25 @@ type FieldOutcome =
   | { ok: true; value: unknown }
   | { ok: false; reason: RtpExtractionDiscardReason };
 
-// Keep superscripts distinct in measurements. NFKC alone turns 10⁶ into 106.
-function normalizeMeasureQuote(text: string): string {
-  return text.replace(/[^⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/gu, (part) => part.normalize("NFKC")).replace(/\s+/g, " ").trim();
+// NFKC would turn 10⁶ into 106 and narrow digit separators into ordinary
+// spaces. Keep each gap one character wide so a flattened quote still lines
+// up with the source tokens. Tabs, line breaks and wider gaps separate cells.
+function normalizeMeasureQuote(text: string, keepColumns = false): string {
+  return text.replace(/[^\s⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/gu, (part) => part.normalize("NFKC"))
+    .replace(/\s+/g, (gap) => {
+      if (!keepColumns || gap === " ") return " ";
+      return /^[\u00a0\u2009\u202f]$/.test(gap) ? "\u202f" : "\t";
+    }).trim();
 }
 
-// A compact dash or a spaced separator joins years. In a separate signed
-// column ("2025 -1200"), the sign belongs to the measurement.
-const shortFiscalRange = /FY ?(?:\d{4}|\d{2}) ?[-–−] ?(?:FY ?)?\d{2}/;
-const yearRange = /(?:FY ?\d{2}|(?:FY ?)?\d{4})(?:[-–−] ?| [-–] | –)(?:FY ?)?(?:\d{4}|\d{2})/;
-const sign = /[-−+] ?(?:\$ ?)?|\$ ?(?:[-−+] ?)?/;
-const decimal = /(?:\d{1,3}(?:[ ,]\d{3}(?!\d))+|\d+)(?:\.\d+)?|\.\d+/;
-const suffix = / ?(?:%|(?:[kmb]|thousand|million|billion|bn|percent)\b)/;
+// A compact range can precede a separate value ("FY24-25 345"). With a
+// separated sign, "FY2025 −12 345" instead has one signed measurement.
+// A narrow digit group always continues a two-digit number.
+const shortFiscalRange = /FY\s?(?:\d{4}|\d{2})[ \u202f][-−]\s?(?:FY\s?)?\d{2}(?![ \u202f]\d{3}(?!\d))/;
+const yearRange = /(?:FY\s?\d{2}|(?:FY\s?)?\d{4})(?:[-–−]\s?|\s[-–]\s|\s–)(?:FY\s?)?(?:\d{4}|\d{2}(?!\u202f\d{3}(?!\d)))/;
+const sign = /[-−+]\s?(?:\$\s?)?|\$\s?(?:[-−+]\s?)?/;
+const decimal = /(?:\d{1,3}(?:[ ,\u202f]\d{3}(?!\d))+|\d+)(?:\.\d+)?|\.\d+/;
+const suffix = /\s?(?:%|(?:[kmb]|thousand|million|billion|bn|percent)\b)/;
 const quantity = new RegExp(
   "\\b(" + shortFiscalRange.source + "|" + yearRange.source + ")\\b(?![.,]\\d)|" +
   "(" + sign.source + ")?(" + decimal.source + ")(" + suffix.source + ")?",
@@ -214,7 +221,7 @@ function measureTokens(passage: string): MeasureToken[] {
     const word = trailing.trim();
     const scale = /^[mb]$/.test(word) ? "" : word.length > 1 ? word.toLowerCase() : word;
     const limit = start + text.length - (scale ? 0 : trailing.length);
-    const unsupported = /^ ?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+|trillion\b)/i.exec(passage.slice(limit));
+    const unsupported = /^\s?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+|trillion\b)/i.exec(passage.slice(limit));
     const end = limit + (unsupported?.[0].length ?? 0);
     const previous = tokens.at(-1);
     if (previous && compoundOperator.test(passage.slice(previous.end, start).trim())) {
@@ -224,7 +231,7 @@ function measureTokens(passage: string): MeasureToken[] {
     } else if (range) {
       tokens.push({ start, end, range });
     } else {
-      const magnitude = number.replace(/ /g, "").replace(/^\./, "0.") + scale;
+      const magnitude = number.replace(/\s/g, "").replace(/^\./, "0.") + scale;
       const core = numericCoresIn(magnitude).values().next().value;
       const negative = /[-−]/.test(prefix);
       tokens.push({ start, end, value: negative && core && core !== "0" ? "-" + core : core });
@@ -234,8 +241,7 @@ function measureTokens(passage: string): MeasureToken[] {
 }
 
 /** All fields must be supported by the same uncut occurrence. */
-function measureCoresInQuote(passage: string, quote: string) {
-  const tokens = measureTokens(passage);
+function measureCoresInQuote(passage: string, quote: string, tokens: MeasureToken[]) {
   for (let start = passage.indexOf(quote); start >= 0; start = passage.indexOf(quote, start + 1)) {
     const end = start + quote.length;
     const values = new Set<string>();
@@ -459,7 +465,10 @@ export function verifyExtractionCandidates(params: {
       drop("empty_quote", null, passage.chunkId);
       continue;
     }
-    const normalizedPassage = normalize(passage.content);
+    const measurePassage = params.targetKind === "performance_measure"
+      ? normalizeMeasureQuote(passage.content, true)
+      : null;
+    const normalizedPassage = measurePassage?.replace(/\s/g, " ") ?? normalizeForQuoteMatch(passage.content);
     if (!normalizedPassage.includes(normalizedQuote)) {
       drop("quote_not_in_passage", null, passage.chunkId);
       continue;
@@ -484,8 +493,8 @@ export function verifyExtractionCandidates(params: {
       continue;
     }
 
-    const measures = params.targetKind === "performance_measure"
-      ? measureCoresInQuote(normalizedPassage, normalizedQuote)
+    const measures = measurePassage !== null
+      ? measureCoresInQuote(normalizedPassage, normalizedQuote, measureTokens(measurePassage))
       : null;
     const quoteCores = measures?.years ?? numericCoresIn(normalizedQuote);
     const foldedQuote = normalizedQuote.toLowerCase();

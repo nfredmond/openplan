@@ -267,6 +267,11 @@ describe("a hallucinated figure produces zero rows", () => {
     ["Mileage FY2024 -25", "Mileage FY2024 -25", "-25"],
     ["Mileage FY24−25", "Mileage FY24−25", "-25"],
     ["Mileage FY24-25", "Mileage FY24-25", "25"],
+    ["Mileage FY24-25 345", "Mileage FY24-25 345", "-25345"],
+    ["Mileage 2020   -   2025", "Mileage 2020 - 2025", "-2025"],
+    ["Mileage FY2025-12\u202f345", "Mileage FY2025-12 345", "345"],
+    ["Mileage FY2025 −12\u202f345\u202f678 miles", "Mileage FY2025 −12 345 678 miles", "345678"],
+    ["FY2025 −12\u202f345\u202f678 Mileage", "345 678 Mileage", "345678"],
     ["Mileage 2025 −1200 miles", "Mileage 2025 −1200 miles", "1200"],
     ["Mileage 2025 -1200 miles", "Mileage 2025 -1200 miles", "1200"],
     ["Mileage 2025 −1,200 miles", "Mileage 2025 −1,200 miles", "1200"],
@@ -297,10 +302,36 @@ describe("a hallucinated figure produces zero rows", () => {
     expect(checked.accepted).toEqual([]);
   });
 
+  it.each(["\t", "\r\n", "   "])("keeps numeric cells separated by %j distinct even in a flattened quote", (gap) => {
+    const content = "Mileage baseline\ttarget\n120" + gap + "345";
+    const quote = "Mileage baseline target 120 345";
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content }],
+      candidates: [
+        candidate({ quote: content, fields: { label: "Mileage", targetValue: "120345" } }),
+        candidate({ quote, fields: { label: "Mileage", baselineValue: "120", targetValue: "345" } }),
+      ],
+    });
+    expect(checked.accepted.map((row) => row.proposedJson)).toEqual([
+      { label: "Mileage", baselineValue: "120", targetValue: "345" },
+    ]);
+    expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
+  });
+
   it.each([
     ["2025 −1200", "-1200"],
     ["FY2025 −1200", "-1200"],
     ["FY2025 -1200", "-1200"],
+    ["FY2025 −12\u202f345\u202f678", "-12345678"],
+    ["FY2025 −12 345 678", "-12345678"],
+    ["FY2025-12\u202f345", "-12345"],
+    ["FY2025\t−12", "-12"],
+    ["FY2025 -12\u00a0345.0001", "-12345.0001"],
+    ["FY2025 −12,345,678", "-12345678"],
+    ["FY2025-26 345", "345"],
+    ["FY2024-2025\u00a0345", "345"],
+    ["FY2025 −26\t345", "345"],
     ["2025 -1200", "-1200"],
     ["2025 −1,200", "-1200"],
     ["2025 −1\u202f200", "-1200"],
