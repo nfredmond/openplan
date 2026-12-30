@@ -33,6 +33,43 @@ describe("a save kept in a browser with two tabs open", () => {
     expect(stored()).toEqual(Y);
   });
 
+  it.each(["getItem", "removeItem"] as const)("preserves a confirmed response if %s fails during cleanup", async (method) => {
+    const fail = vi.spyOn(Storage.prototype, method);
+    try {
+      server(() => {
+        if (method === "getItem") localStorage.setItem(KEY, JSON.stringify(Y));
+        fail.mockImplementationOnce(() => { throw new Error("Storage unavailable"); });
+        return saved();
+      });
+      expect((await send(X, X)).outcome).toBe("saved");
+      expect(stored()).toEqual(method === "getItem" ? Y : X);
+    } finally { fail.mockRestore(); }
+  });
+
+  it("never overwrites or dismisses a save it cannot read", async () => {
+    const fetched = server(saved);
+    localStorage.setItem(KEY, JSON.stringify(Y));
+    const fail = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("Storage unavailable"); });
+    try {
+      expect((await send(X, null)).outcome).toBe("refused");
+      expect(fetched).not.toHaveBeenCalled();
+      expect(dropKeptSave(KEY, X)).toEqual(X);
+      expect((await send(X, X)).outcome).toBe("saved");
+      expect(fetched).toHaveBeenCalledOnce();
+    } finally { fail.mockRestore(); }
+    expect(stored()).toEqual(Y);
+  });
+
+  it.each([401, 403, 404])("keeps an uncertain save after access changes (%i)", async (status) => {
+    server(() => Response.json({ error: "Unavailable" }, { status }));
+    expect(await send(X, null)).toMatchObject({ outcome: "refused", status });
+    expect(stored()).toBeNull();
+    localStorage.setItem(KEY, JSON.stringify(X));
+    expect(await send(X, X)).toMatchObject({ outcome: "unknown", status });
+    expect(stored()).toEqual(X);
+    expect((await send(Y, null)).outcome).toBe("held");
+  });
+
   it("dismisses only the save it was offered", () => {
     localStorage.setItem(KEY, JSON.stringify(Y));
     expect(dropKeptSave(KEY, X)).toEqual(Y);
