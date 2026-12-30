@@ -56,6 +56,15 @@ BEGIN
     END IF;
     RETURN saved.id;
   END IF;
+  -- Historical claims can predate the composite foreign keys. Check both parents without locking the period.
+  IF NOT EXISTS (SELECT FROM public.measure_fund_periods p
+       WHERE (p.id,p.measure_fund_id,p.workspace_id,p.fiscal_year_label)
+           = (c.period_id,c.measure_fund_id,c.workspace_id,c.fiscal_year_label))
+     OR NOT EXISTS (SELECT FROM public.measure_recipients r
+       WHERE (r.id,r.measure_fund_id,r.workspace_id)
+           = (c.recipient_id,c.measure_fund_id,c.workspace_id)) THEN
+    RAISE EXCEPTION 'Check the claim fund, fiscal year and recipient before recording retention' USING ERRCODE = '23514';
+  END IF;
   -- Appending never touches updated_at. The immutable row count also detects a concurrent payment.
   IF current_setting('transaction_isolation') <> 'read committed'
      OR c.updated_at IS DISTINCT FROM (p_entry->>'expectedUpdatedAt')::timestamptz

@@ -160,6 +160,76 @@ describe("filing and allocating under the same period rule", () => {
     expect(screen.queryByRole("button", { name: "Record retention payment" })).toBeNull();
   });
 
+  it.each<[string | null, string, string]>([
+    [null, "2026-06-30T16:00:00Z", "2026-07-01"],
+    ["UTC", "2026-06-30T16:00:00Z", "2026-06-30"],
+    ["America/Los_Angeles", "2026-07-01T02:00:00Z", "2026-06-30"],
+  ])("bounds retention dates with workspace zone %s at %s", async (zone, now, maximum) => {
+    retainedClaim();
+    records.workspaces = [{ id: "workspace", home_country_code: "US", time_zone: zone }];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(now));
+      await showFund();
+      fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+      expect(screen.getByLabelText("Payment date")).toHaveAttribute("max", maximum);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("protects an unsent payment when another tab has a pending withdrawal", async () => {
+    retainedClaim();
+    records.measure_retention_payments = [{ id: "p", claim_id: "claim-1", day: "2025-10-18", amount: "40", withdrawn: false }];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: "withdrawal" }) }));
+    await showFund();
+    fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+    fireEvent.change(screen.getByLabelText("Payment date"), { target: { value: "2025-10-19" } });
+    const amount = screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" });
+    fireEvent.change(amount, { target: { value: "$35.00" } });
+    const key = "measure-retention:operator:fund:claim-1";
+    const pending = JSON.stringify({ requestId: crypto.randomUUID(), expectedCount: 1, expectedUpdatedAt: records.measure_claims[0].updated_at,
+      corrects: "p", withdrawn: true, reason: "Duplicate" });
+    localStorage.setItem(key, pending);
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
+      fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" }));
+      const retry = await screen.findByRole("button", { name: "Retry" });
+      fireEvent.click(retry);
+      expect(fetch).not.toHaveBeenCalled();
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).toHaveTextContent("Withdraw $40.00 paid on 2025-10-18");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Keep entry" }));
+      expect(amount).toHaveValue("$35.00");
+      expect(localStorage.getItem(key)).toBe(pending);
+      fireEvent.click(retry);
+      fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard and retry" }));
+      expect(await screen.findByText("Payment withdrawn.")).toBeInTheDocument();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(fetch).mock.calls[0][1]?.body).toBe(pending);
+      expect(localStorage.getItem(key)).toBeNull();
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
+  it("does not offer a blind retry when a correction target is missing from this tab", async () => {
+    retainedClaim();
+    const key = "measure-retention:operator:fund:claim-1";
+    const correction = { requestId: crypto.randomUUID(), expectedCount: 1, expectedUpdatedAt: records.measure_claims[0].updated_at,
+      corrects: "missing", day: "2025-10-19", amount: "25", reason: "Adjustment" };
+    localStorage.setItem(key, JSON.stringify(correction));
+    try {
+      await showFund();
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+      expect(document.body).toHaveTextContent("Refresh before retrying");
+      fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" }));
+      expect(screen.getByRole("button", { name: "Record retention payment" })).toBeEnabled();
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
   it("keeps typed amounts and retries an uncertain save with the same request", async () => {
     retainedClaim();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce(

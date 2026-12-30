@@ -14,7 +14,7 @@ import { retentionBalance, type PaymentHistory } from "@/lib/measures/retention"
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { readTypedDecimal } from "@/lib/money/typed-amount";
-import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { EARLIEST_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import type { ClaimDecisionClaim } from "./claim-decision-controls";
 import { MeasureField } from "./measure-form-shell";
@@ -55,6 +55,7 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
   const [edit, setEdit] = useState<Edit | null>(null);
   const [reference, setReference] = useState("");
   const [retry, setRetry] = useState<Command | null>(null);
+  const [entryId, setEntryId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [refreshing, startRefresh] = useTransition();
@@ -62,8 +63,10 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
   const form = useRef<HTMLFormElement>(null);
   const opener = useRef<string | null>(null);
   const region = useFocusNotice();
-  const { today, refreshToday } = useReimbursementCalendarDay(calendar ?? null, !!edit);
-  useLeaveWarning(!!edit && !retry);
+  const paymentCalendar = calendar?.source === "utc_fallback" ? { ...calendar, timeZone: EARLIEST_TIME_ZONE } : calendar;
+  const { today, refreshToday } = useReimbursementCalendarDay(paymentCalendar ?? null, !!edit);
+  const separateEntry = !!edit && !!retry && retry.requestId !== entryId;
+  useLeaveWarning(!!edit && (!retry || separateEntry));
 
   useEffect(() => {
     if (!writable) return;
@@ -94,12 +97,37 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
   const sameReference = references.get(reference.trim());
   const original = edit?.original;
   const { save: saveLabel } = actionFor({ corrects: original?.id, withdrawn: edit?.withdraw });
-  const describe = (entry: Command) => entry.withdrawn ? "Withdraw retention payment" :
-    `${entry.corrects ? "Correct" : "Record"} ${money(entry.amount ?? "")} on ${entry.day}`;
+  const describe = (entry: Command) => {
+    const next = entry.withdrawn ? "" : `${money(entry.amount ?? "")} on ${entry.day}`;
+    if (!entry.corrects) return `Record ${next}`;
+    const target = payments.find(p => p.id === entry.corrects);
+    if (!target) return null;
+    const previous = `${money(target.amount)} paid on ${target.day}`;
+    return entry.withdrawn ? `Withdraw ${previous}` : `Correct ${previous} to ${next}`;
+  };
+  const retryLabel = retry && describe(retry);
+
+  function dismissRetry() {
+    if (retry) setRetry(dropKeptSave(key, retry));
+    region.focus();
+  }
+
+  async function retrySave() {
+    if (!retry || !retryLabel) return;
+    // Refreshing the history replaces this editor. Never lose a separate entry without consent.
+    if (separateEntry && !await confirm({
+      headline: "Discard the unsent entry?",
+      prompt: `${retryLabel} for ${claim.recipientName}?`,
+      consequence: "Only the earlier save will be sent. If it succeeds, your unsent entry will be lost.",
+      confirmLabel: "Discard and retry", cancelLabel: "Keep entry",
+    })) return;
+    await send(retry);
+  }
 
   async function send(command: Command) {
     if (sending.current) return;
     sending.current = true;
+    if (!retry) setEntryId(command.requestId);
     setBusy(true);
     setNotice("");
     refusal.clear();
@@ -148,9 +176,7 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
     };
     if (await confirm({
       headline: saveLabel,
-      prompt: edit?.withdraw && original
-        ? `Withdraw ${money(original.amount)} paid on ${original.day} for ${claim.recipientName}?`
-        : `${describe(command)} for ${claim.recipientName}?`,
+      prompt: `${describe(command)} for ${claim.recipientName}?`,
       consequence: "The payment history will keep this entry.",
       confirmLabel: saveLabel, cancelLabel: "Keep editing", tone: "caution",
     })) await send(command);
@@ -174,8 +200,13 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
       </div>}
     </div>)}
     {controls && !!balance.held && <Button size="sm" id={key + "-record"} onClick={event => open({}, event.currentTarget.id)}>Record retention payment</Button>}
-    {writable && retry && <RetrySave what={describe(retry)} busy={busy} onRetry={() => void send(retry)}
-      onDismiss={() => { setRetry(dropKeptSave(key, retry)); region.focus(); }} />}
+    {writable && separateEntry && <p role="status">Your entry was not sent. Another save is pending.</p>}
+    {writable && retry && (retryLabel
+      ? <RetrySave what={retryLabel} busy={busy} onRetry={() => void retrySave()} onDismiss={dismissRetry} />
+      : <div role="alert">
+          <p>The payment to change is missing from this history. Refresh before retrying.</p>
+          <Button variant="outline" onClick={dismissRetry}>I checked, dismiss it</Button>
+        </div>)}
     {writable && edit && <form ref={form} onSubmit={event => { event.preventDefault(); void submit(event.currentTarget); }}>
       <fieldset className="grid min-w-0 gap-3 md:grid-cols-2" disabled={busy || !!retry}>
         {original && <legend>{edit.withdraw ? "Withdraw" : "Correct"} {money(original.amount)} paid on {original.day}</legend>}
