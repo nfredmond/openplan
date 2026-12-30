@@ -278,7 +278,7 @@ export default async function GrantsPage({
       .order("updated_at", { ascending: false }),
     supabase
       .from("billing_invoice_records")
-      .select(`id, project_id, funding_award_id, invoice_number, status, updated_at, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, over_ceiling_note, ${REQUEST_RECEIPT_COLUMNS}`, {count:"exact"})
+      .select(`id, project_id, funding_award_id, invoice_number, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, over_ceiling_note, updated_at, ${REQUEST_RECEIPT_COLUMNS}`, {count:"exact"})
       .eq("workspace_id", membership.workspace_id)
       .order("due_date", { ascending: true }),
     readEveryPageAsResult<ProjectFundingProfileRow>(
