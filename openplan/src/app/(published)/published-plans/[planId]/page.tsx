@@ -6,6 +6,7 @@ import { loadPublishedLandUsePlanPacket } from "@/lib/land-use-plans/public";
 import { describeDescriptorCustody } from "@/lib/land-use-plans/descriptor-snapshot";
 import { PublicDesignationMap } from "@/components/land-use-plans/public-designation-map";
 import { describePlanSourceReview } from "@/lib/land-use-plans/source-review";
+import { PlanContentBranches } from "@/components/land-use-plans/plan-content-branches";
 import { LandUsePlanPublicContext } from "@/components/land-use-plans/land-use-plan-public-context";
 import { isUuid } from "@/lib/uuid";
 
@@ -14,22 +15,11 @@ export const metadata = {
   description: "A frozen, adopted land use plan.",
 };
 
-type FrozenNode = { id?: string; parent_node_id?: string | null; node_kind?: string; requirement_key?: string | null; title?: string; body?: string | null };
 type FrozenAction = { id?: string; title?: string; description?: string | null; responsible_party?: string | null; due_on?: string | null; status?: string };
 type FrozenDesignation = { id?: string; designation_set_label?: string; map_note?: string; layer_version_id?: string; layer_version_evidence?: { bbox?: unknown; feature_hash?: string } | null };
 
 function records(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object") : [];
-}
-
-function ContentBranch({ node, nodes, depth = 0, ancestors = new Set<string>() }: { node: FrozenNode; nodes: FrozenNode[]; depth?: number; ancestors?: Set<string> }) {
-  const id = node.id ?? "";
-  if (depth > 8 || (id && ancestors.has(id))) return null;
-  const nextAncestors = new Set(ancestors);
-  if (id) nextAncestors.add(id);
-  const children = id ? nodes.filter((candidate) => candidate.parent_node_id === id) : [];
-  const Heading = (["h3", "h4", "h5", "h6"] as const)[Math.min(depth, 3)];
-  return <article className={depth ? "ml-4 mt-5 border-l pl-4" : ""}><Heading className={depth === 0 ? "min-w-0 break-words [overflow-wrap:anywhere] text-2xl font-semibold" : "min-w-0 break-words [overflow-wrap:anywhere] text-xl font-semibold"}>{node.title ?? "Untitled plan content"}</Heading>{node.body ? <p className="mt-3 whitespace-pre-wrap text-reading leading-relaxed">{node.body}</p> : null}{children.map((child, index) => <ContentBranch key={child.id ?? index} node={child} nodes={nodes} depth={depth + 1} ancestors={nextAncestors}/>)}</article>;
 }
 
 export default async function PublishedLandUsePlanPage({ params }: { params: Promise<{ planId: string }> }) {
@@ -42,15 +32,9 @@ export default async function PublishedLandUsePlanPage({ params }: { params: Pro
   }
 
   const { packet } = result;
-  const nodes = records(packet.content.nodes) as FrozenNode[];
   const actions = records(packet.content.implementationActions) as FrozenAction[];
   const designations = records(packet.content.designations) as FrozenDesignation[];
   const version = packet.content.version && typeof packet.content.version === "object" ? packet.content.version as Record<string, unknown> : {};
-  const applicableKeys = Array.isArray(version.applicableRequirementKeys)
-    ? new Set(version.applicableRequirementKeys.filter((key): key is string => typeof key === "string"))
-    : null;
-  // Root policies and goals are authored content even when they have no checklist section.
-  const roots = nodes.filter((node) => !node.parent_node_id && (node.node_kind !== "section" || (applicableKeys ? Boolean(node.requirement_key && applicableKeys.has(node.requirement_key)) : Boolean(node.body))));
 
   return (
     <main className="mx-auto max-w-3xl px-5 py-12 print:max-w-none">
@@ -72,7 +56,7 @@ export default async function PublishedLandUsePlanPage({ params }: { params: Pro
 
       <section className="mt-8 space-y-8">
         <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-3xl font-semibold">Plan content</h2>
-        {roots.map((node, index) => <ContentBranch key={node.id ?? index} node={node} nodes={nodes}/>)}
+        <PlanContentBranches nodes={records(packet.content.nodes)} applicableRequirementKeys={version.applicableRequirementKeys} />
       </section>
 
       <section className="mt-10 border-t pt-8"><h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-3xl font-semibold">Mapped designations</h2>{designations.map((designation, index) => <div key={designation.id ?? index} className="mt-4 rounded-lg border p-4"><h3 className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold">{designation.designation_set_label ?? "Designation layer"}</h3><p className="mt-1 break-all text-sm text-muted-foreground">Frozen GIS feature hash {designation.layer_version_evidence?.feature_hash ?? "unavailable"}</p>{designation.id ? <PublicDesignationMap endpoint={`/api/public/land-use-plans/${planId}/map/${designation.id}`} bbox={designation.layer_version_evidence?.bbox} label={designation.designation_set_label ?? "Mapped designations"}/> : null}{designation.map_note ? <p className="mt-2">{designation.map_note}</p> : null}</div>)}</section>
