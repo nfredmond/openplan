@@ -1101,6 +1101,167 @@ describe("a survey kept and sent as the resident gave it", () => {
       return view;
     };
 
+    /** Keep the first form mounted but off screen while a second form uses the same storage and site. */
+    const newerSiteAnswer = async () => {
+      const server = site();
+      const first = await saveTrees();
+      await server.arrive();
+      first.container.remove();
+      const second = await open();
+      await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
+      type("Buses");
+      press("Save and finish later");
+      await server.arrive();
+      expect(server.drafts[token][0].answer).toEqual({ text: "Buses" });
+      type("");
+      await waitFor(() => expect(localCopy()).toMatchObject({ answers: {}, siteDraft: portalSourceFingerprint(token) }));
+      second.unmount();
+      document.body.append(first.container);
+      expect(wishBox()).toHaveValue("Trees");
+      return { ...server, first };
+    };
+
+    it("keeps the newer site answer when a stale tab clears Trees after closure", async () => {
+      const { send, to } = await newerSiteAnswer();
+      send.mockResolvedValueOnce(reply({ error: "Closed" }, 403));
+      press("Submit survey");
+      expect(await screen.findByText("Survey closed")).toBeVisible();
+      expect(screen.getByText("Trees")).toBeVisible();
+      press("Clear the saved copy");
+      expect(send.mock.calls.filter(([, init]) => init.method === "DELETE")).toHaveLength(0);
+      expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+      expect(screen.queryByText(EN.messages.messages["survey.draftDiscarded"])).toBeNull();
+      fireEvent.click(await screen.findByRole("button", { name: openSaved }));
+      expect(await screen.findByText("Buses")).toBeVisible();
+      expect(to("/resume")).toHaveLength(1);
+    });
+
+    it.each(["Save and finish later", "Discard saved answers", "Submit survey"])(
+      "protects the newer site answer from a stale tab using %s", async (action) => {
+        const { send, arrive, first, to } = await newerSiteAnswer();
+        const erased = localStorage.getItem(LOCAL_KEY);
+        if (action === "Save and finish later") type("Benches");
+        send.mockClear();
+        press(action);
+        if (action === "Submit survey") {
+          await arrive();
+          expect(sent(to("/submit")[0])).not.toHaveProperty("resumeToken");
+          press("Clear the saved copy · Submit another response");
+        } else {
+          expect(send).not.toHaveBeenCalled();
+        }
+        expect(localStorage.getItem(LOCAL_KEY)).toBe(erased);
+        expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+        first.unmount();
+        await open();
+        fireEvent.click(await screen.findByRole("button", { name: openSaved }));
+        await waitFor(() => expect(wishBox()).toHaveValue("Buses"));
+      }
+    );
+
+    it.each(["Save and finish later", "Discard saved answers"])(
+      "refuses %s if only the held credential changed or disappeared", async (action) => {
+        const { arrive, send } = site();
+        const view = await saveTrees();
+        await arrive();
+        const original = localStorage.getItem(LOCAL_KEY);
+        send.mockClear();
+        localStorage.removeItem(TOKEN_KEY);
+        press(action);
+        expect(send).not.toHaveBeenCalled();
+        expect(localStorage.getItem(LOCAL_KEY)).toBe(original);
+        view.unmount();
+        localStorage.setItem(TOKEN_KEY, token);
+        await open();
+        await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
+        localStorage.setItem(TOKEN_KEY, OTHER_TOKEN);
+        press(action);
+        expect(send).not.toHaveBeenCalled();
+        expect(localStorage.getItem(TOKEN_KEY)).toBe(OTHER_TOKEN);
+      }
+    );
+
+    it("keeps a stored key through a blocked check and allows a safe discard retry", async () => {
+      const { arrive, send, drafts } = site();
+      await saveTrees();
+      await arrive();
+      send.mockClear();
+      const blocked = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("Storage disabled"); });
+      press("Discard saved answers");
+      expect(send).not.toHaveBeenCalled();
+      expect(await screen.findByText(EN.messages.messages["survey.draftDiscardFailed"])).toBeVisible();
+      blocked.mockRestore();
+      expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+      press("Discard saved answers");
+      expect(await screen.findByText(EN.messages.messages["survey.draftDiscarded"])).toBeVisible();
+      expect(drafts).toEqual({});
+    });
+
+    it("rechecks ownership when an unread draft opens during a save", async () => {
+      const { send, to } = site();
+      localStorage.setItem(TOKEN_KEY, token);
+      send.mockRejectedValueOnce(new Error("Offline"));
+      await open();
+      await screen.findByText(EN.messages.messages["survey.draftCheckFailed"]);
+      type("Trees");
+      send.mockImplementationOnce(async () => {
+        otherTabTypes();
+        return reply({ answers: [] });
+      });
+      press("Save and finish later");
+      await screen.findByText(EN.messages.messages["survey.draftSaveFailed"]);
+      expect(to("/resume")).toHaveLength(2);
+      expect(to("/draft")).toHaveLength(0);
+      expect(localCopy().answers).toEqual(buses);
+    });
+
+    it.each([true, false])("retries an expired key only for the same browser copy (changed %s)", async (changed) => {
+      const { arrive, send, to } = site();
+      await saveTrees();
+      await arrive();
+      send.mockClear();
+      send.mockImplementationOnce(async () => {
+        if (changed) otherTabTypes();
+        return reply({ code: "DRAFT_NOT_FOUND" }, 404);
+      });
+      press("Save and finish later");
+      if (changed) {
+        await screen.findByText(EN.messages.messages["survey.draftSaveFailed"]);
+        expect(to("/draft")).toHaveLength(1);
+        expect(localCopy().answers).toEqual(buses);
+        expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+      } else {
+        await arrive();
+        expect(sent(to("/draft")[1])).not.toHaveProperty("resumeToken");
+        expect(await screen.findByText(/You can come back/)).toBeVisible();
+      }
+    });
+
+    it("can update and discard the draft held only in memory when storage is blocked", async () => {
+      const { arrive, drafts, to } = site();
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("Storage disabled"); });
+      await saveTrees();
+      await arrive();
+      type("Buses");
+      press("Save and finish later");
+      await arrive();
+      expect(sent(to("/draft")[1]).resumeToken).toBe(token);
+      expect(drafts[token][0].answer).toEqual({ text: "Buses" });
+      press("Discard saved answers");
+      expect(await screen.findByText(EN.messages.messages["survey.draftDiscarded"])).toBeVisible();
+      expect(drafts).toEqual({});
+    });
+
+    it("does not clean up a new draft whose key another tab now holds", async () => {
+      const { arrive, send, drafts } = site();
+      (await saveTrees()).unmount();
+      localStorage.setItem(LOCAL_KEY, JSON.stringify({ version: 1, answers: buses, submittedBy: "", receiptId: "received" }));
+      localStorage.setItem(TOKEN_KEY, token);
+      await arrive();
+      expect(send.mock.calls.filter(([, init]) => init.method === "DELETE")).toHaveLength(0);
+      expect(drafts[token]).toHaveLength(1);
+    });
+
     it("deletes a newly created draft when a receipt arrived first in another tab", async () => {
       const { arrive, drafts } = site();
       (await saveTrees()).unmount();
