@@ -1339,7 +1339,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     await renderReport("evidence");
     expect(screen.getByText("Packet sections").parentElement).toHaveTextContent("Section count unavailable");
     expect(screen.queryByText("0/0 enabled")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Generated files" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Generated files" })).toHaveAttribute("id", "artifact-files");
     expect(document.body).not.toHaveTextContent("private section diagnostic");
   });
 

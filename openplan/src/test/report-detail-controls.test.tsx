@@ -111,6 +111,7 @@ describe("ReportDetailControls", () => {
     expect(screen.getByRole("heading", { name: "Report details" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Generate|Regenerate/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Packet format")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View files and deliveries" })).toBeNull();
     expect(screen.queryByText("SYNTHETIC funding panel")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Reviewed consultation" } });
     fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Updated filing note" } });
@@ -130,6 +131,7 @@ describe("ReportDetailControls", () => {
   it("names the generated status in one plain word", () => {
     render(<ReportDetailControls report={{ ...generatedReport, status: "generated" }} />);
     expect(screen.getByLabelText("Status")).toHaveDisplayValue("Generated");
+    expect(screen.getByRole("link", { name: "View files and deliveries" })).toHaveAttribute("href", "#artifact-files");
     expect(document.body.textContent).not.toMatch(/artifact|metadata edits|generated state/i);
   });
 
@@ -161,6 +163,7 @@ describe("ReportDetailControls", () => {
     );
     expect(screen.getByRole("radio", { name: /Do not include aerial imagery/i })).toBeChecked();
     expect(screen.getByText("Aerial image")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View files and deliveries" })).toBeNull();
     expect(screen.queryByText(/SHA-256|Held/)).toBeNull();
     expect(screen.getByRole("radio", { name: /River crossing flight/i })).not.toBeChecked();
     expect(fetchMock).not.toHaveBeenCalled();

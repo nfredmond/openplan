@@ -74,6 +74,7 @@ describe("FundingAwardCloseoutPanel", () => {
     expect(screen.getByLabelText("Close-out note (required)")).toBeDisabled();
     const check = await screen.findByRole("checkbox", { name: /reviewed/i });
     const amounts = normalizedTextOf(screen.getByRole("alert"));
+    expect(amounts).toContain("Review the latest deposits before closing.");
     expect(amounts).toContain("$850.01 paid");
     expect(amounts).toContain("$1,000.00");
     expect(amounts).toContain("$149.99");
@@ -87,6 +88,7 @@ describe("FundingAwardCloseoutPanel", () => {
     fireEvent.click(check);
     fireEvent.click(confirm);
     expect(await screen.findByText(/\$149\.98/)).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("The close-out amounts changed.");
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
       basis: review.basis, notes: "Release $149.99.", closeoutReview: review,
     });
@@ -111,6 +113,7 @@ describe("FundingAwardCloseoutPanel", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderPanel({ awards: [receiptAward] });
     openConfirmStep();
+    expect(screen.getByText(/Keep the award open while the funder holds back/)).toHaveTextContent("paid request. Record released retention");
     const confirm = screen.getByRole("button", { name: "Confirm close-out" });
     fireEvent.click(confirm);
     const check = await screen.findByRole("checkbox");

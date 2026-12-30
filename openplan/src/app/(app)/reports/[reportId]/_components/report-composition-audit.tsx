@@ -174,7 +174,7 @@ export function ReportCompositionAudit({
             <p className="text-label font-semibold text-muted-foreground">
               History
             </p>
-            <h2 className="text-xl font-semibold tracking-tight">
+            <h2 id="artifact-files" tabIndex={-1} className="scroll-mt-24 text-xl font-semibold tracking-tight">
               Generated files
             </h2>
           </div>

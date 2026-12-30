@@ -282,6 +282,7 @@ describe("RtpReportDetail", () => {
     expect(screen.queryByText("No packet")).not.toBeInTheDocument();
     expect(screen.getAllByText(/Packet generated/i).length).toBeGreaterThan(0);
     expect(screen.getByText("Latest")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Generation history" })).toHaveAttribute("id", "artifact-files");
     expect(document.body.textContent).not.toMatch(/artifact-1|project_pipeline/);
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-1/download");
     expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-old/download");

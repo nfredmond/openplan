@@ -550,7 +550,7 @@ export function RtpReportDetail({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Generation history</h2>
+                <h2 id="artifact-files" tabIndex={-1} className="module-section-title scroll-mt-24">Generation history</h2>
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
                 <FileOutput className="h-5 w-5" />

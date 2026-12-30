@@ -301,7 +301,8 @@ function FundingAwardCloseoutRow({
   // Paid in full, or finished under the ceiling with the rest released
   // (closure basis reconciled_with_balance, 20261117000000). Asked, not guessed.
   const [closeBasis, setCloseBasis] = useState<CloseoutReview["basis"]>("earned_coverage");
-  const [review, setReview] = useState<CloseoutReview | null>(null);
+  const [depositReview, setReview] = useState<{ amounts: CloseoutReview; changed: boolean } | null>(null);
+  const review = depositReview?.amounts;
   const [confirmed, setConfirmed] = useState(false);
   const [outcome, setOutcome] = useState<CloseoutOutcome | null>(null);
   const [isReopening, setIsReopening] = useState(false);
@@ -378,7 +379,10 @@ function FundingAwardCloseoutRow({
         if (parsed.success && !award.currentRevisionId && parsed.data.awardId === award.id &&
             parsed.data.basis === closeBasis && moneyCents(parsed.data.ceiling) > BigInt(0) &&
             (moneyCents(parsed.data.paid) < moneyCents(parsed.data.ceiling)) === (closeBasis === "reconciled_with_balance")) {
-          setReview(parsed.data);
+          setReview({
+            amounts: parsed.data,
+            changed: !!review && (review.paid !== parsed.data.paid || review.ceiling !== parsed.data.ceiling),
+          });
         } else {
           setReview(null);
           setIsConfirming(false);
@@ -671,7 +675,7 @@ function FundingAwardCloseoutRow({
             </li>
             <li>
               Keep the award open while the funder holds back part of a paid request.
-              {!award.currentRevisionId && "Record released retention on the original request."}
+              {!award.currentRevisionId && " Record released retention on the original request."}
             </li>
           </ul>
 
@@ -727,7 +731,9 @@ function FundingAwardCloseoutRow({
           {review ? (
             <div className="mt-3 space-y-2 rounded-md border border-border px-3 py-2 text-sm">
               <div role="alert" className="[overflow-wrap:anywhere]">
-                <p className="font-semibold">Review the latest deposits before closing.</p>
+                <p className="font-semibold">{depositReview.changed
+                  ? "The close-out amounts changed. Review them again before closing."
+                  : "Review the latest deposits before closing."}</p>
                 <p>{formatCurrency(review.paid)} paid against a {formatCurrency(review.ceiling)} award.</p>
                 <p>{review.basis === "reconciled_with_balance"
                   ? `Closing will release ${formatCurrency(moneyFromCents(moneyCents(review.ceiling) - moneyCents(review.paid)))} of the award.`
