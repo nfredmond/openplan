@@ -50,7 +50,7 @@
  *     table row both pass. Keeping quotes short is what limits this, and the
  *     quote is on the card the reviewer reads.
  *   - Unit-class blind. `4.5%` matches a bare `4.5` in the quote.
- *   - Signs are not captured; the write routes refuse negatives separately.
+ *   - Only performance measures check an explicit minus sign.
  *   - Spelled-out numbers ("nine million") are invisible, so a candidate whose
  *     figure the plan writes in words is discarded rather than accepted. That
  *     is the safe direction.
@@ -60,6 +60,7 @@
  *     marked so the surface can say so.
  */
 
+import { measureInput } from "../performance-results";
 import { readTypedNumber } from "@/lib/money/typed-amount";
 import { numericCoresIn } from "@/lib/planner-pack/grounding";
 
@@ -181,6 +182,20 @@ type FieldOutcome =
   | { ok: true; value: unknown }
   | { ok: false; reason: RtpExtractionDiscardReason };
 
+/** Measures can be negative. Keep signed figures apart while using the
+ * common magnitude rules for both, including figures written in millions. */
+function quotedMeasure(quote: string, value: string) {
+  const negative: string[] = [];
+  const positive = quote.replace(/(?<!\d)\.(?=\d)/g, "0.")
+    .replace(/[-−]\s*\$?\d[\d,.]*(?:\s*[a-zA-Z%]+)?/g, (token) => {
+      negative.push(token);
+      return " ";
+    });
+  return value.startsWith("-")
+    ? numericCoresIn(negative.join(" ")).has(value.slice(1))
+    : numericCoresIn(positive).has(value);
+}
+
 function verifyField(
   spec: RtpExtractionFieldSpec,
   rawValue: unknown,
@@ -190,6 +205,14 @@ function verifyField(
 ): FieldOutcome {
   if (typeof rawValue === "string" && IDENTIFIER_PATTERN.test(rawValue)) {
     return { ok: false, reason: "identifier_in_payload" };
+  }
+
+  if (spec.measureValue) {
+    const value = measureInput(typeof rawValue === "string" ? rawValue.trim().replace(/^\$/, "") : rawValue);
+    if (value === null) return { ok: false, reason: "value_out_of_range" };
+    return quotedMeasure(quote, value)
+      ? { ok: true, value }
+      : { ok: false, reason: "figure_not_in_quote" };
   }
 
   if (spec.kind === "numeric") {

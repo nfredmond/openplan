@@ -287,7 +287,17 @@ export function readPerformanceResults<Mode extends "editor" | "document" | "pub
       if (from || page?.data != null || !resultsNotInstalled(page?.error)) onlyMissing = false;
       return page?.error || Array.isArray(page?.data) ? page : { error: { message: failure }, data: null };
     }, failure, { exactCount: true }
-  ).then((read) => !onlyMissing && resultsNotInstalled(read.error)
-    ? { data: null, error: { message: failure } } : read
-  ).catch(() => ({ data: null, error: { message: failure } }));
+  ).then((read) => {
+    const incomplete = { data: null, error: { message: failure } };
+    if (!onlyMissing && resultsNotInstalled(read.error)) return incomplete;
+    // Reordering measures between pages can repeat a result without changing
+    // the total. A carried result may legitimately appear in another plan.
+    const seen = new Set<string>();
+    for (const row of read.data ?? []) {
+      const key = row.rtp_cycle_id + ":" + row.id;
+      if (seen.has(key)) return incomplete;
+      seen.add(key);
+    }
+    return read;
+  }).catch(() => ({ data: null, error: { message: failure } }));
 }

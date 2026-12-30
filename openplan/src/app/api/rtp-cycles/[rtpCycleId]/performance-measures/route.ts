@@ -20,7 +20,7 @@ import {
   isOnlyExtractionProvenance,
   resolveExtractionCandidate,
 } from "@/lib/rtp/extraction/acceptance";
-import { measureDecimal } from "@/lib/rtp/performance-results";
+import { measureInput } from "@/lib/rtp/performance-results";
 import { TARGET_BEFORE_BASELINE_MESSAGE, targetBeforeBaseline } from "@/lib/rtp/performance-measure-years";
 
 /**
@@ -144,10 +144,8 @@ function nullableTextField(maxLength: number) {
 const measureValueField = (label: string) =>
   z.union([z.string().trim(), z.number(), z.null()]).transform((value, ctx) => {
     if (value === null || value === "") return null;
-    // Keep older numeric clients where adjacent four-place values are distinct.
-    // At 2^39 the spacing of JSON numbers parsed as doubles exceeds 0.0001.
-    const decimal = measureDecimal(value);
-    if (decimal === null || (typeof value === "number" && Math.abs(value) >= 2 ** 39)) {
+    const decimal = measureInput(value);
+    if (decimal === null) {
       ctx.addIssue({ code: "custom", message: label + " needs decimal text with up to 14 whole digits and four decimal places." });
       return z.NEVER;
     }

@@ -280,6 +280,15 @@ describe("a figure a person typed", () => {
 });
 
 describe("a figure the agency changed after copying it", () => {
+  it("discloses a change of one ten-thousandth in a large transcribed target", async () => {
+    (tableData.rtp_performance_measures as Array<Record<string, unknown>>)[0].target_value = "90000000000000.0001";
+    const candidate = (tableData.rtp_extraction_candidates as Array<Record<string, unknown>>)[0];
+    candidate.proposed_json = { targetValue: "90000000000000" };
+    candidate.source_quote = "The target is 90000000000000.";
+    await renderPage();
+    expect(screen.queryByText(/Copied from .*and revised since/)).toBeTruthy();
+  });
+
   it("says it was revised rather than citing a page that no longer matches", async () => {
     // The plan now records a baseline of 51; the document says 48.
     (tableData.rtp_performance_measures as Array<Record<string, unknown>>)[0].baseline_value = "51";

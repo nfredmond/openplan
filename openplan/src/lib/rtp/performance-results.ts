@@ -63,6 +63,12 @@ export function measureDecimal(value: number | string | null | undefined): strin
   return digits ? whole + "." + digits : whole === "-0" ? "0" : whole;
 }
 
+/** Older clients send numbers. At 2^39 their spacing exceeds one ten-thousandth. */
+export function measureInput(value: unknown): string | null {
+  if (typeof value === "string") return measureDecimal(value);
+  return typeof value === "number" && Math.abs(value) < 2 ** 39 ? measureDecimal(value) : null;
+}
+
 /** Compute the change in ten-thousandths, including across zero. */
 export function measureChange(baseline: string, target: string) {
   function scaled(text: string) {

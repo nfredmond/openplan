@@ -230,6 +230,34 @@ describe("a hallucinated figure produces zero rows", () => {
     expect(discarded[0]).toMatchObject({ reason: "figure_not_in_quote", field: "baselineValue" });
   });
 
+  it("checks the sign and decimal point of a measurement against its quote", () => {
+    const quote = "Mileage change −.0001 in 2025. Target 4.2 million.";
+    const check = (baselineValue: string) => verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+      candidates: [candidate({ quote, fields: { label: "Mileage", baselineValue, targetValue: "4200000" } })],
+    });
+    expect.soft(check("-0.0001").accepted[0]?.proposedJson.baselineValue).toBe("-0.0001");
+    for (const value of ["0.0001", "1", "-4200000"]) {
+      expect.soft(check(value).discarded[0]).toMatchObject({ field: "baselineValue", reason: "figure_not_in_quote" });
+    }
+  });
+
+  it("keeps adjacent four-place figures distinct and requires large measurements as text", () => {
+    const quote = "Mileage baseline 90,000,000,000,000.0000 target 90,000,000,000,000.0001";
+    const check = (targetValue: string | number) => verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+      candidates: [candidate({ quote, fields: { label: "Mileage", baselineValue: "90000000000000.0000", targetValue } })],
+    });
+    expect.soft(check("90,000,000,000,000.0001").accepted[0]?.proposedJson).toEqual({
+      label: "Mileage", baselineValue: "90000000000000", targetValue: "90000000000000.0001",
+    });
+    expect.soft(check("90000000000000.0002").discarded[0]).toMatchObject({ reason: "figure_not_in_quote", field: "targetValue" });
+    expect.soft(check(90000000000000).accepted).toEqual([]);
+    expect(check("90000000000000.00001").accepted).toEqual([]);
+  });
+
   it("accepts that same small integer when the quote does contain it", () => {
     // The negative control for the test above: without this, a verifier that
     // rejected every baseline would pass the previous assertion too.
@@ -248,7 +276,7 @@ describe("a hallucinated figure produces zero rows", () => {
     });
 
     expect(accepted).toHaveLength(1);
-    expect(accepted[0].proposedJson).toMatchObject({ baselineValue: 3, baselineYear: 2022 });
+    expect(accepted[0].proposedJson).toMatchObject({ baselineValue: "3", baselineYear: 2022 });
   });
 });
 

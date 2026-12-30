@@ -52,7 +52,7 @@ import { notFound } from "next/navigation";
 import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
-import { looksLikePendingSchema, readPendingSchemaMissingColumn } from "@/lib/supabase/pending-schema";
+import { readPendingSchemaMissingColumn } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
@@ -538,9 +538,12 @@ export default async function PublicRtpDocumentPage({
   // A RETRY, NOT A SWALLOW. The narrower read runs only when the failure is a
   // migration this deployment has not applied; every other failure keeps the
   // ORIGINAL result — error and all — which is what gets checked below.
-  const missing = readPendingSchemaMissingColumn(wideCycleResult.error?.message, "rtp_cycles");
-  const cycleSchemaPending = looksLikePendingSchema(wideCycleResult.error?.message);
-  const cycleResult = cycleSchemaPending
+  const error = wideCycleResult.error;
+  const missing = readPendingSchemaMissingColumn(error?.message, "rtp_cycles");
+  // A cache outage is not evidence that the plan predates frozen targets.
+  const legacyColumn = (error?.code == null || error.code === "42703" || error.code === "PGRST204")
+    && (missing === "performance_snapshot" || missing === "financial_basis_year" || missing === "annual_inflation_rate");
+  const cycleResult = legacyColumn
     ? await supabase
         .from("rtp_cycles")
         .select(missing === "performance_snapshot" ? CYCLE_COLUMNS : CYCLE_COLUMNS_BEFORE_FINANCIAL_ELEMENT)

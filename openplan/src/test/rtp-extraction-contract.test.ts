@@ -88,6 +88,13 @@ describe("the target-kind vocabulary is the database's", () => {
 });
 
 describe("the prompt is blind to the database", () => {
+  it("asks for exact measurement text while leaving years numeric", () => {
+    const { prompt } = buildExtractionPrompt({ targetKind: "performance_measure", passages: PASSAGES });
+    expect(prompt).toMatch(/baselineValue.*\n +.*decimal string/);
+    expect(prompt).toMatch(/targetValue.*\n +.*decimal string/);
+    expect(prompt).toMatch(/baselineYear.*\n +.*JSON number/);
+  });
+
   it("carries the passages, their ids and their pages", () => {
     const { prompt } = buildExtractionPrompt({ targetKind: "financial_line", passages: PASSAGES });
 

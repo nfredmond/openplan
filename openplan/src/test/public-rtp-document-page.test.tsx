@@ -77,7 +77,7 @@ let tableData: Record<string, unknown>;
  * it the fake fails both reads and the fallback path is unreachable — a fake
  * that cannot express the situation cannot test the code written for it.
  */
-let tableErrors: Record<string, { message: string; whenSelectIncludes?: string }>;
+let tableErrors: Record<string, { message: string; code?: string; whenSelectIncludes?: string }>;
 
 type FakeResult = { data: unknown; error: { message: string } | null };
 
@@ -87,7 +87,7 @@ function fakeQuery(tableName: string, columns: string, record: RecordedRead) {
     // A failed read carries no rows. Returning the fixture AND an error would
     // let the page look correct while ignoring the error entirely.
     if (error && (!error.whenSelectIncludes || columns.includes(error.whenSelectIncludes))) {
-      return { data: null, error: { message: error.message } };
+      return { data: null, error };
     }
     // An EXPLICIT null is a successful read that found nothing — the genuine
     // absence, which must stay distinguishable from a failure.
@@ -1521,6 +1521,21 @@ describe("public RTP document page — a failed read is disclosed, never rendere
     expect(screen.queryByText(/could not be read/)).toBeNull();
     expect(screen.queryByText(/could not be assembled/)).toBeNull();
   });
+});
+
+it.each([
+  ["PGRST002", "Could not query the database for the schema cache. Retrying.", false],
+  ["PGRST002", "column rtp_cycles.performance_snapshot does not exist", true],
+  ["42703", "column other.performance_snapshot does not exist", false],
+])("keeps an adopted plan unavailable on %s (%s) even if a narrower read would work", async (code, message, deleted) => {
+  Object.assign(tableData.rtp_cycles as object, { status: "adopted" });
+  if (deleted) tableData.rtp_performance_measures = [];
+  else (tableData.rtp_performance_measures as Array<{ target_value: string }>)[0].target_value = "18";
+  tableErrors.rtp_cycles = { code, message, whenSelectIncludes: "performance_snapshot" };
+  await renderPage();
+  expect(readsOf("rtp_cycles").map((read) => read.columns)).toEqual([expect.stringContaining("performance_snapshot")]);
+  expect(readsOf("rtp_performance_measures")).toHaveLength(0);
+  expect(screen.getByText("Plan unavailable")).toBeVisible();
 });
 
 it("keeps the share gate and fiscal columns when only the adoption snapshot is uninstalled", async () => {

@@ -21,6 +21,15 @@ export type PlanResults = {
 
 type Command = { requestId: string; measureId: string; result: Record<string, string | boolean> };
 
+type Draft = {
+  requestId?: string; row?: ResultEntry; withdraw: boolean; updatedAt: string; planUpdatedAt: string;
+  year: string; value: string; source: string; note: string; reason: string;
+};
+
+function pendingSave(key: string): Command | null {
+  return JSON.parse(localStorage.getItem(key) ?? "null");
+}
+
 export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
   plan: PlanResults; cycleId: string; measure: { id: string; label: string; updatedAt?: string; unit: string | null }; canWrite: boolean;
 }) {
@@ -29,7 +38,7 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   const refusal = useEntryRefusal();
-  const [draft, setDraft] = useState<{ requestId?: string; row?: ResultEntry; withdraw: boolean; updatedAt: string; planUpdatedAt: string } | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<Command | null>(null);
@@ -38,8 +47,8 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
   useEffect(() => {
     if (!writable) return;
     try {
-      const raw = localStorage.getItem(key);
-      if (raw) setPending(JSON.parse(raw));
+      const kept = pendingSave(key);
+      if (kept) setPending(kept);
     } catch { setMessage("Check the saved results before entering this one again."); }
   }, [key, writable]);
   const focus = useInlineFormFocus<HTMLButtonElement>(!!draft);
@@ -53,7 +62,10 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
   function open(row?: ResultEntry, withdraw = false) {
     setMessage("");
     refusal.clear();
-    setDraft({ row, withdraw, updatedAt: measure.updatedAt!, planUpdatedAt: plan.planUpdatedAt });
+    setDraft({
+      row, withdraw, updatedAt: measure.updatedAt!, planUpdatedAt: plan.planUpdatedAt,
+      year: String(row?.yr ?? ""), value: row?.value ?? "", source: row?.source ?? "", note: row?.note ?? "", reason: "",
+    });
   }
 
   async function save(command: Command) {
@@ -66,12 +78,16 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
         setPending(result.outcome === "held" ? result.command : command);
         return;
       }
+      // The save helper clears only this request. Another tab may have
+      // replaced it while the request was in flight.
+      if (result.outcome === "refused" && result.kept) setPending(command);
+      else {
+        try { setPending(pendingSave(key)); } catch { setPending(null); }
+      }
       if (result.outcome === "refused") {
-        setPending(result.kept ? command : null);
         if (pending || !refusal.refuse(result.body)) setMessage(result.body.error ?? "Check the result and try again.");
         return;
       }
-      setPending(null);
       if (pending && draft && command.requestId !== draft.requestId) {
         setMessage(retryLabel(command) + " saved. Your entry below is still unsent.");
       } else {
@@ -86,8 +102,6 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
     event.preventDefault();
     if (!draft || busy || pending) return;
     const { row, withdraw, updatedAt, planUpdatedAt } = draft;
-    const fields = new FormData(event.currentTarget);
-    const field = (name: string) => String(fields.get(name) ?? "").trim();
     if (withdraw && !(await confirm({
       headline: "Withdraw result", prompt: "Withdraw the result for " + row?.yr + "?",
       consequence: "It stays in the history.", confirmLabel: "Withdraw result",
@@ -96,9 +110,18 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
     setDraft({ ...draft, requestId });
     await save({ requestId, measureId: measure.id, result: {
       updatedAt, planUpdatedAt,
-      ...(row ? { corrects: row.id, reason: field("reason") } : {}),
-      ...(withdraw ? { withdrawn: true } : { year: field("year"), value: field("value"), source: field("source"), note: field("note") }),
+      ...(row ? { corrects: row.id, reason: draft.reason.trim() } : {}),
+      ...(withdraw ? { withdrawn: true } : { year: draft.year.trim(), value: draft.value.trim(), source: draft.source.trim(), note: draft.note.trim() }),
     } });
+  }
+
+  function field(name: "year" | "value" | "source" | "note" | "reason") {
+    return {
+      name, value: draft?.[name] ?? "",
+      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        if (draft) setDraft({ ...draft, [name]: event.target.value });
+      },
+    };
   }
 
   const row = draft?.row;
@@ -130,12 +153,12 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
       <fieldset className="grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-2" disabled={busy || !!pending}>
         <legend className="font-semibold">{draft.withdraw ? "Withdraw result" : row ? "Correct result" : "New result"} · {row ? row.plan_title + " · " + row.yr : measure.label}</legend>
         {!draft.withdraw && <>
-          <label>Year<Input name="year" required inputMode="numeric" maxLength={4} defaultValue={row?.yr} /></label>
-          <label>Result {row ? row.unit : measure.unit}<Input name="value" required inputMode="decimal" defaultValue={row?.value} /></label>
-          <label className="col-span-full">Source<Input name="source" required maxLength={500} defaultValue={row?.source} /></label>
-          <label className="col-span-full">Note<Textarea name="note" maxLength={1000} defaultValue={row?.note ?? ""} /></label>
+          <label>Year<Input {...field("year")} required inputMode="numeric" maxLength={4} /></label>
+          <label>Result {row ? row.unit : measure.unit}<Input {...field("value")} required inputMode="decimal" /></label>
+          <label className="col-span-full">Source<Input {...field("source")} required maxLength={500} /></label>
+          <label className="col-span-full">Note<Textarea {...field("note")} maxLength={1000} /></label>
         </>}
-        {row && <label className="col-span-full">Reason<Input name="reason" required maxLength={500} /></label>}
+        {row && <label className="col-span-full">Reason<Input {...field("reason")} required maxLength={500} /></label>}
         <div className="col-span-full flex flex-wrap gap-2">
           <Button type="submit" size="sm">{busy ? "Saving…" : draft.withdraw ? "Withdraw result" : "Save result"}</Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>

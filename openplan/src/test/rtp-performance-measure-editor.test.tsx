@@ -460,7 +460,7 @@ describe("performance results", () => {
   });
 
   it("keeps the unsent draft when retrying a different tab's result", async () => {
-    render(<RtpPerformanceMeasureEditor {...props} />);
+    const { rerender } = render(<RtpPerformanceMeasureEditor {...props} />);
     click("Add result");
     change("Year", "2024"); change(/^Result per year/, "0.0001"); change("Source", "Log"); change("Note", "Keep this");
     const earlier = { measureId: "measure-1", requestId: "other", result: { year: "2023", value: "8", source: "Survey" } };
@@ -472,6 +472,10 @@ describe("performance results", () => {
     fireEvent.click(retry);
     await waitFor(() => expect(REFRESH).toHaveBeenCalled());
     expect(sentBody()).toEqual(earlier);
+    rerender(<RtpPerformanceMeasureEditor {...props} results={{ ...results, rows: null }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.queryByRole("button", { name: "Save result" })).toBeNull();
+    rerender(<RtpPerformanceMeasureEditor {...props} />);
     expect(screen.getByLabelText("Year")).toHaveValue("2024");
     expect(screen.getByLabelText(/^Result per year/)).toHaveValue("0.0001");
     expect(screen.getByLabelText("Source")).toHaveValue("Log");
@@ -480,6 +484,30 @@ describe("performance results", () => {
     await screen.findByText("Result saved.");
     expect(screen.queryByLabelText("Year")).toBeNull();
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).result).toMatchObject({ year: "2024", value: "0.0001", source: "Log", note: "Keep this" });
+  });
+
+  it("offers a newer pending request left by another tab during a retry", async () => {
+    const key = "plan-result:member:" + CYCLE_ID + ":measure-1";
+    const earlier = { measureId: "measure-1", requestId: "first", result: { year: "2023" } };
+    const newer = { ...earlier, requestId: "second", result: { year: "2025" } };
+    localStorage.setItem(key, JSON.stringify(earlier));
+    try {
+      const { rerender } = render(<RtpPerformanceMeasureEditor {...props} />);
+      fetchMock.mockImplementationOnce(async () => {
+        localStorage.setItem(key, JSON.stringify(newer));
+        return { ok: true, json: async () => ({}) };
+      });
+      click("Retry");
+      await waitFor(() => expect(REFRESH).toHaveBeenCalled());
+      expect(sentBody()).toEqual(earlier);
+      expect(screen.queryByRole("alert")).toHaveTextContent("2025");
+      rerender(<RtpPerformanceMeasureEditor {...props} results={{ ...results, rows: null }} />);
+      rerender(<RtpPerformanceMeasureEditor {...props} />);
+      click("Retry");
+      await waitFor(() => expect(REFRESH).toHaveBeenCalledTimes(2));
+      expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(newer);
+      expect(localStorage.getItem(key)).toBeNull();
+    } finally { localStorage.removeItem(key); }
   });
 
   it("keeps four decimal places in the target, direction, edit box and save", async () => {
