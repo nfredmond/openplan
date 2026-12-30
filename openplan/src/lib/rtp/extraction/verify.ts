@@ -232,41 +232,38 @@ function ambiguousSpacing(prefix: string, number: string, trailing: string): boo
   return /^[-−+] $/.test(prefix) || number.includes(" ") || /^\s[kKMB]$/.test(trailing);
 }
 
-// A heading needs a value. Only the value may be in the next cell.
-// An annotation can itself declare the target, but a citation or a
-// separate sentence cannot turn a signed measurement into a year.
-const columnValue = new RegExp("^\\s?(?:target\\b\\s?[:=]?\\s?)?(?:" + sign.source + ")?" + decimal.source, "i");
-const headingAbbreviation = /\b(?:avg|equiv|est|mi|pct|veh|vs)$/i;
+// Read the first field and at most one adjacent value. A competing figure
+// matters regardless of threshold or qualifier. Historical comparisons and
+// citations have their own numbers, even when they mention another target.
+const referenceDate = new RegExp("\\b(?:" + fiscalYear + "|" + fullYear.source + ")\\b", "gi");
+const reference = /\b(?:sources?|prior|previous)\b/i;
+const independentField = /[.!?]\s(?=target\b|actual\b)|(?:[,;|]|(?<!\bvs)\.)\s?(?=baseline\b|compared\b|from\b)/i;
 
-function hasColumnHeading(tail: string): boolean {
-  let depth = 0;
-  let citation = false;
-  for (const { 0: mark, index } of tail.matchAll(/\b(?:sources?|target)\b|[\t\n()[\]:=,;.!?…\d]/gi)) {
-    if (mark === "\t" || mark === "\n") return false;
-    if (mark === "(" || mark === "[") depth++;
-    else if (mark === ")" || mark === "]") {
-      depth = Math.max(0, depth - 1);
-      if (!depth) citation = false;
-    } else if (mark.toLowerCase() === "target") {
-      if (!citation && columnValue.test(tail.slice(index))) return true;
-    } else if (/^source/i.test(mark)) {
-      if (!depth) return false;
-      citation = true;
-    } else if (!depth) {
-      if (mark === "." && headingAbbreviation.test(tail.slice(0, index))) continue;
-      return (mark === ":" || mark === "=") && columnValue.test(tail.slice(index + 1));
-    }
-  }
-  return false;
+function hasColumnValue(tail: string): boolean {
+  const [cell, next = ""] = tail.split(/[\t\n]/, 2);
+  const heading = cell.replace(/\([^()]*\)|\[[^\]]*\]/g, note =>
+    reference.test(note) || /\bbaseline\b/i.test(note) || note.search(referenceDate) >= 0 ? "" : note);
+  const [field] = heading.split(independentField, 1);
+  const [current] = field.split(reference, 1);
+  if (/\d/.test(current.replace(referenceDate, "")) || /[:=<>≤≥].*\d/.test(current)) return true;
+  return current === heading && !reference.test(next) && !/^baseline\b/i.test(next) && /\d/.test(next);
 }
 
-// Consecutive years (including 99 to 00) and labeled periods identify a
-// range independently of how the following unit or column is punctuated.
+// A short end year normally runs forward, allowing a nearer date across
+// a century boundary. "Reporting period" alone also describes a single FY.
+// A joined range and an unlabeled consecutive pair are ambiguous before
+// a separate unit. A change label and a spaced sign, or a unit attached
+// to the digits, can instead support a measurement.
 function possibleFiscalEndpoint(context: string, year: MeasureToken, start: number, number: string): boolean {
   if (!year.value || !/^\d{2}$/.test(number) || !/^\s?$/.test(context.slice(year.end, start))) return false;
-  return Number(number) === (Number(year.value) + 1) % 100 ||
-    /\b(?:fiscal years|period|range)\s?[:=]?\s?FY\s?$/i.test(context.slice(0, year.start)) ||
-    hasColumnHeading(context.slice(start + 1 + number.length));
+  const label = context.slice(0, year.start);
+  if (/\b(?:fiscal years|range)\s?[:=]?\s?FY\s?$/i.test(label)) return true;
+  const difference = Number(number) - Number(year.value) % 100;
+  if (difference <= 0 && difference > -50) return false;
+  const tail = context.slice(start + 1 + number.length);
+  const consecutive = difference === 1 || difference === -99;
+  const possibleRange = year.end === start || (consecutive && !/\bchange\b/i.test(label));
+  return (possibleRange && /^\s/.test(tail)) || hasColumnValue(tail);
 }
 
 /** Parse signs, digit groups and scale factors only within their own cell. */

@@ -547,6 +547,8 @@ describe("a hallucinated figure produces zero rows", () => {
     ["FY2025 −26 Million miles: 7", "-26000000"],
     ["FY1999−00 Million miles: 7", "0"],
     ["FY2025−26 million miles", "-26000000"],
+    ["FY1998−03 Million miles", "-3000000"],
+    ["FY2025−30 Million miles", "-30000000"],
   ])("does not verify a quantity from a plausible fiscal range %s", (range, targetValue) => {
     const quote = "VMT target " + range;
     const checked = verifyExtractionCandidates({
@@ -574,6 +576,10 @@ describe("a hallucinated figure produces zero rows", () => {
     "VMT target FY2025−30 Million vehicle miles (est. 2024): 7",
     "VMT target FY2025−30 Million vehicle miles (Source: MPO): 7",
     "VMT fiscal range: FY2025−30 Million vehicle miles (annual average: 7)",
+    "VMT target for the six-year program FY2025−30 Million vehicle miles, daily average: 7",
+    "VMT target FY2025 −30 Million veh. mi., daily avg.: ≤7",
+    "VMT target FY2025 −30 Million vehicle miles (target: at most 7)",
+    "VMT target FY2025 −30 Million vehicle miles (est. 2024):\t≤7",
   ])("keeps the declared value separate from the fiscal range in %j", (content) => {
     const unit = content.includes("vehicle miles") ? "vehicle miles" : undefined;
     const lastWord = unit ?? "Million";
@@ -613,6 +619,26 @@ describe("a hallucinated figure produces zero rows", () => {
       expect(checked.accepted.map(row => row.proposedJson.targetValue), content).toEqual(["-" + value, "-" + value]);
       expect(checked.discarded.map(row => row.field), content).toEqual(["targetValue", "targetValue"]);
     }
+  });
+
+  it.each([
+    ["for reporting period FY2025 −15%", " from the 2020 baseline.", "-15"],
+    ["FY2025 −15%", " (previous target: 10%).", "-15"],
+    ["FY2025 −30 million vehicle miles", " [FY2020 target: 7]", "-30000000"],
+    ["FY2024 −25 percentage points", " (baseline target: 7)", "-25"],
+    ["FY2025−26%", " (prior-year target: 7%)", "-26"],
+    ["for reporting period FY2025 −30%", ". Actual: 7%", "-30"],
+  ])("preserves the signed change in %s%s", (change, note, value) => {
+    const excerpt = "VMT change target " + change;
+    const content = excerpt + note;
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content }],
+      candidates: [excerpt, content].flatMap(quote => [value, value.slice(1)].map(targetValue =>
+        candidate({ quote, fields: { label: "VMT change", targetValue } }))),
+    });
+    expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual([value, value]);
+    expect(checked.discarded.map(row => row.field)).toEqual(["targetValue", "targetValue"]);
   });
 
   it("distinguishes a signed result beside a year from a year range", () => {
