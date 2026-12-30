@@ -222,7 +222,7 @@ export default async function InvoicingPage({
         {direction === "receivables" ? (
           <ReceivablesLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} canOpenContracts={!isReadOnlyWorkspaceRole(membership.role)} />
         ) : (
-          <ReimbursementLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} resolvedParams={resolvedParams} />
+          <ReimbursementLane owner={user.id} workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} resolvedParams={resolvedParams} />
         )}
       </section>
     </RecordWorkspaceGate>

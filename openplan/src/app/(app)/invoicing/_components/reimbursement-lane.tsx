@@ -79,10 +79,12 @@ import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
  * behavior is unchanged from the pre-split register body.
  */
 export async function ReimbursementLane({
+  owner,
   workspaceId,
   canWriteInvoices,
   resolvedParams,
 }: {
+  owner?: string;
   workspaceId: string;
   canWriteInvoices: boolean;
   resolvedParams: Record<string, string | string[] | undefined>;
@@ -727,7 +729,7 @@ export async function ReimbursementLane({
               return (
                 <li
                   id={`invoice-record-${invoice.id}`}
-                  key={invoice.id}
+                  key={`${owner}:${invoice.id}`}
                   className={`scroll-mt-24 border px-4 py-4 ${riskState.rowClassName} ${isFocusedRow ? "ring-2 ring-sky-400/80 ring-offset-2 ring-offset-background shadow-[0_0_0_1px_rgba(56,189,248,0.15)]" : ""}`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
@@ -832,6 +834,7 @@ export async function ReimbursementLane({
                   ) : null}
 
                   <RequestCosts
+                    viewerId={owner}
                     calendar={workspaceCalendar}
                     updatedAt={invoice.updated_at}
                     invoiceId={invoice.id}

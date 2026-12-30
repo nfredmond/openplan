@@ -1049,6 +1049,7 @@ export default async function GrantsPage({
             canCloseOutAwards={canAccessWorkspaceAction("awards.close", membership.role)}
           />
           <GrantsReimbursementTriageSection
+            viewerId={user.id}
             workspaceCalendar={workspaceCalendar}
             reimbursementPriorityQueue={reimbursementPriorityQueue}
             awardLinkedInvoicesCount={awardLinkedInvoices.length}

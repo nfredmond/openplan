@@ -45,6 +45,7 @@ type FundingAwardProjectRow = {
 };
 
 export function GrantsReimbursementTriageSection({
+  viewerId,
   reimbursementPriorityQueue,
   awardLinkedInvoicesCount,
   overdueLinkedInvoiceCount,
@@ -64,6 +65,7 @@ export function GrantsReimbursementTriageSection({
   reimbursementCommandCallout,
 }: {
   reimbursementPriorityQueue: PriorityQueueEntry[];
+  viewerId?: string;
   awardLinkedInvoicesCount: number;
   overdueLinkedInvoiceCount: number;
   draftLinkedInvoiceCount: number;
@@ -214,6 +216,7 @@ export function GrantsReimbursementTriageSection({
                       </div>
                     ) : (
                       <InvoiceStatusAdvanceButton
+                        viewerId={viewerId}
                         updatedAt={invoice.updated_at}
                         workspaceCalendar={workspaceCalendar}
                         invoiceId={invoice.id}

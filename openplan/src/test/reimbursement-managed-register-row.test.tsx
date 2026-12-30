@@ -128,6 +128,19 @@ describe("reviewing award suggestions in the reimbursement register", () => {
   });
 });
 
+it("checks the register owner's unresolved cost save without opening the picker", async () => {
+  const id = crypto.randomUUID();
+  const key = `request-costs:owner:${id}`;
+  sources.rows = [invoice({ id, status: "internal_review", updated_at: "2026-05-01T10:00:00Z" })];
+  localStorage.setItem(key, JSON.stringify({ requestId: crypto.randomUUID(), entry: { lines: [] } }));
+  try {
+    const view = render(await ReimbursementLane({ owner: "owner", workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));
+    expect(view.getByRole("button", { name: "Mark submitted" })).toBeDisabled();
+  } finally {
+    localStorage.removeItem(key);
+  }
+});
+
 it("waits for the register to catch up with a newer cost list without fetching it twice", async () => {
   const id = crypto.randomUUID();
   const seen = "2026-05-01T10:00:00.123456+00:00";

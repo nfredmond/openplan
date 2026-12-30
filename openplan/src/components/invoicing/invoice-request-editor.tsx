@@ -1,7 +1,8 @@
 "use client";
 
 import { readTypedDecimal } from "@/lib/money/typed-amount";
-import { useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
+import { useContext, useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
+import { CostReview } from "./request-costs";
 import { useRouter } from "next/navigation";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { changedFields } from "@/lib/api/changed-fields";
@@ -130,6 +131,7 @@ export function InvoiceRequestEditor({
 }) {
   const router = useRouter();
   const announceInRegister = useRegisterNotice();
+  const costs = useContext(CostReview);
   const [isRefreshing, startRefresh] = useTransition();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -146,6 +148,11 @@ export function InvoiceRequestEditor({
   const wasOpen = useRef(false);
 
   const isDraft = request.status === "draft";
+  // The register or another tab can change the request while the dialog is open.
+  const deletable = useRef<string | null | undefined>(null);
+  useEffect(() => {
+    deletable.current = canWrite && isDraft && !costs?.blocked ? request.updated_at : null;
+  }, [canWrite, isDraft, costs?.blocked, request.updated_at]);
   const formOpen = editing !== null && isDraft;
   const docsOpen = docsStatus !== null;
   useEffect(() => { if (formOpen) firstField.current?.focus(); }, [formOpen]);
@@ -185,6 +192,7 @@ export function InvoiceRequestEditor({
   }
 
   async function deleteDraft(updatedAt: string) {
+    if (costs?.blocked) return;
     start(() => undefined);
     const confirmed = await confirm({
       headline: `Delete draft ${request.invoice_number}?`,
@@ -192,6 +200,8 @@ export function InvoiceRequestEditor({
       confirmLabel: "Delete draft",
     });
     if (!confirmed) return;
+    if (deletable.current !== updatedAt) return setError("Check the request and its costs before deleting the draft.");
+    costs?.setMoving(true);
     setIsSaving(true);
     try {
       const params = new URLSearchParams({ workspaceId, updatedAt });
@@ -199,9 +209,11 @@ export function InvoiceRequestEditor({
       const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(payload.error || "The draft was not deleted. Try again.");
       setIsDeleted(true);
+      costs?.balancesChanged();
       announceInRegister(`Draft ${request.invoice_number} deleted.`);
       startRefresh(() => router.refresh());
     } catch (deleteError) {
+      costs?.setMoving(false);
       setError(describeRequestFailure(deleteError, "delete the draft"));
       actions.current?.focus();
     } finally {
@@ -320,7 +332,7 @@ export function InvoiceRequestEditor({
               variant="ghost"
               size="sm"
               aria-label={`Delete draft ${request.invoice_number}`}
-              disabled={isRefreshing || isSaving}
+              disabled={isRefreshing || isSaving || costs?.blocked}
               onClick={() => void deleteDraft(request.updated_at!)}
             >
               {isSaving ? "Deleting…" : "Delete draft"}

@@ -828,6 +828,9 @@ describe("GrantsPage", () => {
       expect(invoiceStatusAdvanceMock).toHaveBeenCalledWith(expect.objectContaining({
         invoiceId: "follow-up-9", workspaceId: "workspace-1", currentStatus: "submitted", canWrite: true,
       }));
+      expect(invoiceStatusAdvanceMock).toHaveBeenCalledWith(expect.objectContaining({
+        invoiceId: "follow-up-6", viewerId: "user-1", currentStatus: "internal_review",
+      }));
       expect(invoiceRecordsEqMock.mock.calls).toEqual([["workspace_id", "workspace-1"]]);
       const columns = invoiceRecordsSelectMock.mock.calls[0][0].split(", ");
       expect(columns).toContain("updated_at");
