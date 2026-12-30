@@ -4,10 +4,11 @@ import { newReportingPeriod, type ActualCommand, type ManagementCommand, type Re
 import type { ReimbursementClaim, ReimbursementCommand } from "@/lib/programs/work-program/reimbursement";
 import type { CloseoutAssessment, CloseoutCommand } from "@/lib/programs/work-program/closeout";
 
+export type PendingSave<T> = { submitted?: T; other?: T } | null;
 type Drafts = {
-  pendingReporting: ActualCommand | ManagementCommand | null;
-  pendingPacket: ReimbursementCommand | null;
-  pendingCloseout: CloseoutCommand | null;
+  pendingReporting: PendingSave<ActualCommand | ManagementCommand>;
+  pendingPacket: PendingSave<ReimbursementCommand>;
+  pendingCloseout: PendingSave<CloseoutCommand>;
   staffEntry: ActualCommand;
   managerEntry: ActualCommand;
   periodEditor: { period: ReportingPeriod; saved: ReportingPeriod | null; cutoff: string | null; copiedFrom: string | null };
@@ -16,7 +17,6 @@ type Drafts = {
   actionNotes: Record<string, { text: string; requestId?: string }>;
   closeoutReport: string;
   reconciliation: { reportId: string; sourceHash: string; version: number; assessment: CloseoutAssessment } | null;
-  [key: `submitted:${string}`]: string | null;
 };
 type ByOwner = Record<string, Partial<Drafts>>;
 const DraftContext = createContext<{ owner: string; draft?: Partial<Drafts>; update: Dispatch<SetStateAction<ByOwner>> } | null>(null);
@@ -79,26 +79,26 @@ export function usePeriodEditor() {
   const action = useActionNote(`period:${editor.period.id}`);
   function confirm(command: PeriodCommand) {
     if (command.kind !== "period") action.confirmNote(command.requestId);
-    const { period } = editor;
-    const matches = (row: ReportingPeriod) => row.id === command.periodId && row.version === command.expectedVersion;
-    if (!matches(period)) return;
     const version = command.expectedVersion + 1;
     const state = { review: "review", return: "returned", issue: "issued", correct: "correcting" } as const;
-    const confirmed = command.kind === "period"
-      ? { ...period, version, name: command.name.trim(), starts_on: command.startsOn, ends_on: command.endsOn,
-          baseline_id: command.baselineId, source_cutoff: command.sourceCutoff, progress: command.progress, note: command.note.trim() }
-      : { ...period, state: state[command.kind], version,
-          note: command.kind === "return" || command.kind === "correct" ? command.note.trim() : period.note };
-    update(current => {
-      if (!matches(current.period)) return current;
-      return { period: confirmed, saved: confirmed, cutoff: null, copiedFrom: null };
-    });
-    return (history: ReportingPeriod[] = []) => {
-      const latest = history.find(row => row.id === period.id && row.version >= version);
-      const saved = latest ? { ...latest, review_snapshot: null } : confirmed;
-      update(current => current.period === confirmed || matches(current.period)
-        ? { ...current, period: saved, saved, cutoff: null, copiedFrom: null } : current);
-    };
+    function reconcile(history: ReportingPeriod[] = []) {
+      const latest = history.find(row => row.id === command.periodId && row.version >= version);
+      update(current => {
+        const { period } = current;
+        if (period.id !== command.periodId) return current;
+        // A period can be reopened during either the POST or the history read.
+        const refreshing = latest && period.version === version && period === current.saved && current.cutoff === null;
+        if (period.version !== command.expectedVersion && !refreshing) return current;
+        const saved = latest ? { ...latest, review_snapshot: null } : command.kind === "period"
+          ? { ...period, version, name: command.name.trim(), starts_on: command.startsOn, ends_on: command.endsOn,
+              baseline_id: command.baselineId, source_cutoff: command.sourceCutoff, progress: command.progress, note: command.note.trim() }
+          : { ...period, state: state[command.kind], version,
+              note: command.kind === "return" || command.kind === "correct" ? command.note.trim() : period.note };
+        return { period: saved, saved, cutoff: null, copiedFrom: null };
+      });
+    }
+    reconcile();
+    return reconcile;
   }
   return { editor, update, action, confirm, shared: useContext(DraftContext) !== null };
 }

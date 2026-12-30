@@ -3,7 +3,7 @@ import { expectedUserHeader } from "@/lib/http/expected-user";
 import { useEntryRefusal, type Refusal } from "@/components/ui/entry-refusal";
 import { useFocusNotice } from "@/components/ui/retry-save";
 import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
-import { useReportingDraft } from "./reporting-drafts";
+import type { PendingSave } from "./reporting-drafts";
 
 export const EARLIER_SAVED = "The earlier request was saved. Your changes here are still unsaved.";
 
@@ -33,11 +33,11 @@ export function useHistoryRead<T>(userId: string) {
   return { read, reading };
 }
 
-/** A restored request may have come from another tab while the editor was
- * unavailable. Only the request started here can settle this editor's draft. */
+/** Keep the exact local submission until its outcome is known here. Another
+ * editor can clear or replace the storage slot while this one is withdrawn. */
 export function useWorkProgramSave<T extends { requestId: string }>(
   url: string, key: string, userId: string,
-  [pending, setPending]: readonly [T | null, Dispatch<SetStateAction<T | null>>, boolean],
+  [recovery, setRecovery]: readonly [PendingSave<T>, Dispatch<SetStateAction<PendingSave<T>>>, boolean],
 ) {
   const active = useRef(true);
   useLayoutEffect(() => {
@@ -46,28 +46,41 @@ export function useWorkProgramSave<T extends { requestId: string }>(
   }, []);
   const refusal = useEntryRefusal(), notice = useFocusNotice();
   const [message, setMessage] = useState("");
-  const [submittedId, setSubmittedId] = useReportingDraft(`submitted:${key}`, null);
-  const held = pending !== null && pending.requestId !== submittedId;
+  const [starting, setStarting] = useState(false);
+  const pending = recovery?.other ?? (starting ? null : recovery?.submitted) ?? null;
+  const held = !!recovery?.other;
+  const restore = useCallback((other: T) => {
+    setRecovery(current => current?.submitted?.requestId === other.requestId ? current : { ...current, other });
+  }, [setRecovery]);
   const [guidance, setGuidance] = useState<string>();
 
   async function submit<R>(command: T, confirm: (body: Record<string, unknown>) => R, refusedRow?: (why: Refusal) => unknown) {
     setMessage(""); refusal.clear();
-    if (!pending) setSubmittedId(command.requestId);
+    if (!pending) {
+      setStarting(true);
+      setRecovery({ submitted: command });
+    }
     const result = await sendRecoverableSave(url, key, command, pending, userId);
-    // A remount may have restored the in-flight command. Settle just that
-    // request before checking whether this editor can still display the result.
-    if (!active.current && result.outcome !== "saved") return null;
-    if (result.outcome === "unknown" || (result.outcome === "refused" && result.kept)) {
-      setPending(command);
-    } else {
-      setSubmittedId(current => current === command.requestId ? null : current);
-      if (result.outcome === "held") setPending(result.command);
-      else setPending(current => current?.requestId === command.requestId ? null : current);
+    setStarting(false);
+    if (result.outcome === "held") {
+      // A blocked first attempt was never sent. A blocked retry is still unresolved.
+      setRecovery(current => {
+        if (current?.submitted?.requestId !== command.requestId && current?.other?.requestId !== command.requestId) return current;
+        const submitted = pending ? current.submitted : undefined;
+        return submitted?.requestId === result.command.requestId ? { submitted } : { submitted, other: result.command };
+      });
+    } else if (result.outcome === "saved" || (result.outcome === "refused" && !result.kept)) {
+      setRecovery(current => {
+        if (current?.submitted?.requestId === command.requestId) return current.other ? { other: current.other } : null;
+        if (current?.other?.requestId === command.requestId) return current.submitted ? { submitted: current.submitted } : null;
+        return current;
+      });
     }
     if (result.outcome === "saved") {
       const confirmed = held ? undefined : confirm(result.body);
       return active.current ? { ...result, confirmed } : null;
     }
+    if (!active.current) return null;
     // A late history read can replace the status message. Keep sign-in instructions with Retry.
     setGuidance(result.outcome === "refused" && result.kept ? result.body.error : undefined);
     if (result.outcome === "refused" && result.kept) notice.focus();
@@ -82,5 +95,5 @@ export function useWorkProgramSave<T extends { requestId: string }>(
     return null;
   }
 
-  return { pending, restore: setPending, held, submit, message, setMessage, notice, refusal, guidance };
+  return { pending, restore, held, submit, message, setMessage, notice, refusal, guidance };
 }

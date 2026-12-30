@@ -5,9 +5,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { WorkProgramSources } from "@/components/programs/work-program/sources";
 import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
 import { ReimbursementPanel } from "@/components/programs/work-program/reimbursement-panel";
-import { actualCommandSchema, type ActualCommand } from "@/lib/programs/work-program/reporting";
+import { actualCommandSchema, managementCommandSchema, type ActualCommand } from "@/lib/programs/work-program/reporting";
 import { reimbursementCommandSchema, type ReimbursementCommand, type ReimbursementClaim } from "@/lib/programs/work-program/reimbursement";
 import { SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
+import { HELD_SAVE } from "@/lib/http/recoverable-save";
 import { fixture, packetFixture } from "./helpers/owp-reimbursement-fixture";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -232,7 +233,25 @@ it.each([200, 401, 403, 404, 503])("keeps the typed entry distinct from a held r
   expect(posts[1]).not.toMatchObject({ requestId: command.requestId });
 });
 
-it.each(["post", "history", "retry", "restored", "replacement"] as const)("retires both entry IDs across access loss during %s", async phase => {
+async function recoverAfterExternalRetry(view: ReturnType<typeof render>, late: PromiseWithResolvers<Response>, next?: ActualCommand) {
+  view.rerender(panel(false));
+  expect(screen.queryByLabelText("Hours")).toBeNull();
+  const key = `owp-reporting-pending:${userId}:${programId}`;
+  expect(localStorage.getItem(key)).not.toBeNull();
+  const other = render(panel());
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await screen.findByText(/earlier.*saved.*still unsaved/i);
+  expect(localStorage.getItem(key)).toBeNull();
+  other.unmount();
+  await act(async () => late.resolve(Response.json({}, { status: 503 })));
+  if (next) localStorage.setItem(key, JSON.stringify(next));
+  view.rerender(panel());
+  expect(await screen.findByLabelText("Hours")).toBeDisabled();
+}
+
+it.each([
+  "post", "history", "retry", "restored", "replacement", "external", "external before restore", "external after restore",
+] as const)("retires both entry IDs across access loss during %s", async phase => {
   const { snapshot } = fixture(), posts: ActualCommand[] = [];
   const late = Promise.withResolvers<Response>(), delay = vi.fn(() => late.promise);
   const data = { ...history, canManage: phase === "history", staff: [], revisions: [snapshot.baseline], periods: [] };
@@ -261,11 +280,32 @@ it.each(["post", "history", "retry", "restored", "replacement"] as const)("retir
   }
   await screen.findByLabelText("Hours");
   enter("4");
+  await waitFor(() => expect(posts[0]?.hours).toBe("4"));
+  const expected = [posts[0]];
   if (phase === "retry") {
     await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
     click("Retry");
     await screen.findByText(/Reporting unavailable/);
     click("Reload entries");
+    expected.push(posts[0]);
+  } else if (phase.startsWith("external")) {
+    const next = fixture().command;
+    await recoverAfterExternalRetry(view, late, phase === "external before restore" ? next : undefined);
+    expected.push(posts[0]);
+    if (phase === "external after restore") {
+      localStorage.setItem(`owp-reporting-pending:${userId}:${programId}`, JSON.stringify(next));
+      click("Retry");
+      await screen.findByText(HELD_SAVE);
+    }
+    if (phase !== "external") {
+      click("Retry");
+      await screen.findByText(/earlier.*saved.*still unsaved/i);
+      expected.push(next);
+      expect(screen.getByLabelText("Hours")).toBeDisabled();
+    }
+    click("Retry");
+    await waitFor(() => expect(screen.getByLabelText("Hours")).toBeEnabled());
+    expected.push(posts[0]);
   } else {
     await waitFor(() => expect(delay).toHaveBeenCalledOnce());
     view.rerender(panel(false));
@@ -276,6 +316,7 @@ it.each(["post", "history", "retry", "restored", "replacement"] as const)("retir
     }
     if (phase === "replacement") {
       click("Retry");
+      expected.push(posts[0]);
       await waitFor(() => expect(screen.getByLabelText("Hours")).toHaveValue(""));
       type("Hours", "3");
     }
@@ -286,7 +327,7 @@ it.each(["post", "history", "retry", "restored", "replacement"] as const)("retir
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   enter("2");
   await waitFor(() => expect(posts.at(-1)?.hours).toBe("2"));
-  expect(posts.slice(0, -1)).toEqual(["retry", "replacement"].includes(phase) ? [posts[0], posts[0]] : [posts[0]]);
+  expect(posts.slice(0, -1)).toEqual(expected);
   expect.soft(posts.at(-1)?.requestId).not.toBe(posts[0].requestId);
   expect(posts.at(-1)?.entryId).not.toBe(posts[0].entryId);
   await waitFor(() => expect(screen.getByLabelText("Hours")).toHaveValue(""));
@@ -400,8 +441,8 @@ function periodEditor(post: (index: number) => Response | Promise<Response>, nex
     posts.push(JSON.parse(String(init.body)));
     return post(posts.length);
   });
-  render(panel());
-  return { posts, august, september };
+  const view = render(panel());
+  return { posts, august, september, view };
 }
 
 it.each([
@@ -457,23 +498,59 @@ it("keeps the newer version selected while an earlier review waits for retry", a
   expect(screen.getByRole("button", { name: "Freeze report for review" })).toBeEnabled();
 });
 
-it.each([2, 4])("uses authorized period history at version %i after retrying a freeze", async version => {
+it.each([
+  ["stay", 2], ["stay", 4], ["switch back", 2], ["switch back", 4], ["switch back offline", 2],
+] as const)("uses the selected period at retry completion (%s, version %i)", async (selection, version) => {
+  const receipt = Promise.withResolvers<Response>();
   const { posts, august } = periodEditor(index => index === 1 ? Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 })
-    : Response.json({ periodId: august.id, version: 2 }));
+    : index === 2 ? receipt.promise : Response.json({}), 6, "draft", selection === "switch back offline");
   fireEvent.click(await screen.findByRole("button", { name: "Synthetic August · Draft" }));
   type(actionLabel, "Freeze");
   click("Freeze report for review");
   await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
   type(actionLabel, "Later note");
-  Object.assign(august, { version, state: "review" });
+  if (selection !== "stay") click("September · Draft");
   click("Retry");
-  await screen.findByRole("button", { name: "Synthetic August · In review" });
+  await waitFor(() => expect(posts).toHaveLength(2));
+  if (selection !== "stay") click("Synthetic August · Draft");
+  Object.assign(august, { version, state: "review" });
+  await act(async () => receipt.resolve(Response.json({ periodId: august.id, version: 2 })));
+  if (selection === "switch back offline") await screen.findByText(/entries could not be refreshed/);
+  else await screen.findByRole("button", { name: "Synthetic August · In review" });
   expect(posts).toEqual([expect.objectContaining({ expectedVersion: 1, note: "Freeze" }), posts[0]]);
   expect(screen.getByLabelText(actionLabel)).toHaveValue("Later note");
   expect(screen.queryByRole("button", { name: "Freeze report for review" })).toBeNull();
   click("Issue reviewed report");
   await waitFor(() => expect(posts).toHaveLength(3));
   expect(posts[2]).toMatchObject({ kind: "issue", periodId: august.id, expectedVersion: version, note: "Later note" });
+});
+
+it.each(["", "Later evidence"])("settles an external freeze after access returns and keeps only later evidence (%s)", async later => {
+  const late = Promise.withResolvers<Response>();
+  const { view, posts, august } = periodEditor(index => {
+    if (index === 1) return late.promise;
+    Object.assign(august, { state: "review", version: 2 });
+    return Response.json({ periodId: august.id, version: 2 });
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Synthetic August · Draft" }));
+  type(actionLabel, "Internal review only");
+  click("Freeze report for review");
+  await waitFor(() => expect(posts).toHaveLength(1));
+  if (later) type(actionLabel, later);
+  await recoverAfterExternalRetry(view, late);
+  fireEvent.click(await screen.findByRole("button", { name: "Synthetic August · In review" }));
+  expect(screen.getByRole("button", { name: "Issue reviewed report" })).toBeDisabled();
+  click("Retry");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save entry" })).toBeEnabled());
+  expect(posts).toEqual([expect.objectContaining({ kind: "review", note: "Internal review only" }), posts[0], posts[0]]);
+  expect(screen.getByLabelText(actionLabel)).toHaveValue(later);
+  if (!later) {
+    expect(screen.getByRole("button", { name: "Issue reviewed report" })).toBeDisabled();
+    type(actionLabel, "Approved for issue");
+  }
+  click("Issue reviewed report");
+  await waitFor(() => expect(posts).toHaveLength(4));
+  expect(managementCommandSchema.parse(posts[3])).toMatchObject({ kind: "issue", periodId: august.id, expectedVersion: 2, note: later || "Approved for issue" });
 });
 
 function packetEditor(read: (index: number) => Response | Promise<Response>, retryFirst = false, firstPost?: Promise<Response>) {
