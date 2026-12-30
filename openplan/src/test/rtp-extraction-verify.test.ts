@@ -507,8 +507,10 @@ describe("a hallucinated figure produces zero rows", () => {
   it.each([
     ["−15%", "15"], ["-15 percent", "15"], ["−15.0%", "15"], ["−15 percentage points", "15"],
     ["−15 million vehicle miles", "15000000"], ["−15 thousand vehicle miles", "15000"], ["−15M vehicle miles", "15000000"],
-  ])("keeps a signed measurement %s after a fiscal label", (change, value) => {
-    const quote = "VMT change target FY2025 " + change;
+  ].flatMap(([change, value]) => change.startsWith("−")
+    ? [[" " + change, value], [change, value]]
+    : [[" " + change, value]]))("keeps a signed measurement %s after a fiscal label", (change, value) => {
+    const quote = "VMT change target FY2025" + change;
     const checked = verifyExtractionCandidates({
       targetKind: "performance_measure",
       passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
@@ -518,6 +520,20 @@ describe("a hallucinated figure produces zero rows", () => {
     expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual(["-" + value]);
     expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
   });
+
+  it.each(["-FY26", " -FY26", " - FY26", "−FY26", " − FY 26", " -FY2026", "-26"])(
+    "keeps a fiscal endpoint out of the measurement in FY2025%s", (end) => {
+      const quote = "VMT target FY2025" + end + " Million vehicle miles: 7";
+      const checked = verifyExtractionCandidates({
+        targetKind: "performance_measure",
+        passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+        candidates: ["7", "26000000", "-26000000", "2026000000"].map(targetValue =>
+          candidate({ quote, fields: { label: "VMT", targetYear: 2025, targetValue } })),
+      });
+      expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual(["7"]);
+      expect(checked.discarded.map(row => row.reason)).toEqual(Array(3).fill("figure_not_in_quote"));
+    }
+  );
 
   it("distinguishes a signed result beside a year from a year range", () => {
     const quote = "Mileage 2025 −12.5 miles. Target 4.2 MILLION miles.";
