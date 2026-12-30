@@ -294,6 +294,22 @@ describe("PublicSurveyForm", () => {
     vi.restoreAllMocks();
   });
 
+  it("offers a retry after a network failure and accepts the same file", async () => {
+    const questions = SOURCE_QUESTIONS.filter((question) => question.questionType === "file_upload");
+    const upload = vi.spyOn(global, "fetch").mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ photoPath: "test/photo.png" })));
+    const view = render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(questions)} messages={EN_BUNDLE} />);
+    const file = new File(["pixels"], "photo.png", { type: "image/png" });
+    const select = () => fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    select();
+    await screen.findByText(/We could not add your photo. You can try again/);
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
+    select();
+    await screen.findByText("photo.png");
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/We could not add your photo/)).toBeNull();
+  });
+
   it("sends only the resized bytes for an oversized survey photo and explains unreadable files", async () => {
     const file = new File([new Uint8Array(6_000_000)], "phone.png", { type: "image/png" });
     const question = SOURCE_QUESTIONS.find((q) => q.questionType === "file_upload")!;
@@ -544,6 +560,28 @@ describe("PublicSurveyForm", () => {
     render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
     expect(screen.queryByText("Tap the map to place your answer.")).toBeNull();
     expect(screen.queryByText(/This map opens on/)).toBeNull();
+  });
+
+  it("removes a restored point without a map and sends only the street name", async () => {
+    const key = "openplan.survey.answers.token12345678";
+    const note = "Baker Street at the school";
+    const point = { type: "Point", coordinates: [-121, 39] };
+    localStorage.setItem(key, JSON.stringify({
+      version: 1, answers: { "q-map": { geometry: point, note } }, submittedBy: "", requestId: null,
+    }));
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
+    const map = SOURCE_QUESTIONS.filter((question) => question.questionType === "map_point");
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
+
+    await screen.findByText("Place marked");
+    fireEvent.click(screen.getByRole("button", { name: "Remove", description: "Place marked" }));
+    expect(screen.queryByText("Place marked")).toBeNull();
+    expect(screen.getByLabelText("Street or landmark")).toHaveFocus();
+    expect(screen.getByDisplayValue(note)).toBeInTheDocument();
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).answers["q-map"]).toEqual({ note }));
+    fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+    await screen.findByText("Thank you. Your survey response has been received.");
+    expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)).answers).toEqual([{ questionId: "q-map", answer: { note } }]);
   });
 
   it("brings back a place described in words after a reload", async () => {

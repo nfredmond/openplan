@@ -877,6 +877,8 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
   const [note, setNote] = useState(typeof saved?.note === "string" ? saved.note : "");
   const [canDraw, setCanDraw] = useState(GEOMETRY_PICKER_CAN_DRAW);
   const noteInputId = useId();
+  const [redrawCount, setRedrawCount] = useState(0);
+  const drawable = geometry && cfg.geometry_types.includes(geometry.type) ? geometry : null;
 
   const allowedModes = cfg.geometry_types.map((type) => GEO_TYPE_TO_MODE[type]);
 
@@ -925,7 +927,8 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
           emit(next, note);
         }}
         // A kind of shape this question no longer takes has no button to change it with.
-        geometry={geometry && cfg.geometry_types.includes(geometry.type) ? geometry : null}
+        geometry={drawable}
+        redrawCount={redrawCount}
         onAvailabilityChange={setCanDraw}
         initialMode={allowedModes[0]}
         allowedModes={allowedModes}
@@ -937,10 +940,23 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
         words={buildGeometryPickerWords(translator)}
         lang={translator.bcp47}
       />
-      {geometry && !canDraw ? (
-        <WidgetHint>
-          <Copy of={portalMessageView(translator, "portal.locationSet")} />
-        </WidgetHint>
+      {geometry && (!canDraw || !drawable) ? (
+        <p className="flex flex-wrap items-center gap-x-3 text-sm">
+          <span id={`${noteInputId}-place`}><Copy of={portalMessageView(translator, "portal.locationSet")} /></span>
+          <button
+            type="button"
+            aria-describedby={`${noteInputId}-place`}
+            className="min-h-11 font-medium text-destructive underline-offset-2 hover:underline"
+            onClick={() => {
+              setGeometry(null);
+              setRedrawCount((count) => count + 1);
+              emit(null, note);
+              document.getElementById(noteInputId)?.focus();
+            }}
+          >
+            <Copy of={portalMessageView(translator, "portal.clearLocation")} />
+          </button>
+        </p>
       ) : null}
       <label htmlFor={noteInputId} className="block text-sm font-medium text-foreground">
         <Copy of={portalMessageView(translator, canDraw ? "survey.mapNoteLabel" : "portal.whereInWords")} />
@@ -1238,9 +1254,8 @@ function FileUploadWidget({
       const next = [...files, { path: upload.path, mime: upload.mime, size: upload.size, original_name: file.name }];
       setFiles(next);
       emit(next);
-    } catch (error) {
-      const fromServer = error instanceof Error ? error.message : "";
-      setUploadError(fromServer ? englishSentence(fromServer) : portalMessageView(translator, "portal.photoFailed"));
+    } catch {
+      setUploadError(portalMessageView(translator, "portal.photoFailed"));
     } finally {
       setUploading(false);
       onUploadChange(-1);

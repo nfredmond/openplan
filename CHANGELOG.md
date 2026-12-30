@@ -87,6 +87,7 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Residents can read comments and start writing while a campaign map loads, including on embedded pages.
 - If a campaign map is slow or cannot load, residents see a message within 15 seconds, can try again, and can describe the place in words.
 - Residents can retry a map on the About page or in a survey without reloading the form.
+- Residents can remove a saved survey point when the map is unavailable and keep the street name. A failed photo upload explains how to retry.
 - The code that finds repeat comments is no longer readable by staff accounts. Repeat checks still work.
 - If staff change or close a survey while someone is answering, the typed answers stay on the page. A changed question can be answered again without retyping the rest.
 - A survey says saved answers are back only when they are in the form, and restored budget amounts keep their cents.
