@@ -73,8 +73,6 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   reason: string;
 }> = [
   { column: "submittal_steps.from_status", category: "READ_IN_SQL", reason: "Withdrawing the latest step restores the status that preceded it when the outcome still applies." },
-  { column: "submittal_steps.from_cycle", category: "READ_IN_SQL", reason: "Withdrawing a resubmission restores the prior review round in record_submittal_step." },
-  { column: "submittal_steps.from_submitted_at", category: "READ_IN_SQL", reason: "Withdrawing the first recorded send can restore an earlier date kept before review history existed." },
   { column: "submittal_steps.request_hash", category: "READ_IN_SQL", reason: "The save compares the original request digest to refuse changed retries of the same review." },
   { column: "submittal_steps.saved_at", category: "READ_IN_SQL", reason: "An exact retry returns the original parent version even after a later review is recorded." },
   { column: "program_schedule_editions.request_hash", category: "READ_IN_SQL", reason: "save_program_schedule checks that a retried request has the same content and expected revision." },
