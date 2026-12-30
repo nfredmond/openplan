@@ -21,6 +21,8 @@ import { optionalRequestDate, requestDate } from "@/lib/invoicing/request-date-s
 import { type RequestDateWarning, invoiceDateOrderProblem, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { formatMoney } from "@/lib/money/format";
 
+const currencyReview = "Check the currency and award conditions before claiming. The award and its claims cannot be compared in US dollars.";
+
 const paramsSchema = z.object({
   invoiceId: z.string().uuid(),
 });
@@ -477,8 +479,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (newlyClaimedOnAward && effectiveFundingAwardId) {
       const { data: ceilingAward, error: ceilingAwardError } = await supabase
         .from("funding_awards")
-        .select("id, awarded_amount, latest_handoff_revision_id")
+        .select("id, awarded_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code")
         .eq("id", effectiveFundingAwardId)
+        .eq("workspace_id", invoice.workspace_id)
         .single();
       if (ceilingAwardError || !ceilingAward) {
         audit.warn("award_ceiling_read_failed", { invoiceId: invoice.id, message: ceilingAwardError?.message ?? null });
@@ -487,8 +490,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (!ceilingAward.latest_handoff_revision_id) {
         const awardInvoices = await supabase
           .from("billing_invoice_records")
-          .select(`id, status, amount, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
+          .select(`id, status, amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
           .eq("funding_award_id", effectiveFundingAwardId)
+          .eq("workspace_id", invoice.workspace_id)
           .limit(1000);
         if (awardInvoices.error || !awardInvoices.data || awardInvoices.count !== awardInvoices.data.length) {
           audit.warn("award_ceiling_claims_read_incomplete", {
@@ -503,11 +507,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           );
         }
         const over = checkClaimAgainstAwardCeiling({
-          awardedAmount: ceilingAward.awarded_amount,
-          invoiceId: invoice.id,
-          invoiceAmount: invoice.amount,
+          award: ceilingAward,
+          invoice,
           otherInvoices: awardInvoices.data ?? [],
         });
+        if (over === "incompatible") return NextResponse.json({ error: currencyReview }, { status: 422 });
         const review: AwardCeilingReview | null = over && {
           awardId: effectiveFundingAwardId,
           requestId: invoice.id,

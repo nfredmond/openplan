@@ -265,6 +265,30 @@ function refuses(sql: string, code = "22023") {
       rollback;`).slice(-3)).toEqual(["null", "null", "active|CAD"]);
   });
 
+  it.each(["request", "claim", "award", "ordinary"])("locks the currency decision before recording an excess for %s", side => {
+    const submit = (review: boolean) => `update public.billing_invoice_records set status='submitted'${review
+      ? `, over_ceiling_input='{"awardId":"${award}","requestId":"${b}","gross":40,"ceiling":1000,"claimedAfter":1020,"note":"Reviewed amendment"}'`
+      : ""} where id='${b}';`;
+    const expectHint = (review: boolean, hint: string) => `do $$ declare actual text; begin
+      ${submit(review)} raise exception 'Expected a refusal';
+      exception when check_violation then get stacked diagnostics actual = pg_exception_hint;
+      if actual is distinct from '${hint}' then raise; end if; end $$;`;
+    const ordinary = side === "ordinary";
+    expect(trial(`${link}
+      ${side === "claim" ? `update public.funding_awards set awarded_amount=0 where id='${award}';` : ""}
+      update public.billing_invoice_records set amount=980, currency_code='${side === "claim" ? "CAD" : "USD"}',
+        status='approved_for_payment' where id='${a}';
+      update public.billing_invoice_records set amount=40, funding_award_id='${award}',
+        currency_code=${side === "request" ? "'CAD'" : "null"} where id='${b}';
+      ${side === "claim" ? `update public.funding_awards set awarded_amount=1000 where id='${award}';` : ""}
+      ${side === "award" ? `update public.funding_awards set currency_code='USD' where id='${award}';` : ""}
+      ${ordinary ? expectHint(false, "over_award_ceiling") + submit(true)
+        : expectHint(false, "incompatible_claim_currency") + expectHint(true, "incompatible_claim_currency")}
+      select status, over_ceiling_note, jsonb_array_length(over_ceiling_history)
+        from public.billing_invoice_records where id='${b}';`))
+      .toBe(ordinary ? "submitted|Reviewed amendment|1" : "draft||0");
+  });
+
   it.each(["USD", "CAD", null] as const)("checks comparable paid coverage with %s and a denied amount", currency => {
     const check = currency === "CAD" ? refuses(close) : close;
     expect(trial(`${link}
@@ -272,9 +296,14 @@ function refuses(sql: string, code = "22023") {
       ${save([deposit("960", { disallowed: "20", note: "Excluded costs" })])}
       update public.billing_invoice_records set amount=40, currency_code=${currency ? `'${currency}'` : "null"},
         funding_award_id='${award}' where id='${b}';
-      update public.billing_invoice_records set status='approved_for_payment',
-        over_ceiling_input='{"awardId":"${award}","requestId":"${b}","gross":40,"ceiling":1000,"claimedAfter":1020,"note":"Reviewed amendment"}'
-        where id='${b}';
+      ${currency === "CAD" ? `
+        -- A historical claim made before a ceiling was recorded remains settleable.
+        update public.funding_awards set awarded_amount=0 where id='${award}';
+        update public.billing_invoice_records set status='approved_for_payment' where id='${b}';
+        update public.funding_awards set awarded_amount=1000 where id='${award}';` : `
+        update public.billing_invoice_records set status='approved_for_payment',
+          over_ceiling_input='{"awardId":"${award}","requestId":"${b}","gross":40,"ceiling":1000,"claimedAfter":1020,"note":"Reviewed amendment"}'
+          where id='${b}';`}
       ${manual.replace(a, b)} set local role service_role; ${check}
       select spending_status from public.funding_awards where id='${award}';`))
       .toBe(currency === "CAD" ? "active" : "fully_spent");

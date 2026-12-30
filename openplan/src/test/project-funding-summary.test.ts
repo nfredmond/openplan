@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildPortfolioFundingSnapshot,
   buildProjectFundingProfileScan,
   awardForNextObligation,
   buildProjectFundingSnapshot,
@@ -8,6 +9,20 @@ import {
   projectFundingStackTone,
 } from "@/lib/projects/funding";
 import { parseStoredFundingSnapshot } from "@/lib/reports/catalog";
+
+it.each(["CAD", "USD", "ZZZ"])("does not count an unresolved %s award toward a project or portfolio", currency_code => {
+  const project = { profile: { funding_need_amount: 1000, local_match_need_amount: 200 },
+    awards: [{ awarded_amount: 1000, match_amount: 200, currency_code }] };
+  const snapshot = buildProjectFundingSnapshot(project);
+  expect(snapshot).toMatchObject({ committedFundingAmount: null, committedMatchAmount: null,
+    remainingFundingGap: null, remainingMatchGap: null, unfundedAfterLikelyAmount: null,
+    comparableFunding: { state: "unassessed", ceiling: null, match: null } });
+  expect(buildPortfolioFundingSnapshot({ projects: [project] })).toMatchObject({
+    fundedProjectCount: 0, committedFundingAmount: null, comparableFunding: snapshot.comparableFunding,
+  });
+  expect(buildProjectFundingStackSummary(project.profile, [{ ...project.awards[0], currency_code: null }]))
+    .toMatchObject({ committedFundingAmount: 1000, committedMatchAmount: 200, coverageRatio: 1, remainingMatchGap: 0 });
+});
 
 describe("the next obligation date", () => {
   const closed = { title: "A", awarded_amount: 100, obligation_due_at: "2027-01-03T17:00:00Z", spending_status: "fully_spent", closure_basis: "recorded_on_import", closed_at: "2026-12-20T17:00:00Z" };

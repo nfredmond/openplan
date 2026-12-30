@@ -817,6 +817,42 @@ describe("the daily deadline sweep", () => {
    * `>= limit` cap check; and removing the `ADD CONSTRAINT` from
    * 20260812000010, which fails the kind-vocabulary test above.
    */
+  it.each([
+    ["award", { currency_code: "CAD" }],
+    ["award", { latest_handoff_revision_id: "unknown" }],
+    ["claim", { currency_code: "CAD" }],
+    ["claim", { award_handoff_revision_id: "old" }],
+    ["claim", { handoff_applicable_revision_id: "old" }],
+    ["ordinary", {}],
+  ] as const)("quotes only comparable claims on the lapse reminder for %s %j", async (side, fields) => {
+    const { db, tables } = makeDbWithFixtures();
+    const award = tables.legacy_calendar_funding_awards.find(row => row.id === "fa-lapse")!;
+    const claims = tables.billing_invoice_records.filter(row => row.funding_award_id === award.id);
+    award.awarded_amount = 1000;
+    for (const [index, row] of claims.entries()) {
+      const amount = index === 0 ? 980 : 40;
+      Object.assign(row, { amount, currency_code: "USD" });
+    }
+    Object.assign(side === "award" ? award : claims[1], fields);
+    await run(db);
+    const body = db.notifications.find(row => row.subject_id === award.id)?.body;
+    expect(body).toContain("must be expended, due Aug 15, 2026.");
+    if (side === "ordinary") {
+      expect(body).toMatch(/exceed the recorded award ceiling by USD\s20\.00/);
+    } else {
+      expect(body).toContain("Check the currency and award conditions");
+      expect(body).not.toMatch(/USD|CAD|exceed|No awarded amount|could not read/);
+    }
+    const selected = (table: string, field: string) =>
+      db.reads.find(read => read.table === table && read.select.includes(field))?.select.split(/,\s*/);
+    expect(selected("legacy_calendar_funding_awards", "expenditure_deadline_at")).toEqual(expect.arrayContaining([
+      "latest_handoff_revision_id", "current_handoff_revision_id", "currency_code",
+    ]));
+    expect(selected("billing_invoice_records", "retention_amount")).toEqual(expect.arrayContaining([
+      "funding_award_id", "currency_code", "award_handoff_revision_id", "handoff_applicable_revision_id",
+    ]));
+  });
+
   it("names the award, the date and the unclaimed amount on a lapse deadline", async () => {
     const db = makeDb();
     const result = await run(db);

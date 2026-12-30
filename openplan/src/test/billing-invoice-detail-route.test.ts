@@ -18,12 +18,12 @@ const calendarEq = vi.fn(() => ({ maybeSingle: calendarRead }));
 const calendarSelect = vi.fn(() => ({ eq: calendarEq }));
 
 const fundingAwardsSingleMock = vi.fn();
-const fundingAwardsEqMock = vi.fn(() => ({ single: fundingAwardsSingleMock }));
+const fundingAwardsEqMock = vi.fn(() => ({ single: fundingAwardsSingleMock, eq: () => ({ single: fundingAwardsSingleMock }) }));
 const fundingAwardsSelectMock = vi.fn((_columns: string) => ({ eq: fundingAwardsEqMock }));
 
 const billingInvoicesSingleMock = vi.fn();
 const awardClaimsLimit = vi.fn();
-const billingInvoicesEqMock = vi.fn(() => ({ single: billingInvoicesSingleMock, limit: awardClaimsLimit }));
+const billingInvoicesEqMock = vi.fn(() => ({ single: billingInvoicesSingleMock, eq: () => ({ limit: awardClaimsLimit }) }));
 const billingInvoicesSelectMock = vi.fn((_columns: string) => ({ eq: billingInvoicesEqMock }));
 
 const billingInvoicesUpdateSingleMock = vi.fn();
@@ -165,8 +165,8 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(fundingAwardsSelectMock).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id");
-    expect(billingInvoicesSelectMock).toHaveBeenCalledWith(`id, status, amount, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" });
+    expect(fundingAwardsSelectMock).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code");
+    expect(billingInvoicesSelectMock).toHaveBeenCalledWith(`id, status, amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" });
     expect(billingInvoicesEqMock).toHaveBeenCalledWith("funding_award_id", "77777777-7777-4777-8777-777777777777");
     expect(awardClaimsLimit).toHaveBeenCalledExactlyOnceWith(1000);
     expect(billingInvoicesUpdateMock).toHaveBeenCalledWith({

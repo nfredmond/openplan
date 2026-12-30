@@ -1,8 +1,10 @@
 import {
   isClaimedInvoiceStatus,
+  isOrdinaryUsdRequest,
   parseCurrencyAmount,
   roundCurrencyAmount,
 } from "@/lib/invoicing/invoice-records";
+import { isOrdinaryUsdAward, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
 
 /**
  * Whether counting one more request as claimed would take an award's claims
@@ -15,7 +17,8 @@ import {
  * that set by id, so a request already counted is never counted twice.
  *
  * An award with no ceiling entered (0 or empty, which the column cannot tell
- * apart) has nothing to exceed, and answers null.
+ * apart) has nothing to exceed, and answers null. An incomparable claim
+ * needs review before it can count, even if someone supplies a note.
  */
 export type AwardCeilingCheck = {
   ceiling: number;
@@ -38,22 +41,22 @@ function grossAmount(value: number | string | null | undefined): number {
 }
 
 export function checkClaimAgainstAwardCeiling({
-  awardedAmount,
-  invoiceId,
-  invoiceAmount,
+  award,
+  invoice,
   otherInvoices,
 }: {
-  awardedAmount: number | string | null | undefined;
-  invoiceId: string;
-  invoiceAmount: number | string | null | undefined;
-  otherInvoices: Array<{ id: string; status: string | null; amount: number | string | null }>;
-}): AwardCeilingCheck | null {
-  const ceiling = roundCurrencyAmount(parseCurrencyAmount(awardedAmount));
+  award: ComparableAward;
+  invoice: ManagedInvoice & { id: string };
+  otherInvoices: ManagedInvoice[];
+}): AwardCeilingCheck | "incompatible" | null {
+  const ceiling = roundCurrencyAmount(parseCurrencyAmount(award.awarded_amount));
   if (!(ceiling > 0)) return null;
-  const claimedBefore = otherInvoices
-    .filter((invoice) => invoice.id !== invoiceId && isClaimedInvoiceStatus(invoice.status ?? ""))
-    .reduce((sum, invoice) => roundCurrencyAmount(sum + grossAmount(invoice.amount)), 0);
-  const claimedAfter = roundCurrencyAmount(claimedBefore + grossAmount(invoiceAmount));
+  const claims = otherInvoices.filter(row => row.id !== invoice.id && isClaimedInvoiceStatus(row.status ?? ""));
+  if (!isOrdinaryUsdAward(award) || !isOrdinaryUsdRequest(invoice) || !claims.every(isOrdinaryUsdRequest)) {
+    return "incompatible";
+  }
+  const claimedBefore = claims.reduce((sum, row) => roundCurrencyAmount(sum + grossAmount(row.amount)), 0);
+  const claimedAfter = roundCurrencyAmount(claimedBefore + grossAmount(invoice.amount));
   if (claimedAfter <= ceiling) return null;
   return { ceiling, claimedBefore, claimedAfter, excess: roundCurrencyAmount(claimedAfter - ceiling) };
 }
