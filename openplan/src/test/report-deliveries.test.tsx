@@ -193,7 +193,7 @@ describe("delivery records in Generated files", () => {
     expect(localStorage.getItem(storageKey)).toBeNull();
   });
 
-  it.each([409, 429])("does not duplicate a receipt when another tab retries after an initial %i", async status => {
+  async function retryInOtherTab(status: number, loseReply = false) {
     let refuse!: (response: Response) => void;
     const first = new Promise<Response>(resolve => { refuse = resolve; });
     const posts: string[] = [];
@@ -207,9 +207,11 @@ describe("delivery records in Generated files", () => {
       if (posts.length === 1) return first;
       const { requestId } = JSON.parse(body);
       receipts.set(requestId, { ...board, id: requestId });
+      if (loseReply && posts.length === 2) throw new Error("Lost confirmation");
       return Response.json({ id: requestId });
     }));
-    const a = within(panel().container);
+    const page = panel();
+    const a = within(page.container);
     fireEvent.click(await a.findByText("Record delivery"));
     await a.findByLabelText("Organization");
     type("Organization", board.organization);
@@ -228,7 +230,18 @@ describe("delivery records in Generated files", () => {
     expect(sessionStorage.getItem(storageKey)).toBeNull();
     expect(localStorage.getItem(storageKey)).toBeNull();
     fireEvent.click(retry);
-    await b.findByText(board.organization, { selector: "strong" });
+    if (loseReply) {
+      await waitFor(() => expect(posts).toHaveLength(2));
+      await waitFor(() => expect(b.getByText("Retry")).toBeEnabled());
+      sessionStorage.removeItem(storageKey); // B's private copy is not visible in A.
+    } else {
+      await b.findByText(board.organization, { selector: "strong" });
+    }
+    return { page, a, posts };
+  }
+
+  it.each([409, 429])("does not duplicate a receipt when another tab retries after an initial %i", async status => {
+    const { a, posts } = await retryInOtherTab(status);
     expect(a.getByText("No delivery recorded")).toBeInTheDocument();
     expect(a.getByLabelText("Organization")).toHaveValue(board.organization);
     fireEvent.click(a.getByText("Save record"));
@@ -245,6 +258,23 @@ describe("delivery records in Generated files", () => {
     await a.findByText("Record delivery", { selector: "button" });
     expect(a.getAllByText(board.organization, { selector: "strong" })).toHaveLength(2);
     expect(JSON.parse(posts[3]).requestId).not.toBe(JSON.parse(posts[0]).requestId);
+  });
+
+  it.each([
+    [409, "submit", false], [429, "refresh", false],
+    [409, "refresh", true], [429, "submit", true],
+  ] as const)("reconciles a replay after %i via %s, preserving edits=%s", async (status, via, edited) => {
+    const { page, a, posts } = await retryInOtherTab(status, true);
+    const note = edited ? "Additional delivery" : "  ";
+    fireEvent.change(a.getByLabelText("Note (optional)"), { target: { value: note } });
+    if (via === "refresh") page.rerender(audit());
+    else fireEvent.click(a.getByText("Save record"));
+    fireEvent.click(await a.findByText("Retry"));
+    await a.findByText(edited ? "Earlier save confirmed. Save your entry below." : "Saved.");
+    expect(posts).toEqual([posts[0], posts[0], posts[0]]);
+    expect(await a.findAllByText(board.organization, { selector: "strong" })).toHaveLength(1);
+    if (edited) expect(a.getByLabelText("Note (optional)")).toHaveValue(note);
+    else expect(a.queryByLabelText("Organization")).toBeNull();
   });
 
   it("keeps separate request IDs for edited and cancelled drafts after a refusal", async () => {

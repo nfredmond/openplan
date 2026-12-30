@@ -169,7 +169,7 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  const submitted = useRef<string | null>(null);
+  const editor = useRef<HTMLFormElement>(null);
   // Another tab can still retry a refused request. Reuse its ID whenever
   // this draft submits the same values, even after an edit and a revert.
   const draftRequests = useRef(new Map<string, string>());
@@ -220,9 +220,20 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
 
   function closeForm() {
     draftRequests.current.clear();
-    submitted.current = null;
     refusal.clear();
     setForm(null);
+  }
+
+  function draft(element: HTMLFormElement, current: NonNullable<typeof form>): Omit<Command, "requestId"> {
+    // FormData omits the disabled controls while a retry is in progress.
+    const value = (name: string) => (element.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement).value.trim();
+    return {
+      artifactId, workspaceId, fileIdentity: current.fileIdentity,
+      ...(current.row ? { corrects: current.row.id, reason: value("reason") } : {}),
+      ...(current.withdraw ? { withdrawn: true } : {
+        organization: value("organization"), day: value("day"), note: value("note"),
+      }),
+    };
   }
 
   async function startEntry() {
@@ -262,7 +273,6 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
       // Protect the request before posting, even if another tab takes the
       // shared slot while this response is in flight.
       sessionStorage.setItem(key, JSON.stringify(pending ? retries : [command]));
-      if (!pending) submitted.current = command.requestId;
       // A file change may block receipt lookup. Only a correction whose target
       // was already replaced can be settled on that refusal.
       const result = await sendRecoverableSave(url, key, command, pending, userId, {
@@ -300,11 +310,11 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
       const remaining = [...latest.recovered.values()];
       keepRetries(remaining);
       if (denied) return;
-      const own = submitted.current === command.requestId;
-      if (own) {
-        if (result.outcome === "saved") closeForm();
-        else submitted.current = null;
-      }
+      // A different tab may have retried this request after our refusal.
+      // Close only the draft whose current values belong to that request.
+      const own = form && editor.current &&
+        draftRequests.current.get(JSON.stringify(draft(editor.current, form))) === command.requestId;
+      if (own && result.outcome === "saved") closeForm();
       if (remaining.length) {
         setNotice(result.outcome === "saved" ? "Other save confirmed. Retry your save below." : result.body.error ?? "Other save refused.");
       } else if (result.outcome === "refused") {
@@ -355,20 +365,14 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
     {notice && <p role="status">{notice}</p>}
     {ready && pending && <RetrySave what={pending.organization ?? pending.reason} busy={busy} onRetry={() => void save(pending)} />}
     {canStart && <Button variant="outline" size="sm" aria-label={label("Record")} onClick={() => void startEntry()}>Record delivery</Button>}
-    {form && <form onSubmit={async event => {
+    {form && <form ref={editor} onSubmit={async event => {
       event.preventDefault();
       if (!ready || pending || busy) return;
-      const values = new FormData(event.currentTarget);
-      const value = (name: string) => String(values.get(name) ?? "").trim();
+      const entry = draft(event.currentTarget, form);
       if (form.withdraw && row && !await confirm({
         headline: "Withdraw delivery record?", prompt: `${row.organization} · ${date(row.day)}`,
         consequence: "The entry will stay in delivery history.", confirmLabel: "Withdraw record",
       })) return;
-      const entry: Omit<Command, "requestId"> = {
-        artifactId, workspaceId, fileIdentity: form.fileIdentity,
-        ...(row ? { corrects: row.id, reason: value("reason") } : {}),
-        ...(form.withdraw ? { withdrawn: true } : { organization: value("organization"), day: value("day"), note: value("note") }),
-      };
       const payload = JSON.stringify(entry);
       const requestId = draftRequests.current.get(payload) ?? crypto.randomUUID();
       draftRequests.current.set(payload, requestId);
