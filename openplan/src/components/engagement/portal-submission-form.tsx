@@ -297,11 +297,7 @@ export function PortalSubmissionForm({
     without typing, press Send, and post an empty body.
   */
   const [needsBody, setNeedsBody] = useState(false);
-  /*
-    THE GEOMETRY THIS FORM OWNS — only in `inline` mode. In `stage` mode the
-    shell owns it, because the map is not inside this component and two owners of
-    one pin is a pin that disagrees with itself.
-  */
+  // The form keeps the drawing for an inline map or a sidebar without a restore callback.
   const [inlineGeometry, setInlineGeometry] = useState<EngagementGeometry | null>(null);
   // Raised whenever the form, not the resident's drawing, sets the place, so the map redraws.
   const [redrawCount, setRedrawCount] = useState(0);
@@ -353,9 +349,12 @@ export function PortalSubmissionForm({
           setAgeBand(saved.ageBand ?? ""); setZip5(saved.zip5 ?? ""); setPrimaryLanguage(saved.primaryLanguage ?? ""); setRaceEthnicity(saved.raceEthnicity ?? []); setHouseholdTenure(saved.householdTenure ?? ""); setPriorReceipt(saved.priorReceipt ?? null);
           const parsedGeometry = saved.geometry ? parseEngagementGeometry(saved.geometry) : null;
           if (parsedGeometry && !parsedGeometry.ok && !saved.receipt) throw new Error("Unreadable drawing");
-          setInlineGeometry(parsedGeometry?.ok ? parsedGeometry.geometry : null);
+          const restored = parsedGeometry?.ok ? parsedGeometry.geometry : null;
+          // A cleared or unfinished drawing comes back from the stage as null.
+          // Keeping a second copy here would put the old location back on the comment.
+          setInlineGeometry(restoreStage.current ? null : restored);
+          if (restored) restoreStage.current?.(restored);
           setRedrawCount((count) => count + 1);
-          if(parsedGeometry?.ok && parsedGeometry.geometry)restoreStage.current?.(parsedGeometry.geometry);
           if (saved.receipt) { setReceipt(saved.receipt); setSubmitted(true); }
           // A photo that reached the server before the reload is shown as attached, with a way to remove it.
           const uploaded = !saved.receipt && localStorage.getItem(`openplan-engagement-photo:${shareToken}:${saved.requestId}`);
