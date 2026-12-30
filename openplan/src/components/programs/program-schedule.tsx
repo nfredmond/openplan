@@ -11,6 +11,7 @@ import { RetrySave } from "@/components/ui/retry-save";
 import { expectedUserHeader } from "@/lib/http/expected-user";
 import { sendRecoverableSave } from "@/lib/http/recoverable-save";
 import { useKeptDraft } from "@/lib/ui/use-kept-draft";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import {
   scheduleAmount, scheduleCommand, scheduleTitles, type Edition, type Schedule, type ScheduleCommand, type ScheduleRead,
 } from "@/lib/programs/schedule";
@@ -24,7 +25,7 @@ type Props = {
 
 const field = z.string();
 const amount = z.object({ year: field, fund: field, amount: field });
-const keptForm = z.object({
+const fields = z.object({
   expected: z.number().int(), corrects: z.number().int().nullable(), kind: z.enum(["opening", "draft", "correction", "adopted"]),
   sourceNote: field, reason: field, decisionBody: field, decisionDay: field, decisionReference: field,
   content: z.object({
@@ -32,7 +33,28 @@ const keptForm = z.object({
     limits: z.array(amount), lines: z.array(amount.extend({ project: field, projectId: field.nullish(), phase: field })),
   }),
 });
+const keptForm = fields.extend({ queued: z.array(fields.extend({ kind: z.literal("draft") })).optional() });
 type Form = z.infer<typeof keptForm>;
+
+function nextForm(form: Form) {
+  const [next, ...queued] = form.queued ?? [];
+  return next ? { ...next, queued } : null;
+}
+
+// A pending request can outlive its tab's original editor. A new provider
+// in this tab reads recovery storage only after that request settles.
+const savingSchedules = new Map<string, Promise<unknown>>();
+
+function updateStoredForm(key: string, update: (value: Form | null) => Form | null) {
+  try {
+    const text = sessionStorage.getItem(key);
+    const saved = text === null ? null : keptForm.parse(JSON.parse(text));
+    const next = update(saved);
+    if (next === saved) return;
+    if (next) sessionStorage.setItem(key, JSON.stringify(next));
+    else sessionStorage.removeItem(key);
+  } catch { /* The mounted editor still keeps the form and warns about storage. */ }
+}
 
 function prepare(schedule: Schedule) {
   const seen = new Set<string>();
@@ -117,10 +139,21 @@ function useScheduleDraft(props: Props & { storageKey: string }) {
   const [saving, setSaving] = useState<"entry" | "amendment" | null>(null);
   const [notice, setNotice] = useState("");
   const amendmentKey = key + ":amendment";
+  const [returning, setReturning] = useState(() => savingSchedules.get(key));
+  const mounted = useRef(true);
+  useLeaveWarning(!!returning);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    const resume = () => setReturning(undefined);
+    if (returning) void returning.then(resume, resume);
+  }, [returning]);
   // Keep the submitted copy registered until its reply can retire it, even
   // if the role change hides the fields and closes the confirmation.
   const restricted = entry && entry.kind !== "draft" && !canRecord;
-  const keepEntry = entry === null || saving === "entry" || (canEdit && !restricted);
+  const keepEntry = !returning && (entry === null || saving === "entry" || (canEdit && !restricted));
   const entryKept = useKeptDraft(keepEntry ? key + ":entry" : null, keepEntry ? entry ?? null : null, value => {
     const saved = keptForm.safeParse(value);
     if (saved.success) setEntry(saved.data);
@@ -132,7 +165,7 @@ function useScheduleDraft(props: Props & { storageKey: string }) {
     } catch { setNotice("Check the schedule before trying your last save again."); }
     return null;
   }
-  const keepAmendment = amendment === null || saving === "amendment" || canEdit;
+  const keepAmendment = !returning && (amendment === null || saving === "amendment" || canEdit);
   const amendmentKept = useKeptDraft(keepAmendment ? amendmentKey : null, keepAmendment ? amendment ?? null : null, value => {
     if (!keepAmendment) return;
     const saved = keptForm.safeParse(value);
@@ -145,6 +178,7 @@ function useScheduleDraft(props: Props & { storageKey: string }) {
   const [data, setData] = useState<ScheduleRead | null>();
   const request = useRef(0);
   const reload = useCallback(async () => {
+    if (!mounted.current) return;
     const attempt = ++request.current;
     try {
       const response = await fetch(`${url}?workspaceId=${workspaceId}`, { cache: "no-store", headers: expectedUserHeader(userId) });
@@ -164,7 +198,7 @@ function useScheduleDraft(props: Props & { storageKey: string }) {
       ? { key: amendmentKey, setPending: setDraftRetry }
       : { key, setPending: setEntryRetry };
   }
-  return { ...props, data, reload, url, pending, suspended, notice, setNotice, saving, setSaving,
+  return { ...props, data, reload, url, returning, pending, suspended, notice, setNotice, saving, setSaving,
     saveTarget, showAmendment, setAmendment,
     form: showAmendment ? amendment : entry, setForm: showAmendment ? setAmendment : setEntry,
     kept: showAmendment ? amendmentKept : entryKept };
@@ -186,7 +220,8 @@ function ScheduleEditor(state: ReturnType<typeof useScheduleDraft>) {
   const [history, setHistory] = useState("");
   const { confirm, confirmDialog } = useConfirmDialog();
   const refusal = useEntryRefusal();
-  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { if (!state.returning) void reload(); }, [reload, state.returning]);
+  if (state.returning) return <p role="status">Saving schedule…</p>;
 
   const current = data?.current, draft = data?.selected;
   const stale = !!draft && current?.revision !== draft.based_on;
@@ -215,33 +250,53 @@ function ScheduleEditor(state: ReturnType<typeof useScheduleDraft>) {
   }
 
   async function save(command: ScheduleCommand) {
-    if (busy || !canEdit || (!canRecord && !isAmendment(command))) return;
+    if (busy || savingSchedules.has(state.storageKey) || !canEdit || (!canRecord && !isAmendment(command))) return;
     const { key, setPending } = state.saveTarget(command);
+    const formKey = state.storageKey + (state.showAmendment ? ":amendment" : ":entry");
+    function reviseSubmitted(next: Form | null) {
+      const submitted = JSON.stringify(keptForm.parse(form));
+      updateStoredForm(formKey, latest => JSON.stringify(latest) === submitted ? next : latest);
+      setForm(latest => latest === form ? next : latest);
+    }
     setNotice("");
     refusal.clear();
     setSaving(state.showAmendment ? "amendment" : "entry");
     try {
-      const result = await sendRecoverableSave(url, key, command, pending, userId);
+      const reply = sendRecoverableSave(url, key, command, pending, userId)
+        .finally(() => savingSchedules.delete(state.storageKey));
+      savingSchedules.set(state.storageKey, reply);
+      const result = await reply;
       if (result.outcome === "held" || result.outcome === "unknown") {
         // Only our own confirmed submission may advance a recovered form.
         // A command held by a different tab may concern another revision.
         if (result.outcome === "unknown" && !pending && form && form.expected !== command.expected) {
-          setForm(latest => latest === form ? { ...form, expected: command.expected } : latest);
+          reviseSubmitted({ ...form, expected: command.expected });
         }
         setPending(result.outcome === "held" ? result.command : command);
         return;
       }
+      const retry = pending && scheduleCommand.safeParse({ workspaceId, expected: form?.expected, requestId: command.requestId, entry: entry() });
+      const matches = !retry || (retry.success && JSON.stringify(retry.data) === JSON.stringify(command));
       if (result.outcome === "refused") {
+        if (!result.kept && !matches && command.entry.kind === "draft") {
+          // A different tab may have submitted the only copy. Keep this tab's
+          // edits first and let the planner review the refused amendment next.
+          const recovered = {
+            ...command.entry, expected: command.expected, sourceNote: command.entry.sourceNote ?? "",
+            corrects: null, decisionBody: "", decisionDay: "", decisionReference: "", reason: "",
+          };
+          const keepBoth = (latest?: Form | null) => latest
+            ? { ...latest, queued: [...(latest.queued ?? []), recovered] } : recovered;
+          updateStoredForm(formKey, keepBoth);
+          setForm(keepBoth);
+        }
         if (!result.kept) setPending(null);
         if (pending || result.conflict || !refusal.refuse(result.body)) setNotice(result.body.error ?? "Check the fields and try again.");
         if (result.conflict) await reload();
         return;
       }
       setPending(null);
-      const retry = scheduleCommand.safeParse({ workspaceId, expected: form?.expected, requestId: command.requestId, entry: entry() });
-      if (!pending || (retry.success && JSON.stringify(retry.data) === JSON.stringify(command))) {
-        setForm(latest => latest === form ? null : latest);
-      }
+      if (matches && form) reviseSubmitted(nextForm(form));
       setNotice(`Saved edition ${result.body.revision}.`);
       await reload();
     } finally { setSaving(null); }
@@ -322,7 +377,8 @@ function ScheduleEditor(state: ReturnType<typeof useScheduleDraft>) {
     {canEdit && pending && (canRecord || isAmendment(pending)
       ? <RetrySave busy={busy} what={scheduleTitles[pending.entry.kind]} onRetry={() => void save(pending)} />
       : <p role="alert">You need owner or admin access to retry your last save.</p>)}
-    {canEdit && form && <form key={form.kind} className="space-y-3" onSubmit={e => { e.preventDefault(); void submit(); }}>
+    {canEdit && form && <form key={form.kind + (form.queued?.length ?? 0)} className="space-y-3" onSubmit={e => { e.preventDefault(); void submit(); }}>
+      {!!form.queued?.length && <p role="status">Another amendment is kept in this tab. Save or cancel these edits to review it.</p>}
       {!kept && <p role="alert">This tab cannot keep unsaved edits after a reload.</p>}
       {different && data && <p role="alert">The schedule changed. {comparison
         ? "Review the differences below before saving." : "Cancel your edits and review the latest edition."}</p>}
@@ -346,7 +402,7 @@ function ScheduleEditor(state: ReturnType<typeof useScheduleDraft>) {
           <Button type="submit" disabled={reviewing || (different && !comparison)}>{busy ? "Saving…" : action}</Button>
           <Button type="button" variant="outline" onClick={async () => {
             if (await confirm({ headline: "Cancel edits?", consequence: "Unsaved changes will be lost.", confirmLabel: "Cancel edits" })) {
-              setForm(null); setReviewing(false); refusal.clear();
+              setForm(nextForm(form)); setReviewing(false); refusal.clear();
             }
           }}>Cancel edits</Button>
         </div>
