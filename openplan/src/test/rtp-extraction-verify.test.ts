@@ -580,6 +580,19 @@ describe("a hallucinated figure produces zero rows", () => {
     "VMT target FY2025 −30 Million veh. mi., daily avg.: ≤7",
     "VMT target FY2025 −30 Million vehicle miles (target: at most 7)",
     "VMT target FY2025 −30 Million vehicle miles (est. 2024):\t≤7",
+    "VMT target FY2025 -30 Million vehicle miles [target: 7, source: MPO]",
+    "VMT target FY2025 −30 Million vehicle miles (target: 7, baseline: 10)",
+    "VMT target FY2025 −30 Million vehicle miles (baseline: 10; target: 7)",
+    "VMT target FY2025 −30 Million vehicle miles (previous target: 10, current target: 7)",
+    "VMT target FY2025 −30 Million vehicle miles (source: MPO; target: 7)",
+    "VMT target FY2025 −30 Million vehicle miles (source: MPO, target: 7)",
+    "VMT target FY2025 −30 Million vehicle miles [source: 2024 RTP, 2030 target: 7]",
+    "VMT target FY2025 −30 Million vehicle miles (FY2028 target: 7)",
+    "VMT target FY2025 −30 Million vehicle miles (target for 2030: ≤7)",
+    "VMT target FY2025 −30 Million vehicle miles\tTarget: 7 (Source: MPO)",
+    "VMT target FY2025 −30 Million vehicle miles [target (Source: MPO): 7]",
+    "VMT target FY2025 −30 Million vehicle miles\t[2030 target: 7, source: MPO]",
+    "VMT target FY2025 −30 Million vehicle miles (FY2020 target: 10, FY30 target: 7)",
   ])("keeps the declared value separate from the fiscal range in %j", (content) => {
     const unit = content.includes("vehicle miles") ? "vehicle miles" : undefined;
     const lastWord = unit ?? "Million";
@@ -594,6 +607,22 @@ describe("a hallucinated figure produces zero rows", () => {
     expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual(["7"]);
     expect(checked.discarded.map(row => row.field)).toEqual(Array(5).fill("targetValue"));
   });
+
+  it.each(["target: 7 by 2030", "2030 target: 7", "FY2030 target: 7, source: MPO"])(
+    "verifies only the declared value and year in a dated fiscal heading (%s)", (note) => {
+      const quote = "VMT target for the six-year program FY2025 −30 Million vehicle miles (" + note + ")";
+      const checked = verifyExtractionCandidates({
+        targetKind: "performance_measure",
+        passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+        candidates: ["-30000000", "7"].map(targetValue =>
+          candidate({ quote, fields: { label: "VMT", unit: "vehicle miles", targetYear: 2030, targetValue } })),
+      });
+      expect(checked.accepted).toMatchObject([{
+        quote, quoteVerified: true, page: 112, chunkId: CHUNK_A, proposedJson: { targetValue: "7", targetYear: 2030 },
+      }]);
+      expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
+    }
+  );
 
   it.each([
     ["−15%", "15"], ["−15 million vehicle miles", "15000000"], ["−15M", "15000000"],
@@ -628,6 +657,23 @@ describe("a hallucinated figure produces zero rows", () => {
     ["FY2024 −25 percentage points", " (baseline target: 7)", "-25"],
     ["FY2025−26%", " (prior-year target: 7%)", "-26"],
     ["for reporting period FY2025 −30%", ". Actual: 7%", "-30"],
+    ["FY2025 −30%", " from a baseline of 100 million vehicle miles.", "-30"],
+    ["FY2025 -30%", " from 100 million vehicle miles in 2020.", "-30"],
+    ["FY2025 −30 percentage points", " from 50% in 2020.", "-30"],
+    ["FY2025 −30%", " (down from 20%).", "-30"],
+    ["FY2025 −30%", " compared with 2019 (10 million miles).", "-30"],
+    ["FY2025 −30%", " vs. 20% last year.", "-30"],
+    ["FY2025 −30%", ". The 2024 target was −20%.", "-30"],
+    ["FY2025 −30 million vehicle miles", ". Ridership rose 28%.", "-30000000"],
+    ["FY2025 −30%", " (Source: Table 2, Target: 7)\tActual: 28%", "-30"],
+    ["FY2025 −30%", "\tActual: −28%", "-30"],
+    ["FY2025 -30 million vehicle miles", "\nActual: 28", "-30000000"],
+    ["FY2025 −30%", " (actual: 28%)", "-30"],
+    ["FY2025 −30%", " compared with 2019 (target: 9%).", "-30"],
+    ["FY2025 −30%", " from baseline: 100 million vehicle miles.", "-30"],
+    ["FY2025 −30%", "\tRidership: 700", "-30"],
+    ["FY2025 −30%", "\tFY2026 −28%", "-30"],
+    ["FY2025 −30%", " [FY2020 target: 7, source: MPO] | Ridership: 700", "-30"],
   ])("preserves the signed change in %s%s", (change, note, value) => {
     const excerpt = "VMT change target " + change;
     const content = excerpt + note;

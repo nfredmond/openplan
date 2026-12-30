@@ -232,21 +232,61 @@ function ambiguousSpacing(prefix: string, number: string, trailing: string): boo
   return /^[-−+] $/.test(prefix) || number.includes(" ") || /^\s[kKMB]$/.test(trailing);
 }
 
-// Read the first field and at most one adjacent value. A competing figure
-// matters regardless of threshold or qualifier. Historical comparisons and
-// citations have their own numbers, even when they mention another target.
-const referenceDate = new RegExp("\\b(?:" + fiscalYear + "|" + fullYear.source + ")\\b", "gi");
-const reference = /\b(?:sources?|prior|previous)\b/i;
-const independentField = /[.!?]\s(?=target\b|actual\b)|(?:[,;|]|(?<!\bvs)\.)\s?(?=baseline\b|compared\b|from\b)/i;
+const referenceDate = new RegExp("\\b(?:" + fiscalYear + "|" + fullYear.source + ")\\b", "i");
+const comparison = /\b(?:prior|previous|actuals?|observed|baseline|from|compared|against|versus|vs)\b/i;
+const citation = /\bsources?\b/i;
+// Do not split abbreviated headings such as "veh. mi. Per Day: 7".
+const sentenceBreak = /[!?]\s|(?<=%|\)|\]|^[KMB])\.\s|(?<=\w{4})\.\s(?=[A-Z])|(?<!\bvs)\.\s(?=target\b|actual\b|baseline\b)/;
+const annotation = /\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\]/g;
+const continuation = /^(?:[:=<>≤≥$+−\d.-]|at (?:least|most)\b|(?:FY\s?\d+ )?(?:current )?target\b)/i;
 
-function hasColumnValue(tail: string): boolean {
-  const [cell, next = ""] = tail.split(/[\t\n]/, 2);
-  const heading = cell.replace(/\([^()]*\)|\[[^\]]*\]/g, note =>
-    reference.test(note) || /\bbaseline\b/i.test(note) || note.search(referenceDate) >= 0 ? "" : note);
-  const [field] = heading.split(independentField, 1);
-  const [current] = field.split(reference, 1);
-  if (/\d/.test(current.replace(referenceDate, "")) || /[:=<>≤≥].*\d/.test(current)) return true;
-  return current === heading && !reference.test(next) && !/^baseline\b/i.test(next) && /\d/.test(next);
+// A year qualifying a target belongs to the apparent fiscal period only
+// when it falls inside it. In "target: 7 by 2030" the figure comes first.
+function hasCurrentFigure(field: string, first: number, span: number): boolean {
+  const [current] = field.split(comparison, 1);
+  const date = referenceDate.exec(current);
+  if (!date || /[\d:=<>≤≥]/.test(current.slice(0, date.index))) return /\d/.test(current);
+  // A separately dated result or range has its own extent.
+  const after = current.slice(date.index + date[0].length);
+  if (!/\btarget\b/i.test(current) || /^\s?[-–−/]\s?\d/.test(after)) return false;
+  const year = Number(date[0].replace(/^FY\s?/i, ""));
+  const offset = first < 100 || year < 100 ? (year % 100 - first % 100 + 100) % 100 : year - first;
+  return offset >= 0 && offset <= span && /\d/.test(after);
+}
+
+// A numbered citation can include a target of its own ("Table 2, Target:
+// 7"). A source name and date alone leave the next target field in scope.
+function hasDeclaredValue(text: string, first: number, span: number): boolean {
+  return text.split(";").some(part => {
+    let inSource = false;
+    for (const field of part.split(/,(?!\d)/)) {
+      const [statement, source] = field.split(citation, 2);
+      if ((!inSource || /\btarget\b/i.test(statement)) && hasCurrentFigure(statement, first, span)) return true;
+      if (source !== undefined) inSource = true;
+      if (inSource && /\d/.test((source ?? statement).replace(referenceDate, ""))) break;
+    }
+    return false;
+  });
+}
+
+// Keep each annotation local. A baseline or source after a value cannot
+// erase it, and a figure inside a comparison still belongs to that comparison.
+function hasColumnValue(tail: string, first: number, span: number): boolean {
+  // Only an unlabeled value or a target can continue the heading. Another
+  // labeled column has its own measurements, even on the same line.
+  const [cell, next = ""] = tail.split(/[|\t\n]/, 2);
+  const adjacent = next.replace(/^[\s[(]+/, "");
+  const [sentence] = (continuation.test(adjacent) ? cell + " " + next : cell).split(sentenceBreak, 1);
+  const heading = sentence.replace(annotation, note => {
+    const body = note.slice(1, -1).replace(annotation, " ");
+    return hasDeclaredValue(body, first, span) ? " " + body + " " : " ";
+  });
+  // A comparison can qualify a unit heading ("change from baseline: 7").
+  // After an attached percent sign it describes the change itself.
+  const title = /^\s/.test(tail)
+    ? heading.replace(/\b(?:from|compared (?:to|with)|versus|vs\.?) (?:\d{4} )?baseline(?=\s?[:=])/gi, "")
+    : heading;
+  return hasDeclaredValue(title, first, span);
 }
 
 // A short end year normally runs forward, allowing a nearer date across
@@ -258,12 +298,13 @@ function possibleFiscalEndpoint(context: string, year: MeasureToken, start: numb
   if (!year.value || !/^\d{2}$/.test(number) || !/^\s?$/.test(context.slice(year.end, start))) return false;
   const label = context.slice(0, year.start);
   if (/\b(?:fiscal years|range)\s?[:=]?\s?FY\s?$/i.test(label)) return true;
-  const difference = Number(number) - Number(year.value) % 100;
+  const first = Number(year.value);
+  const difference = Number(number) - first % 100;
   if (difference <= 0 && difference > -50) return false;
   const tail = context.slice(start + 1 + number.length);
   const consecutive = difference === 1 || difference === -99;
   const possibleRange = year.end === start || (consecutive && !/\bchange\b/i.test(label));
-  return (possibleRange && /^\s/.test(tail)) || hasColumnValue(tail);
+  return (possibleRange && /^\s/.test(tail)) || hasColumnValue(tail, first, (difference + 100) % 100);
 }
 
 /** Parse signs, digit groups and scale factors only within their own cell. */
