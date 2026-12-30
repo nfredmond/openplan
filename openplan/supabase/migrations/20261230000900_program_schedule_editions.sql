@@ -95,6 +95,8 @@ returns integer language plpgsql security definer set search_path='' as $$
 declare w constant uuid := p_workspace; today date; h text := encode(sha256(convert_to(jsonb_build_array(p_expected,p_entry)::text,'UTF8')),'hex'); k text := p_entry->>'kind';
   saved public.program_schedule_editions; in_force public.program_schedule_editions; draft public.program_schedule_editions;
   r public.program_schedule_editions; latest integer;
+  -- Use the same whitespace as check_schedule_content and JavaScript trim().
+  spaces constant text := U&' \0009\000A\000B\000C\000D\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF';
 begin
   if k is null or k not in ('opening','draft','adopted','discarded','correction') then raise exception 'Unknown schedule step' using errcode='22023'; end if;
   today := public.record_writer(w, k in ('opening','adopted','correction'));
@@ -122,7 +124,7 @@ begin
 
   if exists (select from jsonb_each(p_entry - 'content') e
     where not (k='correction' and e.key='sourceNote' and e.value='null'::jsonb)
-      and (jsonb_typeof(e.value)<>'string' or length(e.value #>> '{}') > 500 or (e.value #>> '{}') !~ '\S')) or
+      and (jsonb_typeof(e.value)<>'string' or length(e.value #>> '{}') > 500 or btrim(e.value #>> '{}', spaces) = '')) or
     p_entry - (case k
       when 'opening' then array['kind','content','sourceNote','decisionBody','decisionDay','decisionReference']
       when 'adopted' then array['kind','decisionBody','decisionDay','decisionReference']
@@ -133,21 +135,21 @@ begin
   if k in ('adopted','discarded') then r.content_json := draft.content_json; r.source_note := draft.source_note; r.based_on := draft.revision;
   else
     r.content_json := p_entry->'content';
-    r.source_note := nullif(btrim(p_entry->>'sourceNote'),''); r.based_on := in_force.revision;
+    r.source_note := nullif(btrim(p_entry->>'sourceNote', spaces),''); r.based_on := in_force.revision;
   end if;
   -- A project may have left this workspace since the last draft. Lock the
   -- links again before recording adoption. Discarding remains possible.
   if k <> 'discarded' then perform public.check_schedule_content(w, r.content_json); end if;
   if k in ('opening','adopted','correction') then
-    r.decision_body := nullif(btrim(p_entry->>'decisionBody'),''); r.decision_day := public.record_day(p_entry->>'decisionDay', today);
-    r.decision_reference := nullif(btrim(p_entry->>'decisionReference'),'');
+    r.decision_body := nullif(btrim(p_entry->>'decisionBody', spaces),''); r.decision_day := public.record_day(p_entry->>'decisionDay', today);
+    r.decision_reference := nullif(btrim(p_entry->>'decisionReference', spaces),'');
     if r.decision_body is null or r.decision_reference is null then raise exception 'Name the body and its decision' using errcode='22023'; end if;
     if k='opening' and r.source_note is null then raise exception 'Name the document this schedule comes from' using errcode='22023'; end if;
     -- Omission inherits the previous citation. An explicit JSON null removes it.
     if k='correction' and not (p_entry ? 'sourceNote') then r.source_note := in_force.source_note; end if;
   end if;
   insert into public.program_schedule_editions(program_id,workspace_id,revision,kind,based_on,content_json,source_note,decision_body,decision_day,decision_reference,reason,request_id,request_hash,recorded_by)
-  values (p_program,w,latest+1,k,r.based_on,r.content_json,r.source_note,r.decision_body,r.decision_day,r.decision_reference,nullif(btrim(p_entry->>'reason'),''),p_request,h,auth.uid());
+  values (p_program,w,latest+1,k,r.based_on,r.content_json,r.source_note,r.decision_body,r.decision_day,r.decision_reference,nullif(btrim(p_entry->>'reason', spaces),''),p_request,h,auth.uid());
   return latest+1;
 end $$;
 revoke all on function public.save_program_schedule(uuid,uuid,integer,uuid,jsonb) from public, anon, service_role;

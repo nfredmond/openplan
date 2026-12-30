@@ -38,6 +38,26 @@ describe("program schedule route", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("reads a legacy program UUID and refuses malformed paths before querying", async () => {
+    const legacy = "00000000-0000-0000-0000-000000000001";
+    const read = (id: string) => GET(request(), { params: Promise.resolve({ programId: id }) });
+    expect((await read("new")).status).toBe(404);
+    expect(access).not.toHaveBeenCalled();
+    rpc.mockResolvedValue({ data: { latest: 0, current: null, selected: null } });
+    expect((await read(legacy)).status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("read_program_schedule", { p_program: legacy, p_workspace: workspaceId, p_revision: null });
+  });
+
+  it("accepts a legacy workspace UUID only for the stored identifier", async () => {
+    const legacy = "00000000-0000-0000-0000-000000000002";
+    access.mockResolvedValue({ allowed: true, program: { workspace_id: legacy }, membership: { role: "member" } });
+    expect((await POST(request({ ...body, workspaceId: "bad" }), context)).status).toBe(422);
+    expect((await POST(request({ ...body, workspaceId: legacy, requestId: legacy }), context)).status).toBe(422);
+    expect(rpc).not.toHaveBeenCalled();
+    expect((await POST(request({ ...body, workspaceId: legacy }), context)).status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("save_program_schedule", expect.objectContaining({ p_workspace: legacy, p_request: body.requestId }));
+  });
+
   it("rejects unbound and moved program requests before reading or saving an opening", async () => {
     const moved = crypto.randomUUID();
     access.mockResolvedValue({ allowed: true, program: { title: "Moved", workspace_id: moved }, membership: { role: "admin" } });

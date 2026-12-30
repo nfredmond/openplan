@@ -104,27 +104,45 @@ function DraftProvider({ children, ...props }: Props & { storageKey: string; chi
 
 function useScheduleDraft(props: Props & { storageKey: string }) {
   const { storageKey: key, workspaceId, canEdit, canRecord } = props;
-  const [form, setForm] = useState<Form | null>(null);
+  const [entry, setEntry] = useState<Form | null>(null);
+  const [amendment, setAmendment] = useState<Form | null>(null);
   const [pending, setPending] = useState<ScheduleCommand | null>(null);
   const [notice, setNotice] = useState("");
-  const kept = useKeptDraft(canEdit ? key + ":entry" : null, form, value => {
+  // Leave a decision in its original slot while this person cannot record it.
+  // A member can still edit an amendment without overwriting that decision.
+  const restricted = entry && entry.kind !== "draft" && !canRecord;
+  const keepEntry = canEdit && !restricted;
+  const entryKept = useKeptDraft(keepEntry ? key + ":entry" : null, keepEntry ? entry : null, value => {
     if (!canEdit) return;
     const saved = keptForm.safeParse(value);
-    if (saved.success && (saved.data.kind === "draft" || canRecord)) setForm(saved.data);
+    if (saved.success) setEntry(saved.data);
     try {
       const retry = scheduleCommand.safeParse(JSON.parse(localStorage.getItem(key) ?? "null"));
       if (retry.success && retry.data.workspaceId === workspaceId) setPending(retry.data);
     } catch { setNotice("Check the schedule before trying your last save again."); }
   });
 
-  return { ...props, form, setForm, pending, setPending, notice, setNotice, kept };
+  const amendmentKept = useKeptDraft(canEdit ? key + ":amendment" : null, canEdit ? amendment : null, value => {
+    const saved = keptForm.safeParse(value);
+    if (saved.success && saved.data.kind === "draft") setAmendment(saved.data);
+  });
+  const showAmendment = restricted || (amendment && (!entry || pending?.entry.kind === "draft"));
+  return { ...props, pending, setPending, notice, setNotice,
+    form: showAmendment ? amendment : entry, setForm: showAmendment ? setAmendment : setEntry,
+    kept: showAmendment ? amendmentKept : entryKept };
 }
 
 export function ProgramSchedule() {
   const draftState = useContext(ScheduleContext);
   if (!draftState) throw new Error("ProgramSchedule needs ProgramScheduleDraft.");
+  // Close any open confirmation when authority changes, keeping edits above it.
+  const role = !draftState.canEdit ? "viewer" : draftState.canRecord ? "recorder" : "editor";
+  return <ScheduleEditor key={role} {...draftState} />;
+}
+
+function ScheduleEditor(state: ReturnType<typeof useScheduleDraft>) {
   const { storageKey: key, workspaceId, userId, programId, canEdit, canRecord, projects,
-    form, setForm, pending, setPending, notice, setNotice, kept } = draftState;
+    form, setForm, pending, setPending, notice, setNotice, kept } = state;
   const url = `/api/programs/${programId}/schedule`;
   const [data, setData] = useState<ScheduleRead | null>();
   const [reviewing, setReviewing] = useState(false);
@@ -271,8 +289,10 @@ export function ProgramSchedule() {
         }}>{busy ? "Saving…" : "Discard draft"}</Button>}
       </div>}
     </>}
-    {canEdit && pending && <RetrySave busy={busy} what={scheduleTitles[pending.entry.kind]} onRetry={() => void save(pending)} />}
-    {canEdit && form && <form className="space-y-3" onSubmit={e => { e.preventDefault(); void submit(); }}>
+    {canEdit && pending && (canRecord || pending.entry.kind === "draft" || pending.entry.kind === "discarded"
+      ? <RetrySave busy={busy} what={scheduleTitles[pending.entry.kind]} onRetry={() => void save(pending)} />
+      : <p role="alert">You need owner or admin access to retry your last save.</p>)}
+    {canEdit && form && <form key={form.kind} className="space-y-3" onSubmit={e => { e.preventDefault(); void submit(); }}>
       {!kept && <p role="alert">This tab cannot keep unsaved edits after a reload.</p>}
       {different && data && <p role="alert">The schedule changed. {comparison
         ? "Review the differences below before saving." : "Cancel your edits and review the latest edition."}</p>}
