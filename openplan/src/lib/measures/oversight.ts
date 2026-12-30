@@ -264,7 +264,7 @@ export type OversightFigure = {
 };
 
 export function oversightFigure(input: {
-  amount: number;
+  amount: ExactMoneyAmount;
   currencyCode: string;
   coverageSentence: string;
   isFloor: boolean;

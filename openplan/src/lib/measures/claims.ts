@@ -571,8 +571,10 @@ export type MeasureClaimLedger = {
   claimedCount: number;
   claimedNetTotal: number;
 
-  /** Σ net over `paid`. Money that has left the fund. */
-  paidNetTotal: number;
+  /** Original net for the paid claims in this statement, before later releases. */
+  paidNetTotal: ExactMoneyAmount;
+  /** All payments on those claims to date. A later release never changes the original year's net. */
+  paidOutTotal: ExactMoneyAmount | null;
   paidCount: number;
   /**
    * Paid claims carrying no payment date.
@@ -781,6 +783,7 @@ export function buildMeasureClaimLedger({
     claimedCount: 0,
     claimedNetTotal: 0,
     paidNetTotal: 0,
+    paidOutTotal: null,
     paidCount: 0,
     paidWithNoDateCount: 0,
     outstandingNetTotal: 0,
@@ -852,7 +855,6 @@ export function buildMeasureClaimLedger({
 
     if (isPaid) {
       ledger.paidCount += 1;
-      ledger.paidNetTotal = roundCurrencyAmount(ledger.paidNetTotal + netAmount);
       if (!paidOn) {
         ledger.paidWithNoDateCount += 1;
       }
@@ -953,6 +955,8 @@ export function buildMeasureClaimLedger({
   ledger.retentionWithheld = balance?.withheld ?? sumMoney(paidLines.map(line => line.retentionWithheld));
   ledger.retentionHeld = balance?.held ?? null;
   ledger.retentionPaid = balance?.paid ?? null;
+  ledger.paidNetTotal = sumMoney(paidLines.map(line => line.netAmount));
+  if (balance) ledger.paidOutTotal = sumMoney([ledger.paidNetTotal, balance.paid]);
   return { ok: true, ledger };
 }
 

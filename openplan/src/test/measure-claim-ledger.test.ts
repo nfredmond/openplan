@@ -166,8 +166,22 @@ describe("the measure claim ledger", () => {
     const result = buildMeasureClaimLedger({ claimRead: { ok: true, claims }, periods: PERIODS, payments });
     if (!result.ok) throw new Error(result.message);
     const text = claimCoverageSentence(result.ledger, "paid", "USD").replaceAll("\u00a0", " ");
+    expect(result.ledger.paidOutTotal).toBe("70999999999999.29");
     expect(text).toContain("USD 141,999,999,999,998.58 is recorded as held back");
     expect(text).toContain("USD 70,999,999,999,999.29 paid since. USD 70,999,999,999,999.29 still held");
+  });
+
+  it("adds original claim payments in cents before counting later releases", () => {
+    const claims = Array.from({ length: 142 }, (_, i) => ({
+      ...CLAIMS[0], id: "paid-" + i, amount: "999999999999.99", retention_amount: "0.01",
+    }));
+    const result = buildMeasureClaimLedger({
+      claimRead: { ok: true, claims }, periods: PERIODS,
+      payments: [{ id: "r", claim_id: "paid-1", amount: "0.01", day: "2028-01-01", corrects: null, withdrawn: false }],
+    });
+    expect(result).toMatchObject({ ok: true, ledger: {
+      paidNetTotal: 141999999999997.16, paidOutTotal: "141999999999997.17",
+    } });
   });
 
   it("applies only current retention payments without changing original net or allocations", () => {
@@ -181,7 +195,7 @@ describe("the measure claim ledger", () => {
         { ...payment, id: "d" }, { ...payment, id: "e", corrects: "d", withdrawn: true },
       ],
     });
-    expect(result).toMatchObject({ ok: true, ledger: { paidNetTotal: 900, claimedGrossTotal: 1000,
+    expect(result).toMatchObject({ ok: true, ledger: { paidNetTotal: 900, paidOutTotal: 940, claimedGrossTotal: 1000,
       retentionWithheld: 100, retentionPaid: 40, retentionHeld: 60, allocatedTotal: buildFixtureLedger().allocatedTotal } });
   });
 

@@ -388,7 +388,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
   // The claim ledger is what a recipient is paid against and what an auditor
   // reconciles, so it is written to the cent, in the measure's declared
   // currency — never the browser's locale.
-  const money = (value: number) => formatMoney(value, { precision: "cents", currency: currencyCode });
+  const money = (value: number | string) => formatMoney(value, { precision: "cents", currency: currencyCode });
 
   return (
     <RetentionEntries key={paymentScope} unavailable={!claimLedgerResult.ok}>
@@ -536,8 +536,15 @@ export default async function MeasureFundPage({ params }: PageProps) {
               </div>
               <div>
                 <div className="text-label text-muted-foreground">Paid out</div>
-                <div className="text-lg font-semibold tabular-nums">{money(claimLedgerResult.ledger.paidNetTotal)}</div>
-                <div className="text-xs text-muted-foreground">{claimLedgerResult.ledger.paidCount} paid</div>
+                <div className="text-lg font-semibold tabular-nums">
+                  {claimLedgerResult.ledger.paidOutTotal === null ? "Total unavailable" : money(claimLedgerResult.ledger.paidOutTotal)}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {claimLedgerResult.ledger.paidCount} paid
+                  {claimLedgerResult.ledger.retentionPaid === null
+                    ? ". Later payments could not be loaded."
+                    : claimLedgerResult.ledger.retentionPaid !== 0 && `, including ${money(claimLedgerResult.ledger.retentionPaid)} paid later`}
+                </div>
               </div>
               <div>
                 <div className="text-label text-muted-foreground">Waiting on us</div>

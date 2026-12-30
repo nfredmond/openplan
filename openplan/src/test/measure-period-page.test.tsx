@@ -115,6 +115,8 @@ describe("filing and allocating under the same period rule", () => {
     const first = { id: "old", claim_id: "claim-1", day: "2025-10-18", amount: "42", reference: "Ref 2", withdrawn: false };
     records.measure_retention_payments = [first, { ...first, id: "new", corrects: "old", amount: "40", reason: "Bank adjustment" }];
     await showFund();
+    expect(screen.getByText("Paid out").parentElement).toHaveTextContent("$940.00");
+    expect(screen.getByText("Paid out").parentElement).toHaveTextContent("including $40.00 paid later");
     expect(document.body).toHaveTextContent("$40.00 paid since");
     expect(document.body).toHaveTextContent("$60.00 still held");
     expect(document.body).toHaveTextContent("Bank adjustment");
@@ -130,6 +132,7 @@ describe("filing and allocating under the same period rule", () => {
     await showFund();
     fireEvent.click(screen.getAllByRole("button", { name: "Correct payment" })[0]);
     expect(screen.getByLabelText("Payment reference")).toHaveValue("X");
+    expect(screen.getByText("Paid out").parentElement).toHaveTextContent("$1,800.30");
     expect(document.body).toHaveTextContent("Already recorded under this reference · $0.30");
     expect(screen.getByRole("button", { name: "Save correction" })).toBeEnabled();
   });
@@ -139,6 +142,7 @@ describe("filing and allocating under the same period rule", () => {
     failure = "measure_retention_payments";
     await showFund();
     expect(document.body).toHaveTextContent("Retention payments could not be loaded");
+    expect(screen.getByText("Paid out").parentElement).toHaveTextContent("Total unavailable");
     expect(document.body).toHaveTextContent("$900.00 net");
     expect(document.body).not.toHaveTextContent("No later payment recorded");
     expect(screen.queryByRole("button", { name: "Record retention payment" })).toBeNull();
@@ -148,6 +152,7 @@ describe("filing and allocating under the same period rule", () => {
     Object.assign(records.measure_claims[0], { status: "paid", paid_on: "2025-10-17" });
     failure = "measure_retention_payments";
     await showFund();
+    expect(screen.getByText("Paid out").parentElement).toHaveTextContent("$312.08");
     expect(document.body).toHaveTextContent("$312.08 claimed");
     expect(document.body).not.toHaveTextContent(/retention payments/i);
     expect(reads.some(read => read.table === "measure_retention_payments")).toBe(false);
