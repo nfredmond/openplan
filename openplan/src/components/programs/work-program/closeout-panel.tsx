@@ -50,9 +50,12 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
   async function send(command: CloseoutCommand) {
     setBusy(true);
     try {
+      if (!pending && command.kind === "save") {
+        setDraft(current => current?.assessment === command.assessment ? { ...current, requestId: command.requestId } : current);
+      }
       const result = await submit(command, () => {
         if ("note" in command) confirmNote(command.requestId);
-        else setDraft(current => current === draft ? null : current);
+        else setDraft(current => current?.requestId === command.requestId ? null : current);
       });
       if (!result) return;
       // A fresh editor can read the result of a restored request. Keep an

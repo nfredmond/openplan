@@ -17,7 +17,7 @@ function example(): CloseoutData {
 function savedRecord(data: CloseoutData, assessment = initialCloseoutAssessment(data.source)) {
   return { id: randomUUID(), version: 1, state: "draft" as const, report_id: data.source.report.id, source_hash: data.sourceHash, content_hash: "b".repeat(64), actor_id: randomUUID(), created_at: "2026-09-09T00:00:00Z", content: { source: data.source, assessment, note: "" } };
 }
-afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 describe("saved closeout evidence and recovery", () => {
   it("restores unsent reconciliation after losing reporting access and keeps the note out of a draft save", async () => {
     const data = example(), report = data.source.report;
@@ -227,6 +227,55 @@ describe("saved closeout evidence and recovery", () => {
     expect(screen.getByLabelText(field)).toHaveValue("Local Y");
     expect(screen.getByLabelText(note)).toHaveValue("Local note");
     expect(screen.getByText(/earlier.*saved.*still unsaved/i)).toBeInTheDocument();
+  });
+  it("restores the raw reconciliation after a refused retry and retires the correction on success", async () => {
+    const data = example(), report = data.source.report, posts: string[] = [];
+    const editor = <ReportingPanel programId={randomUUID()} workspaceId="team" userId={randomUUID()} canWrite/>;
+    const field = "Register completeness and reconciliation evidence", amount = "Claim 1 receipt 1 amount";
+    const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (init.method === "POST") {
+        posts.push(String(init.body));
+        return Response.json({ error: "Receipt allocations exceed payment", version: 1 }, { status: posts.length === 1 ? 503 : posts.length === 2 ? 400 : 200 });
+      }
+      if (url.includes("/closeout")) return Response.json(data);
+      if (url.endsWith("/reimbursement")) return Response.json(data.source.reimbursement);
+      return Response.json({ canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [], events: [], reports: [report] });
+    });
+    const view = render(editor);
+    const selector = await screen.findByLabelText("Reconciliation source report");
+    await waitFor(() => expect(selector).toBeEnabled());
+    change("Reconciliation source report", report.id);
+    await screen.findByLabelText(field);
+    change(field, "  Checked  ");
+    click("Match receipt to claim 1");
+    const payment = data.source.actuals.find(a => a.kind === "payment" && a.currency === "USD")!;
+    change("Claim 1 receipt 1", payment.id);
+    change(amount, "8.00");
+    click("Save reconciliation draft");
+    await screen.findByRole("button", { name: "Retry" });
+    view.unmount();
+    const reopened = render(editor);
+    await screen.findByLabelText(field);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
+    click("Retry");
+    await screen.findByText(/Receipt allocations exceed/);
+    expect(posts).toEqual([posts[0], posts[0]]);
+    expect(screen.getByLabelText(field)).toHaveValue("  Checked  ");
+    expect(screen.getByLabelText("Claim 1 receipt 1")).toHaveValue(payment.id);
+    expect(screen.getByLabelText(amount)).toHaveValue("8.00");
+    change(amount, payment.amount!);
+    click("Save reconciliation draft");
+    await screen.findByText(/Saved reconciliation version 1/);
+    expect(JSON.parse(posts[2]).requestId).not.toBe(JSON.parse(posts[0]).requestId);
+    reopened.unmount();
+    render(editor);
+    const selected = await screen.findByLabelText("Reconciliation source report");
+    await waitFor(() => expect(selected).toBeEnabled());
+    change("Reconciliation source report", report.id);
+    expect(await screen.findByLabelText(field)).toHaveValue("");
+    expect(screen.queryByLabelText(amount)).toBeNull();
   });
   it("retains an uncertain save across remount and retries exactly once without allowing a second command", async () => {
     const data = example(), programId = randomUUID(), userId = randomUUID(), bodies: string[] = [];

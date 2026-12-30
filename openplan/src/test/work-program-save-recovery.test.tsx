@@ -427,6 +427,45 @@ it.each([[401, 200], [403, 503], [404, 200]])("keeps a versioned packet separate
 });
 
 const actionLabel = "Review, return, issue or correction note";
+it.each([
+  ["period", 400, "  New review  "], ["packet", 400, "  New review  "],
+  ["period", 200, ""], ["packet", 200, ""],
+  ["period", 200, "  New review  "], ["packet", 200, "  Original  "],
+] as const)("recovers only the unsaved %s note after remount and retry (%i, %s)", async (section, status, later) => {
+  const { snapshot } = fixture(), { draft } = packetFixture();
+  const period = { ...snapshot.period, state: "draft" }, claim = { id: randomUUID(), version: 1, state: "draft", draft };
+  const packet = section === "packet", posts: string[] = [];
+  const label = packet ? "Review note, or the receipt from the funder" : actionLabel;
+  const open = async () => fireEvent.click(await screen.findByRole("button", { name: packet ? /^Synthetic packet/ : /^Synthetic August/ }));
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method !== "POST") return Response.json(url.endsWith("/reimbursement") ? { ...history, claims: [claim] }
+      : { ...history, canManage: true, staff: [], revisions: [snapshot.baseline], periods: [period] });
+    posts.push(String(init.body));
+    if (posts.length === 1) return Response.json({}, { status: 503 });
+    if (status === 200) Object.assign(packet ? claim : period, { version: 2, state: packet ? "reviewed" : "review" });
+    return Response.json({ periodId: period.id, claimId: claim.id, version: 2, state: claim.state }, { status });
+  });
+  const view = render(panel());
+  await open();
+  type(label, "  Original  ");
+  click(packet ? "Freeze packet for review" : "Freeze report for review");
+  await screen.findByRole("button", { name: "Retry" });
+  if (later) { type(label, ""); type(label, later); }
+  view.unmount();
+  // A different tab can settle the shared request before this tab reopens.
+  if (!later) localStorage.removeItem(`owp-${packet ? "reimbursement" : "reporting"}-pending:${userId}:${programId}`);
+  const reopened = render(panel());
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull());
+  expect(posts).toEqual([posts[0], posts[0]]);
+  expect(JSON.parse(posts[0])).toMatchObject({ kind: "review", expectedVersion: 1, note: "  Original  " });
+  reopened.unmount();
+  render(panel());
+  await open();
+  expect(screen.getByLabelText(label)).toHaveValue(later);
+  expect(screen.queryByText(/Earlier note for/)).toBeNull();
+});
+
 function periodEditor(post: (index: number) => Response | Promise<Response>, nextVersion = 6, state = "draft", offline = false) {
   const { snapshot } = fixture();
   const august = { ...snapshot.period, state };

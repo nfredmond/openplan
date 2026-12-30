@@ -2,13 +2,26 @@
 import { createContext, useCallback, useContext, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { z } from "zod";
 import { useKeptDraft } from "@/lib/ui/use-kept-draft";
-import { newReportingPeriod, type ActualCommand, type ManagementCommand, type ReportingPeriod } from "@/lib/programs/work-program/reporting";
-import type { ReimbursementClaim, ReimbursementCommand } from "@/lib/programs/work-program/reimbursement";
-import type { CloseoutAssessment, CloseoutCommand } from "@/lib/programs/work-program/closeout";
+import { managementCommandSchema, newReportingPeriod, type ActualCommand, type ManagementCommand, type ReportingPeriod } from "@/lib/programs/work-program/reporting";
+import { reimbursementCommandSchema, type ReimbursementClaim, type ReimbursementCommand } from "@/lib/programs/work-program/reimbursement";
+import { closeoutAssessmentSchema, closeoutCommandSchema, type CloseoutAssessment, type CloseoutCommand } from "@/lib/programs/work-program/closeout";
 
 export type PendingSave<T> = { submitted?: T; other?: T } | null;
 const blankRate = { staffId: "", startsOn: "", endsOn: "", hourlyCost: "", sourceReference: "" };
-type ActionNote = { text: string; submission?: { requestId: string; action: string; version: string | number } };
+const actionNote = z.strictObject({
+  text: z.string(),
+  submission: z.strictObject({ requestId: z.string().uuid(), action: z.string(), version: z.union([z.string(), z.number()]) }).optional(),
+});
+const reconciliation = z.strictObject({
+  reportId: z.string().uuid(), sourceHash: z.string().regex(/^[a-f0-9]{64}$/), version: z.number().int().nonnegative(),
+  requestId: z.string().uuid().optional(),
+  assessment: z.custom<CloseoutAssessment>(raw => {
+    // An unfinished amount, empty payment picker or long note is still editable.
+    const result = closeoutAssessmentSchema.safeParse(raw);
+    return result.success || result.error.issues.every(issue =>
+      issue.code === "custom" || issue.code === "invalid_format" || issue.code === "too_big");
+  }),
+});
 type Drafts = {
   pendingReporting: PendingSave<ActualCommand | ManagementCommand>;
   pendingPacket: PendingSave<ReimbursementCommand>;
@@ -18,9 +31,9 @@ type Drafts = {
   periodEditor: { period: ReportingPeriod; saved: ReportingPeriod | null; cutoff: string | null; copiedFrom: string | null };
   rate: { fields: typeof blankRate; requestId?: string };
   packet: ReimbursementClaim;
-  actionNotes: Record<string, ActionNote>;
+  actionNotes: Record<string, z.infer<typeof actionNote>>;
   closeoutReport: string;
-  reconciliation: { reportId: string; sourceHash: string; version: number; assessment: CloseoutAssessment } | null;
+  reconciliation: z.infer<typeof reconciliation> | null;
 };
 type ByOwner = Record<string, Partial<Drafts>>;
 const DraftContext = createContext<{ owner: string; draft?: Partial<Drafts>; update: Dispatch<SetStateAction<ByOwner>> } | null>(null);
@@ -34,9 +47,10 @@ const rateCopy = z.strictObject({
   fields: rateFields, requestId: z.string().uuid().optional(),
   submitted: rateFields.extend({ kind: z.literal("rate"), requestId: z.string().uuid(), rateId: z.string().uuid() }).optional(),
 });
-function RateBackup({ owner, draft, update, visible }: {
+type BackupProps = {
   owner: string; draft?: Partial<Drafts>; update: Dispatch<SetStateAction<ByOwner>>; visible: boolean;
-}) {
+};
+function RateBackup({ owner, draft, update, visible }: BackupProps) {
   const rate = draft?.rate;
   const command = draft?.pendingReporting?.submitted;
   const submitted = command?.kind === "rate" ? command : undefined;
@@ -48,17 +62,57 @@ function RateBackup({ owner, draft, update, visible }: {
     update(all => all[owner]?.rate ? all : {
       ...all, [owner]: { ...all[owner], rate, ...(submitted && { pendingReporting: { submitted } }) },
     });
-  });
-  return visible && !kept ? <p role="alert">This browser could not update the rate draft. Keep this tab open and copy your edits before reloading.</p> : null;
+  }, { exclusive: true });
+  return visible && copy && !kept ? <p role="alert">This browser could not update the rate draft. Keep this tab open and copy your edits before reloading.</p> : null;
+}
+
+// Validate commands separately from editable fields. Parsing the command
+// itself would normalize amounts, trim evidence and change field order.
+function rawCommand<T>(schema: z.ZodType<T>) {
+  return z.custom<T>(raw => schema.safeParse(raw).success).optional().catch(undefined);
+}
+const decisionCopy = z.strictObject({
+  actionNotes: z.record(z.string(), actionNote).optional(),
+  reconciliation: reconciliation.nullish(),
+  reporting: rawCommand(managementCommandSchema),
+  packet: rawCommand(reimbursementCommandSchema),
+  closeout: rawCommand(closeoutCommandSchema),
+});
+function DecisionBackup({ owner, draft, update, visible }: BackupProps) {
+  // Never adopt another tab's pending command as this editor's submission.
+  const reporting = draft?.pendingReporting?.submitted;
+  const packet = draft?.pendingPacket?.submitted;
+  const copy = {
+    actionNotes: draft?.actionNotes, reconciliation: draft?.reconciliation,
+    reporting: reporting && "periodId" in reporting && reporting.kind !== "period" ? reporting : undefined,
+    packet: packet && packet.kind !== "save" ? packet : undefined,
+    closeout: draft?.pendingCloseout?.submitted,
+  };
+  const dirty = copy.reporting || copy.packet || copy.closeout || copy.reconciliation ||
+    Object.values(copy.actionNotes ?? {}).some(note => note.text);
+  const kept = useKeptDraft(`owp-decisions:${owner}`, dirty ? copy : null, raw => {
+    const result = decisionCopy.safeParse(raw);
+    if (!result.success) return;
+    const { actionNotes, reconciliation, reporting, packet, closeout } = result.data;
+    update(all => ({ ...all, [owner]: {
+      ...all[owner], actionNotes, reconciliation,
+      closeoutReport: closeout?.reportId ?? reconciliation?.reportId ?? "",
+      ...(reporting && { pendingReporting: { submitted: reporting } }),
+      ...(packet && { pendingPacket: { submitted: packet } }),
+      ...(closeout && { pendingCloseout: { submitted: closeout } }),
+    } }));
+  }, { exclusive: true });
+  return visible && dirty && !kept ? <p role="alert">This browser could not update the review notes or reconciliation. Keep this tab open and copy your edits before reloading.</p> : null;
 }
 
 /** Only a fresh authorized history read mounts the private editors. Keep the
  * backup active for late receipts even while another owner is selected. */
 export function ReportingDrafts({ owner, children }: { owner: string; children: ReactNode }) {
   const [drafts, update] = useState<ByOwner>({});
-  const owners = [owner, ...Object.keys(drafts).filter(id => id !== owner && drafts[id].rate)];
+  const owners = [owner, ...Object.keys(drafts).filter(id => id !== owner)];
   return <DraftContext.Provider value={{ owner, draft: drafts[owner], update }}>
     {owners.map(id => <RateBackup key={id} owner={id} draft={drafts[id]} update={update} visible={owner === id}/>)}
+    {owners.map(id => <DecisionBackup key={id} owner={id} draft={drafts[id]} update={update} visible={owner === id}/>)}
     {children}
   </DraftContext.Provider>;
 }
