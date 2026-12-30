@@ -25,7 +25,7 @@ import {
   toMeasureOffTheTopTakeRead,
   toMeasureReserveRead,
 } from "@/lib/measures/receipts";
-import { readRetentionPayments, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
+import { annualCorrectionError, readRetentionPayments, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { statementPurposes } from "@/lib/measures/statement-purposes";
 import { undistributedMoney } from "@/lib/measures/undistributed";
 import {
@@ -409,7 +409,8 @@ export default async function PublicMeasureOversightPage({
   }
 
   const payments = await readRetentionPayments(supabase, claimsResult.data ?? [], "report");
-  reads.check("retention payments", payments);
+  const correctionError = fiscalYearLabel ? await annualCorrectionError(supabase, payments.data) : null;
+  reads.check("retention payments", { error: payments.error ?? correctionError });
 
   // The measure's own name. Checked like everything else: a failed read here
   // would fall back to "This measure", which reads as an agency that never
@@ -465,7 +466,7 @@ export default async function PublicMeasureOversightPage({
     : null;
 
   const claimResult = buildMeasureClaimLedger({
-    payments: payments.data,
+    payments: correctionError ? null : payments.data,
     paymentPeriods: periodHistory.data,
     claimRead: toMeasureClaimRead(claimsResult as unknown as Parameters<typeof toMeasureClaimRead>[0]),
     allocations: allocationsResult.data ?? [],

@@ -33,7 +33,7 @@ import {
   toMeasureOffTheTopTakeRead,
   toMeasureReserveRead,
 } from "@/lib/measures/receipts";
-import { readRetentionPayments, readFundRecipients, readFundRules, readMeasureBatches, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
+import { annualCorrectionError, readRetentionPayments, readFundRecipients, readFundRules, readMeasureBatches, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { statementPurposes } from "@/lib/measures/statement-purposes";
 import { undistributedMoney } from "@/lib/measures/undistributed";
 import { buildMeasureOversightModel, formatOversightSpan } from "@/lib/measures/oversight";
@@ -299,19 +299,13 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
         { status: 502 }
       );
     }
-    // A correction outside the selected claims, or one saved since the read,
-    // would make the apparent final payment in a chain stale. Read only IDs.
-    const corrected = new Set(payments.data?.map(row => row.corrects));
-    const lastPayments = payments.data?.filter(row => !corrected.has(row.id)).map(row => row.id) ?? [];
-    const later = await readMeasureBatches<{ id: string }>(lastPayments, (ids, from, to) =>
-      supabase.from("measure_retention_payments").select("id", { count: "exact" })
-        .in("corrects", ids).order("id").range(from, to));
     // The interactive page can show the annual net alone. A statement also
     // needs a complete history of payments against the year's retained amounts.
-    if (!claimResult.ok || claimResult.ledger.retentionPaid === null || later.error || later.data?.length !== 0) {
+    const correctionError = await annualCorrectionError(supabase, payments.data);
+    if (!claimResult.ok || claimResult.ledger.retentionPaid === null || correctionError) {
       audit.error("claim_ledger_failed", {
         measureId: fund.id,
-        message: claimResult.ok ? later.error?.message ?? "Retention payments could not be reconciled." : claimResult.message,
+        message: claimResult.ok ? correctionError?.message ?? "Retention payments could not be reconciled." : claimResult.message,
       });
       return NextResponse.json(
         { error: "This year's claims could not be read, so no statement was produced." },

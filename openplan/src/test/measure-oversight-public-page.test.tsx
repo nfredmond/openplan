@@ -521,10 +521,30 @@ describe("the public measure oversight page", () => {
     expect(paid).toContain("April 15, 2026 · Outside recorded periods · USD 40.01");
     expect(paid).not.toMatch(/PRIVATE|47\.00|February 11|No later payment/);
     const reads = readLog.filter(r => r.table === "measure_retention_payments");
-    expect(reads).toHaveLength(2);
-    for (const read of reads) {
+    expect(reads).toHaveLength(3);
+    expect(reads.at(-1)).toMatchObject({
+      columns: "id", count: "exact", filters: [{ column: "corrects", value: ["two"] }],
+    });
+    for (const read of reads.slice(0, 2)) {
       expect(read.columns).toBe("id, claim_id, day, amount::text, corrects, withdrawn");
       expect(read.filters).toEqual([{ column: "claim_id", value: ["c1"] }]);
+    }
+  });
+
+  it.each(["FY 2025", "FY 2026"])("withholds both retention balances for a correction across claim years (%s)", async year => {
+    const claims = retentionClaims();
+    tableData.measure_claims = [claims[0], claims.at(-1)!].map(claim => ({ ...claim, amount: "1000.00" }));
+    const original = { id: "first", claim_id: "prior-year", day: "2026-02-11", amount: "55.00", corrects: null, withdrawn: false };
+    tableData.measure_retention_payments = [
+      original, { ...original, id: "later", claim_id: "paid", corrects: "first", amount: "40.00" },
+    ];
+    await renderPage(year);
+    expect(figureAmount("Fund payments")).toBe(900);
+    const paid = paymentRow().querySelectorAll("td")[2];
+    expect(money(paid.firstChild?.textContent)).toBe(900);
+    for (const part of [paid, screen.getByText("Fund payments").closest("div")!]) {
+      expect(plain(part.textContent)).toContain("Retention payments could not be loaded");
+      expect(plain(part.textContent)).not.toMatch(/paid since|still held/);
     }
   });
 

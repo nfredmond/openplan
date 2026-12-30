@@ -100,6 +100,18 @@ export function readRetentionPayments(client: MeasureClient, claims: MeasureClai
       computeInvoiceRetentionWithheld(c.amount, c.retention_amount, c.retention_percent) > 0 ? [c.id] : []));
 }
 
+// Only the final entry in each annual chain can have a successor outside
+// that year's claims or one added since the payment read. No private fields.
+export async function annualCorrectionError(client: MeasureClient, payments: RetentionPayment[] | null) {
+  if (!payments?.length) return null;
+  const corrected = new Set(payments.map(row => row.corrects));
+  const last = payments.filter(row => !corrected.has(row.id)).map(row => row.id);
+  const later = await readMeasureBatches<{ id: string }>(last, (ids, from, to) =>
+    client.from("measure_retention_payments").select("id", { count: "exact" })
+      .in("corrects", ids).order("id").range(from, to));
+  return later.error ?? (later.data?.length === 0 ? null : { message: "Retention payments could not be reconciled." });
+}
+
 export function readMeasureLinks<Row>(
   client: MeasureClient,
   table: "measure_retention_payments" | "measure_claim_documents" | "measure_recipient_basis_values",
