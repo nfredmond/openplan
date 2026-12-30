@@ -144,6 +144,20 @@ const attempt = `create function pg_temp.attempt(statement text) returns text la
     `)).toEqual(["ok", "ok", "22023", "ok"]);
   });
 
+  it.each(["null", "'2025-01-02 20:30Z'"])("keeps the updated legacy date across resubmissions, originally %s", (initial) => {
+    expect(run(`
+      update project_submittals set status='submitted', submitted_at=${initial} where id='${s}';
+      ${result(call(returned))} ${edited("'2025-01-05 04:30Z'")}
+      ${result(call({ ...sent, day: "2025-01-07" }))}
+      ${change(2, { ...sent, day: "2025-01-08", reason: "Postmark" })}
+      ${result(call({ ...returned, day: "2025-01-09" }))}
+      ${result(call({ ...sent, day: "2025-01-10" }))}
+      ${change(1, { ...returned, day: "2025-01-03", reason: "Too early" })}
+      ${change(1, { ...returned, day: "2025-01-04", reason: "Receipt" })}
+      ${summary}
+    `)).toEqual(["ok", "ok", "ok", "ok", "ok", "22023", "ok", "submitted|3|2025-01-10 12:00:00|2025-01-15"]);
+  });
+
   it("keeps the stored time when a send repeats the day on record", () => {
     // 11:30 p.m. in New York, already the next day in UTC.
     expect(run(`${edited("'2025-01-05 04:30Z'")} ${result(call(sent))} ${summary}`))

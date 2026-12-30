@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { sendRecoverableSave } from "@/lib/http/recoverable-save";
+import { calendarDayOf } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { useInlineFormFocus } from "./use-inline-form-focus";
 
@@ -17,6 +18,8 @@ type Step = {
   step: number;
   kind: ReviewKind;
   cycle: number;
+  from_cycle: number;
+  from_submitted_at: string | null;
   day: string;
   agency: string | null;
   reference: string | null;
@@ -44,6 +47,9 @@ type History = { userId: string; seen: string; steps: Step[] };
 const label = { sent: "Sent", returned: "Returned", accepted: "Accepted" };
 const field = "grid min-w-0 gap-1 text-xs font-semibold text-muted-foreground";
 const keyFor = (userId: string, url: string) => `submittal-review:${userId}:${url}`;
+function firstPending(command: Save, queue: Save[]) {
+  return [command, ...queue.filter(item => item.requestId !== command.requestId)];
+}
 const failed = "Review history could not be loaded. Try again.";
 /** The steps that still stand, oldest first. */
 function currentSteps(steps: Step[]) {
@@ -51,7 +57,7 @@ function currentSteps(steps: Step[]) {
   return steps.filter(step => !corrected.has(step.id) && !step.withdrawn);
 }
 
-export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, reference, canWrite, resending, onPlainEdit, onClose }: {
+export function SubmittalHistory({ url, seen, kind, today, sentOn, timeZone, reviewCycle, agency, reference, canWrite, resending, onPlainEdit, onClose }: {
   url: string;
   seen?: string;
   /** The step to record, "undo" to withdraw a recorded acceptance, or null to read the history. */
@@ -59,6 +65,8 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
   today: string;
   /** The sent day already on the submittal. */
   sentOn: string | null;
+  timeZone?: string;
+  reviewCycle?: number;
   agency?: string | null;
   reference?: string | null;
   canWrite: boolean;
@@ -73,7 +81,12 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
   const [history, setHistory] = useState<History | null>(null);
   const [original] = useState(seen);
   const [change, setChange] = useState<{ step: Step; withdraw: boolean } | null>(null);
-  const [retry, setRetry] = useState<Save | null>(null);
+  // Another tab can replace the shared copy even while this tab is retrying.
+  // Keep every displaced request until its own outcome is known.
+  const [pending, setPending] = useState<Save[]>([]);
+  const retry = pending[0] ?? null;
+  const [ownRequest, setOwnRequest] = useState<string | null>(null);
+  const [otherSaved, setOtherSaved] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -98,16 +111,21 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
         }
         if (!response.ok || !Array.isArray(data?.steps) || !data.userId || !data.seen) throw new Error();
         if (!active) return;
-        let copy: string | null = null;
         if (canWrite) {
+          const key = keyFor(data.userId, url);
           try {
-            copy = localStorage.getItem(keyFor(data.userId, url));
-            if (copy) setRetry(JSON.parse(copy));
+            const copy = localStorage.getItem(key);
+            const queue: Save[] = JSON.parse(sessionStorage.getItem(key) ?? "[]");
+            const requests = copy ? firstPending(JSON.parse(copy), queue) : queue;
+            if (!requests.every(item => item.requestId && Object.hasOwn(label, item.entry.kind))) throw new Error();
+            setPending(requests);
+            if (requests.length) { setHistory(data); return; }
           } catch {
             setError("Could not read pending saves. Check this browser’s site storage.");
+            return;
           }
         }
-        if (kind === "undo" && !copy && data.seen === original) {
+        if (kind === "undo" && data.seen === original) {
           const last = currentSteps(data.steps).at(-1);
           if (last?.kind !== "accepted") return plainEdit(original, false);
           setChange({ step: last, withdraw: true });
@@ -135,17 +153,47 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
     setBusy(true);
     setError("");
     refusal.clear();
+    const key = keyFor(history.userId, url);
+    function remember(queue: Save[]) {
+      setPending(queue);
+      // The shared slot may be replaced before this tab reopens the form.
+      try {
+        if (queue.length) sessionStorage.setItem(key, JSON.stringify(queue));
+        else sessionStorage.removeItem(key);
+      } catch {
+        setError("Keep this form open until you finish checking the saves.");
+      }
+    }
+    function unconfirmed() {
+      if (retry) return;
+      setOwnRequest(command.requestId);
+      remember([command]);
+    }
     try {
-      const result = await sendRecoverableSave(url, keyFor(history.userId, url), command, retry, history.userId);
-      if (result.outcome === "saved") {
+      const result = await sendRecoverableSave(url, key, command, retry, history.userId);
+      if (result.outcome === "held") {
+        remember(firstPending(result.command, pending));
+        return;
+      }
+      if (result.outcome === "unknown" || (result.outcome === "refused" && result.kept)) {
+        unconfirmed();
+        if (result.outcome === "refused") setError(result.body.error ?? "Sign in again to retry.");
+        return;
+      }
+      const remaining = pending.slice(1);
+      remember(remaining);
+      const own = !retry || command.requestId === ownRequest;
+      if (own) setOwnRequest(null);
+      if (result.outcome === "refused") {
+        if (retry || !refusal.refuse(result.body)) setError(result.body.error ?? "Check the entry and try again.");
+      } else if (remaining.length || (!own && action)) {
+        setOtherSaved(true);
+      } else {
         onClose("Review saved.");
         router.refresh();
-      } else if (result.outcome === "refused") {
-        if (!result.kept) setRetry(null);
-        if (retry || !refusal.refuse(result.body)) setError(result.body.error ?? "Check the entry and try again.");
-      } else setRetry(result.outcome === "held" ? result.command : command);
+      }
     } catch {
-      setRetry(command);
+      unconfirmed();
     } finally {
       setBusy(false);
     }
@@ -155,12 +203,18 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
   const action = editing?.kind ?? adding;
   const corrected = new Set(history?.steps.map(step => step.corrects));
   const current = currentSteps(history?.steps ?? []);
-  const stale = history && original !== history.seen;
+  const stale = otherSaved || (history && original !== history.seen);
   const again = resending || current.some(step => step.kind === "sent");
   // After a return or an acceptance this is a new send. Otherwise the day already on record stands.
   const newSend = resending || (current.length > 0 && current.at(-1)?.kind !== "sent");
-  const legacySentDay = !editing && (action === "returned" || action === "accepted")
-    && !current.some(step => step.kind === "sent") ? sentOn : null;
+  // A later send replaces the parent date, but keeps the previous round's last known date.
+  const cycle = editing?.cycle ?? reviewCycle;
+  const send = current.find(step => step.kind === "sent" && (step.cycle === cycle || (editing && step.step > editing.step)));
+  const legacySentDay = (action !== "returned" && action !== "accepted") ? null
+    : !send && cycle === reviewCycle ? sentOn
+    : editing && timeZone && (!send || send.step > editing.step)
+      ? calendarDayOf(send?.from_cycle === cycle ? send?.from_submitted_at : editing.from_submitted_at, timeZone)
+      : null;
   const startDay = editing?.day ?? (action === "sent" && !newSend && sentOn ? sentOn : today);
   const submitLabel = change?.withdraw ? "Withdraw step" : change ? "Save correction"
     : action === "sent" ? (again ? "Mark resubmitted" : "Mark submitted")
@@ -227,10 +281,17 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
       {!history && !error ? <p role="status">Loading review history…</p> : null}
       {error ? <p role="alert" className="text-destructive">{error}</p> : null}
       {!history && error === failed ? <Button type="button" variant="outline" size="sm" onClick={() => { root.current?.focus(); setError(""); setAttempt(n => n + 1); }}>Try again</Button> : null}
-      {stale && !retry ? <p role="alert">This submittal changed. Reload the page before saving.</p> : null}
+      {stale && !retry ? <p role="alert">{otherSaved && action ? "The earlier review was saved. Your draft was not sent. Copy your edits before reloading." : "This submittal changed. Reload the page before saving."}</p> : null}
       {retry && canWrite ? (
         <div>
-          <p role="alert">A save may have gone through. Retry it to check.</p>
+          <p role="alert">
+            A save may have gone through. Retry it to check.{" "}
+            {retry.entry.withdrawn ? "Withdrawal" : retry.entry.corrects ? "Correction" : "Review"} · {label[retry.entry.kind]}
+            {retry.entry.day && ` · ${formatWorkDeadlineDate(retry.entry.day)}`}
+            {retry.entry.corrects && ` · Step ${history?.steps.find(step => step.id === retry.entry.corrects)?.step ?? retry.entry.corrects}`}
+            {[retry.entry.agency, retry.entry.reference, retry.entry.returnReason, retry.entry.reason].filter(Boolean).map((text, i) => <span key={i}> · {text}</span>)}
+            {action && !ownRequest && " Your draft has not been sent."}
+          </p>
           <Button type="button" disabled={busy} onClick={() => void save(retry)}>{busy ? "Checking…" : "Retry save"}</Button>
         </div>
       ) : null}
@@ -239,21 +300,21 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
           {!change?.withdraw ? (
             <>
               <label className={field}>Date {action}
-                <Input name="day" type="date" required min={legacySentDay ?? undefined} max={today} value={day ?? startDay} onChange={event => setDay(event.target.value)} disabled={busy} />
+                <Input name="day" type="date" required min={legacySentDay ?? undefined} max={today} value={day ?? startDay} onChange={event => setDay(event.target.value)} disabled={busy || !!ownRequest} />
               </label>
               <label className={field}>Agency
-                <Input name="agency" maxLength={200} defaultValue={(editing ? editing.agency : agency) ?? ""} disabled={busy} />
+                <Input name="agency" maxLength={200} defaultValue={(editing ? editing.agency : agency) ?? ""} disabled={busy || !!ownRequest} />
               </label>
               <label className={field}>Reference
-                <Input name="reference" maxLength={200} defaultValue={(editing ? editing.reference : reference) ?? ""} disabled={busy} />
+                <Input name="reference" maxLength={200} defaultValue={(editing ? editing.reference : reference) ?? ""} disabled={busy || !!ownRequest} />
               </label>
               {action === "returned" ? <label className={field}>Reason for return
-                <Textarea name="returnReason" required maxLength={2000} defaultValue={editing?.return_reason ?? ""} disabled={busy} />
+                <Textarea name="returnReason" required maxLength={2000} defaultValue={editing?.return_reason ?? ""} disabled={busy || !!ownRequest} />
               </label> : null}
             </>
           ) : null}
           {change ? <label className={field}>Reason for change
-            <Textarea name="reason" required maxLength={500} disabled={busy} />
+            <Textarea name="reason" required maxLength={500} disabled={busy || !!ownRequest} />
           </label> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={busy || !history || !!stale || !!retry}>{busy ? "Saving…" : submitLabel}</Button>

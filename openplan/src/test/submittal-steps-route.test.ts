@@ -55,7 +55,7 @@ describe("project submittal review route", () => {
     expect(await (await read()).json()).toEqual({ userId, seen, steps: [{ step: 1 }, { step: 2 }] });
     expect(select).toHaveBeenCalledWith("project_submittals", "id, updated_at");
     expect(select).toHaveBeenCalledWith("submittal_steps",
-      "id, kind, step, cycle, day, agency, reference, return_reason, document_title, corrects, withdrawn, reason, recorded_at", { count: "exact" });
+      "id, kind, step, cycle, from_cycle, from_submitted_at, day, agency, reference, return_reason, document_title, corrects, withdrawn, reason, recorded_at", { count: "exact" });
     expect(eq).toHaveBeenCalledWith("project_submittals", "project_id", projectId);
     expect(eq).toHaveBeenCalledWith("project_submittals", "id", recordId);
     expect(eq).toHaveBeenCalledWith("submittal_steps", "submittal_id", recordId);

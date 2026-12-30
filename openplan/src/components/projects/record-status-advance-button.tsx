@@ -50,6 +50,7 @@ export function RecordStatusAdvanceButton({
   reference,
   canWrite = true,
   sentOn = null,
+  timeZone,
   today,
 }: {
   projectId: string;
@@ -74,6 +75,7 @@ export function RecordStatusAdvanceButton({
    * packet back to Submitted is a correction, so that day is shown and kept.
    */
   sentOn?: string | null;
+  timeZone?: string;
   /**
    * Today on the workspace's calendar, when the workspace has one of its own.
    * Left out while the calendar is the UTC fallback: UTC turns over in the
@@ -243,7 +245,7 @@ export function RecordStatusAdvanceButton({
           <SubmittalHistory
             url={`/api/projects/${projectId}/records/${recordId}/steps`}
             seen={seen} agency={agency} reference={reference} canWrite={canWrite}
-            kind={review.kind} today={promptDay} sentOn={sentOn}
+            kind={review.kind} today={promptDay} sentOn={sentOn} timeZone={timeZone} reviewCycle={reviewCycle}
             resending={currentStatus === "revise_and_resubmit"}
             onPlainEdit={(original, historyUnavailable) => {
               setReview(null);

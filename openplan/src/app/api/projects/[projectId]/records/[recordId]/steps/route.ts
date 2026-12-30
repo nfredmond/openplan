@@ -53,7 +53,7 @@ export async function GET(request: NextRequest, { params }: Context) {
     if (!parent.data) return failure(404, "Submittal not found.");
     const history = await readEveryPage(async (from, to) => {
       const page = await db.from("submittal_steps")
-        .select("id, kind, step, cycle, day, agency, reference, return_reason, document_title, corrects, withdrawn, reason, recorded_at", { count: "exact" })
+        .select("id, kind, step, cycle, from_cycle, from_submitted_at, day, agency, reference, return_reason, document_title, corrects, withdrawn, reason, recorded_at", { count: "exact" })
         .eq("submittal_id", recordId).order("step").order("recorded_at").order("id").range(from, to);
       if (!page.data && !page.error) return { data: null, error: { message: "Missing history" } };
       return page;

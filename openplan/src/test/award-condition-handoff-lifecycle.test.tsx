@@ -109,6 +109,43 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("sends the opening version for Grants outcomes, refreshes after save and keeps a stale correction",async()=>{
+    const source = history(r1,o1);
+    const initial = "2026-10-18T12:00:00.123456Z", next = "2026-10-18T12:00:00.123457Z";
+    const row = { ...source.occurrences[0], submittal_status:"submitted", submittal_updated_at:initial };
+    const sent:unknown[]=[];
+    vi.stubGlobal("fetch",vi.fn(async(_url:unknown,init?:RequestInit)=>{
+      if(init?.method!=="PATCH"){
+        if(sent.length===1)throw new Error("Refresh unavailable");
+        if(sent.length===2)row.submittal_updated_at="2026-10-18T12:00:00.123458Z";
+        return reply({...source,occurrences:[{...row}]});
+      }
+      sent.push(JSON.parse(String(init.body)));
+      if(sent.length>1)return {...reply({error:"Reload this submittal before saving the change."},false),status:409};
+      row.submittal_updated_at=next;
+      row.submittal_status="accepted";
+      return reply({record:{updated_at:next,status:"accepted",submitted_at:row.submitted_at,notes:row.fulfillment_evidence}});
+    }));
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    const record=await screen.findByRole("button",{name:"Save work done",hidden:true});
+    const work=within(record.closest("details")!);
+    fireEvent.change(work.getByLabelText("Status"),{target:{value:"accepted"}});
+    fireEvent.click(record);
+    await work.findByText("Saved.");
+    const date="2026-10-18T17:33:00-04:00";
+    const input=work.getByLabelText(/Date and time submitted/);
+    fireEvent.change(input,{target:{value:date}});
+    fireEvent.click(record);
+    await work.findByText(/Reload this submittal/);
+    await work.findByText(/Your edits are still here/);
+    expect(input).toHaveValue(date);
+    expect(record).toBeDisabled();
+    fireEvent.click(work.getByText("Discard my edits"));
+    expect(input).toHaveValue(row.submitted_at);
+    expect(record).toBeEnabled();
+    expect(sent).toEqual([{recordType:"submittal",status:"accepted",seen:initial},{recordType:"submittal",submittedAt:date,seen:next}]);
+  });
+
   it("records an actual outcome by naming only what was changed",async()=>{
     const sent:unknown[]=[];
     vi.stubGlobal("fetch",vi.fn(async(_url:unknown,init?:RequestInit)=>{

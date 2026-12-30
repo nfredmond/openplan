@@ -191,7 +191,14 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
       <p className="text-sm">{history?.sourceLimits || (busy ? "Loading the award terms." : "The award terms are not loaded.")}</p>
       {history ? <p className="text-sm">Award notice {history.award.has_source_backed_issuance ? "on file" : "not on file"}. Terms in effect: {revisionName(history.award.current_handoff_revision_id)}. Latest saved: {revisionName(history.award.latest_handoff_revision_id)}.</p> : null}
       {history?.issuance?<p className="text-sm">This grant has {counted(Number(history.issuance.source_backed_award_count), "award")} with a notice on file.</p>:null}
-      {history?.occurrences.map((o)=><OccurrenceOutcome key={o.id} occurrence={o} projectId={history.award.project_id} awardId={awardId} onSaved={()=>void load("refresh")} canWrite={canWrite}/>)}
+      {history?.occurrences.map(o => <OccurrenceOutcome key={o.id} occurrence={o} projectId={history.award.project_id}
+        canWrite={canWrite} refreshOutcome={packet => {
+          // The PATCH receipt is usable immediately, even if the full award refresh fails.
+          if (packet) setHistory(previous => previous && ({ ...previous, occurrences: previous.occurrences.map(row =>
+            row.id === o.id ? { ...row, submittal_status: packet.status, submitted_at: packet.submitted_at,
+              fulfillment_evidence: packet.notes, submittal_updated_at: packet.updated_at } : row) }));
+          void load("refresh");
+        }} />)}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-3"><h2 className="font-semibold">Application and saved versions</h2>
           {history?.application?<details><summary>Application text now</summary><div className="space-y-3 text-sm break-words"><ApplicationText application={history.application}/></div></details>:null}
@@ -274,17 +281,74 @@ function OccurrenceEditor({ rows, change, existing }: { existing:History["obliga
   </div>;
 }
 
-function OccurrenceOutcome({occurrence:o,projectId,onSaved,canWrite}:{occurrence:History['occurrences'][number];projectId:string;awardId:string;onSaved:()=>void;canWrite:boolean}) {
- const [status,setStatus]=useState(o.submittal_id?o.submittal_status??'draft':o.milestone_status??'not_started');
- const [date,setDate]=useState(o.submittal_id?o.submitted_at??'':o.actual_date??'');const [evidence,setEvidence]=useState(o.fulfillment_evidence??'');const [message,setMessage]=useState('');
- const fields={status,note:evidence,...(o.submittal_id?{submittedAt:date||null}:{actualDate:date||null})};
- // What this form opened with or last saved. A save names only what differs.
- const [saved,setSaved]=useState<Record<string,unknown>>(fields);
- const changes=changedFields(saved,fields);useLeaveWarning(Object.keys(changes).length>0);
- const target=o.submittal_id??o.milestone_id;if(!target)return null;
- if(!canWrite)return <p className="text-sm">{[`Work done: ${o.requirement.requirement} (${inWords(status)})`,date,evidence].filter(Boolean).join(". ")}</p>;
- async function save(){if(Object.keys(changes).length===0){setMessage('No changes to save.');return;}try{const response=await fetch(`/api/projects/${projectId}/records/${target}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({recordType:o.submittal_id?'submittal':'milestone',...('status' in changes?{status}:{}),...('note' in changes?{note:evidence}:{}),...('submittedAt' in changes?{submittedAt:date||null}:{}),...('actualDate' in changes?{actualDate:date||null}:{})})});const result=await response.json();if(!response.ok)throw new Error(result.error);setSaved(fields);setMessage('Saved.');onSaved();}catch(e){setMessage(messageOf(e));}}
- return <details><summary>Work done: {o.requirement.requirement} ({inWords(status)})</summary><div className="space-y-2"><Choice label="Status" value={status} options={(o.submittal_id?['draft','internal_review','submitted','accepted','revise_and_resubmit']:['not_started','scheduled','in_progress','blocked','complete']).map((s)=>[s,inWords(s)] as const)} change={setStatus}/><Field label={o.submittal_id?'Date and time submitted, with UTC offset':'Date completed'} type={o.submittal_id?undefined:'date'} value={date} change={setDate}/><Field label="Evidence" value={evidence} change={setEvidence} multiline/><Button onClick={()=>void save()}>Save work done</Button><p role="status">{message}</p></div></details>;
+function OccurrenceOutcome({ occurrence: o, projectId, refreshOutcome, canWrite }: {
+  occurrence: History["occurrences"][number] & { submittal_updated_at?: string };
+  projectId: string;
+  refreshOutcome: (packet?: { status: string; submitted_at: string | null; notes: string | null; updated_at: string }) => void;
+  canWrite: boolean;
+}) {
+  const current = {
+    status: o.submittal_id ? o.submittal_status ?? "draft" : o.milestone_status ?? "not_started",
+    note: o.fulfillment_evidence ?? "",
+    ...(o.submittal_id ? { submittedAt: o.submitted_at } : { actualDate: o.actual_date }),
+  };
+  // A refresh updates an untouched row. Keep an edit paired with the exact version it started on.
+  const [draft, setDraft] = useState<{ original: typeof current; fields: typeof current; seen?: string } | null>(null);
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const fields = draft?.fields ?? current;
+  const changes = changedFields(draft?.original ?? current, fields);
+  const dirty = Object.keys(changes).length > 0;
+  const stale = draft && o.submittal_id && draft.seen !== o.submittal_updated_at;
+  useLeaveWarning(dirty);
+  function edit(update: Partial<typeof current>) {
+    const original = draft?.original ?? current;
+    const next = { ...fields, ...update };
+    setMessage("");
+    setDraft(Object.keys(changedFields(original, next)).length
+      ? { original, fields: next, seen: draft ? draft.seen : o.submittal_updated_at } : null);
+  }
+  const target = o.submittal_id ?? o.milestone_id;
+  if (!target) return null;
+  const date = ("submittedAt" in fields ? fields.submittedAt : fields.actualDate) ?? "";
+  const summary = `Work done: ${o.requirement.requirement} (${inWords(fields.status)})`;
+  if (!canWrite) return <p className="text-sm">{[summary,date,fields.note].filter(Boolean).join(". ")}</p>;
+  async function save() {
+    if (!dirty || !draft) { setMessage("No changes to save."); return; }
+    if (saving || stale) return;
+    const outcome = o.submittal_id && ("status" in changes || "submittedAt" in changes);
+    if (outcome && !draft.seen) { setMessage("Reload this submittal before saving the change."); return; }
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/projects/${projectId}/records/${target}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recordType: o.submittal_id ? "submittal" : "milestone", ...changes, ...(outcome ? { seen: draft.seen } : {}) }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        if (response.status === 409 && o.submittal_id) refreshOutcome();
+        throw new Error(result.error);
+      }
+      setDraft(o.submittal_id ? null : { original: fields, fields });
+      setMessage("Saved.");
+      refreshOutcome(o.submittal_id ? result.record : undefined);
+    } catch (e) { setMessage(messageOf(e)); }
+    finally { setSaving(false); }
+  }
+  return <details><summary>{summary}</summary>
+    <fieldset disabled={saving} className="min-w-0 space-y-2">
+      <Choice label="Status" value={fields.status} options={(o.submittal_id ? ["draft","internal_review","submitted","accepted","revise_and_resubmit"] : ["not_started","scheduled","in_progress","blocked","complete"]).map(s => [s,inWords(s)] as const)} change={status => edit({status})}/>
+      <Field label={o.submittal_id ? "Date and time submitted, with UTC offset" : "Date completed"} type={o.submittal_id ? undefined : "date"} value={date}
+        change={value => edit(o.submittal_id ? {submittedAt:value || null} : {actualDate:value || null})}/>
+      <Field label="Evidence" value={fields.note} change={note => edit({note})} multiline/>
+      {stale && <div role="alert">
+        <p>This submittal changed. Your edits are still here.</p>
+        <Button variant="outline" onClick={() => { setDraft(null); setMessage(""); }}>Discard my edits</Button>
+      </div>}
+      <Button disabled={!!stale} onClick={() => void save()}>{saving ? "Saving…" : "Save work done"}</Button>
+      <p role="status">{message}</p>
+    </fieldset>
+  </details>;
 }
 
 /** One saved version as text. The stored record is a download, for anyone who needs it exactly. */

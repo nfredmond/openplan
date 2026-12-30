@@ -27,6 +27,30 @@ beforeEach(()=>{
  mock.rpc.mockResolvedValue({data:{reviewed,reviewHash:'a'.repeat(64)},error:null});
 });
 describe('manual actor-bound award handoff route',()=>{
+ it('reads the outcome and exact version together and refuses missing submittals',async()=>{
+  const client=await mock.client();
+  const from=client.from;
+  const updated_at="2026-10-18T12:00:00.123456Z";
+  const parents=[{id:id(31),updated_at,status:"accepted",submitted_at:updated_at,notes:"Receipt"}];
+  const project=vi.fn(),ids=vi.fn();
+  client.from=(table:string)=>{
+   if(table!=="funding_award_handoff_fulfillment"&&table!=="project_submittals")return from(table);
+   const data=table==="project_submittals"?parents:[{submittal_id:id(31),submittal_status:"submitted",submitted_at:null}];
+   const chain={data,error:null,count:data.length,select:(s:string)=>{selected.push(table+":"+s);return chain;},
+    eq:(k:string,v:string)=>{if(table==="project_submittals")project(k,v);return chain;},
+    in:(k:string,v:string[])=>{ids(k,v);return chain;},order:()=>chain};
+   return chain;
+  };
+  const read=()=>GET(new NextRequest('http://localhost/history'),context);
+  expect((await (await read()).json()).occurrences).toEqual([{submittal_id:id(31),submittal_status:"accepted",
+   submitted_at:updated_at,submittal_updated_at:updated_at,fulfillment_evidence:"Receipt"}]);
+  expect(selected).toContain("project_submittals:id, status, submitted_at, notes, updated_at");
+  expect(project).toHaveBeenCalledWith("project_id",award.project_id);
+  expect(project).toHaveBeenCalledWith("funding_award_id",award.id);
+  expect(ids).toHaveBeenCalledWith("id",[id(31)]);
+  parents.length=0;
+  expect((await read()).status).toBe(503);
+ });
  it('refuses agent writes before any client/service/byte call',async()=>{
   expect((await POST(request({operation:'preview'},true),context)).status).toBe(403);
   expect(mock.client).not.toHaveBeenCalled();expect(mock.service).not.toHaveBeenCalled();expect(mock.verify).not.toHaveBeenCalled();

@@ -92,14 +92,15 @@ begin
   if not r.withdrawn then
     r.day := public.record_day(p_entry->>'day', today);
     if r.kind in ('returned','accepted') then
-      -- Recorded sends follow the step ordering below. For a legacy send,
-      -- use the parent's corrected day until another send replaces it.
+      -- A recorded send is covered by step ordering below. For a legacy
+      -- response, the next active send captured the date it replaced.
       select x.* into sent from public.submittal_steps x where x.submittal_id=s.id and x.kind='sent'
-        and x.cycle=r.cycle and not x.withdrawn
+        and (x.step>r.step or x.cycle=r.cycle) and not x.withdrawn
         and not exists (select from public.submittal_steps y where y.corrects=x.id)
         order by x.step limit 1;
       if sent.id is null or sent.step>r.step then
         sent_day := (case when sent.id is null and s.review_cycle=r.cycle then s.submitted_at
+                          when sent.from_cycle=r.cycle then sent.from_submitted_at
                           else r.from_submitted_at end at time zone zone)::date;
         if r.day < sent_day then raise exception 'Enter a date on or after the sent day' using errcode='22023'; end if;
       end if;
