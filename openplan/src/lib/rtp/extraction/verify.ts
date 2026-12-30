@@ -213,6 +213,17 @@ const compoundOperator = /^[()\s]*(?:[×x*·⋅/÷∕^e⁄]|\*\*|times|(?:multip
 
 type MeasureToken = { start: number; end: number; range?: string; value?: string };
 
+// Older indexes joined cells with one ordinary space. A lone grouping
+// gap, a detached sign or a stray column letter can change the value.
+// Keep the whole span opaque, even to a quote that stops before the gap.
+// Repeated grouping, narrow spaces and a shared scale on a range carry
+// additional evidence that a single isolated pair of cells lacks.
+function ambiguousSpacing(prefix: string, number: string, trailing: string, between: string): boolean {
+  return /^[-−+] $/.test(prefix) ||
+    (number.includes(" ") && !/^\d+(?: \d{3}){2,}(?:\.\d+)?$/.test(number)) ||
+    (/^ [kKMB]$/.test(trailing) && !/^ to $/i.test(between));
+}
+
 /** Consume a compound expression as one span without a value. Neither a
  * clipped quote nor the entire expression can verify an individual operand. */
 function measureCellTokens(cell: string): MeasureToken[] {
@@ -227,9 +238,10 @@ function measureCellTokens(cell: string): MeasureToken[] {
     const unsupported = /^\s?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+|trillion\b)/i.exec(cell.slice(limit));
     const end = limit + (unsupported?.[0].length ?? 0);
     const previous = tokens.at(-1);
-    if (previous && compoundOperator.test(cell.slice(previous.end, start))) {
+    const between = previous ? cell.slice(previous.end, start) : "";
+    if (previous && compoundOperator.test(between)) {
       tokens[tokens.length - 1] = { start: previous.start, end };
-    } else if (unsupported) {
+    } else if (unsupported || (!range && ambiguousSpacing(prefix, number, trailing, between))) {
       tokens.push({ start, end });
     } else if (range) {
       tokens.push({ start, end, range });

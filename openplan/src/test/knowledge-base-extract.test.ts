@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import JSZip from "jszip";
 import { beforeAll, describe, expect, it } from "vitest";
+import { chunkExtractedDocument } from "@/lib/knowledge-base/chunk";
+import { runRtpExtraction } from "@/lib/rtp/extraction/run";
+import { buildExtractionPassages } from "@/lib/rtp/extraction/verify";
 import {
   DocumentParseError,
   extractDocument,
@@ -206,5 +209,102 @@ describe("extractDocument — PDF (real unpdf)", () => {
     await expect(extractDocument(encode("this is not a pdf"), "uploaded_pdf")).rejects.toBeInstanceOf(
       DocumentParseError
     );
+  });
+});
+
+it("retains the indexed prose and offsets for ordinary paragraph and word spacing", async () => {
+  const { pages } = await extractDocument(encode("Draft   plan.\n\nMore text."), "uploaded_txt");
+  expect(chunkExtractedDocument(pages)).toMatchObject([
+    { content: "Draft plan. More text.", charStart: 0, charEnd: 22 },
+  ]);
+});
+
+// Only the model response and usage meter are synthetic. Cite the text the
+// prompt actually received, including any damage done by the indexer.
+async function transcribe(pages: { page: number; text: string }[], targets: readonly string[]) {
+  const { passages } = buildExtractionPassages(chunkExtractedDocument(pages).map((chunk) => ({
+    id: String(chunk.chunkIndex), chunk_index: chunk.chunkIndex,
+    page_from: chunk.pageFrom, page_to: chunk.pageTo, content: chunk.content,
+  })));
+  const passage = passages[0];
+  const excerpt = passage.content.split(" END")[0];
+  const result = await runRtpExtraction({
+    passages,
+    targetKinds: ["performance_measure"],
+    reserveModelCall: async () => true,
+    generate: async ({ prompt }) => {
+      expect(prompt).toContain(excerpt);
+      return JSON.stringify({
+        candidates: targets.flatMap((targetValue) =>
+          [excerpt, excerpt.replace(/\s+/g, " ")].map((quote) => ({
+            source_chunk_id: passage.chunkId, quote, fields: { label: "Mileage", targetValue },
+          }))),
+      });
+    },
+  });
+  if (result.status !== "succeeded") throw new Error(result.failureMessage);
+  expect(result.candidates.length + result.discarded.length).toBe(targets.length * 2);
+  for (const row of result.discarded) {
+    expect(row).toMatchObject({ reason: "figure_not_in_quote", field: "targetValue" });
+  }
+  for (const row of result.candidates) {
+    expect(row).toMatchObject({ page: 1, quoteVerified: true, quote: excerpt.replace(/\s+/g, " ") });
+  }
+  return result.candidates.map((row) => row.proposedJson.targetValue);
+}
+
+describe("RTP measurement citations from document bytes", () => {
+  it.each([
+    ["120", "345", "120345"],
+    ["345", "B", "345000000000"],
+    ["-", "345", "-345"],
+  ])("keeps DOCX cells %s and %s separate", async (left, right, fabricated) => {
+    const cells = ["Mileage target", left, right].map((text) =>
+      "<w:tc><w:p><w:r><w:t>" + text + "</w:t></w:r></w:p></w:tc>").join("");
+    const bytes = await buildDocx("<w:tbl><w:tr>" + cells + "</w:tr></w:tbl>");
+    const { pages } = await extractDocument(bytes, "uploaded_docx");
+    expect(await transcribe(pages, [fabricated, "345"])).toEqual(["345", "345"]);
+  });
+
+  it.each([
+    ["Mileage baseline target 120    345", "120345"],
+    ["Mileage target 345 \t B", "345000000000"],
+    ["Mileage baseline target -  345", "-345"],
+    ["A. Mileage target 345\r\n\r\nB. Safety target 20", "345000000000"],
+    ["Mileage target 345   million", "345000000"],
+    ["Mileage target 345\tB END", "345000000000"],
+  ])("respects text breaks in %j", async (text, fabricated) => {
+    const source = text.endsWith(" END") ? text + " padding".repeat(550) : text;
+    const { pages } = await extractDocument(encode(source), "uploaded_txt");
+    expect(await transcribe(pages, [fabricated, "345"])).toEqual(["345", "345"]);
+  });
+
+  it.each([
+    ["Mileage baseline target 120 345", ["120345", "120", "345"]],
+    ["Measure Target Level of service Mileage 345 B", ["345000000000", "345"]],
+    ["A. Mileage target 345 B. Safety target 20", ["345000000000", "345"]],
+    ["Mileage baseline target - 345", ["-345", "345"]],
+    ["Mileage target up to 345 B. Safety target 20", ["345000000000", "345"]],
+    ["Mileage baseline target 120 345\u202f678", ["120345678", "345678"]],
+  ] as const)("withholds ambiguous values in an older flattened passage %s", async (text, values) => {
+    expect(await transcribe([{ page: 1, text }], values)).toEqual([]);
+  });
+
+  it.each([
+    ["FY2025 −12\u202f345\u202f678", "-12345678", "345678"],
+    ["FY24-25 345", "345", "-25345"],
+    ["−4.2 million", "-4200000", "4.2"],
+    ["4.2M", "4200000", "4.2"],
+    ["−.25 to −.125 B", "-125000000", "-0.125"],
+    ["− $.3456   B", "-0.3456", "-345600000"],
+    ["−\u202f12\u202f345.0001", "-12345.0001", "12345.0001"],
+    ["−\n\n.3456", "0.3456", "-0.3456"],
+    ["345 B. Safety target 20", "20", "345000000000"],
+    ["90000000000000.0001", "90000000000000.0001", "90000000000000"],
+    ["3.25 miles, compared with 4.2 (× 10⁶)", "3.25", "4.2"],
+    ["3.25 miles, compared with 4.2 ÷ 10", "3.25", "10"],
+  ])("keeps complete quantities in %s", async (figure, valid, wrong) => {
+    const { pages } = await extractDocument(encode("Mileage target " + figure), "uploaded_txt");
+    expect(await transcribe(pages, [wrong, valid])).toEqual([valid, valid]);
   });
 });

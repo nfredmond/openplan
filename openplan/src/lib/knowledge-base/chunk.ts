@@ -12,6 +12,7 @@
  * of the source so nothing a planner uploaded silently vanishes from the index.
  */
 
+import { layoutSeparator } from "./normalize-page-text";
 import type { DocumentChunk, ExtractedPage } from "./types";
 
 /** Target chunk size in characters (~800 tokens at ~4 chars/token). */
@@ -26,21 +27,16 @@ export function estimateTokens(text: string): number {
 
 /** Split an oversized run of text into <= maxChars windows on whitespace boundaries. */
 function hardWindow(text: string, maxChars: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  // Slice the source so tabs, line breaks and narrow digit groups survive.
   const windows: string[] = [];
-  let buffer: string[] = [];
-  let length = 0;
-  for (const word of words) {
-    const sep = buffer.length > 0 ? 1 : 0;
-    if (length > 0 && length + sep + word.length > maxChars) {
-      windows.push(buffer.join(" "));
-      buffer = [];
-      length = 0;
+  let start = 0;
+  for (const word of text.matchAll(/\S+/g)) {
+    if (word.index > start && word.index + word[0].length - start > maxChars) {
+      windows.push(text.slice(start, word.index).trimEnd());
+      start = word.index;
     }
-    buffer.push(word);
-    length += (buffer.length > 1 ? 1 : 0) + word.length;
   }
-  if (buffer.length > 0) windows.push(buffer.join(" "));
+  windows.push(text.slice(start));
   return windows;
 }
 
@@ -97,7 +93,9 @@ export function chunkExtractedDocument(pages: ExtractedPage[]): DocumentChunk[] 
 
   const flush = () => {
     if (buffer.length === 0) return;
-    const content = buffer.join(" ");
+    const content = buffer.map((part, index) =>
+      index === 0 ? part : layoutSeparator(buffer[index - 1].slice(-1), part[0], "\n") + part
+    ).join("");
     const charStart = offset;
     const charEnd = offset + content.length;
     chunks.push({
