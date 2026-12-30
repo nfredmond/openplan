@@ -336,9 +336,7 @@ describe("a hallucinated figure produces zero rows", () => {
     ["A. Mileage target (miles): 345\nB. Safety target (crashes): 20", "345", "345000000000"],
     ["Measure\tBaseline\tTarget\nMileage\t-\t345\nKey: - means no data.", "345", "-345"],
     ["Mileage\t−\r\n$.3456", "0.3456", "-0.3456"],
-    ["Mileage\t− $ .3456   million", "-0.3456", "-345600"],
     ["Mileage\t4.2\t× 10⁶", "4.2", "106"],
-    ["Mileage\t4.2\ttrillion", "4.2", "4200000000000"],
     ["Mileage\tFY2025-\t3456", "3456", "-3456"],
     ["Mileage\t− $ .3456 million\tB", "-345600", "0.3456"],
     ["Mileage\t−.25 to −.125 B\tM", "-125000000", "125000000"],
@@ -359,6 +357,36 @@ describe("a hallucinated figure produces zero rows", () => {
       expect.soft(checked.accepted, quote).toMatchObject([{ quoteVerified: true, proposedJson: { targetValue: valid } }]);
       expect.soft(checked.discarded, quote).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
     }
+  });
+
+  it.each([
+    ["− $ .3456", "   million", "-0.3456", "-345600"],
+    ["345", "   million", "345", "345000000"],
+    ["4.2", "\ttrillion", "4.2", "4200000000000"],
+    ["4.2", "\nK", "4.2", "4200"],
+    ["4.2", "\nM", "4.2", "4200000"],
+    ["4.2", "\nB", "4.2", "4200000000"],
+    ["4.2", "  B", "4.2", "4200000000"],
+    ["4.2", "  B miles", "4.2", "4200000000"],
+    ["4.2", " mn miles", "4.2", "4200000"],
+    ["4.2", "\tBn", "4.2", "4200000000"],
+    ["4.2", " MM miles", "4.2", "4200000"],
+    ["4.2", "\ntimes 10⁶ miles", "4.2", "106"],
+    ["4.2", " (×\n10^6) miles", "4.2", "10"],
+    ["4.2", "  ×  1000 miles", "4.2", "1000"],
+    ["1\u202f234", "\nTHOUSAND miles", "1234", "1234000"],
+  ])("withholds both readings of %s%s even when the scale is clipped", (figure, scale, bare, scaled) => {
+    const clip = "Mileage\ttarget " + figure;
+    const content = clip + scale;
+    const quotes = [clip, content].flatMap((text) => [text, text.replace(/\s+/g, " ")]);
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content }],
+      candidates: quotes.flatMap((quote) => [bare, scaled].map((baselineValue) =>
+        candidate({ quote, fields: { label: "Mileage", baselineValue } }))),
+    });
+    expect(checked.accepted).toEqual([]);
+    expect(checked.discarded.map((row) => row.reason)).toEqual(Array(8).fill("figure_not_in_quote"));
   });
 
   it.each(["345 B\nMileage 345\tB", "345\tB\nMileage 345 B"])(

@@ -14,9 +14,13 @@ function stripControlChars(input: string): string {
   return out;
 }
 
+// Keep even unsupported scales in the same passage as the figure. A reader
+// must be able to see the ambiguity before accepting a number in isolation.
+export const magnitudeWord = /(?:[kmb]|thousand|million|billion|trillion|bn|mn|mm|mln|bln|tn)\b/i;
+
 /** Keep layout breaks next to figures, including detached signs and leading
- * decimals. Use one character as before so ordinary prose and offsets stay stable. */
-export function layoutSeparator(left: string, right: string, separator: "\t" | "\n"): string {
+ * decimals. A wide gap is weaker evidence of a column than an actual tab. */
+export function layoutSeparator(left: string, right: string, separator: "\t" | "\n" | "  "): string {
   return /[\p{N}+$−-]/u.test(left + right) || right === "." ? separator : " ";
 }
 
@@ -26,6 +30,6 @@ export function normalizePageText(input: string): string {
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .replace(/[ \t]{2,}/g, (gap, index, page) =>
-      layoutSeparator(page[index - 1] ?? "", page[index + gap.length] ?? "", "\t"))
+      layoutSeparator(page[index - 1] ?? "", page[index + gap.length] ?? "", gap.includes("\t") ? "\t" : "  "))
     .trim();
 }

@@ -12,7 +12,7 @@
  * of the source so nothing a planner uploaded silently vanishes from the index.
  */
 
-import { layoutSeparator } from "./normalize-page-text";
+import { layoutSeparator, magnitudeWord } from "./normalize-page-text";
 import type { DocumentChunk, ExtractedPage } from "./types";
 
 /** Target chunk size in characters (~800 tokens at ~4 chars/token). */
@@ -25,12 +25,17 @@ export function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
 
+// Keep a possible multiplier beside the figure without changing a column
+// break to a space. The verifier still needs the original layout distinction.
+const scaleBreak = new RegExp("(?<=\\p{N})\\n{2,}(?=\\s*" + magnitudeWord.source + ")", "giu");
+const windowWord = new RegExp("\\S+(?:(?<=\\p{N})\\s+" + magnitudeWord.source + "\\S*)?", "giu");
+
 /** Split an oversized run of text into <= maxChars windows on whitespace boundaries. */
 function hardWindow(text: string, maxChars: number): string[] {
   // Slice the source so tabs, line breaks and narrow digit groups survive.
   const windows: string[] = [];
   let start = 0;
-  for (const word of text.matchAll(/\S+/g)) {
+  for (const word of text.matchAll(windowWord)) {
     if (word.index > start && word.index + word[0].length - start > maxChars) {
       windows.push(text.slice(start, word.index).trimEnd());
       start = word.index;
@@ -54,7 +59,7 @@ function splitSentences(paragraph: string): string[] {
  */
 function splitIntoSegments(text: string): string[] {
   const segments: string[] = [];
-  for (const paragraph of text.split(/\n{2,}/)) {
+  for (const paragraph of text.replace(scaleBreak, "\n").split(/\n{2,}/)) {
     const trimmed = paragraph.trim();
     if (trimmed.length === 0) continue;
     if (trimmed.length <= MAX_SEGMENT_CHARS) {

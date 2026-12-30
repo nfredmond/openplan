@@ -61,6 +61,7 @@
  */
 
 import { measureInput } from "../performance-results";
+import { magnitudeWord } from "@/lib/knowledge-base/normalize-page-text";
 import { readTypedNumber } from "@/lib/money/typed-amount";
 import { numericCoresIn } from "@/lib/planner-pack/grounding";
 
@@ -191,7 +192,8 @@ function measureText(text: string): MeasureText {
   const cells = text.replace(/[^\s⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/gu, (part) => part.normalize("NFKC"))
     .replace(/\s+/g, (gap) => {
       if (gap === " ") return " ";
-      return /^[\u00a0\u2009\u202f]$/.test(gap) ? "\u202f" : "\t";
+      if (/^[\u00a0\u2009\u202f]$/.test(gap)) return "\u202f";
+      return gap.includes("\t") ? "\t" : "\n";
     }).trim();
   return { cells, flat: cells.replace(/\s/g, " ") };
 }
@@ -203,10 +205,10 @@ const shortFiscalRange = /FY\s?(?:\d{4}|\d{2})[ \u202f][-−]\s?(?:FY\s?)?\d{2}(
 const yearRange = /(?:FY\s?\d{2}|(?:FY\s?)?\d{4})(?:[-–−]\s?|\s[-–]\s|\s–)(?:FY\s?)?(?:\d{4}|\d{2}(?!\u202f\d{3}(?!\d)))/;
 const sign = /[-−+]\s?(?:\$\s?)?|\$\s?(?:[-−+]\s?)?/;
 const decimal = /(?:\d{1,3}(?:[ ,\u202f]\d{3}(?!\d))+|\d+)(?:\.\d+)?|\.\d+/;
-const suffix = /\s?(?:%|(?:[kmb]|thousand|million|billion|bn|percent)\b)/;
+const suffix = "\\s?(?:%|percent\\b|" + magnitudeWord.source + ")";
 const quantity = new RegExp(
   "\\b(" + shortFiscalRange.source + "|" + yearRange.source + ")\\b(?![.,]\\d)|" +
-  "(" + sign.source + ")?(" + decimal.source + ")(" + suffix.source + ")?",
+  "(" + sign.source + ")?(" + decimal.source + ")(" + suffix + ")?",
   "gi"
 );
 const compoundOperator = /^[()\s]*(?:[×x*·⋅/÷∕^e⁄]|\*\*|times|(?:multiplied|divided)\sby)[()\s]*$/i;
@@ -224,8 +226,7 @@ function ambiguousSpacing(prefix: string, number: string, trailing: string, betw
     (/^ [kKMB]$/.test(trailing) && !/^ to $/i.test(between));
 }
 
-/** Consume a compound expression as one span without a value. Neither a
- * clipped quote nor the entire expression can verify an individual operand. */
+/** Parse signs, digit groups and scale factors only within their own cell. */
 function measureCellTokens(cell: string): MeasureToken[] {
   const tokens: MeasureToken[] = [];
   for (const match of cell.matchAll(quantity)) {
@@ -233,15 +234,14 @@ function measureCellTokens(cell: string): MeasureToken[] {
     const start = match.index;
     // Lowercase "m" can mean metres. Only uppercase "M" stands for million.
     const word = trailing.trim();
-    const scale = /^[mb]$/.test(word) ? "" : word.length > 1 ? word.toLowerCase() : word;
+    const scale = /^(?:m|mm|b)$/.test(word) ? "" : word.length > 1 ? word.toLowerCase() : word;
     const limit = start + text.length - (scale ? 0 : trailing.length);
-    const unsupported = /^\s?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+|trillion\b)/i.exec(cell.slice(limit));
-    const end = limit + (unsupported?.[0].length ?? 0);
+    const exponent = /^\s?[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/.exec(cell.slice(limit));
+    const end = limit + (exponent?.[0].length ?? 0);
+    const unsupported = exponent || /^(?:trillion|mn|mm|mln|bln|tn)$/.test(scale);
     const previous = tokens.at(-1);
     const between = previous ? cell.slice(previous.end, start) : "";
-    if (previous && compoundOperator.test(between)) {
-      tokens[tokens.length - 1] = { start: previous.start, end };
-    } else if (unsupported || (!range && ambiguousSpacing(prefix, number, trailing, between))) {
+    if (unsupported || (!range && ambiguousSpacing(prefix, number, trailing, between))) {
       tokens.push({ start, end });
     } else if (range) {
       tokens.push({ start, end, range });
@@ -255,13 +255,38 @@ function measureCellTokens(cell: string): MeasureToken[] {
   return tokens;
 }
 
-// Parse each source cell in isolation, then restore passage offsets. A column
-// label, missing-value dash or operator cannot modify the next cell's value.
+// A break may be a column boundary or a line wrap. The next cell can veto
+// a bare value, never supply its multiplier. Keep a standalone service grade
+// B and a section heading like "B. Safety" separate from a preceding figure.
+const startsWithScale = new RegExp("^" + magnitudeWord.source, "i");
+
+function possibleScaleAfter(passage: string, start: number, end: number): boolean {
+  if (!/\d/.test(passage[end - 1]) || !/[\t\n]/.test(passage[end])) return false;
+  const next = passage.slice(end + 1);
+  if (!startsWithScale.test(next) || /^(?:m|mm|b)\b|^B\.\s+[A-Z]/.test(next)) return false;
+  // DOCX stores separate cells as paragraphs. With no tab, require the
+  // figure to occupy its own cell before treating a lone B as a grade.
+  const column = passage[end] === "\t" || passage[start - 1] === "\n";
+  return !(column && /^B(?:$|[\t\n])/.test(next));
+}
+
 function measureTokens(passage: string): MeasureToken[] {
   const tokens: MeasureToken[] = [];
-  for (const cell of passage.matchAll(/[^\t]+/g)) {
+  for (const cell of passage.matchAll(/[^\t\n]+/g)) {
     for (const token of measureCellTokens(cell[0])) {
-      tokens.push({ ...token, start: cell.index + token.start, end: cell.index + token.end });
+      const start = cell.index + token.start;
+      const end = cell.index + token.end;
+      const previous = tokens.at(-1);
+      const between = previous ? passage.slice(previous.end, start) : "";
+      // A wrapped expression still disqualifies both operands. An explicit
+      // tab separates columns, even when the next cell starts with an operator.
+      if (previous && !between.includes("\t") && compoundOperator.test(between)) {
+        tokens[tokens.length - 1] = { start: previous.start, end };
+      } else if (token.value && possibleScaleAfter(passage, start, end)) {
+        tokens.push({ start, end });
+      } else {
+        tokens.push({ ...token, start, end });
+      }
     }
   }
   return tokens;
@@ -284,7 +309,7 @@ function measureCoresInQuote(passage: MeasureText, quote: MeasureText) {
       // inside a source quantity and still verify it.
       if (
         token.start < start || token.end > end ||
-        quote.cells.slice(token.start - start, token.end - start).includes("\t")
+        ((token.value || token.range) && /[\t\n]/.test(quote.cells.slice(token.start - start, token.end - start)))
       ) {
         clipped = true;
         break;
