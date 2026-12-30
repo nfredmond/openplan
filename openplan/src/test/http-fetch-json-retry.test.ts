@@ -5,6 +5,28 @@ import {
   fetchJsonWithRetry,
 } from "@/lib/data-sources/http";
 
+async function expectUncachedRequests(urls: readonly string[]) {
+  const fetchMock = vi.fn();
+  for (const index of urls.keys()) {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: vi.fn().mockResolvedValue({ source: `network-${index + 1}` }),
+    });
+  }
+  vi.stubGlobal("fetch", fetchMock as typeof fetch);
+
+  for (const [index, url] of urls.entries()) {
+    const result = await fetchJsonWithRetry<{ source: string }>(url, undefined, {
+      cacheTtlMs: 30_000,
+      retries: 0,
+    });
+    expect(result).toEqual({ source: `network-${index + 1}` });
+  }
+  expect(fetchMock).toHaveBeenCalledTimes(urls.length);
+  expect(__fetchJsonResponseCacheSizeForTests()).toBe(0);
+}
+
 describe("fetchJsonWithRetry", () => {
   beforeEach(() => {
     __clearFetchJsonResponseCacheForTests();
@@ -524,83 +546,17 @@ describe("fetchJsonWithRetry", () => {
   });
 
   it("does not implicitly cache GET requests containing sensitive query params", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-1" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-2" }),
-      });
-
-    vi.stubGlobal("fetch", fetchMock as typeof fetch);
-
-    const first = await fetchJsonWithRetry<{ source: string }>(
+    await expectUncachedRequests([
       "https://example.com/private-data?access_token=secret",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const second = await fetchJsonWithRetry<{ source: string }>(
       "https://example.com/private-data?access_token=secret",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    expect(first).toEqual({ source: "network-1" });
-    expect(second).toEqual({ source: "network-2" });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(__fetchJsonResponseCacheSizeForTests()).toBe(0);
+    ]);
   });
 
   it("does not implicitly cache GET requests containing cloud signed-url query params", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-1" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-2" }),
-      });
-
-    vi.stubGlobal("fetch", fetchMock as typeof fetch);
-
-    const first = await fetchJsonWithRetry<{ source: string }>(
+    await expectUncachedRequests([
       "https://example.com/private-data?X-Amz-Signature=abc123&X-Amz-Credential=plan%2F20260306%2Fus-west-2%2Fs3%2Faws4_request",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const second = await fetchJsonWithRetry<{ source: string }>(
       "https://example.com/private-data?x-goog-signature=def456&x-goog-credential=openplan%40example.iam.gserviceaccount.com",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    expect(first).toEqual({ source: "network-1" });
-    expect(second).toEqual({ source: "network-2" });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(__fetchJsonResponseCacheSizeForTests()).toBe(0);
+    ]);
   });
 
   it("allows caching sensitive-query GET requests when an explicit cache key is supplied", async () => {
@@ -637,43 +593,10 @@ describe("fetchJsonWithRetry", () => {
   });
 
   it("does not implicitly cache GET requests with URL-embedded credentials", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-1" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-2" }),
-      });
-
-    vi.stubGlobal("fetch", fetchMock as typeof fetch);
-
-    const first = await fetchJsonWithRetry<{ source: string }>(
+    await expectUncachedRequests([
       "https://planner-user:planner-pass@example.com/private-data",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const second = await fetchJsonWithRetry<{ source: string }>(
       "https://planner-user:planner-pass@example.com/private-data",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    expect(first).toEqual({ source: "network-1" });
-    expect(second).toEqual({ source: "network-2" });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(__fetchJsonResponseCacheSizeForTests()).toBe(0);
+    ]);
   });
 
   it("allows caching URL-credential GET requests when an explicit cache key is supplied", async () => {
@@ -710,216 +633,33 @@ describe("fetchJsonWithRetry", () => {
   });
 
   it("treats jwt and refresh_token query params as sensitive for implicit caching", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-1" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-2" }),
-      });
-
-    vi.stubGlobal("fetch", fetchMock as typeof fetch);
-
-    const first = await fetchJsonWithRetry<{ source: string }>(
+    await expectUncachedRequests([
       "https://example.com/private-data?JWT=abc123",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const second = await fetchJsonWithRetry<{ source: string }>(
       "https://example.com/private-data?refresh_token=xyz789",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    expect(first).toEqual({ source: "network-1" });
-    expect(second).toEqual({ source: "network-2" });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(__fetchJsonResponseCacheSizeForTests()).toBe(0);
+    ]);
   });
 
   it("treats oauth_token, id_token, client_secret, private_token, auth_token, api_token, secret, and password query params as sensitive for implicit caching", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-1" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-2" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-3" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-4" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-5" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-6" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-7" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-8" }),
-      });
-
-    vi.stubGlobal("fetch", fetchMock as typeof fetch);
-
-    const first = await fetchJsonWithRetry<{ source: string }>(
+    await expectUncachedRequests([
       "https://example.com/private-data?oauth_token=abc123",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const second = await fetchJsonWithRetry<{ source: string }>(
       "https://example.com/private-data?id_token=xyz789",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const third = await fetchJsonWithRetry<{ source: string }>(
       "https://example.com/private-data?client_secret=super-secret",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const fourth = await fetchJsonWithRetry<{ source: string }>(
       "https://example.com/private-data?private_token=private-secret",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const fifth = await fetchJsonWithRetry<{ source: string }>(
       "https://example.com/private-data?auth_token=bearer-token",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const sixth = await fetchJsonWithRetry<{ source: string }>(
       "https://example.com/private-data?api_token=api-bearer-token",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const seventh = await fetchJsonWithRetry<{ source: string }>(
       "https://example.com/private-data?secret=ultra-secret",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const eighth = await fetchJsonWithRetry<{ source: string }>(
       "https://example.com/private-data?password=correct-horse-battery-staple",
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    expect(first).toEqual({ source: "network-1" });
-    expect(second).toEqual({ source: "network-2" });
-    expect(third).toEqual({ source: "network-3" });
-    expect(fourth).toEqual({ source: "network-4" });
-    expect(fifth).toEqual({ source: "network-5" });
-    expect(sixth).toEqual({ source: "network-6" });
-    expect(seventh).toEqual({ source: "network-7" });
-    expect(eighth).toEqual({ source: "network-8" });
-    expect(fetchMock).toHaveBeenCalledTimes(8);
-    expect(__fetchJsonResponseCacheSizeForTests()).toBe(0);
+    ]);
   });
 
   it("treats JWT-like query values as sensitive for implicit caching", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-1" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ source: "network-2" }),
-      });
-
-    vi.stubGlobal("fetch", fetchMock as typeof fetch);
-
     const jwtLikeToken =
       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NSJ9.c2lnbg";
 
-    const first = await fetchJsonWithRetry<{ source: string }>(
+    await expectUncachedRequests([
       `https://example.com/private-data?session=${jwtLikeToken}`,
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    const second = await fetchJsonWithRetry<{ source: string }>(
       `https://example.com/private-data?session=${jwtLikeToken}`,
-      undefined,
-      {
-        cacheTtlMs: 30_000,
-        retries: 0,
-      }
-    );
-
-    expect(first).toEqual({ source: "network-1" });
-    expect(second).toEqual({ source: "network-2" });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(__fetchJsonResponseCacheSizeForTests()).toBe(0);
+    ]);
   });
 
   it("does not retry retriable HTTP responses for non-idempotent methods by default", async () => {

@@ -756,6 +756,17 @@ function reportNamesCountyRun(overrides: Record<string, unknown> = {}) {
   });
 }
 
+function postHtmlReport() {
+  return postGenerate(
+    new NextRequest("http://localhost/api/reports/1/generate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ format: "html" }),
+    }),
+    { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
+  );
+}
+
 describe("POST /api/reports/[reportId]/generate", () => {
   afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
@@ -1178,9 +1189,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       status: "succeeded", result_summary_json: {} })), error: null });
     verifyGuidedReportMock.mockResolvedValue(selection);
     serviceArtifactsSingleMock.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "insert refused" } });
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST",
-      headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }) }),
-      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({ error: "Failed to persist report artifact" });
     expect(serviceArtifactsInsertMock).toHaveBeenCalledOnce();
@@ -1202,8 +1211,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
         run_title: `${source.method} ${source.role}`, engine_key: source.method === "aequilibrae" ? "aequilibrae" : "behavioral_demand",
         status: "succeeded", result_summary_json: {} })), error: null });
     }
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ format: "html" }) }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(reportSelectMock).toHaveBeenCalledTimes(3);
     for (const [columns] of reportSelectMock.mock.calls) expect(columns.split(",").map((column) => column.trim())).toContain("metadata_json");
     expect(reportEqMock.mock.calls).toEqual(Array.from({ length: 3 }, () => ["id", "11111111-1111-4111-8111-111111111111"]));
@@ -1237,8 +1245,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     reportMaybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: 'column reports.modeling_county_run_id does not exist', code: "42703" } });
     reportMaybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: 'column reports.modeling_county_run_id does not exist', code: "42703" } });
     reportMaybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: 'column reports.metadata_json does not exist', code: "42703" } });
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ format: "html" }) }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(500);
     expect(reportSelectMock).toHaveBeenCalledTimes(3);
     expect(reportSelectMock.mock.calls[2][0].split(",").map((column) => column.trim())).toContain("metadata_json");
@@ -1252,8 +1259,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const selection = guidedReportSelectionFixture();
     reportNamesCountyRun({ report_type: "analysis_summary", metadata_json: { guidedComparisonSelectionV1: reason === "unknown version" ? { ...selection, version: 2 } : selection } });
     verifyGuidedReportMock.mockRejectedValue(new Error("Selected artifact hash changed"));
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ format: "html" }) }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(409);
     expect(serviceStorageUploadMock).not.toHaveBeenCalled();
     expect(artifactsInsertMock).not.toHaveBeenCalled();
@@ -1267,8 +1273,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     modelRunsInMock.mockResolvedValueOnce({ data: selection.payload.sources.map((source) => ({ id: source.runId, run_title: source.method,
       engine_key: source.method === "aequilibrae" ? "aequilibrae" : "behavioral_demand", status: "succeeded", result_summary_json: {} })), error: null });
     verifyGuidedReportMock.mockResolvedValueOnce(selection).mockRejectedValueOnce(new Error("retained artifact bytes differ before storage"));
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ format: "html" }) }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(409);
     expect(verifyGuidedReportMock).toHaveBeenCalledTimes(2);
     for (const [input] of verifyGuidedReportMock.mock.calls) expect(input).toMatchObject({
@@ -1282,9 +1287,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
   });
 
   it("reads the report revision and joins completed writeback to the generated artifact", async () => {
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(200);
     expect(artifactsInsertMock, "Unselected ordinary reports retain member insertion").toHaveBeenCalledOnce();
     expect(serviceArtifactsInsertMock, "Unselected ordinary reports do not gain service insertion").not.toHaveBeenCalled();
@@ -1328,9 +1331,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     it(`retains a generated ${target} artifact when its audit transport throws`, async () => {
       selectTarget();
       executionInsertMock.mockRejectedValueOnce(new Error("audit transport unavailable"));
-      const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-      }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+      const response = await postHtmlReport();
       expect(response.status).toBe(200);
       expect(artifactsInsertMock).toHaveBeenCalledOnce();
       expect(executionInsertMock).toHaveBeenCalledOnce();
@@ -1390,14 +1391,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     serviceStorageDownloadMock.mockResolvedValueOnce({ data: new Blob([previewBytes]), error: null });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) },
-    );
+    const response = await postHtmlReport();
     expect(response.status).toBe(200);
     const inserted = artifactsInsertMock.mock.calls.at(-1)?.[0];
     expect(inserted?.metadata_json?.aerialOrthoSnapshotsV1).toEqual([
@@ -1734,15 +1728,6 @@ describe("POST /api/reports/[reportId]/generate", () => {
       created_at: "2026-03-14T00:00:00.000Z",
       generated_at: null,
     };
-    const generate = () => postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) },
-    );
-
     reportMaybeSingleMock.mockResolvedValueOnce({
       data: {
         ...report,
@@ -1755,14 +1740,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
       },
       error: null,
     });
-    expect((await generate()).status).toBe(200);
+    expect((await postHtmlReport()).status).toBe(200);
     const stale = String(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent);
     expect(stale).toContain('<section id="safety_action_plan">');
     expect(stale).toContain("used a different crash acquisition");
     expect(stale).not.toContain("Main Street");
 
     reportMaybeSingleMock.mockResolvedValueOnce({ data: { ...report, metadata_json: {} }, error: null });
-    expect((await generate()).status).toBe(200);
+    expect((await postHtmlReport()).status).toBe(200);
     const none = String(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent);
     expect(none).not.toContain('id="safety_action_plan"');
   });
@@ -2101,32 +2086,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ error: "Workspace access denied" });
   });
 
   it("persists an html artifact and updates report status", async () => {
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const htmlUpload = serviceStorageUploadMock.mock.calls.find((call) => String(call[0]).endsWith(".html"));
@@ -2227,9 +2194,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
         { ingest_id: "ingest-roads", dimension: "severity", value: "fatal", record_count: 1 },
         { ingest_id: "ingest-roads", dimension: "severity", value: "severe_injury", record_count: 3 },
       ] : [], error: null }));
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(200);
     expect(safetyIngestSelectMock).toHaveBeenCalledWith(expect.stringContaining("source_id"));
     vi.unstubAllGlobals();
@@ -2321,14 +2286,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
           error: null,
         }));
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const inserted = artifactsInsertMock.mock.calls.at(-1)?.[0];
@@ -2400,14 +2358,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       });
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const inserted = artifactsInsertMock.mock.calls.at(-1)?.[0];
@@ -2499,16 +2450,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
@@ -2575,14 +2517,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: { message: "artifact registry unavailable" },
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) },
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(500);
     const failure = await response.json();
@@ -2649,16 +2584,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
@@ -2777,16 +2703,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
@@ -2873,16 +2790,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     modelingSourcesOrderMock.mockResolvedValueOnce({ data: [], error: null });
     modelingValidationsOrderMock.mockResolvedValueOnce({ data: [], error: null });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     expect(countyRunsEqMock).toHaveBeenCalledWith("id", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
@@ -2920,9 +2828,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       data: [{ id: "records", section_key: "decisions_meetings", title: "Meetings", enabled: true, sort_order: 0, config_json: {} }],
       error: null,
     });
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(200);
     const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
     expect(metadata).toHaveProperty("sourceContext.projectRecordsSnapshot.meetings", { count: 9, latestTitle: "Session 0", latestAt: "2026-12-02" });
@@ -2944,9 +2850,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       data: [{ id: "records", section_key: "decisions_meetings", title: "Decisions", enabled: true, sort_order: 0, config_json: {} }],
       error: null,
     });
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(200);
     const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
     expect(metadata).toHaveProperty("sourceContext.projectRecordsSnapshot.decisions", { count: 2, latestTitle: "Extension", latestAt: "2026-12-10" });
@@ -2969,9 +2873,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       data: [{ id: "records", section_key: "decisions_meetings", title: "Meetings", enabled: true, sort_order: 0, config_json: {} }],
       error: null,
     });
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(200);
     const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
     expect(metadata).toMatchObject({ sourceContext: { projectRecordsSnapshot: {
@@ -2989,9 +2891,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       data: [{ id: "meeting-1", title: "Future meeting", meeting_at: null, created_at: "2026-10-19T12:30:00Z" }],
       error: null,
     });
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(200);
     const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
     expect(metadata).toMatchObject({ sourceContext: { projectRecordsSnapshot: {
@@ -3015,9 +2915,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       data: [{ id: "section-records", section_key: "decisions_meetings", title: "Decisions and meetings", enabled: true, sort_order: 0, config_json: {} }],
       error: null,
     });
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(200);
     expect(meetingsSelectMock).toHaveBeenCalledWith("id, title, notes, meeting_at, created_at", { count: "exact" });
     expect(deliverablesSelectMock).toHaveBeenCalledWith(expect.any(String), { count: "exact" });
@@ -3098,16 +2996,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     expect(artifactsInsertMock).toHaveBeenCalledWith(
@@ -3228,16 +3117,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const html = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent as string;
@@ -3390,16 +3270,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
@@ -3511,16 +3382,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     expect(fundingProfilesInMock).toHaveBeenCalledWith("project_id", [
@@ -3629,16 +3491,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: { message: "permission denied for table funding_awards", code: "42501" },
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({ error: "Failed to load RTP packet funding records" });
@@ -3687,16 +3540,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: { message: "permission denied for table engagement_items", code: "42501" },
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({ error: "Failed to load RTP packet engagement records" });
@@ -3744,16 +3588,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     engagementItemsInMock.mockResolvedValueOnce({ data: [], error: null });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     expect(engagementItemsInMock).toHaveBeenCalledWith("campaign_id", [
@@ -3824,17 +3659,6 @@ describe("POST /api/reports/[reportId]/generate", () => {
       });
     }
 
-    function generate() {
-      return postGenerate(
-        new NextRequest("http://localhost/api/reports/1/generate", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ format: "html" }),
-        }),
-        { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
-      );
-    }
-
     it("counts every comment past the 1,000-row server cap", async () => {
       rtpPacketWithTwoCampaigns();
       // 1,234 comments on the first campaign, then 3 on the second, last in
@@ -3845,7 +3669,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
         error: null,
       });
 
-      const response = await generate();
+      const response = await postHtmlReport();
 
       expect(response.status).toBe(200);
       const sourceContext = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext;
@@ -3885,7 +3709,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
           error: { message: "canceling statement due to statement timeout", code: "57014" },
         }));
 
-      const response = await generate();
+      const response = await postHtmlReport();
 
       expect(response.status).toBe(500);
       expect(await response.json()).toMatchObject({ error: "Failed to load RTP packet engagement records" });
@@ -3904,7 +3728,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       // unfinished count, never a total.
       engagementItemsInMock.mockResolvedValueOnce({ data: comments(FIRST_CAMPAIGN, 100_001, "first"), error: null });
 
-      const response = await generate();
+      const response = await postHtmlReport();
 
       expect(response.status).toBe(500);
       expect(await response.json()).toMatchObject({ error: "Failed to load RTP packet engagement records" });
@@ -3918,14 +3742,6 @@ describe("POST /api/reports/[reportId]/generate", () => {
   });
 
   describe("project review history for a packet", () => {
-    const generate = () => postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
-    );
     const history = Array.from({ length: 201 }, (_, index) => ({
       id: "decision-" + index,
       workspace_id: "33333333-3333-4333-8333-333333333333",
@@ -3943,7 +3759,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     it("prints a hold that predates two hundred decisions on another gate", async () => {
       firstPage();
       stageGateDecisionsRangeMock.mockResolvedValueOnce({ count: 201, data: history.slice(200), error: null });
-      expect((await generate()).status).toBe(200);
+      expect((await postHtmlReport()).status).toBe(200);
       expect(stageGateDecisionsRangeMock).toHaveBeenCalledWith(200, 399);
       expect(stageGateDecisionsEqProjectMock).toHaveBeenNthCalledWith(2, "project_id", history[0].project_id);
       expect(stageGateDecisionsEqMock).toHaveBeenNthCalledWith(2, "workspace_id", history[0].workspace_id);
@@ -3963,7 +3779,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     ] as const)("withholds the packet on a second page with %s", async (_, page) => {
       firstPage();
       stageGateDecisionsRangeMock.mockResolvedValueOnce(page);
-      const response = await generate();
+      const response = await postHtmlReport();
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ error: "Failed to load report source records" });
       expect(mockAudit.error).toHaveBeenCalledWith("report_generation_load_failed", expect.objectContaining({
@@ -3975,7 +3791,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
     it.each([null, { id: "another-workspace" }])("refuses an absent or inconsistent workspace %j", async (data) => {
       workspaceMaybeSingleMock.mockResolvedValueOnce({ data, error: null });
-      const response = await generate();
+      const response = await postHtmlReport();
       expect(response.status).toBe(500);
       expect(mockAudit.error).toHaveBeenCalledWith("report_generation_load_failed", expect.objectContaining({
         message: "Workspace missing or inconsistent",
@@ -4013,16 +3829,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     // The snapshot is only about THIS project. Read workspace-wide, a gate that
@@ -4095,16 +3902,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     // must carry the binding columns (projection imported, never retyped), or
     // the route would have nothing to resolve the binding from and the
     // reconciliation would silently fall back to geography alone.
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const workspacesProjection = String(workspaceSelectMock.mock.calls[0]?.[0] ?? "");
@@ -4150,16 +3948,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     expect(artifactsInsertMock).toHaveBeenCalledWith(
@@ -4195,16 +3984,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(409);
     const body = await response.json();
@@ -4233,16 +4013,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       },
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(503);
     const body = await response.json();
@@ -4266,32 +4037,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: { message: 'permission denied for table stage_gate_decisions', code: "42501" },
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(500);
     expect(artifactsInsertMock).not.toHaveBeenCalled();
   });
 
   it("persists scenario-set provenance derived from linked report runs", async () => {
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
 
@@ -4374,16 +4127,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     expect(artifactsInsertMock).toHaveBeenCalledWith(
@@ -4457,16 +4201,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     reportRunsOrderMock.mockResolvedValueOnce({ data: [], error: null });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
@@ -4530,12 +4265,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     reportRunsOrderMock.mockResolvedValueOnce({ data: [], error: null });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-      }),
-      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     expect(workspaceSelectMock).toHaveBeenCalledWith("id, name, time_zone, home_country_code");
@@ -4610,17 +4340,6 @@ describe("POST /api/reports/[reportId]/generate", () => {
       reportRunsOrderMock.mockResolvedValueOnce({ data: [], error: null });
     }
 
-    function generate() {
-      return postGenerate(
-        new NextRequest("http://localhost/api/reports/1/generate", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ format: "html" }),
-        }),
-        { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
-      );
-    }
-
     function expectTheFullTotalIsRead() {
       // The projection carries the columns the counts are computed from, and the
       // order is total (`id` breaks ties) so no comment is read twice or skipped
@@ -4637,7 +4356,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       projectReportCitingTheCampaign();
       engagementItemsOrderMock.mockResolvedValueOnce({ data: commentRows(1234), error: null });
 
-      const response = await generate();
+      const response = await postHtmlReport();
 
       expect(response.status).toBe(200);
       const sourceContext = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext;
@@ -4649,7 +4368,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       campaignTargetedReport();
       engagementItemsOrderMock.mockResolvedValueOnce({ data: commentRows(1234), error: null });
 
-      const response = await generate();
+      const response = await postHtmlReport();
 
       expect(response.status).toBe(200);
       const sourceContext = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext;
@@ -4669,7 +4388,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
           error: { message: "canceling statement due to statement timeout", code: "57014" },
         }));
 
-      const response = await generate();
+      const response = await postHtmlReport();
 
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ error: "Failed to load engagement handoff context" });
@@ -4688,7 +4407,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       // unfinished count, never a total.
       engagementItemsOrderMock.mockResolvedValueOnce({ data: commentRows(100_001), error: null });
 
-      const response = await generate();
+      const response = await postHtmlReport();
 
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ error: "Failed to load engagement campaign records" });
@@ -4764,14 +4483,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     }
 
     async function generatedHtml() {
-      const response = await postGenerate(
-        new NextRequest("http://localhost/api/reports/1/generate", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ format: "html" }),
-        }),
-        { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
-      );
+      const response = await postHtmlReport();
       expect(response.status).toBe(200);
       const html = String(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent ?? "");
       return html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
@@ -4877,16 +4589,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     reportRunsOrderMock.mockResolvedValueOnce({ data: [], error: null });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
@@ -4925,12 +4628,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     reportRunsOrderMock.mockResolvedValueOnce({ data: [], error: null });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-      }),
-      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
@@ -4994,16 +4692,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
@@ -5042,16 +4731,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({
@@ -5090,16 +4770,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const sourceContext = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json
@@ -5133,16 +4804,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: { message: 'relation "public.aerial_missions" does not exist' },
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const sourceContext = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json
@@ -5190,16 +4852,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: { message: "permission denied for table county_runs", code: "42501" },
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
@@ -5238,16 +4891,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: { message: "permission denied for table modeling_claim_decisions", code: "42501" },
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
@@ -5272,16 +4916,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: { message: "column county_runs.geography_label does not exist", code: "42703" },
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(503);
     const body = await response.json();
@@ -5300,16 +4935,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     reportNamesCountyRun();
     countyRunsMaybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const sourceContext = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json
@@ -5331,16 +4957,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: { message: "permission denied for table funding_awards", code: "42501" },
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
@@ -5361,16 +4978,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: { message: 'relation "public.billing_invoice_records" does not exist', code: "42P01" },
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({
@@ -5390,16 +4998,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       throw new Error("Unexpected table: document_narrative_drafts");
     });
 
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(500);
     expect(mockAudit.error).toHaveBeenCalledWith(
@@ -5412,16 +5011,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
   it("actually asks the database for the report's accepted narrative drafts", async () => {
     // The read the laundered throw was hiding: it has to be reachable for any
     // assertion about accepted narratives to mean anything.
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     expect(narrativeDraftsEqTargetKindMock).toHaveBeenCalledWith("target_kind", "report_section");
@@ -5442,14 +5032,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     };
     const generate = async (summary: string) => {
       runsInMock.mockImplementation(async (_column: string, ids: string[]) => loadRunsWith(summary, ids));
-      const response = await postGenerate(
-        new NextRequest("http://localhost/api/reports/1/generate", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ format: "html" }),
-        }),
-        { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
-      );
+      const response = await postHtmlReport();
       expect(response.status).toBe(200);
       return String(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent);
     };
@@ -5489,16 +5072,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
   });
 
   it("leaves aerial provenance absent when the project genuinely has no aerial work", async () => {
-    const response = await postGenerate(
-      new NextRequest("http://localhost/api/reports/1/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ format: "html" }),
-      }),
-      {
-        params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }),
-      }
-    );
+    const response = await postHtmlReport();
 
     expect(response.status).toBe(200);
     const sourceContext = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json
@@ -5533,12 +5107,6 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
   }
 
-  async function generatePendingSchemaReport() {
-    return postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
-  }
-
   function generatedPendingSchemaOutput() {
     const inserted = artifactsInsertMock.mock.calls.at(-1)?.[0];
     assert(inserted?.metadata_json, "Pending-schema report records artifact metadata");
@@ -5561,7 +5129,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       "estimated_cost_amount::text", "estimated_cost_currency", "estimated_cost_basis_year", "estimated_cost_source_document_id",
       "latitude", "longitude",
     ].join(", ");
-    expect((await generatePendingSchemaReport()).status).toBe(200);
+    expect((await postHtmlReport()).status).toBe(200);
     expect(projectSelectMock.mock.calls[0][0], "Actual initial projection retains every group in order").toBe(expected);
     const sites = collectSupabaseSelectSites({
       files: ["src/app/api/reports/[reportId]/generate/route.ts"],
@@ -5578,7 +5146,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     ["latitude", "longitude"],
   ])("removes exactly the confirmed optional group beginning %s", async (...columns: string[]) => {
     pendingProjectSchema([columns[0]]);
-    expect((await generatePendingSchemaReport()).status, "Single-group recovery generates").toBe(200);
+    expect((await postHtmlReport()).status, "Single-group recovery generates").toBe(200);
     const projections = projectSelectMock.mock.calls.map(call => call[0]);
     expect(projections, "Single missing group takes exactly one retry").toHaveLength(2);
     expect(projections[1], "Fallback removes the complete named group and nothing else").toBe(
@@ -5588,14 +5156,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
   it("preserves exact estimate cents through the report query and uploaded HTML", async () => {
     pendingProjectSchema([], "postgres", false, "999999999999999.99");
-    expect((await generatePendingSchemaReport()).status).toBe(200);
+    expect((await postHtmlReport()).status).toBe(200);
     expect(projectSelectMock.mock.calls[0][0]).toContain("estimated_cost_amount::text");
     expect(generatedPendingSchemaOutput().html).toContain("999,999,999,999,999.99");
   });
 
   it.each(["postgres", "cache"] as const)("generates schema-pending jurisdiction with readable place and cost (%s)", async style => {
     pendingProjectSchema(["jurisdiction_context"], style);
-    const response = await generatePendingSchemaReport();
+    const response = await postHtmlReport();
     expect(response.status, "Schema-pending jurisdiction still generates").toBe(200);
     expect(projectSelectMock.mock.calls, "Jurisdiction-only fallback is bounded").toHaveLength(2);
     const [wide, fallback] = projectSelectMock.mock.calls.map(call => call[0]);
@@ -5631,7 +5199,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
   it.each([["place_label", "jurisdiction_context"], ["jurisdiction_context", "place_label"]])("generates truthful older place and jurisdiction schema disclosure (%j, %j)", async (first, second) => {
     pendingProjectSchema([first, second]);
-    expect((await generatePendingSchemaReport()).status, "Older schema still generates").toBe(200);
+    expect((await postHtmlReport()).status, "Older schema still generates").toBe(200);
     expect(projectSelectMock.mock.calls, "Older-schema fallback remains bounded").toHaveLength(3);
     const { readiness, html, source } = generatedPendingSchemaOutput();
     expect(readiness.jurisdictionReadState, "Older schema never claims jurisdiction read success").toBe("schema_pending");
@@ -5648,17 +5216,17 @@ describe("POST /api/reports/[reportId]/generate", () => {
     try {
       pendingProjectSchema(["jurisdiction_context"]);
       vi.setSystemTime(new Date("2028-01-01T00:00:00Z"));
-      expect((await generatePendingSchemaReport()).status).toBe(200);
+      expect((await postHtmlReport()).status).toBe(200);
       const first = generatedPendingSchemaOutput().readiness;
       vi.setSystemTime(new Date("2030-01-01T00:00:00Z"));
-      expect((await generatePendingSchemaReport()).status).toBe(200);
+      expect((await postHtmlReport()).status).toBe(200);
       expect(generatedPendingSchemaOutput().readiness, "Pending custody excludes the generation clock").toEqual(first);
     } finally { vi.useRealTimers(); }
   });
 
   it("retains strict jurisdiction validation when only place schema is pending", async () => {
     pendingProjectSchema(["place_label"]);
-    expect((await generatePendingSchemaReport()).status).toBe(200);
+    expect((await postHtmlReport()).status).toBe(200);
     const { readiness, source } = generatedPendingSchemaOutput();
     expect(projectSelectMock.mock.calls.at(-1)![0], "Place fallback still selects jurisdiction").toContain("jurisdiction_context");
     expect(readiness.schema, "Readable jurisdiction retains strict external contract").toBe("openplan.project-jurisdiction-readiness-export.v4");
@@ -5668,7 +5236,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
   it("recovers the older core projection only after each optional group is confirmed missing", async () => {
     pendingProjectSchema(["place_label", "jurisdiction_context", "estimated_cost_amount", "latitude"]);
-    expect((await generatePendingSchemaReport()).status, "Old core projection still generates").toBe(200);
+    expect((await postHtmlReport()).status, "Old core projection still generates").toBe(200);
     expect(projectSelectMock.mock.calls, "Every optional group is retried at most once").toHaveLength(5);
     expect(projectSelectMock.mock.calls.at(-1)![0], "Final fallback retains the documented core projection").toBe("id, workspace_id, name, summary, status, plan_type, delivery_phase, created_at, updated_at");
     const { readiness } = generatedPendingSchemaOutput();
@@ -5678,7 +5246,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
   it("refuses malformed existing jurisdiction even with pending place schema", async () => {
     pendingProjectSchema(["place_label"], "postgres", true);
-    expect((await generatePendingSchemaReport()).status, "Malformed saved jurisdiction fails closed").toBe(500);
+    expect((await postHtmlReport()).status, "Malformed saved jurisdiction fails closed").toBe(500);
     expect(serviceStorageUploadMock, "Malformed jurisdiction writes no artifact").not.toHaveBeenCalled();
     expect(artifactsInsertMock).not.toHaveBeenCalled();
     expect(() => readProjectJurisdiction({ id: "project" }), "Ordinary readers still reject missing projection").toThrow("Project jurisdiction was not read.");
@@ -5695,7 +5263,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     'column projects."Jurisdiction_Context" does not exist',
   ])("refuses unclassified project read errors without dropping fields: %s", async message => {
     projectMaybeSingleMock.mockResolvedValue({ data: null, error: { message } });
-    expect((await generatePendingSchemaReport()).status, "Unclassified failure refuses report").toBe(500);
+    expect((await postHtmlReport()).status, "Unclassified failure refuses report").toBe(500);
     expect(projectSelectMock.mock.calls, "Unclassified failure never retries a narrower projection").toHaveLength(1);
     expect(serviceStorageUploadMock).not.toHaveBeenCalled();
     expect(artifactsInsertMock).not.toHaveBeenCalled();
@@ -5704,7 +5272,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
   it("refuses a failed fallback read instead of generating a partial artifact", async () => {
     projectMaybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: "column projects.jurisdiction_context does not exist" } })
       .mockResolvedValueOnce({ data: null, error: { message: "permission denied for table projects" } });
-    expect((await generatePendingSchemaReport()).status, "Failed fallback refuses report").toBe(500);
+    expect((await postHtmlReport()).status, "Failed fallback refuses report").toBe(500);
     expect(projectSelectMock).toHaveBeenCalledTimes(2);
     expect(serviceStorageUploadMock).not.toHaveBeenCalled();
     expect(artifactsInsertMock).not.toHaveBeenCalled();
@@ -5715,9 +5283,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     try {
     projectMaybeSingleMock.mockResolvedValue({ data: exportProject, error: null });
     const expected = buildProjectJurisdictionReadinessExportPayload(exportProject, jurisdictionReadinessRegistrySha256());
-    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
-    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    const response = await postHtmlReport();
     expect(response.status).toBe(200);
     const inserted = artifactsInsertMock.mock.calls[0][0];
     assert(inserted.metadata_json, "Generated report includes metadata");
