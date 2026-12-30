@@ -1,5 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { z } from "zod";
+import { useKeptDraft } from "@/lib/ui/use-kept-draft";
 import { newReportingPeriod, type ActualCommand, type ManagementCommand, type ReportingPeriod } from "@/lib/programs/work-program/reporting";
 import type { ReimbursementClaim, ReimbursementCommand } from "@/lib/programs/work-program/reimbursement";
 import type { CloseoutAssessment, CloseoutCommand } from "@/lib/programs/work-program/closeout";
@@ -23,11 +25,42 @@ type Drafts = {
 type ByOwner = Record<string, Partial<Drafts>>;
 const DraftContext = createContext<{ owner: string; draft?: Partial<Drafts>; update: Dispatch<SetStateAction<ByOwner>> } | null>(null);
 
-/** Keep form edits in this panel's memory while a denied read removes the editors
- * and their private records. Only a fresh authorized read mounts them again. */
+// A draft may be incomplete or refused. Preserve its raw fields independently
+// of the immutable command, even if another tab takes the shared storage slot.
+const rateFields = z.strictObject({
+  staffId: z.string(), startsOn: z.string(), endsOn: z.string(), hourlyCost: z.string(), sourceReference: z.string(),
+});
+const rateCopy = z.strictObject({
+  fields: rateFields, requestId: z.string().uuid().optional(),
+  submitted: rateFields.extend({ kind: z.literal("rate"), requestId: z.string().uuid(), rateId: z.string().uuid() }).optional(),
+});
+function RateBackup({ owner, draft, update, visible }: {
+  owner: string; draft?: Partial<Drafts>; update: Dispatch<SetStateAction<ByOwner>>; visible: boolean;
+}) {
+  const rate = draft?.rate;
+  const command = draft?.pendingReporting?.submitted;
+  const submitted = command?.kind === "rate" ? command : undefined;
+  const copy = rate && (submitted || Object.values(rate.fields).some(Boolean)) ? { ...rate, submitted } : null;
+  const kept = useKeptDraft(`owp-rate:${owner}`, copy, raw => {
+    if (!rateCopy.safeParse(raw).success) return;
+    // Keep the original request field order for exact replay.
+    const { submitted, ...rate } = raw as z.infer<typeof rateCopy>;
+    update(all => all[owner]?.rate ? all : {
+      ...all, [owner]: { ...all[owner], rate, ...(submitted && { pendingReporting: { submitted } }) },
+    });
+  });
+  return visible && !kept ? <p role="alert">This browser could not update the rate draft. Keep this tab open and copy your edits before reloading.</p> : null;
+}
+
+/** Only a fresh authorized history read mounts the private editors. Keep the
+ * backup active for late receipts even while another owner is selected. */
 export function ReportingDrafts({ owner, children }: { owner: string; children: ReactNode }) {
   const [drafts, update] = useState<ByOwner>({});
-  return <DraftContext.Provider value={{ owner, draft: drafts[owner], update }}>{children}</DraftContext.Provider>;
+  const owners = [owner, ...Object.keys(drafts).filter(id => id !== owner && drafts[id].rate)];
+  return <DraftContext.Provider value={{ owner, draft: drafts[owner], update }}>
+    {owners.map(id => <RateBackup key={id} owner={id} draft={drafts[id]} update={update} visible={owner === id}/>)}
+    {children}
+  </DraftContext.Provider>;
 }
 
 /** Only submitted text is bound to a decision. A later edit, even the same

@@ -175,6 +175,40 @@ describe("a save kept in a browser with two tabs open", () => {
     } finally { fail.mockRestore(); }
   });
 
+  it("settles a refused retry when storage is full and explains how to recover a lost response", async () => {
+    localStorage.setItem(KEY, JSON.stringify(X));
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    try {
+      server(lost);
+      expect(await send(X, X)).toMatchObject({ outcome: "unknown", message: expect.stringMatching(/storage.*retry/i) });
+      expect(stored()).toEqual(X);
+      server(() => Response.json({ error: "Check the date" }, { status: 422 }));
+      expect(await send(X, X)).toMatchObject({ outcome: "refused", body: { error: expect.stringContaining("Check the date") } });
+      expect(stored()).toBeNull();
+    } finally { full.mockRestore(); }
+  });
+
+  it("serializes an unmarked retry until its refusal, then protects the next tab's save", async () => {
+    let queue = Promise.resolve<unknown>(null);
+    const request = (_: string, run: () => unknown) => (queue = queue.then(run));
+    vi.stubGlobal("navigator", { locks: { request } });
+    localStorage.setItem(KEY, JSON.stringify(X));
+    const late = Promise.withResolvers<Response>();
+    const fetch = vi.fn().mockReturnValueOnce(late.promise).mockImplementationOnce(lost);
+    vi.stubGlobal("fetch", fetch);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("Full"); });
+    try {
+      const retry = send(X, X);
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+      expect(fetch.mock.calls[0][1].signal).toBeDefined();
+      const next = send(Y, null);
+      late.resolve(Response.json({}, { status: 422 }));
+      expect((await retry).outcome).toBe("refused");
+      expect((await next).outcome).toBe("unknown");
+      expect(stored()).toEqual(Y);
+    } finally { vi.restoreAllMocks(); }
+  });
+
   it("does not send an overlapping retry if it cannot mark the first attempt", async () => {
     let refuse!: (response: Response) => void;
     const fetched = vi.fn().mockReturnValueOnce(new Promise<Response>(resolve => { refuse = resolve; })).mockImplementationOnce(lost);

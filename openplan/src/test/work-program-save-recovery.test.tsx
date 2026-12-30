@@ -11,7 +11,7 @@ import { SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { HELD_SAVE } from "@/lib/http/recoverable-save";
 import { fixture, packetFixture } from "./helpers/owp-reimbursement-fixture";
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 const programId = randomUUID(), userId = randomUUID();
 const history = { claims: [], reports: [], events: [] };
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -481,19 +481,21 @@ it("does not issue with a refused return note on the same version", async () => 
   expect(screen.getByRole("button", { name: "Issue reviewed report" })).toBeEnabled();
 });
 
-it.each(["", "52", "45"])("retires only the confirmed rate after a denied read (later edit %s)", async later => {
-  const { snapshot } = fixture(), staffId = randomUUID(), posts: unknown[] = [];
+it.each([
+  [200, ""], [200, "52"], [200, "45"], [422, ""],
+] as const)("restores only unsaved rate edits after denial, remount and retry (%i, later edit %s)", async (status, later) => {
+  const { snapshot } = fixture(), staffId = randomUUID(), posts: string[] = [];
   let deny = false;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (url.endsWith("/reimbursement")) return Response.json(history);
     if (init.method === "POST") {
-      posts.push(managementCommandSchema.parse(JSON.parse(String(init.body))));
-      return Response.json({}, { status: posts.length === 1 ? 503 : 200 });
+      posts.push(String(init.body));
+      return Response.json({}, { status: posts.length === 1 ? 503 : status });
     }
     return deny ? Response.json({}, { status: 403 }) : Response.json({ ...history, canManage: true,
       staff: [{ id: staffId, name: "Synthetic staff" }], revisions: [snapshot.baseline], periods: [] });
   });
-  render(panel());
+  const view = render(panel());
   const cost = "Hourly cost, not billing rate";
   const rates = await screen.findByText("Cost rates, private");
   fireEvent.click(rates);
@@ -509,14 +511,34 @@ it.each(["", "52", "45"])("retires only the confirmed rate after a denied read (
   click("Reload entries");
   await screen.findByText(/Reporting unavailable/);
   expect(screen.queryByLabelText(cost)).toBeNull();
+  view.unmount();
+  const original = managementCommandSchema.parse(JSON.parse(posts[0]));
+  expect(original).toMatchObject({ kind: "rate", hourlyCost: "45" });
+  const other = later === "52" ? JSON.stringify({ ...original, requestId: randomUUID(), rateId: randomUUID(), hourlyCost: "61" }) : null;
+  if (other) localStorage.setItem(`owp-reporting-pending:${userId}:${programId}`, other);
+  const reopened = render(panel());
+  await screen.findByText(/Reporting unavailable/);
+  expect(screen.queryByDisplayValue("Payroll")).toBeNull();
   deny = false;
-  click("Reload entries");
-  await screen.findByLabelText(cost);
+  reopened.rerender(panel(true, "another manager"));
+  expect(await screen.findByLabelText(cost)).toHaveValue("");
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  reopened.rerender(panel());
+  expect(await screen.findByLabelText(cost)).toHaveValue(later || "45");
+  if (other) {
+    click("Retry");
+    await screen.findByText(/earlier.*saved.*still unsaved/i);
+    expect(screen.getByLabelText(cost)).toHaveValue(later);
+  }
   click("Retry");
   await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull());
-  expect(posts).toEqual([expect.objectContaining({ hourlyCost: "45" }), posts[0]]);
-  expect(screen.getByLabelText(cost)).toHaveValue(later);
-  expect(screen.getByLabelText("Where the rate comes from")).toHaveValue(later ? "Payroll" : "");
+  expect(posts).toEqual(other ? [posts[0], other, posts[0]] : [posts[0], posts[0]]);
+  const remaining = later || (status === 422 ? "45" : "");
+  expect(screen.getByLabelText(cost)).toHaveValue(remaining);
+  expect(screen.getByLabelText("Where the rate comes from")).toHaveValue(remaining ? "Payroll" : "");
+  reopened.unmount();
+  render(panel());
+  expect(await screen.findByLabelText(cost)).toHaveValue(remaining);
 });
 
 it("keeps a refused packet return out of submission and later versions", async () => {

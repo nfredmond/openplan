@@ -237,7 +237,7 @@ describe("saved closeout evidence and recovery", () => {
     const view = render(<CloseoutPanel programId={programId} userId={userId} reports={[data.source.report]}/>);
     await act(async () => {});
     fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: data.source.report.id } });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save reconciliation draft" })).not.toBeDisabled());
+    fireEvent.change(await screen.findByLabelText("Register completeness and reconciliation evidence"), { target: { value: "  Reviewed  " } });
     fireEvent.click(screen.getByRole("button", { name: "Save reconciliation draft" }));
     await screen.findByText(/Your last save may have gone through/);
     expect(screen.getByRole("button", { name: "Save reconciliation draft" })).toBeDisabled();
@@ -246,7 +246,9 @@ describe("saved closeout evidence and recovery", () => {
     render(<CloseoutPanel programId={programId} userId={userId} reports={[data.source.report]}/>);
     await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).not.toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(bodies).toHaveLength(2)); expect(bodies[1]).toBe(bodies[0]);
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[0]).toContain("  Reviewed  ");
+    expect(bodies[1]).toBe(bodies[0]);
     expect(JSON.parse(localStorage.getItem(`owp-closeout-pending:${userId}:${programId}`)!)).toEqual(JSON.parse(bodies[0]));
   });
   it("keeps refused closing evidence out of reopening and a later closure", async () => {

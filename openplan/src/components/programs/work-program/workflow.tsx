@@ -25,7 +25,9 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
   const savedTime = useSavedTime(), refusal = useEntryRefusal();
   const [data, setData] = useState<WorkflowData | null>(null), [message, setMessage] = useState("");
   const [selected, setSelected] = useState(""), [kind, setKind] = useState<WorkflowCommand["kind"]>("submit");
-  const [note, setNote] = useState(""), [authority, setAuthority] = useState(""), [scope, setScope] = useState("");
+  // Switching versions does not edit a comment. Retyping the same text does.
+  const [{ note, noteRequest }, setComment] = useState<{ note: string; noteRequest: string | null }>({ note: "", noteRequest: null });
+  const [authority, setAuthority] = useState(""), [scope, setScope] = useState("");
   const [evidenceDate, setEvidenceDate] = useState(""), [dueOn, setDueOn] = useState("");
   const [reviewers, setReviewers] = useState<string[]>([]), [evidence, setEvidence] = useState<string[]>([]);
   const [visibility, setVisibility] = useState<"internal" | "public">("internal"), [target, setTarget] = useState("");
@@ -60,9 +62,17 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
       if (form) {
         let decoded: unknown;
         try { decoded = JSON.parse(form); } catch { decoded = null; }
-        const parsed = z.object({revisionId:z.string().uuid(),revisionHash:z.string(),form:reviewFormSchema}).safeParse(decoded);
-        if (parsed.success && initialRevisions.current.some(row => row.id === parsed.data.revisionId && row.content_sha256 === parsed.data.revisionHash)) { setSelected(parsed.data.revisionId); const row = parsed.data.form; setKind(row.kind); setNote(row.note); setAuthority(row.authority); setScope(row.scope); setEvidenceDate(row.evidenceDate ?? ""); setDueOn(row.dueOn ?? ""); setReviewers(row.reviewerIds); setEvidence(row.documentIds); setVisibility(row.visibility); setTarget(row.targetEventId ?? ""); }
-        else { sessionStorage.setItem(`${recoveryKey}:unreadable`,form); setUnreadableDraft(form); setMessage("Your unsaved review could not be matched to a version. Its text is kept below."); }
+        const parsed = z.object({revisionId:z.string().uuid(),revisionHash:z.string(),noteRequest:z.string().uuid().nullish(),form:reviewFormSchema}).safeParse(decoded);
+        if (parsed.success && initialRevisions.current.some(row => row.id === parsed.data.revisionId && row.content_sha256 === parsed.data.revisionHash)) {
+          const { revisionId, noteRequest, form: row } = parsed.data;
+          // Older drafts predate the explicit link between a note and its request.
+          const legacy = pending.current?.note === row.note ? pending.current.requestId : null;
+          setComment({ note: row.note, noteRequest: noteRequest === undefined ? legacy : noteRequest });
+          setSelected(revisionId);
+          setKind(row.kind); setAuthority(row.authority); setScope(row.scope);
+          setEvidenceDate(row.evidenceDate ?? ""); setDueOn(row.dueOn ?? "");
+          setReviewers(row.reviewerIds); setEvidence(row.documentIds); setVisibility(row.visibility); setTarget(row.targetEventId ?? "");
+        } else { sessionStorage.setItem(`${recoveryKey}:unreadable`,form); setUnreadableDraft(form); setMessage("Your unsaved review could not be matched to a version. Its text is kept below."); }
       }
     } catch { setMessage("An earlier review could not be read. Reload review history before you save another."); }
     setRecoveryReady(true);
@@ -70,8 +80,8 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
   useEffect(() => {
     if (!recoveryReady || !canWrite || !revision) return;
     const typed = [note, authority, scope, evidenceDate, dueOn, target, ...reviewers, ...evidence].some(Boolean);
-    try { if (!typed) sessionStorage.removeItem(`${recoveryKey}:draft`); else sessionStorage.setItem(`${recoveryKey}:draft`, JSON.stringify({revisionId:revision.id,revisionHash:revision.content_sha256,form:{kind,note,authority,scope,evidenceDate:evidenceDate||null,dueOn:dueOn||null,reviewerIds:reviewers,documentIds:evidence,visibility,targetEventId:target||null}})); } catch { /* The confirmed event remains in the database. */ }
-  }, [recoveryReady,canWrite,recoveryKey,revision,kind,note,authority,scope,evidenceDate,dueOn,reviewers,evidence,visibility,target]);
+    try { if (!typed) sessionStorage.removeItem(`${recoveryKey}:draft`); else sessionStorage.setItem(`${recoveryKey}:draft`, JSON.stringify({revisionId:revision.id,revisionHash:revision.content_sha256,noteRequest,form:{kind,note,authority,scope,evidenceDate:evidenceDate||null,dueOn:dueOn||null,reviewerIds:reviewers,documentIds:evidence,visibility,targetEventId:target||null}})); } catch { /* The confirmed event remains in the database. */ }
+  }, [recoveryReady,canWrite,recoveryKey,revision,kind,note,noteRequest,authority,scope,evidenceDate,dueOn,reviewers,evidence,visibility,target]);
   useEffect(() => {
     let active = true;
     void fetch(`/api/programs/${programId}/work-program/workflow${revision?.id ? `?revisionId=${revision.id}` : ""}`, { cache: "no-store", headers: expectedUserHeader(userId) }).then(async response => {
@@ -84,6 +94,7 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
     if (!data || !revision || !preparation.latest) return;
     if (pending.current && !retry) { setMessage("An earlier save may have gone through. Retry it first."); return; }
     const command: WorkflowCommand = retry && pending.current ? pending.current : { requestId: crypto.randomUUID(), expectedSequence: data.state.sequence, expectedRevision: preparation.latest.revision, revisionId: revision.id, revisionHash: revision.content_sha256, kind, note, authority: authorityAction ? authority : "", scope: authorityAction ? scope : "", evidenceDate: authorityAction ? evidenceDate || null : null, dueOn: kind === "submit" ? dueOn || null : null, reviewerIds: kind === "submit" ? reviewers : [], documentIds: evidence, visibility, targetEventId: ["resolve_comment", "withdraw_authority"].includes(kind) ? target || null : null };
+    if (!retry) setComment({ note, noteRequest: command.requestId });
     pending.current = command;
     setMessage(""); refusal.clear();
     const body = JSON.stringify(command);
@@ -92,7 +103,7 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
       if (sessionStorage.getItem(recoveryKey) === body) sessionStorage.removeItem(recoveryKey);
       pending.current = null;
     }
-    try { sessionStorage.setItem(recoveryKey, body); } catch { setMessage("This browser has no room to keep a copy of this save. Keep this page open until it is saved."); }
+    try { if (!sessionStorage.getItem(recoveryKey)) sessionStorage.setItem(recoveryKey, body); } catch { setMessage("This browser has no room to keep a copy of this save. Keep this page open until it is saved."); }
     setBusy(true);
     try {
       const response = await fetch(`/api/programs/${programId}/work-program/workflow`, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(userId) }, body });
@@ -105,8 +116,8 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
         throw new Error(result.error ?? "This was not saved. Try again.");
       }
       settle();
-      const sameNote = note === command.note && kind === command.kind && revision.id === command.revisionId;
-      if (sameNote) setNote("");
+      const sameNote = !retry || noteRequest === command.requestId;
+      setComment(current => current.noteRequest === command.requestId ? { note: "", noteRequest: null } : current);
       setGeneration(value => value + 1);
       setMessage(!sameNote && note ? EARLIER_SAVED : `${workflowLabels[command.kind]} saved.`);
       if (command.kind === "start_amendment") {
@@ -141,7 +152,7 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
       {kind === "submit" && <><fieldset className="space-y-2"><legend>Assign independent reviewers</legend>{eligibleReviewers.map(member => <label key={member.id} className="flex items-start gap-2 text-sm"><input type="checkbox" name="reviewerIds" checked={reviewers.includes(member.id)} onChange={event => setReviewers(current => event.target.checked ? [...current, member.id] : current.filter(id => id !== member.id))} /><span className="break-all">{member.label}</span></label>)}{unavailableReviewers.map(id => <label key={id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked onChange={() => setReviewers(current => current.filter(value => value !== id))} /><span className="break-all">Unavailable reviewer. Uncheck to remove.</span></label>)}</fieldset><Field label="Review due date, optional" type="date" name="dueOn" value={dueOn} onChange={setDueOn} /></>}
       {kind === "start_amendment" && <p>Choose the adopted version above. This starts a new version you can edit, with the same work, staffing and project links.</p>}
       {["resolve_comment", "withdraw_authority"].includes(kind) && <SelectField label="Comment or decision to resolve or withdraw" name="targetEventId" value={target} onChange={setTarget}><option value="">Select a history item</option>{data?.events.filter(event => event.revision_id === revision?.id && (kind === "resolve_comment" ? event.kind === "comment" : ["adoption", "external_acceptance", "spending_authorization"].includes(event.kind))).map(event => <option key={event.id} value={event.id}>{event.sequence}. {workflowLabels[event.kind]}: {event.payload.note.slice(0,80)}</option>)}</SelectField>}
-      <Field label="Review note or requested changes" name="note" value={note} onChange={setNote} multiline />
+      <Field label="Review note or requested changes" name="note" value={note} onChange={note => setComment({ note, noteRequest: null })} multiline />
       {authorityAction && <><Field label="Who decided" name="authority" value={authority} onChange={setAuthority} /><Field label="Decision or authorization date" name="evidenceDate" value={evidenceDate} onChange={setEvidenceDate} type="date" /><Field label="What it covers, and any conditions" name="scope" value={scope} onChange={setScope} multiline /></>}
       <fieldset className="space-y-2"><legend>Supporting documents</legend>{documents.length === 0 && <UploadDocumentFirst workspaceId={workspaceId} />}{documents.map(document => <label key={document.id} className="flex items-start gap-2 text-sm"><input type="checkbox" name="documentIds" checked={evidence.includes(document.id)} onChange={event => setEvidence(current => event.target.checked ? [...current, document.id] : current.filter(id => id !== document.id))} /><span className="break-words">{document.title}</span></label>)}{unavailableDocuments.map(id => <label key={id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked onChange={() => setEvidence(current => current.filter(value => value !== id))} /><span className="break-all">Unavailable document. Uncheck to remove.</span></label>)}</fieldset>
       <SelectField label="Disclosure in review copies" value={visibility} onChange={value => setVisibility(value as "internal" | "public")}><option value="internal">Internal only</option><option value="public">Reviewed for public copy, including document references</option></SelectField>

@@ -38,7 +38,12 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(recoveryKey);
-      if (raw) { const saved = closeoutCommandSchema.parse(JSON.parse(raw)); restore(saved); setReportId(current => current || saved.reportId); }
+      if (raw) {
+        const saved: CloseoutCommand = JSON.parse(raw);
+        closeoutCommandSchema.parse(saved); // Validation trims evidence. Replay the original text.
+        restore(saved);
+        setReportId(current => current || saved.reportId);
+      }
     } catch { setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again."); }
   }, [recoveryKey, restore, setMessage, setReportId]);
   useEffect(() => { let active = true; setBusy(true); void load(reportId).catch(error => { if (active) setMessage(describeReadFailure(error, "read the closeout")); }).finally(() => { if (active) setBusy(false); }); return () => { active = false; }; }, [load, reportId, setMessage]);

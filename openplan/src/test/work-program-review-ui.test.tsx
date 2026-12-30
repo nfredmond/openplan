@@ -124,7 +124,8 @@ describe('exact version review form',()=>{
   await screen.findByRole('checkbox',{name:'Board resolution'});
   expect(screen.queryByRole('link',{name:'Upload it in Documents'})).toBeNull();
  });
- it('retains an unconfirmed exact request and retries it without creating a different request id',async()=>{
+ it.each(['switch version','retype comment'])('retires only the submitted comment on remount and retry (%s)',async action=>{
+  const retyped=action==='retype comment';
   const postBodies:string[]=[];
   vi.stubGlobal('fetch',vi.fn(async(_url:string,init?:RequestInit)=>{
    if(init?.method==='POST'){postBodies.push(String(init.body));if(postBodies.length===1)throw new Error('Synthetic lost response');return {ok:true,json:async()=>({event:{id:'event'}})};}
@@ -135,8 +136,24 @@ describe('exact version review form',()=>{
   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Exact retry'}});
   fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
   await screen.findByText('This may not have been saved. Retry it.');
+  const note=()=>screen.getByLabelText('Review note or requested changes');
+  if(!retyped)fireEvent.change(screen.getByLabelText('Version to review'),{target:{value:two.id}});
+  if(retyped){
+   fireEvent.change(note(),{target:{value:''}});
+   fireEvent.change(note(),{target:{value:'Exact retry'}});
+  }
+  cleanup();
+  render(<WorkProgramWorkflow {...props()} />);
+  await screen.findByText(/Review status: Draft/);
+  expect(screen.getByLabelText('Version to review')).toHaveValue(retyped?one.id:two.id);
   fireEvent.click(screen.getByRole('button',{name:'Retry'}));
-  await waitFor(()=>expect(postBodies).toHaveLength(2));expect(postBodies[1]).toBe(postBodies[0]);
+  await waitFor(()=>expect(screen.queryByRole('button',{name:'Retry'})).toBeNull());
+  expect(postBodies).toEqual([postBodies[0],postBodies[0]]);
+  expect(note()).toHaveValue(retyped?'Exact retry':'');
+  if(!retyped){
+   await act(async()=>{fireEvent.change(screen.getByLabelText('Version to review'),{target:{value:one.id}});});
+   expect(screen.getByRole('button',{name:'Save selected action'})).toBeDisabled();
+  }
  });
  it('sends only visible authority fields after switching to a comment',async()=>{
   let sent:Record<string,unknown>|undefined;
