@@ -1048,7 +1048,10 @@ function BudgetWidget({
     budgetConfigSchema,
     question.config
   );
-  const [amounts, setAmounts] = useState<Record<string, string>>(() => {
+  // Keep unfinished input over the last valid allocation. When a draft arrives,
+  // untouched lines can fill in without replacing the field being edited.
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const restoredAmounts = useMemo<Record<string, string>>(() => {
     const saved = asAnswerRecord(initialAnswer)?.allocations;
     if (!Array.isArray(saved)) return {};
     const restored: Record<string, string> = {};
@@ -1061,7 +1064,8 @@ function BudgetWidget({
       }
     }
     return restored;
-  });
+  }, [initialAnswer, cfg.unit]);
+  const amounts = { ...restoredAmounts, ...edits };
 
   const total = cfg.total ?? 0;
   function allocation(raw = "") {
@@ -1075,11 +1079,7 @@ function BudgetWidget({
   const unitSymbol = budgetUnitSymbol(cfg.unit, translator.bcp47);
 
   function emit(nextAmounts: Record<string, string>) {
-    if (question.options.some((option) => !Number.isFinite(allocation(nextAmounts[option.id])))) {
-      // A first edit can be incomplete. A late draft must not fill this field over it.
-      if (initialAnswer === undefined) onChange(undefined);
-      return;
-    }
+    if (question.options.some((option) => !Number.isFinite(allocation(nextAmounts[option.id])))) return;
     const allocations = question.options
       .map((option) => ({ option_id: option.id, amount: allocation(nextAmounts[option.id]) }))
       .filter((allocation) => allocation.amount > 0);
@@ -1117,9 +1117,9 @@ function BudgetWidget({
                   const entered = readTypedAmount(event.target.value, "allocation");
                   event.target.setCustomValidity(entered.ok ? "" : entered.message);
                 }
-                const next = { ...amounts, [option.id]: event.target.value };
-                setAmounts(next);
-                emit(next);
+                const next = { ...edits, [option.id]: event.target.value };
+                setEdits(next);
+                emit({ ...restoredAmounts, ...next });
               }}
             />
           </div>
@@ -1211,10 +1211,11 @@ function FileUploadWidget({
   previewMode = false,
 }: WidgetProps & { shareToken: string; previewMode?: boolean; onUploadChange: (change: number) => void }) {
   const cfg = cfgOf<{ max_files: number; max_size_bytes: number; accept: string[] }>(fileUploadConfigSchema, question.config);
-  const [files, setFiles] = useState<UploadedFile[]>(() => {
-    const saved = asAnswerRecord(initialAnswer)?.files;
-    return Array.isArray(saved) ? saved.filter((file): file is UploadedFile => !!file && typeof file === "object" && typeof file.path === "string" && typeof file.mime === "string" && typeof file.size === "number") : [];
-  });
+  // Display the same list the form submits.
+  const saved = asAnswerRecord(initialAnswer)?.files;
+  const files = Array.isArray(saved) ? saved.filter((file): file is UploadedFile =>
+    !!file && typeof file === "object" && typeof file.path === "string" && typeof file.mime === "string" && typeof file.size === "number"
+  ) : [];
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<PortalDisclosureView | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -1260,8 +1261,8 @@ function FileUploadWidget({
         return;
       }
       const next = [...files, { path: upload.path, mime: upload.mime, size: upload.size, original_name: file.name }];
-      setFiles(next);
-      emit(next);
+      // Publish the upload before a draft reply in the same turn reads the form.
+      flushSync(() => emit(next));
     } catch {
       setUploadError(portalMessageView(translator, failedUpload));
     } finally {
@@ -1272,9 +1273,7 @@ function FileUploadWidget({
   }
 
   function removeFile(path: string) {
-    const next = files.filter((file) => file.path !== path);
-    setFiles(next);
-    emit(next);
+    emit(files.filter((file) => file.path !== path));
   }
 
   return (
@@ -2305,7 +2304,7 @@ export function PublicSurveyForm({
     setWords({});
     setSiteDraftUnread(true);
     try {
-      await openSiteDraft(token);
+      if (await openSiteDraft(token)) setFormNonce((nonce) => nonce + 1);
     } finally {
       setOpeningCleared(false);
       setFocusTitle(true);
@@ -2711,7 +2710,7 @@ export function PublicSurveyForm({
         {visibleQuestions.map((question) => (
           <QuestionField
             onUploadChange={(change) => setPendingUploads((count) => count + change)}
-            key={`${question.id}:${widgetRevisions[question.id] ?? 0}`}
+            key={question.questionType === "budget_allocation" ? question.id : `${question.id}:${widgetRevisions[question.id] ?? 0}`}
             question={question}
             translator={translator}
             shareToken={shareToken}

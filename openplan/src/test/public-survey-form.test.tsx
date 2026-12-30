@@ -2,7 +2,7 @@ const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refresh }) }));
 import { renderToString } from "react-dom/server";
 import { readFileSync } from "node:fs";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PublicSurveyForm,
@@ -325,17 +325,19 @@ describe("PublicSurveyForm", () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockReturnValueOnce(resume.promise);
     localStorage.setItem("openplan.survey.draft.token12345678", "s".repeat(43));
     const questions = await englishQuestions(SOURCE_QUESTIONS.filter((q) => types.includes(q.questionType) || q.id === "q-text"));
-    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={questions} messages={EN_BUNDLE} />);
+    const view = render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={questions} messages={EN_BUNDLE} />);
     await waitFor(() => expect(fetchSpy.mock.calls[0]?.[0]).toMatch(/\/draft\/resume$/));
-    const recover = async (other: unknown[] = []) => {
+    const release = (other: unknown[] = []) =>
       resume.resolve(Response.json({ answers: [{ questionId: "q-text", answer: { text: "Buses" } }, ...other] }));
+    const recover = async (other?: unknown[]) => {
+      release(other);
       await screen.findByDisplayValue("Buses");
     };
-    return { fetchSpy, recover };
+    return { fetchSpy, recover, release, unmount: view.unmount };
   }
 
-  it.each(["draft", "upload"])("shows the submitted photo when the %s finishes first during recovery", async (first) => {
-    const { fetchSpy, recover } = await resumeDuringEdit(["file_upload"]);
+  it.each(["draft", "upload", "together"])("shows and submits the same photo during recovery (%s)", async (first) => {
+    const { fetchSpy, recover, release } = await resumeDuringEdit(["file_upload"]);
     const upload = Promise.withResolvers<Response>();
     fetchSpy.mockReturnValueOnce(upload.promise).mockResolvedValueOnce(mockOkResponse());
     const file = new File(["pixels"], "crossing.png", { type: "image/png" });
@@ -344,10 +346,19 @@ describe("PublicSurveyForm", () => {
     const submit = screen.getByRole("button", { name: "Submit survey" });
     if (first === "draft") await recover();
     expect(submit).toBeDisabled();
-    upload.resolve(Response.json({ photoPath: "test/crossing.png" }));
-    await screen.findByText(file.name);
+    await act(async () => {
+      upload.resolve(Response.json({ photoPath: "test/crossing.png" }));
+      if (first === "together") {
+        // Queue both replies before React paints the completed upload.
+        for (let i = 0; i < 3; i++) await Promise.resolve();
+        release();
+      }
+    });
     if (first === "upload") await recover();
+    expect(await screen.findByDisplayValue("Buses")).toBeVisible();
     expect(screen.getByText(file.name)).toBeVisible();
+    const local = JSON.parse(localStorage.getItem("openplan.survey.answers.token12345678")!);
+    expect(local.answers["q-file"]?.files[0]?.original_name).toBe(file.name);
     fireEvent.click(submit);
     await screen.findByText("Thank you. Your survey response has been received.");
     const { answers } = JSON.parse(String(fetchSpy.mock.calls[2][1]?.body));
@@ -358,15 +369,34 @@ describe("PublicSurveyForm", () => {
     expect(answers).toContainEqual({ questionId: "q-text", answer: { text: "Buses" } });
   });
 
+  const savedBudget = { questionId: "q-budget", answer: { allocations: [
+    { option_id: "bud-a", amount: 70 }, { option_id: "bud-b", amount: 10 },
+  ] } };
+
+  it("restores both budget lines after reloading during an incomplete first edit", async () => {
+    const { recover, unmount } = await resumeDuringEdit(["budget_allocation"]);
+    fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "1,00" } });
+    await recover([savedBudget]);
+    expect(screen.getByLabelText("Paving")).toHaveValue("1,00");
+    const local = JSON.parse(localStorage.getItem("openplan.survey.answers.token12345678")!);
+    expect(local.answers["q-budget"]).toEqual(savedBudget.answer);
+    unmount();
+    const questions = await englishQuestions(SOURCE_QUESTIONS.filter((q) => ["q-budget", "q-text"].includes(q.id)));
+    const reload = render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={questions} messages={EN_BUNDLE} />);
+    expect(within(reload.container).getByLabelText("Paving")).toHaveValue("70");
+    expect(within(reload.container).getByLabelText("Lighting")).toHaveValue("10");
+  });
+
   it.each([true, false])("keeps an unfinished amount and focus during recovery (earlier amount: %s)", async (earlier) => {
     const { fetchSpy, recover } = await resumeDuringEdit(["budget_allocation"]);
     const input = screen.getByLabelText("Paving");
     input.focus();
     if (earlier) fireEvent.change(input, { target: { value: "50" } });
     fireEvent.change(input, { target: { value: "1,00" } });
-    await recover(earlier ? [] : [{ questionId: "q-budget", answer: { allocations: [{ option_id: "bud-a", amount: 70 }] } }]);
+    await recover(earlier ? [] : [savedBudget]);
     expect(screen.getByLabelText("Paving")).toHaveValue("1,00");
     expect(input).toHaveFocus();
+    if (!earlier) expect(screen.getByLabelText("Lighting")).toHaveValue("10");
     expect(input).toBeInvalid();
     fireEvent.click(screen.getByRole("button", { name: /save and finish later/i }));
     fireEvent.click(screen.getByRole("button", { name: "Submit survey" }));
@@ -377,7 +407,9 @@ describe("PublicSurveyForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Submit survey" }));
     await screen.findByText("Thank you. Your survey response has been received.");
     expect(JSON.parse(String(fetchSpy.mock.calls[1][1]?.body)).answers).toContainEqual({
-      questionId: "q-budget", answer: { allocations: [{ option_id: "bud-a", amount: 65 }] },
+      questionId: "q-budget", answer: { allocations: [
+        { option_id: "bud-a", amount: 65 }, ...(earlier ? [] : [{ option_id: "bud-b", amount: 10 }]),
+      ] },
     });
   });
 
