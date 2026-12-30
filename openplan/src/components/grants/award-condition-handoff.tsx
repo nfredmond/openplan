@@ -102,6 +102,10 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
   const router = useRouter(); const [manualOpen, setOpen] = useState<boolean|null>(null); const open=manualOpen??initiallyOpen; const [loaded, setHistory] = useState<History | null>(null);
   // Keep outcome drafts mounted while replacing the terms, without offering the old terms for review.
   const [rebasing, setRebasing] = useState(false);
+  // A replacement gets its own editor. Keep the original mounted until its edits are resolved.
+  const [editing, setEditing] = useState(new Map<string, Outcome>());
+  const activeTargets = new Set(loaded?.occurrences.map(outcomeKey));
+  const retired = [...editing.values()].filter(row => !activeTargets.has(outcomeKey(row)));
   const history = rebasing ? null : loaded;
   const [terms, setTerms] = useState<AwardTerms>(emptyTerms); const [review, setReview] = useState<Review | null>(null);
   // The terms this form opened with or last saved.
@@ -196,7 +200,15 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
       <p className="text-sm">{history?.sourceLimits || (busy ? "Loading the award terms." : "The award terms are not loaded.")}</p>
       {history ? <p className="text-sm">Award notice {history.award.has_source_backed_issuance ? "on file" : "not on file"}. Terms in effect: {revisionName(history.award.current_handoff_revision_id)}. Latest saved: {revisionName(history.award.latest_handoff_revision_id)}.</p> : null}
       {history?.issuance?<p className="text-sm">This grant has {counted(Number(history.issuance.source_backed_award_count), "award")} with a notice on file.</p>:null}
-      {loaded?.occurrences.map((o: Outcome) => <OccurrenceOutcome key={o.submittal_id ? `submittal:${o.submittal_id}` : o.id}
+    </> : null}
+    {loaded && <div hidden={!open} className="space-y-2">
+      {[...loaded.occurrences, ...retired].map((o: Outcome) => <OccurrenceOutcome key={outcomeKey(o)}
+        retired={!activeTargets.has(outcomeKey(o))} retain={keep => setEditing(previous => {
+          const next = new Map(previous);
+          if (keep) next.set(outcomeKey(o), o);
+          else next.delete(outcomeKey(o));
+          return next;
+        })}
         occurrence={o} projectId={loaded.award.project_id} userId={userId} rebasing={rebasing}
         canWrite={canWrite} refreshOutcome={packet => {
           // The PATCH receipt is usable immediately, even if the full award refresh fails.
@@ -206,6 +218,8 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
               fulfillment_evidence: packet.notes, submittal_updated_at: packet.updated_at } : row) }));
           void load("refresh");
         }} />)}
+    </div>}
+    {open ? <>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-3"><h2 className="font-semibold">Application and saved versions</h2>
           {history?.application?<details><summary>Application text now</summary><div className="space-y-3 text-sm break-words"><ApplicationText application={history.application}/></div></details>:null}
@@ -289,8 +303,13 @@ function OccurrenceEditor({ rows, change, existing }: { existing:History["obliga
 }
 
 type Outcome = History["occurrences"][number] & { submittal_updated_at?: string };
-function OccurrenceOutcome({ occurrence: o, projectId, userId, refreshOutcome, canWrite, rebasing }: {
+function outcomeKey(row: Outcome) {
+  return row.submittal_id ? `submittal:${row.submittal_id}` : `milestone:${row.milestone_id ?? row.id}`;
+}
+function OccurrenceOutcome({ occurrence: o, projectId, userId, refreshOutcome, canWrite, rebasing, retired, retain }: {
   occurrence: Outcome;
+  retired: boolean;
+  retain: (keep: boolean) => void;
   rebasing: boolean;
   userId: string;
   projectId: string;
@@ -315,12 +334,24 @@ function OccurrenceOutcome({ occurrence: o, projectId, userId, refreshOutcome, c
     const original = draft?.original ?? current;
     const next = { ...fields, ...update };
     setMessage("");
-    setDraft(Object.keys(changedFields(original, next)).length
+    const changed = Object.keys(changedFields(original, next)).length > 0;
+    if (changed !== dirty) retain(changed);
+    setDraft(changed
       ? { original, fields: next, seen: draft ? draft.seen : o.submittal_updated_at } : null);
+  }
+  function discard() {
+    retain(false);
+    setDraft(null);
+    setMessage("");
   }
   const target = o.submittal_id ?? o.milestone_id;
   if (!target || (rebasing && !draft)) return null;
   const date = ("submittedAt" in fields ? fields.submittedAt : fields.actualDate) ?? "";
+  if (retired) return <section className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]">
+    <p role="alert">“{o.requirement.requirement}” is no longer part of the award. Copy your edits before leaving this page.</p>
+    <Textarea readOnly aria-label="Unsaved work" value={`Status: ${fields.status}\n${o.submittal_id ? "Submitted" : "Completed"}: ${date}\nEvidence: ${fields.note}`}/>
+    <Button type="button" variant="outline" disabled={saving} onClick={discard}>Discard my edits</Button>
+  </section>;
   const summary = `Work done: ${o.requirement.requirement} (${inWords(fields.status)})`;
   if (!canWrite) return <p className="text-sm">{[summary,date,fields.note].filter(Boolean).join(". ")}</p>;
   async function save() {
@@ -342,6 +373,7 @@ function OccurrenceOutcome({ occurrence: o, projectId, userId, refreshOutcome, c
         if (response.status === 409 && o.submittal_id && result.code !== SIGNED_IN_AS_ANOTHER.code) refreshOutcome();
         throw new Error(result.error);
       }
+      retain(false);
       setDraft(o.submittal_id ? null : { original: fields, fields });
       setMessage("Saved.");
       refreshOutcome(o.submittal_id ? result.record : undefined);
@@ -356,7 +388,7 @@ function OccurrenceOutcome({ occurrence: o, projectId, userId, refreshOutcome, c
       <Field label="Evidence" value={fields.note} change={note => edit({note})} multiline/>
       {stale && <div role="alert">
         <p>This submittal changed. Your edits are still here.</p>
-        <Button variant="outline" onClick={() => { setDraft(null); setMessage(""); }}>Discard my edits</Button>
+        <Button variant="outline" onClick={discard}>Discard my edits</Button>
       </div>}
       <Button disabled={!!stale} onClick={() => void save()}>{saving ? "Saving…" : "Save work done"}</Button>
       <p role="status">{message}</p>

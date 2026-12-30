@@ -32,6 +32,23 @@ grant select on public.submittal_steps to authenticated, service_role;
 create policy submittal_steps_read on public.submittal_steps for select to authenticated
   using (exists (select from public.project_submittals s where s.id = submittal_id));
 
+-- Keep retired submittals readable, but reject stale outcomes as zero-row
+-- updates. Award revisions lock the same submittal before changing its use.
+create function public.require_active_submittal_outcome()
+returns trigger language plpgsql volatile security invoker set search_path = '' as $$
+begin
+  if not exists (select from public.active_project_submittals where id = old.id) then
+    return null;
+  end if;
+  return new;
+end $$;
+
+revoke all on function public.require_active_submittal_outcome() from public, anon, authenticated, service_role;
+create trigger active_submittal_outcome
+  before update of status, submitted_at, review_cycle, notes on public.project_submittals
+  for each row when (old.handoff_origin_revision_id is not null)
+  execute function public.require_active_submittal_outcome();
+
 create function public.record_submittal_step(p_project uuid, p_submittal uuid, p_seen timestamptz, p_request uuid, p_entry jsonb)
 returns timestamptz language plpgsql security definer set search_path='' as $$
 declare s public.project_submittals; o public.submittal_steps; last public.submittal_steps; r public.submittal_steps;

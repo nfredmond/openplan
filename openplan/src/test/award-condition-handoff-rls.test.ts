@@ -368,6 +368,36 @@ const COMPOSED_ENTRY=composedEntryFunctions(readFileSync('supabase/migrations/20
    PERFORM pg_temp.assert_handoff((SELECT award_handoff_revision_id=original AND currency_code='USD' AND funding_award_id='__AWARD__' FROM public.billing_invoice_records WHERE id=invoice),'Original invoice binding lost');
   END $$;
   RESET ROLE;SET LOCAL ROLE service_role;`));
+ it('rejects version-matched outcomes after replacement or withdrawal and keeps current targets editable',()=>exercise(`
+  SELECT pg_temp.handoff_apply(pg_temp.handoff_preview()) IS NOT NULL;
+  SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claims='{"sub":"__ACTOR__"}';
+  UPDATE public.project_submittals SET status='submitted', notes='Original' WHERE funding_award_id='__AWARD__';
+  CREATE TEMP TABLE opened AS SELECT id,updated_at FROM public.project_submittals WHERE funding_award_id='__AWARD__';
+  SET LOCAL ROLE service_role;
+  DO $$ DECLARE t jsonb; BEGIN
+   SELECT jsonb_set(o.terms,'{occurrences}',jsonb_agg(o.requirement||jsonb_build_object(
+     'priorOccurrenceId',o.id,'reason','Amended notice',
+     'disposition',CASE WHEN occurrence_key='first' THEN 'replace' ELSE 'withdraw' END,
+     'occurrenceKey',CASE WHEN occurrence_key='first' THEN 'replacement' ELSE occurrence_key END)))
+   INTO t FROM public.current_award_handoff_records o WHERE award_id='__AWARD__' GROUP BY o.terms;
+   PERFORM pg_temp.handoff_apply(pg_temp.handoff_preview(t));
+  END $$;
+  SET LOCAL ROLE authenticated;
+  SELECT pg_temp.assert_handoff((SELECT count(*)=2 FROM opened JOIN public.project_submittals USING(id,updated_at)
+    WHERE status='submitted' AND notes='Original'),'Expected two unchanged opening versions');
+  DO $$ BEGIN
+   UPDATE public.project_submittals s SET status='accepted', notes='Late evidence'
+    FROM opened o WHERE s.id=o.id AND s.project_id='__PROJECT__' AND s.updated_at=o.updated_at;
+   PERFORM pg_temp.assert_handoff(NOT FOUND,'Retired submittal accepted an outcome');
+   UPDATE public.project_submittals s SET notes='Late evidence'
+    FROM opened o WHERE s.id=o.id AND s.updated_at=o.updated_at;
+   PERFORM pg_temp.assert_handoff(NOT FOUND,'Retired submittal accepted evidence');
+   UPDATE public.project_submittals SET notes='New evidence'
+    WHERE funding_award_id='__AWARD__' AND handoff_occurrence_key='replacement' AND status='draft';
+   PERFORM pg_temp.assert_handoff(FOUND,'Replacement was not editable');
+  END $$;
+  SELECT pg_temp.assert_handoff((SELECT count(*)=2 FROM opened JOIN public.project_submittals USING(id,updated_at)
+    WHERE status='submitted' AND notes='Original'),'Retired outcomes changed');`));
  it('clears unresolved report dates and later reuses the same actionable target',()=>exercise(`
   DO $$ DECLARE p jsonb:=pg_temp.handoff_preview(); r jsonb; t jsonb; target uuid; BEGIN
    r:=pg_temp.handoff_apply(p);

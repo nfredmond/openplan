@@ -174,6 +174,52 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(screen.getByLabelText("Evidence")).toHaveValue("Newer receipt");
   });
 
+  it.each(["replacement", "withdrawal"])("keeps a refused outcome on the original record after %s", async change => {
+    const source = history(r1, o1);
+    source.occurrences[0].submittal_status = "submitted";
+    const next = history(r2, o2);
+    if (change === "replacement") {
+      Object.assign(next.occurrences[0], { submittal_id: handoffId(32), submittal_status: "draft", fulfillment_evidence: "Replacement only" });
+    } else next.occurrences = [];
+    const writes: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method !== "PATCH") return reply(writes.length ? next : source);
+      writes.push(url);
+      return { ...reply({ error: "Reload this submittal." }, false), status: 409 };
+    }));
+    const editor = (userId: string, canWrite = true) => <AwardConditionHandoff userId={userId} canWrite={canWrite}
+      awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>;
+    const view = render(editor("planner"));
+    fireEvent.click(await screen.findByText(/^Work done:/));
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "accepted" } });
+    fireEvent.change(screen.getByLabelText(/Date and time submitted/), { target: { value: "2026-10-22T15:30:00-07:00" } });
+    fireEvent.change(screen.getByLabelText("Evidence"), { target: { value: "Private draft receipt" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save work done" }));
+    const notice = await screen.findByText(/no longer part of the award/i);
+    const retired = within(notice.closest("section")!);
+    const text = retired.getByRole("textbox", { name: "Unsaved work" });
+    expect(text).toHaveAttribute("readonly");
+    expect(text).toHaveValue("Status: accepted\nSubmitted: 2026-10-22T15:30:00-07:00\nEvidence: Private draft receipt");
+    expect(retired.queryByText("Save work done")).toBeNull();
+    expect(writes).toEqual(["/api/projects/" + handoffId(3) + "/records/" + handoffId(31)]);
+    if (change === "replacement") {
+      fireEvent.click(screen.getByText(/^Work done:/));
+      expect(screen.getByLabelText("Evidence")).toHaveValue("Replacement only");
+      expect(screen.getByLabelText("Status")).toHaveValue("draft");
+      fireEvent.click(retired.getByText("Discard my edits"));
+      expect(screen.queryByText(/no longer part of the award/i)).toBeNull();
+      expect(screen.getByLabelText("Evidence")).toHaveValue("Replacement only");
+    } else {
+      const toggle = screen.getByText(/Record award conditions:/);
+      fireEvent.click(toggle);
+      fireEvent.click(toggle);
+      expect(await screen.findByDisplayValue(/Private draft receipt/)).toBeVisible();
+      view.rerender(editor("other"));
+      expect(screen.queryByDisplayValue(/Private draft receipt/)).toBeNull();
+    }
+    expect(writes).toHaveLength(1);
+  });
+
   it("keeps an outcome open while the award editor reloads rescheduled terms", async () => {
     sessionStorage.setItem(`award-handoff-pending:planner:${awardId}`, JSON.stringify(ready(awardTermsFixture())));
     const next = history(r2, o2);
