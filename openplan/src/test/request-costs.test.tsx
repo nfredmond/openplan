@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { InvoiceRequestEditor } from "@/components/invoicing/invoice-request-editor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InvoiceStatusAdvanceButton } from "@/components/invoicing/invoice-status-advance-button";
 import { RequestCosts } from "@/components/invoicing/request-costs";
@@ -88,23 +89,268 @@ describe("listed project costs", () => {
 
   const later = "2026-04-20T09:00:00.5+00:00";
   const answer = (saved: CostRecord) => fetcher.mockResolvedValueOnce(Response.json({ owner, record: saved }));
+  const design = { ...cost, id: crypto.randomUUID(), description: "Design" };
+  const typeAmount = (value: string) => fireEvent.change(screen.getByLabelText("Amount claimed"), { target: { value } });
+  async function startCeilingNote() {
+    fetcher.mockResolvedValueOnce(Response.json({ code: "over_award_ceiling", overCeilingReview: { gross: 1400 } }, { status: 422 }));
+    fireEvent.click(screen.getByText("Move to internal review"));
+    fireEvent.change(await screen.findByRole("textbox", { name: /Why claim/ }), { target: { value: "Agreement" } });
+  }
+  const request = { id: invoiceId, status: "draft", updated_at: seen, invoice_number: "A", consultant_name: null,
+    billing_basis: "lump_sum", amount: 1400, retention_percent: 0, invoice_date: null, due_date: null,
+    submitted_to: null, notes: null, supporting_docs_status: "pending" };
+  const reviewRow = (updatedAt: string, status = "draft") => (
+    <RequestCosts invoiceId={invoiceId} projectId="project" viewerId={owner} updatedAt={updatedAt} canWrite calendar={null}>
+      <InvoiceStatusAdvanceButton invoiceId={invoiceId} updatedAt={updatedAt} workspaceId="workspace"
+        currentStatus={status} canWrite workspaceCalendar={null} />
+      {status === "draft" && <InvoiceRequestEditor workspaceId="workspace" request={{ ...request, updated_at: updatedAt }} canWrite />}
+    </RequestCosts>
+  );
+
+  it("checks the signed-in editor's retained save before opening the panel, including in Grants", async () => {
+    const key = `request-costs:${owner}:${invoiceId}`;
+    const command = { requestId: crypto.randomUUID(), seen, entry: { lines: [] } };
+    localStorage.setItem(key, JSON.stringify(command));
+    const view = render(<>{reviewRow(seen)}
+      <InvoiceStatusAdvanceButton invoiceId={invoiceId} updatedAt={seen} workspaceId="workspace"
+        viewerId={owner} currentStatus="internal_review" canWrite workspaceCalendar={null} />
+    </>);
+    expect(screen.getByText("Mark submitted")).toBeDisabled();
+    expect(screen.getByText("Move to internal review")).toBeDisabled();
+    expect(screen.getByText("Delete draft")).toBeDisabled();
+    answer(record);
+    fireEvent.click(screen.getByText("Costs in this request"));
+    await screen.findByText("Retry save");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    view.unmount();
+    render(<InvoiceStatusAdvanceButton invoiceId={invoiceId} updatedAt={seen} workspaceId="workspace"
+      viewerId="someone-else" currentStatus="internal_review" canWrite workspaceCalendar={null} />);
+    expect(screen.getByText("Mark submitted")).toBeEnabled();
+  });
+
+  it.each(["review", "delete"])("prevents new edits while a delayed %s could close the draft", async action => {
+    answer({ ...record, history: [change] });
+    render(reviewRow(seen));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    const input = await screen.findByLabelText("Amount claimed");
+    const delayed = Promise.withResolvers<Response>();
+    fetcher.mockReturnValueOnce(delayed.promise);
+    if (action === "delete") {
+      fireEvent.click(screen.getByText("Delete draft"));
+      fireEvent.click(within(await screen.findByRole("alertdialog")).getByText("Delete draft"));
+    } else fireEvent.click(screen.getByText("Move to internal review"));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    expect(input).toBeDisabled();
+    delayed.resolve(Response.json({ error: "Changed" }, { status: 409 }));
+    await screen.findByText("Changed");
+    expect(input).toBeEnabled();
+  });
+
+  it("rechecks a pending delete confirmation when another tab starts a cost save", async () => {
+    render(reviewRow(seen));
+    const button = screen.getByRole("button", { name: "Delete draft A" });
+    fireEvent.click(button);
+    const dialog = within(await screen.findByRole("alertdialog"));
+    const key = `request-costs:${owner}:${invoiceId}`;
+    localStorage.setItem(key, JSON.stringify({ requestId: crypto.randomUUID(), seen, entry: { lines: [] } }));
+    fireEvent(window, new StorageEvent("storage", { key }));
+    expect(button).toBeDisabled();
+    fireEvent.click(dialog.getByText("Delete draft"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("settles another tab's save without discarding this tab's unsent amount", async () => {
+    answer({ ...record, history: [change] });
+    const view = render(reviewRow(seen));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    await screen.findByLabelText("Amount claimed");
+    typeAmount("27.02");
+    const command = { requestId: crypto.randomUUID(), seen, entry: { lines: [{ spendEntryId: cost.id, amount: "30" }] } };
+    localStorage.setItem(`request-costs:${owner}:${invoiceId}`, JSON.stringify(command));
+    fireEvent.click(screen.getByText("Save costs"));
+    const retry = await screen.findByText("Retry save");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    fetcher.mockResolvedValueOnce(Response.json({ updatedAt: later }));
+    answer({ ...record, seen: later, history: [change, { ...change, at: later, amount: "-30" }] });
+    fireEvent.click(retry);
+    await screen.findByLabelText("Amount claimed");
+    view.rerender(reviewRow(later));
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual(command);
+    expect(screen.getByLabelText("Amount claimed")).toHaveValue("27.02");
+    expect(screen.getByText("Move to internal review")).toBeDisabled();
+    expect(screen.getByText("Save costs")).toBeDisabled();
+  });
+
+  it("requires reopening a list replaced while the panel was closed during a read", async () => {
+    answer({ ...record, history: [change] });
+    const view = render(reviewRow(seen));
+    const summary = screen.getByText("Costs in this request");
+    fireEvent.click(summary);
+    await screen.findByText("Cost history");
+    const delayed = Promise.withResolvers<Response>();
+    fetcher.mockReturnValueOnce(delayed.promise);
+    view.rerender(reviewRow(later));
+    await screen.findByText("Checking costs…");
+    const toggled = new Promise(resolve => summary.closest("details")!.addEventListener("toggle", resolve, { once: true }));
+    fireEvent.click(summary);
+    await toggled;
+    const replacement = { ...record, seen: later, history: [] };
+    delayed.resolve(Response.json({ owner, record: replacement }));
+    await screen.findByText("No costs listed");
+    expect(screen.getByText("Move to internal review")).toBeDisabled();
+    answer(replacement);
+    fireEvent.click(summary);
+    await waitFor(() => expect(screen.getByText("Move to internal review")).toBeEnabled());
+  });
+
+  it.each(["draft", "internal_review", "ceiling"])("holds %s for unsaved edits until reverted or discarded", async mode => {
+    const status = mode === "internal_review" ? mode : "draft";
+    answer({ ...record, status, history: [change] });
+    render(reviewRow(seen, status));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    const box = await screen.findByRole("checkbox");
+    if (mode === "ceiling") await startCeilingNote();
+    const action = screen.getByText(mode === "ceiling" ? "Save with note" : mode === "draft" ? "Move to internal review" : "Mark submitted");
+    for (const amount of ["35", "", "60.001"]) {
+      typeAmount(amount);
+      expect(action).toBeDisabled();
+      if (mode === "ceiling") fireEvent.submit(action.closest("form")!);
+      else fireEvent.click(action);
+      expect(fetcher).toHaveBeenCalledTimes(mode === "ceiling" ? 2 : 1);
+    }
+    typeAmount("$60");
+    expect(action).toBeEnabled();
+    fireEvent.click(box);
+    expect(action).toBeDisabled();
+    fireEvent.click(box);
+    expect(action).toBeEnabled();
+    typeAmount("35");
+    if (status === "draft") expect(screen.getByText("Delete draft")).toBeDisabled();
+    fireEvent.click(screen.getByText("Discard edits"));
+    expect(screen.getByLabelText("Amount claimed")).toHaveValue("60.00");
+    expect(action).toBeEnabled();
+    expect(fetcher).toHaveBeenCalledTimes(mode === "ceiling" ? 2 : 1);
+  });
+
+  it.each([false, true])("holds a lost removal through refresh and a delayed retry (ceiling %s)", async ceiling => {
+    answer({ ...record, history: [change] });
+    const view = render(reviewRow(seen));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    const box = await screen.findByRole("checkbox");
+    if (ceiling) await startCeilingNote();
+    fireEvent.click(box);
+    fetcher.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    fireEvent.click(screen.getByText("Save costs"));
+    await screen.findByText("Retry save");
+    const move = screen.getByText(ceiling ? "Save with note" : "Move to internal review");
+    expect(move).toBeDisabled();
+    expect(screen.getByText("Delete draft")).toBeDisabled();
+    expect(screen.queryByText("Discard edits")).toBeNull();
+    const saved = { ...record, seen: later, history: [change, { ...change, at: later, amount: "-60" }] };
+    answer(saved);
+    view.rerender(reviewRow(later));
+    await screen.findByText("No costs listed");
+    expect(move).toBeDisabled();
+    if (ceiling) fireEvent.submit(move.closest("form")!);
+    const delayed = Promise.withResolvers<Response>();
+    fetcher.mockReturnValueOnce(delayed.promise);
+    fireEvent.click(screen.getByText("Retry save"));
+    expect(move).toBeDisabled();
+    const posts = fetcher.mock.calls.filter(([, init]) => init.method === "POST");
+    expect(posts).toHaveLength(2);
+    expect(posts[1][1].body).toEqual(posts[0][1].body);
+    answer(saved);
+    delayed.resolve(Response.json({ updatedAt: later }));
+    await screen.findByText("Saved.");
+    expect(move).toBeEnabled();
+    fetcher.mockResolvedValueOnce(ceiling ? Response.json({ error: "Request changed" }, { status: 409 }) : Response.json({}));
+    fireEvent.click(move);
+    expect(JSON.parse(fetcher.mock.calls.at(-1)![1].body).reviewedAt).toBe(ceiling ? seen : later);
+    if (ceiling) await screen.findByText("Request changed");
+    else await screen.findByText("Moved to internal review.");
+  });
+
+  it.each(["deleted", "claimed", "terms"])("keeps a %s picker edit visible and removable without losing Design", async kind => {
+    const refresh = open({ ...record, costs: [cost, design] });
+    fireEvent.click(await screen.findByLabelText(/Survey/));
+    typeAmount("55");
+    if (kind === "terms") {
+      answer({ ...record, seen: later, readOnly: "terms", canEdit: false, costs: [] });
+      refresh(later);
+      await screen.findByText(/under award conditions/);
+    } else {
+      answer({ ...record, seen: later, costs: kind === "deleted" ? [design] : [{ ...cost, unavailable: "claimed" }, design] });
+      refresh(later);
+      await waitFor(() => expect(screen.queryByRole("checkbox", { name: /Survey/ })).toBeNull());
+      fireEvent.click(screen.getByLabelText(/Design/));
+      typeAmount("20");
+      expect(screen.getByText("Save costs")).toBeDisabled();
+    }
+    expect(screen.getByRole("alert")).toHaveTextContent(/Survey.*55/);
+    fireEvent.click(screen.getByRole("button", { name: /Discard edit for Survey/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    if (kind === "terms") return;
+    fetcher.mockResolvedValueOnce(Response.json({ error: "Stop" }, { status: 422 }));
+    fireEvent.click(screen.getByText("Save costs"));
+    await screen.findByText("Stop");
+    expect(JSON.parse(fetcher.mock.calls.at(-1)![1].body).entry.lines).toEqual([{ spendEntryId: design.id, amount: "20" }]);
+  });
+
+  it("merges a concurrent addition without losing the local removal or claiming the old list", async () => {
+    answer({ ...record, history: [change], costs: [cost, design] });
+    const view = render(reviewRow(seen));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    fireEvent.click(await screen.findByLabelText(/Survey/));
+    answer({ ...record, seen: later, history: [change, { ...change, id: design.id, description: "Design", at: later }], costs: [cost, design] });
+    view.rerender(reviewRow(later));
+    await waitFor(() => expect(screen.getByLabelText(/Design/)).toBeChecked());
+    expect(screen.getByLabelText(/Survey/)).not.toBeChecked();
+    expect(screen.getByText("Move to internal review")).toBeDisabled();
+    fetcher.mockResolvedValueOnce(Response.json({ error: "Stop" }, { status: 422 }));
+    fireEvent.click(screen.getByText("Save costs"));
+    await screen.findByText("Stop");
+    expect(JSON.parse(fetcher.mock.calls.at(-1)![1].body)).toMatchObject({
+      seen: later, entry: { lines: [{ spendEntryId: design.id, amount: "60.00" }] },
+    });
+  });
+
+  it("rechecks sibling balances only after deletion succeeds and retains its typed amount", async () => {
+    const second = crypto.randomUUID();
+    render(<>{reviewRow(seen)}<RequestCosts invoiceId={second} projectId="project" updatedAt={seen} canWrite calendar={null} /></>);
+    answer({ ...record, id: second, costs: [{ ...cost, unavailable: "claimed", held: cost.amount }, design] });
+    fireEvent.click(screen.getAllByText("Costs in this request")[1]);
+    await screen.findByText("Fully claimed");
+    fireEvent.click(screen.getByLabelText(/Design/));
+    typeAmount("20.01");
+    const remove = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete draft A" }));
+      fireEvent.click(within(await screen.findByRole("alertdialog")).getByText("Delete draft"));
+    };
+    fetcher.mockResolvedValueOnce(Response.json({ error: "Changed" }, { status: 409 }));
+    await remove();
+    await screen.findByText("Changed");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const delayed = Promise.withResolvers<Response>();
+    fetcher.mockReturnValueOnce(delayed.promise);
+    await remove();
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
+    expect(screen.getByText("Fully claimed")).toBeInTheDocument();
+    answer({ ...record, id: second, costs: [cost, design] });
+    delayed.resolve(Response.json({ deleted: true }));
+    await waitFor(() => expect(screen.queryByText("Delete draft")).toBeNull());
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(await screen.findByLabelText(/Survey/)).not.toBeChecked();
+    expect(screen.getByLabelText("Amount claimed")).toHaveValue("20.01");
+  });
 
   it.each([false, true])("blocks review during delayed and failed reads, including a ceiling retry (%s)", async ceiling => {
-    const row = (updatedAt: string) => (
-      <RequestCosts invoiceId={invoiceId} updatedAt={updatedAt} canWrite calendar={null}>
-        <InvoiceStatusAdvanceButton invoiceId={invoiceId} updatedAt={updatedAt} workspaceId="workspace"
-          currentStatus={ceiling ? "draft" : "internal_review"} canWrite workspaceCalendar={null} />
-      </RequestCosts>
-    );
+    const row = (updatedAt: string) => reviewRow(updatedAt, ceiling ? "draft" : "internal_review");
     answer({ ...record, history: [change] });
     const view = render(row(seen));
     fireEvent.click(screen.getByText("Costs in this request"));
     await screen.findByText("Cost history");
-    if (ceiling) {
-      fetcher.mockResolvedValueOnce(Response.json({ code: "over_award_ceiling", overCeilingReview: { gross: 1400 } }, { status: 422 }));
-      fireEvent.click(screen.getByText("Move to internal review"));
-      fireEvent.change(await screen.findByRole("textbox", { name: /Why claim/ }), { target: { value: "Agreement" } });
-    }
+    if (ceiling) await startCeilingNote();
     const action = () => screen.getByRole("button", { name: ceiling ? "Save with note" : "Mark submitted" });
     const delayed = Promise.withResolvers<Response>();
     fetcher.mockReturnValueOnce(delayed.promise);
@@ -229,7 +475,11 @@ describe("listed project costs", () => {
     expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({ seen: later, entry: { lines: [{ amount: "12.34" }] } });
     answer({ ...record, seen, history: [change] });
     refresh(seen);
-    await waitFor(() => expect((screen.getByLabelText("Amount claimed") as HTMLInputElement).value).toBe("60.00"));
+    await screen.findByText("Cost history");
+    expect(screen.getByLabelText("Amount claimed")).toHaveValue("12.34");
+    expect(screen.getByText("Save costs")).toBeDisabled();
+    fireEvent.click(screen.getByText("Discard edits"));
+    expect(screen.getByLabelText("Amount claimed")).toHaveValue("60.00");
   });
 
   it.each([

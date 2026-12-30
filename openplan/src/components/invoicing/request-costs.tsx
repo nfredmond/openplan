@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { createContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
@@ -12,6 +12,7 @@ import { sendRecoverableSave } from "@/lib/http/recoverable-save";
 import { costMoney, costRecord, dollars, leftToClaim, listedCosts, type CostRecord } from "@/lib/invoicing/request-costs";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { readTypedDecimal } from "@/lib/money/typed-amount";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
@@ -34,12 +35,40 @@ function typedCost(raw: string) {
     ? parsed.value : null;
 }
 
-/** Only the status controls belonging to this row wait for its costs. */
-export const CostReviewBlocked = createContext(false);
+type Edit = { description: string; before?: bigint; value: string | null };
 
-export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calendar, children }: {
+function matches(value: string | null, saved?: bigint) {
+  if (value === null) return saved === undefined;
+  const amount = typedCost(value);
+  return amount !== null && moneyCents(amount) === saved;
+}
+
+const storage = (user: string, invoiceId: string) => `request-costs:${user}:${invoiceId}`;
+function subscribe(check: () => void) {
+  window.addEventListener("storage", check);
+  return () => window.removeEventListener("storage", check);
+}
+const skipSubscription = () => () => {};
+
+/** A saved retry also blocks a newly opened register or the Grants queue. */
+export function useRetainedCostSave(invoiceId: string, viewerId?: string) {
+  return useSyncExternalStore(viewerId ? subscribe : skipSubscription, () => {
+    try { return !!viewerId && !!localStorage.getItem(storage(viewerId, invoiceId)); }
+    catch { return false; }
+  }, () => false);
+}
+
+/** Review and deletion share the row's cost checks and lock its inputs while saving. */
+export const CostReview = createContext<{
+  blocked: boolean;
+  setMoving: (moving: boolean) => void;
+  balancesChanged: () => void;
+} | null>(null);
+
+export function RequestCosts({ invoiceId, projectId, viewerId, updatedAt, canWrite, calendar, children }: {
   invoiceId: string;
   projectId?: string | null;
+  viewerId?: string;
   updatedAt?: string | null;
   canWrite: boolean;
   calendar: WorkspaceCalendar | null;
@@ -51,9 +80,11 @@ export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calend
   const { confirm, confirmDialog } = useConfirmDialog();
   const [record, setRecord] = useState<CostRecord | null>(null);
   const [owner, setOwner] = useState("");
-  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
+  const [moving, setMoving] = useState(false);
   const [reason, setReason] = useState("");
   const [open, setOpen] = useState(false);
+  const [closedAt, setClosedAt] = useState<string>();
   const [invalidated, setInvalidated] = useState(false);
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(false);
@@ -62,7 +93,9 @@ export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calend
   const [done, setDone] = useState("");
   const notice = useFocusNotice();
   const registered = useRef(updatedAt);
-  const storage = (user: string) => `request-costs:${user}:${invoiceId}`;
+  const retained = useRetainedCostSave(invoiceId, viewerId ?? owner);
+  const ownSave = useRef("");
+  const { listed, released, unlisted } = record ? listedCosts(record) : { listed: new Map() as ReturnType<typeof listedCosts>["listed"], released: null, unlisted: BigInt(0) };
 
   async function load() {
     registered.current = updatedAt;
@@ -74,16 +107,19 @@ export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calend
       if (!response.ok) throw new Error();
       const data = await response.json();
       const saved = costRecord.parse(data.record);
-      if (saved.id !== invoiceId || !data.owner) throw new Error();
-      const { listed } = listedCosts(saved);
-      // Keep amounts being typed when something else on the request changed.
-      if (owner !== data.owner || saved.readOnly !== record?.readOnly || record?.history.length !== saved.history.length) {
-        setDraft(Object.fromEntries([...listed].map(([id, row]) => [id, dollars(row.claimed)])));
-      }
+      if (saved.id !== invoiceId || !data.owner || (viewerId && data.owner !== viewerId)) throw new Error();
+      const fresh = listedCosts(saved).listed;
+      // Rebase only actual edits. An unchanged box must never replace a concurrent correction.
+      setEdits(current => owner !== data.owner ? {} : Object.fromEntries(Object.entries(current).filter(([id, edit]) =>
+        !matches(edit.value, listed.get(id)?.claimed) && !matches(edit.value, fresh.get(id)?.claimed))));
+      if (owner !== data.owner) setReason("");
       setFailed(false);
       setRecord(saved);
       setOwner(data.owner);
-      try { setRetry(JSON.parse(localStorage.getItem(storage(data.owner)) ?? "null")); } catch { setRetry(null); }
+      let kept: Command | null = null;
+      try { kept = JSON.parse(localStorage.getItem(storage(data.owner, invoiceId)) ?? "null"); }
+      catch { /* A blocked browser store cannot replace a retry held in memory. */ }
+      setRetry(current => owner === data.owner ? current ?? kept : kept);
     } catch {
       // Hide the stale list, but retain the basis for any unsaved amounts on retry.
       setFailed(true);
@@ -95,6 +131,9 @@ export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calend
 
   // Another request can change the available balance without changing this invoice.
   const projectEvent = `request-costs-saved:${projectId}`;
+  function balancesChanged() {
+    if (projectId) window.dispatchEvent(new CustomEvent(projectEvent, { detail: invoiceId }));
+  }
   useEffect(() => {
     if (!open || !projectId) return;
     const changed = (event: Event) => {
@@ -119,17 +158,22 @@ export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calend
     setProblem("");
     setDone("");
     refusal.clear();
-    const result = await sendRecoverableSave(url, storage(owner), command, retry, owner);
+    if (!retry) ownSave.current = command.requestId;
+    const result = await sendRecoverableSave(url, storage(owner, invoiceId), command, retry, owner);
     if (result.outcome === "saved") {
       setRetry(null);
-      setReason("");
-      if (projectId) window.dispatchEvent(new CustomEvent(projectEvent, { detail: invoiceId }));
+      if (ownSave.current === command.requestId) {
+        setEdits({});
+        setReason("");
+      }
+      balancesChanged();
       await load();
-      refusal.say("Saved.", text => { setDone(text); notice.focus(); });
+      refusal.say(ownSave.current === command.requestId ? "Saved." : "Earlier save confirmed.", text => { setDone(text); notice.focus(); });
       router.refresh();
     } else {
       if (result.outcome === "refused") {
-        if (!result.kept) setRetry(null);
+        setRetry(result.kept ? command : null);
+        if (result.conflict) router.refresh();
         if (!refusal.refuse(result.body) || retry) setProblem(result.body.error ?? "Check the costs and try again.");
       } else {
         setRetry(result.outcome === "held" ? result.command : command);
@@ -138,22 +182,38 @@ export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calend
     }
   }
 
-  const { listed, released, unlisted } = record ? listedCosts(record) : { listed: new Map() as ReturnType<typeof listedCosts>["listed"], released: null, unlisted: BigInt(0) };
   const edit = canWrite && record?.canEdit;
   const release = canWrite && record?.canRelease && listed.size > 0 && !released;
   const choices = record?.readOnly ? [] : record?.costs ?? [];
-  const available: CostRecord["costs"] = [];
-  const unavailable: CostRecord["costs"] = [];
-  for (const cost of choices) {
-    if (cost.unavailable && !Object.hasOwn(draft, cost.id)) unavailable.push(cost);
-    else available.push(cost);
+  const available = choices.filter(cost => !cost.unavailable);
+  const unavailable = choices.filter(cost => cost.unavailable);
+  const draft = Object.fromEntries([...listed].map(([id, row]) => [id, dollars(row.claimed)]));
+  const changes = Object.entries(edits).filter(([id, change]) => !matches(change.value, listed.get(id)?.claimed));
+  const conflicts = changes.filter(([id, change]) => !edit || change.before !== listed.get(id)?.claimed ||
+    (change.value !== null && !available.some(cost => cost.id === id)));
+  for (const [id, change] of Object.entries(edits)) {
+    if (change.value === null) delete draft[id];
+    else draft[id] = change.value;
   }
+  function changeCost({ id, description }: { id: string; description: string }, value: string | null) {
+    setEdits({ ...edits, [id]: { description, value, before: listed.get(id)?.claimed } });
+  }
+  function discard(id?: string) {
+    const remaining = { ...edits };
+    if (id) delete remaining[id];
+    else setReason("");
+    setEdits(id ? remaining : {});
+    setProblem("");
+    refusal.clear();
+  }
+  const dirty = changes.length > 0 || !!reason;
+  useLeaveWarning(dirty);
   const lines = Object.entries(draft).map(([spendEntryId, raw]) => ({ spendEntryId, amount: typedCost(raw) ?? "" }));
-  const remaining = record && lines.every(line => line.amount)
+  const remaining = record && !conflicts.length && lines.every(line => line.amount)
     ? lines.reduce((balance, line) => balance - moneyCents(line.amount), moneyCents(record.gross)) : null;
 
   async function submit() {
-    if (!record) return;
+    if (!record || conflicts.length || pending || moving || stale || invalidated) return;
     if (release) {
       if (!reason.trim()) return refusal.refuse({ field: "release", error: "Give a reason for releasing these costs." });
       if (!await confirm({
@@ -170,12 +230,14 @@ export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calend
   }
 
   const stale = Boolean(record && record.seen !== updatedAt);
-  const blocked = pending || failed || invalidated || stale;
+  const unseen = !open && !!record && closedAt !== record.seen;
+  const blocked = pending || moving || failed || invalidated || stale || unseen || dirty || !!retry || retained;
   const panel = <details className="my-3 min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]" {...refusal.pressed}
     onChangeCapture={event => { refusal.pressed.onChangeCapture(event); setDone(""); }}
     onToggle={event => {
       if (event.target !== event.currentTarget) return;
       setOpen(event.currentTarget.open);
+      if (!event.currentTarget.open) setClosedAt(record?.seen);
       if (event.currentTarget.open && !pending) void load();
     }}>
     <summary className="cursor-pointer font-medium">Costs in this request</summary>
@@ -200,22 +262,24 @@ export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calend
         </p>)}
       </details>}
       {canWrite && record.readOnly && <p>{READ_ONLY[record.readOnly]}{edit && listed.size > 0 && " Uncheck a cost to remove it."}</p>}
+      {canWrite && retained && !retry && !pending && <Button onClick={load}>Check previous save</Button>}
       {canWrite && retry ? <div>
         <p>Check whether the previous save went through.</p>
-        <Button disabled={pending} onClick={() => save(retry)}>{pending ? "Checking…" : "Retry save"}</Button>
-      </div> : (edit || release) && <fieldset disabled={pending} className="min-w-0 space-y-3">
+        <Button disabled={pending || moving} onClick={() => save(retry)}>{pending ? "Checking…" : "Retry save"}</Button>
+      </div> : canWrite && (edit || release || dirty) && <fieldset disabled={pending || moving} className="min-w-0 space-y-3">
+        {conflicts.map(([id, change]) => <div key={id} role="alert">
+          <p>{change.description} changed or is unavailable. Your edit was {change.value === null ? "a removal" : change.value || "a blank amount"}.</p>
+          <Button type="button" variant="outline" aria-label={`Discard edit for ${change.description}`}
+            onClick={() => discard(id)}>Discard edit</Button>
+        </div>)}
         {release ? <label>Reason for release
           <Textarea name="release" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
-        </label> : <>
+        </label> : edit && <>
           {!record.costs.length && !record.readOnly && <p>This project has no costs yet.</p>}
           {[...listed.values()].filter(row => !choices.some(cost => cost.id === row.id)).map(row =>
             <label key={row.id} className="block">
-              <input type="checkbox" checked={Object.hasOwn(draft, row.id)} onChange={event => {
-                const next = { ...draft };
-                if (event.target.checked) next[row.id] = dollars(row.claimed);
-                else delete next[row.id];
-                setDraft(next);
-              }} /> Keep {row.description}
+              <input type="checkbox" checked={Object.hasOwn(draft, row.id)}
+                onChange={event => changeCost(row, event.target.checked ? dollars(row.claimed) : null)} /> Keep {row.description}
             </label>)}
           {available.map(cost => {
             const saved = listed.get(cost.id)?.claimed ?? BigInt(0);
@@ -223,17 +287,13 @@ export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calend
             const amount = selected ? typedCost(draft[cost.id]) : "0";
             return <div key={cost.id} className="space-y-1 border-t pt-2">
               <label className="block">
-                <input type="checkbox" checked={selected} onChange={event => {
-                  const next = { ...draft };
-                  if (event.target.checked) next[cost.id] = dollars(saved || leftToClaim(cost));
-                  else delete next[cost.id];
-                  setDraft(next);
-                }} /> {formatWorkDeadlineDate(cost.day)} · {cost.description} {cost.vendor} · {costMoney(moneyCents(cost.amount))}
+                <input type="checkbox" checked={selected}
+                  onChange={event => changeCost(cost, event.target.checked ? dollars(saved || leftToClaim(cost)) : null)} /> {formatWorkDeadlineDate(cost.day)} · {cost.description} {cost.vendor} · {costMoney(moneyCents(cost.amount))}
                 {cost.contract && <strong> · On a contract</strong>}
               </label>
               {selected && <label className="block">Amount claimed
                 <Input name={cost.id} inputMode="decimal" value={draft[cost.id]}
-                  onChange={event => setDraft({ ...draft, [cost.id]: event.target.value })} />
+                  onChange={event => changeCost(cost, event.target.value)} />
               </label>}
               {amount && <p>Left to claim: {costMoney(leftToClaim(cost, saved, moneyCents(amount)))}</p>}
             </div>;
@@ -246,11 +306,12 @@ export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calend
           </details>}
           {remaining !== null && <p>{remaining < BigInt(0) ? "Over request" : "Unlisted amount"}: {costMoney(remaining < BigInt(0) ? -remaining : remaining)}</p>}
         </>}
-        {(release || available.length > 0 || listed.size > 0) &&
-          <Button type="button" onClick={submit}>{pending ? "Saving…" : release ? "Release costs" : "Save costs"}</Button>}
+        {(release || (edit && (available.length > 0 || listed.size > 0))) &&
+          <Button type="button" disabled={!!conflicts.length || stale || invalidated} onClick={submit}>{pending ? "Saving…" : release ? "Release costs" : "Save costs"}</Button>}
+        {dirty && <Button type="button" variant="outline" onClick={() => discard()}>Discard edits</Button>}
       </fieldset>}
     </>}
     {confirmDialog}
   </details>;
-  return <CostReviewBlocked.Provider value={blocked}>{panel}{children}</CostReviewBlocked.Provider>;
+  return <CostReview.Provider value={{ blocked, setMoving, balancesChanged }}>{panel}{children}</CostReview.Provider>;
 }

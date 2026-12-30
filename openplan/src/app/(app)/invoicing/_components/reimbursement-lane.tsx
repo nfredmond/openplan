@@ -875,6 +875,7 @@ export async function ReimbursementLane({
                   before={requestDetails}
                 >
                   <RequestCosts
+                    viewerId={owner}
                     calendar={workspaceCalendar}
                     updatedAt={invoice.updated_at}
                     invoiceId={invoice.id}

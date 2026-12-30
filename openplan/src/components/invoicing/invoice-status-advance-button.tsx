@@ -2,7 +2,7 @@
 
 import type { AwardCeilingReview } from "@/lib/invoicing/award-ceiling";
 import { useContext, useState } from "react";
-import { CostReviewBlocked } from "./request-costs";
+import { CostReview, useRetainedCostSave } from "./request-costs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
@@ -70,6 +70,7 @@ export function InvoiceStatusAdvanceButton({
   workspaceId,
   currentStatus,
   updatedAt,
+  viewerId,
   canWrite,
   canResubmit = false,
   workspaceCalendar,
@@ -78,6 +79,7 @@ export function InvoiceStatusAdvanceButton({
   workspaceId: string;
   currentStatus: string;
   updatedAt?: string | null;
+  viewerId?: string;
   canWrite: boolean;
   workspaceCalendar: WorkspaceCalendar | null;
   /** A rejected request on an award, with no resubmission yet. */
@@ -107,13 +109,15 @@ export function InvoiceStatusAdvanceButton({
 
   const nextStatus = nextStatusForInvoice(currentStatus);
   const review = nextStatus === "internal_review" || nextStatus === "submitted";
-  const costsBlocked = useContext(CostReviewBlocked) && review;
+  const costs = useContext(CostReview);
+  const retained = useRetainedCostSave(invoiceId, viewerId);
+  const costsBlocked = (costs?.blocked || retained) && (review || !!pendingMove?.body.reviewedAt);
   const actionLabel = actionLabelForInvoice(currentStatus);
   const canReject = canMarkInvoiceRejected(currentStatus);
   const group = useRecordFocus(mode === "idle" ? null : mode, isSaving);
 
   async function send(body: Record<string, unknown>, done: string) {
-    if (costsBlocked) return;
+    if (isSaving || costsBlocked) return;
     if (body.status === "paid" && !workspaceCalendar) {
       setError("The workspace calendar is unavailable. Reload before recording payment.");
       return;
@@ -121,6 +125,7 @@ export function InvoiceStatusAdvanceButton({
     setError(null);
     setMessage(null);
     setIsSaving(true);
+    costs?.setMoving(true);
     try {
       const response = await fetch(`/api/invoicing/invoices/${invoiceId}`, {
         method: "PATCH",
@@ -149,6 +154,7 @@ export function InvoiceStatusAdvanceButton({
     } catch (submitError) {
       setError(describeRequestFailure(submitError, "update the request"));
     } finally {
+      costs?.setMoving(false);
       setIsSaving(false);
     }
   }
@@ -267,7 +273,9 @@ export function InvoiceStatusAdvanceButton({
           {workspaceCalendar ? `Dates use ${timeZoneInputLabel(workspaceCalendar)}.` : "The workspace calendar is unavailable. Reload before recording payment."}
         </p>
       ) : null}
-      {costsBlocked && <p className="text-xs text-muted-foreground">Check the costs in this request before continuing.</p>}
+      {costsBlocked && !isSaving && <p className="text-xs text-muted-foreground">{retained
+        ? "Retry the cost save in Invoicing before continuing."
+        : "Check the costs in this request before continuing."}</p>}
       {message ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{message}</p> : null}
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     </div>
