@@ -77,6 +77,7 @@ describe("a save kept in a browser with two tabs open", () => {
     const fetch = vi.fn().mockReturnValueOnce(first).mockImplementationOnce(lost);
     vi.stubGlobal("fetch", fetch);
     const original = send(X, null);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     const recovered = stored();
     expect(await send(recovered, recovered)).toEqual({ outcome: "unknown" });
     expect(fetch.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([X, X]);
@@ -166,6 +167,7 @@ describe("a save kept in a browser with two tabs open", () => {
     const fetched = vi.fn().mockReturnValueOnce(new Promise<Response>(resolve => { refuse = resolve; })).mockImplementationOnce(lost);
     vi.stubGlobal("fetch", fetched);
     const original = send(X, null);
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce());
     const fail = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("Busy"); });
     try {
       expect((await send(X, X)).outcome).toBe("unknown");
@@ -182,6 +184,35 @@ describe("a save kept in a browser with two tabs open", () => {
     expect(await send(X, null)).toEqual(refused);
     expect(await send(X, X)).toEqual(refused);
     expect(stored()).toEqual(X);
+  });
+
+  it.each(["lock", "marker"])("keeps the sign-in instructions if cleanup loses the %s", async failure => {
+    const remove = vi.spyOn(Storage.prototype, "removeItem");
+    server(() => {
+      if (failure === "lock") vi.stubGlobal("navigator", {});
+      else remove.mockImplementationOnce(() => { throw new Error("Storage unavailable"); });
+      return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+    });
+    try {
+      expect(await send(X, null)).toEqual({ outcome: "refused", status: 403, kept: true, body: SIGNED_IN_AS_ANOTHER });
+      expect(stored()).toEqual(X);
+    } finally { remove.mockRestore(); }
+  });
+
+  it("keeps a retry when a file conflict precedes receipt lookup, without restoring a stale command", async () => {
+    const retry = () => sendRecoverableSave("/save", KEY, X, X, "planner", { keepOnRetryConflict: true });
+    localStorage.setItem(KEY, JSON.stringify(X));
+    server(() => Response.json({}, { status: 409 }));
+    expect(await retry()).toEqual({ outcome: "unknown", status: 409 });
+    expect(stored()).toEqual(X);
+    server(() => {
+      localStorage.setItem(KEY, JSON.stringify(Y));
+      return Response.json({}, { status: 409 });
+    });
+    expect(await retry()).toEqual({ outcome: "unknown", status: 409 });
+    expect(stored()).toEqual(Y);
+    expect(await send(Y, Y)).toMatchObject({ outcome: "refused", conflict: true });
+    expect(stored()).toBeNull();
   });
 
   it.each(["{", "null", "false", "{}", '{"requestId":42}', '{"requestId":""}'])("leaves an unreadable copy untouched (%s)", async raw => {

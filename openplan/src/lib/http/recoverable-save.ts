@@ -58,7 +58,10 @@ export function dropKeptSave<T extends Command>(key: string, command: T): Promis
 const BLOCKED = "The browser could not coordinate this retry. Check site storage and use a current browser over HTTPS or localhost, then retry the original save.";
 
 /** Preserve the exact command across tabs. A superseded refusal cannot settle a later attempt. */
-export async function sendRecoverableSave<T extends Command>(url: string, key: string, command: T, retry: T | null, owner?: string): Promise<SaveOutcome<T>> {
+export async function sendRecoverableSave<T extends Command>(
+  url: string, key: string, command: T, retry: T | null, owner?: string,
+  options?: { keepOnRetryConflict?: boolean },
+): Promise<SaveOutcome<T>> {
   const again = retry?.requestId === command.requestId;
   const initial = `openplan:first-save:${key}:${command.requestId}`;
   const unavailable: SaveOutcome<T> = again
@@ -98,10 +101,17 @@ export async function sendRecoverableSave<T extends Command>(url: string, key: s
   const access = response && accessDenied(response.status) ? { status: response.status } : {};
   const unknown: SaveOutcome<T> = { outcome: "unknown", ...access };
   const saved: SaveOutcome<T> | null = response?.ok && body != null ? { outcome: "saved", body } : null;
+  const changedUser: SaveOutcome<T> | null = body?.code === SIGNED_IN_AS_ANOTHER.code
+    ? { outcome: "refused", ...access, body, kept: true } : null;
+  // A file revision can be checked before receipt lookup. Never drop and then
+  // restore such a retry into a slot another tab might have claimed.
+  if (retrying && options?.keepOnRetryConflict && response?.status === 409 && !changedUser) {
+    return { outcome: "unknown", status: 409 };
+  }
   return inSlot<SaveOutcome<T>>(key, () => {
     try {
       if (!response || (response.ok && !saved)) return unknown;
-      if (body?.code === SIGNED_IN_AS_ANOTHER.code) return { outcome: "refused", ...access, body, kept: true };
+      if (changedUser) return changedUser;
       if (mayHaveSaved(response.status, retrying)) return unknown;
       if (!retrying && !saved && !localStorage.getItem(initial)) return unknown;
       removeMatching(key, command);
@@ -112,7 +122,7 @@ export async function sendRecoverableSave<T extends Command>(url: string, key: s
     } finally {
       if (!retrying) localStorage.removeItem(initial);
     }
-  }, saved ?? unknown);
+  }, changedUser ?? saved ?? unknown);
 }
 
 export const HELD_SAVE = "An earlier save may have gone through. Retry it at the top of the page first.";
