@@ -68,6 +68,23 @@ const read = `read_program_schedule('${program}','${workspace}')`;
       attempt(1, { ...correction, reason: "" }) + attempt(1, adoption))).toEqual([...invalid.map(() => "22023"), "1", "22023", "22023", "22023"]);
   });
 
+  it.each(["sourceNote", "decisionBody", "decisionReference", "reason"])("rejects whitespace-only %s through the RPC", field => {
+    const correcting = field === "reason";
+    const invalid = ["\ufeff", "\u00a0\t\u202f\ufeff"].map(space =>
+      attempt(correcting ? 1 : 0, { ...(correcting ? correction : opening), [field]: space }));
+    expect(run((correcting ? first : "") + invalid.join("") + count))
+      .toEqual([...(correcting ? ["1"] : []), "22023", "22023", correcting ? "1" : "0"]);
+  });
+
+  it("trims decision evidence without changing internal spaces", () => {
+    const entry = { ...correction, sourceNote: "\u00a0Exhibit A\ufeff", decisionBody: "\ufeffTown Board\t",
+      decisionReference: "\nItem  7\u202f", reason: "\ufeffWrong date\u3000" };
+    expect(run(`${first} select ${call(1, entry)};
+      select source_note, decision_body, decision_reference, reason from program_schedule_editions
+        where program_id='${program}' and revision=2;`))
+      .toEqual(["1", "2", "Exhibit A|Town Board|Item  7|Wrong date"]);
+  });
+
   it("rejects ambiguous names, bad dates, unknown years, duplicate limits and non-text or sub-cent amounts", () => {
     const limit = { fund: "CMAQ", year: "One", amount: "20" };
     const invalid = [

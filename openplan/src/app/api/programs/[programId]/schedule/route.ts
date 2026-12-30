@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { signedInAsAnother, SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
@@ -8,6 +7,7 @@ import { loadProgramAccess } from "@/lib/programs/api";
 import { scheduleCommand, scheduleRead } from "@/lib/programs/schedule";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { createClient } from "@/lib/supabase/server";
+import { isUuid } from "@/lib/uuid";
 
 type Context = { params: Promise<{ programId: string }> };
 function refuse(error: string, status: number) {
@@ -19,7 +19,7 @@ async function authorize(request: NextRequest, context: Context, action: "progra
   const audit = createApiAuditLogger("programs.schedule", request);
   audit.info("schedule_requested", { programId, method: request.method });
   if (readAssistantExecutionSource(request) !== "manual") return { response: refuse("Open the program to review its schedule.", 403) };
-  if (!z.string().uuid().safeParse(programId).success) return { response: refuse("Program not found", 404) };
+  if (!isUuid(programId)) return { response: refuse("Program not found", 404) };
   const client = await createClient();
   const { data: { user } } = await client.auth.getUser();
   if (!user) return { response: refuse("Sign in and try again.", 401) };

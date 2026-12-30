@@ -23,7 +23,7 @@ const content = z.object({
 }).strict();
 const decision = { decisionBody: text, decisionReference: text, decisionDay: day };
 export const scheduleCommand = z.object({
-  workspaceId: z.string().uuid(), expected: z.number().int().nonnegative().max(2147483647), requestId: z.string().uuid(),
+  workspaceId: z.string().refine(isUuid), expected: z.number().int().nonnegative().max(2147483647), requestId: z.string().uuid(),
   entry: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("opening"), content, sourceNote: text, ...decision }).strict(),
     z.object({ kind: z.literal("draft"), content, sourceNote: text.optional() }).strict(),

@@ -129,7 +129,7 @@ describe("programming schedule", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Review and save");
     expect(screen.queryByText("Edit draft")).toBeNull();
     rerender(<Funding {...props} />);
-    expect(screen.getByText("Edit draft")).toBeVisible();
+    expect(await screen.findByText("Edit draft")).toBeVisible();
     expect(screen.queryByText("Record adoption")).toBeNull();
   });
 
@@ -193,6 +193,50 @@ describe("programming schedule", () => {
     click("Cancel edits");
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel edits" }));
     await waitFor(() => expect(mayHaveUnsavedWork()).toBe(false));
+  });
+
+  it.each([
+    ["Enter opening schedule", "Source document"],
+    ["Correct entry", "Reason for correction"],
+    ["Record adoption", "Adopting body"],
+  ])("recovers %s after a member reload with Funding hidden", async (action, label) => {
+    const data = action === "Enter opening schedule" ? { latest: 0, current: null, selected: null } : sample;
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(data)));
+    const admin = render(<Funding {...props} />);
+    fireEvent.click(await screen.findByText(action));
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "Unfinished decision" } });
+    admin.unmount();
+    const member = render(<Funding {...props} active={false} canRecord={false} />);
+    member.rerender(<Funding {...props} canRecord={false} />);
+    await screen.findByText(data.current ? "Edit draft" : "No opening schedule recorded");
+    expect(screen.queryByDisplayValue("Unfinished decision")).toBeNull();
+    expect(mayHaveUnsavedWork()).toBe(false);
+    member.unmount();
+    render(<Funding {...props} />);
+    await screen.findByText(data.current ? "In force · Edition 3" : "No opening schedule recorded");
+    expect(screen.getByLabelText(label)).toHaveValue("Unfinished decision");
+    expect(mayHaveUnsavedWork()).toBe(true);
+  });
+
+  it("keeps a member amendment separate from a correction across changes of authority", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(sample)));
+    const view = render(<Funding {...props} />);
+    fireEvent.click(await screen.findByText("Correct entry"));
+    fireEvent.change(screen.getByLabelText("Reason for correction"), { target: { value: "Wrong date" } });
+    click("Record correction");
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Wrong date");
+    view.rerender(<Funding {...props} canRecord={false} />);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByLabelText("Reason for correction")).toBeNull();
+    fireEvent.click(await screen.findByText("Edit draft"));
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "New ramp" } });
+    view.unmount();
+    render(<Funding {...props} />);
+    expect(await screen.findByLabelText("Reason for correction")).toHaveValue("Wrong date");
+    click("Cancel edits");
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel edits" }));
+    expect(await screen.findByLabelText("Project")).toHaveValue("New ramp");
+    expect(screen.queryByLabelText("Reason for correction")).toBeNull();
   });
 
   it("keeps an invalid entry editable and sends the repaired draft without a retry", async () => {
@@ -269,6 +313,11 @@ describe("programming schedule", () => {
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Record adoption" }));
     await screen.findByText("Retry");
     view.unmount();
+    const member = render(<Funding {...props} canRecord={false} />);
+    await screen.findByText("No opening schedule recorded");
+    expect(screen.queryByText("Retry")).toBeNull();
+    expect(screen.queryByDisplayValue("Original")).toBeNull();
+    member.unmount();
     const moved = crypto.randomUUID();
     const next = render(<Funding {...props} workspaceId={moved} />);
     await screen.findByText("No opening schedule recorded");
