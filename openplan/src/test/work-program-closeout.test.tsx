@@ -314,3 +314,42 @@ describe("saved closeout evidence and recovery", () => {
     await waitFor(() => expect(bodies[2]).toMatchObject({ kind: "reopen_period", expectedClosureVersion: 1, note: "Synthetic authorized correction" }));
   });
 });
+
+it("keeps unsent reconciliation when access recovery discovers a different request for the same report", async () => {
+  const data = example(), report = data.source.report, programId = randomUUID(), userId = randomUUID();
+  const other = { kind: "save", requestId: randomUUID(), reportId: report.id, expectedVersion: 0, sourceHash: data.sourceHash,
+    assessment: { ...initialCloseoutAssessment(data.source), registerEvidence: "Earlier evidence" } };
+  const key = `owp-closeout-pending:${userId}:${programId}`, posts: unknown[] = [];
+  let reads = 0;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      posts.push(JSON.parse(String(init.body)));
+      data.records.push({ id: randomUUID(), version: 1, state: "draft", report_id: report.id, source_hash: data.sourceHash, content_hash: "b".repeat(64), actor_id: userId, created_at: report.issued_at, content: { source: data.source, assessment: other.assessment, note: "" } });
+      return Response.json({ version: 1 });
+    }
+    if (url.includes("/closeout")) return Response.json(data);
+    if (url.endsWith("/reimbursement")) return Response.json(data.source.reimbursement);
+    if (++reads === 2) return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+    return Response.json({ canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [], events: [], reports: [report] });
+  });
+  render(<ReportingPanel programId={programId} workspaceId="team" userId={userId} canWrite/>);
+  const selector = await screen.findByLabelText("Reconciliation source report");
+  await waitFor(() => expect(selector).toBeEnabled());
+  fireEvent.change(selector, { target: { value: report.id } });
+  const field = "Register completeness and reconciliation evidence";
+  fireEvent.change(await screen.findByLabelText(field), { target: { value: "Unsent evidence" } });
+  localStorage.setItem(key, JSON.stringify(other));
+  const reload = () => fireEvent.click(screen.getByRole("button", { name: "Reload entries" }));
+  reload();
+  await screen.findByText(/Reporting unavailable/);
+  expect(screen.queryByLabelText(field)).toBeNull();
+  reload();
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  await waitFor(() => expect(retry).toBeEnabled());
+  fireEvent.click(retry);
+  await waitFor(() => expect(screen.getByLabelText(field)).toBeEnabled());
+  expect(posts).toEqual([other]);
+  expect(localStorage.getItem(key)).toBeNull();
+  expect(screen.getByLabelText(field)).toHaveValue("Unsent evidence");
+  expect(screen.getByText(/earlier.*saved.*still unsaved/i)).toBeInTheDocument();
+});

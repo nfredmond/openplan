@@ -7,7 +7,7 @@ import { ActualEntry, newActual, type OpenSource, type ReportingData, type SaveE
 import { useEntryZone } from "./display";
 import { ReimbursementPanel } from "./reimbursement-panel";
 import { PeriodReporting } from "./period-reporting";
-import { ReportingDrafts, useConfirmRetriedEntry } from "./reporting-drafts";
+import { ReportingDrafts, useConfirmRetriedEntry, usePeriodEditor } from "./reporting-drafts";
 import { RetrySave } from "@/components/ui/retry-save";
 import { expectedUserHeader } from "@/lib/http/expected-user";
 import { EARLIER_SAVED, useWorkProgramSave } from "./use-work-program-save";
@@ -24,6 +24,7 @@ export function ReportingPanel({ canWrite, ...props }: Props & { canWrite: boole
 }
 function ProgramReporting({ programId, workspaceId, userId }: Props) {
  const confirmRetry = useConfirmRetriedEntry(), { timeZone } = useEntryZone();
+ const { confirm: confirmPeriod } = usePeriodEditor();
  const openSource = useRef<OpenSource>(null);
  const [reading, setReading] = useState(false);
  const read = useRef(0);
@@ -38,7 +39,7 @@ function ProgramReporting({ programId, workspaceId, userId }: Props) {
    if (attempt === read.current && [401, 403, 404].includes(response.status)) setData(null);
    const result = await response.json();
    if (!response.ok) throw new Error(result.error);
-   if (attempt === read.current) setData(result);
+   if (attempt === read.current) { setData(result); return result as Data; }
   } catch (error) {
    if (attempt === read.current) {
     // Keep typed form values while withdrawing stale source counts and pickers.
@@ -54,8 +55,11 @@ function ProgramReporting({ programId, workspaceId, userId }: Props) {
    if (!await submit(command, refused)) return false;
    if (pending && !held && "entryId" in command) confirmRetry(command.requestId, manager => newActual(command.revisionId, manager, timeZone));
    const saved = held ? EARLIER_SAVED : "Saved.";
-   const text = await reload().then(() => saved, error =>
-    `${saved} The entries could not be refreshed. ${describeReadFailure(error, "read the entries")} Press Reload entries to see them.`);
+   let text = saved;
+   const refreshed = await reload().catch(error => {
+    text = `${saved} The entries could not be refreshed. ${describeReadFailure(error, "read the entries")} Press Reload entries to see them.`;
+   });
+   if (pending && !held && "periodId" in command) confirmPeriod(command, refreshed?.periods);
    // An import saves row by row and says by its own button how it went.
    if (refused) setMessage(text); else refusal.say(text, message => { setMessage(message); notice.focus(); });
    return true;

@@ -1,23 +1,20 @@
 "use client";
 import { createContext, useCallback, useContext, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import type { ActualCommand, ReportingPeriod } from "@/lib/programs/work-program/reporting";
+import { newReportingPeriod, type ActualCommand, type ManagementCommand, type ReportingPeriod } from "@/lib/programs/work-program/reporting";
 import type { ReimbursementClaim } from "@/lib/programs/work-program/reimbursement";
 import type { CloseoutAssessment } from "@/lib/programs/work-program/closeout";
 
 type Drafts = {
   staffEntry: ActualCommand;
   managerEntry: ActualCommand;
-  period: ReportingPeriod;
-  cutoff: string | null;
-  copiedFrom: string | null;
-  periodNote: string;
+  periodEditor: { period: ReportingPeriod; cutoff: string | null; copiedFrom: string | null; notes: Record<string, string> };
   rate: { staffId: string; startsOn: string; endsOn: string; hourlyCost: string; sourceReference: string };
   packet: ReimbursementClaim;
   packetNote: string;
   closeoutReport: string;
   closeoutNote: string;
   reconciliation: { reportId: string; sourceHash: string; version: number; assessment: CloseoutAssessment } | null;
-  [key: `held:${string}`]: string | null;
+  [key: `submitted:${string}`]: string | null;
 };
 type ByOwner = Record<string, Partial<Drafts>>;
 const DraftContext = createContext<{ owner: string; draft?: Partial<Drafts>; update: Dispatch<SetStateAction<ByOwner>> } | null>(null);
@@ -42,6 +39,35 @@ export function useConfirmRetriedEntry() {
       update(all => all[owner]?.[field] === entry ? { ...all, [owner]: { ...all[owner], [field]: next } } : all);
     }
   };
+}
+
+type PeriodCommand = Extract<ManagementCommand, { periodId: string }>;
+
+/** Save and Retry complete in different components. Update the selected
+ * period and its controls together, even if access hid the form meanwhile. */
+export function usePeriodEditor() {
+  const [editor, update] = useReportingDraft("periodEditor", () => ({
+    period: newReportingPeriod(), cutoff: null, copiedFrom: null, notes: {},
+  }));
+  function confirm(command: PeriodCommand, history?: ReportingPeriod[]) {
+    const latest = history?.find(row => row.id === command.periodId && row.version > command.expectedVersion);
+    // Frozen figures belong to the authorized history, outside the editable draft.
+    const saved = latest && { ...latest, review_snapshot: null };
+    update(current => {
+      const { period, notes } = current;
+      if (period.id !== command.periodId || period.version !== command.expectedVersion) return current;
+      const version = command.expectedVersion + 1;
+      if (command.kind === "period") {
+        return { ...current, cutoff: null, copiedFrom: null,
+          period: saved ?? { ...period, source_cutoff: command.sourceCutoff, version } };
+      }
+      const state = { review: "review", return: "returned", issue: "issued", correct: "correcting" } as const;
+      return { ...current,
+        period: saved ?? { ...period, state: state[command.kind], version },
+        notes: notes[period.id] === command.note ? { ...notes, [period.id]: "" } : notes };
+    });
+  }
+  return { editor, update, confirm };
 }
 
 export function useReportingDraft<K extends keyof Drafts>(field: K, initial: Drafts[K] | (() => Drafts[K])) {

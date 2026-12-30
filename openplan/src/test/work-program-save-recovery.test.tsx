@@ -275,3 +275,113 @@ it("withdraws private entries on access loss and restores drafts only to their o
   for (const [label, value] of fields) expect(screen.getByLabelText(label)).toHaveValue(value);
   expect(localStorage.length).toBe(0);
 });
+
+it.each([[401, 200], [403, 503], [404, 200]])("keeps a versioned packet separate from an unseen retry after access %i and history %i", async (status, historyStatus) => {
+  const { draft, report } = packetFixture();
+  const selected = { id: randomUUID(), version: 3, state: "draft", draft };
+  const other = { kind: "save", claimId: randomUUID(), requestId: randomUUID(), expectedVersion: 0, draft: { ...draft, title: "Earlier" } };
+  const key = `owp-reimbursement-pending:${userId}:${programId}`;
+  const posts: typeof other[] = [];
+  let reads = 0;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      const command = JSON.parse(String(init.body));
+      posts.push(command);
+      return Response.json({ claimId: command.claimId, version: command.expectedVersion + 1, state: "draft", reportId: null });
+    }
+    if (url.endsWith("/reimbursement")) {
+      if (posts.length && historyStatus === 503) return Response.json({ error: "Unavailable" }, { status: 503 });
+      return Response.json({ ...history, claims: [selected, ...(posts.length ? [{ ...selected, id: other.claimId, version: 1, draft: other.draft }] : [])] });
+    }
+    if (++reads === 2) return Response.json({ error: "Unavailable" }, { status });
+    return Response.json({ ...history, canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [] });
+  });
+  render(<ReportingPanel userId={userId} programId={programId} workspaceId="team" canWrite/>);
+  fireEvent.click(await screen.findByRole("button", { name: /Synthetic packet/ }));
+  fireEvent.change(screen.getByLabelText("Packet title"), { target: { value: "Unsent" } });
+  localStorage.setItem(key, JSON.stringify(other));
+  click("Reload entries");
+  await screen.findByText(/Reporting unavailable/);
+  expect(screen.queryByLabelText("Packet title")).toBeNull();
+  click("Reload entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(screen.getByLabelText("Packet title")).toBeEnabled());
+  expect(posts).toEqual([other]);
+  expect(localStorage.getItem(key)).toBeNull();
+  expect.soft(screen.getByLabelText("Packet title")).toHaveValue("Unsent");
+  click("Save packet draft");
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1]).toMatchObject({ claimId: selected.id, expectedVersion: 3, draft: { title: "Unsent" } });
+});
+
+const actionLabel = "Review, return, issue or correction note";
+function periodEditor(post: (index: number) => Response | Promise<Response>, nextVersion = 6) {
+  const { snapshot } = fixture();
+  const august = { ...snapshot.period, state: "draft" };
+  const september = { ...august, id: randomUUID(), name: "September", version: nextVersion };
+  const posts: unknown[] = [];
+  const data = { ...history, canManage: true, staff: [], revisions: [snapshot.baseline], periods: [august, september] };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method !== "POST") return Response.json(url.endsWith("/reimbursement") ? history : data);
+    posts.push(JSON.parse(String(init.body)));
+    return post(posts.length);
+  });
+  render(<ReportingPanel userId={userId} programId={programId} workspaceId="team" canWrite/>);
+  return { posts, august, september };
+}
+
+it.each([["Freeze report for review", 6], ["Save reporting period", 1]] as const)("leaves the newly selected period alone when August completes via %s", async (button, version) => {
+  const receipt = Promise.withResolvers<Response>();
+  const { posts, august, september } = periodEditor(() => receipt.promise, version);
+  fireEvent.click(await screen.findByRole("button", { name: "Synthetic August · Draft" }));
+  fireEvent.change(screen.getByLabelText(actionLabel), { target: { value: "August note" } });
+  click(button);
+  await waitFor(() => expect(posts).toHaveLength(1));
+  click("September · Draft");
+  expect(screen.getByLabelText(actionLabel)).toHaveValue("");
+  fireEvent.change(screen.getByLabelText(actionLabel), { target: { value: "September note" } });
+  await act(async () => receipt.resolve(Response.json({ periodId: august.id, version: 2 })));
+  expect(screen.getByLabelText("Reporting period name")).toHaveValue("September");
+  expect(screen.queryByRole("button", { name: "Issue reviewed report" })).toBeNull();
+  click("Freeze report for review");
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1]).toMatchObject({ kind: "review", periodId: september.id, expectedVersion: version, note: "September note" });
+});
+
+it("keeps the newer version selected while an earlier review waits for retry", async () => {
+  const { posts, august } = periodEditor(index => index === 1 ? Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 })
+    : Response.json({ periodId: august.id, version: 2 }));
+  fireEvent.click(await screen.findByRole("button", { name: "Synthetic August · Draft" }));
+  fireEvent.change(screen.getByLabelText(actionLabel), { target: { value: "Original note" } });
+  click("Freeze report for review");
+  await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  Object.assign(august, { version: 3, state: "returned" });
+  click("Reload entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Synthetic August · Returned for changes" }));
+  fireEvent.change(screen.getByLabelText(actionLabel), { target: { value: "New review" } });
+  Object.assign(august, { version: 2, state: "review" });
+  click("Retry");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save entry" })).toBeEnabled());
+  expect(posts).toHaveLength(2);
+  expect(screen.getByLabelText(actionLabel)).toHaveValue("New review");
+  expect(screen.getByRole("button", { name: "Freeze report for review" })).toBeEnabled();
+});
+
+it.each([2, 4])("uses authorized period history at version %i after retrying a freeze", async version => {
+  const { posts, august } = periodEditor(index => index === 1 ? Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 })
+    : Response.json({ periodId: august.id, version: 2 }));
+  fireEvent.click(await screen.findByRole("button", { name: "Synthetic August · Draft" }));
+  fireEvent.change(screen.getByLabelText(actionLabel), { target: { value: "Freeze" } });
+  click("Freeze report for review");
+  await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  fireEvent.change(screen.getByLabelText(actionLabel), { target: { value: "Later note" } });
+  Object.assign(august, { version, state: "review" });
+  click("Retry");
+  await screen.findByRole("button", { name: "Synthetic August · In review" });
+  expect(posts).toEqual([expect.objectContaining({ expectedVersion: 1, note: "Freeze" }), posts[0]]);
+  expect(screen.getByLabelText(actionLabel)).toHaveValue("Later note");
+  expect(screen.queryByRole("button", { name: "Freeze report for review" })).toBeNull();
+  click("Issue reviewed report");
+  await waitFor(() => expect(posts).toHaveLength(3));
+  expect(posts[2]).toMatchObject({ kind: "issue", periodId: august.id, expectedVersion: version, note: "Later note" });
+});

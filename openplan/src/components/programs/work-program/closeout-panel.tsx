@@ -48,12 +48,14 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
     try {
       const result = await submit(command);
       if (!result) return;
-      if (held) {
+      // A fresh editor can read the result of a restored request. Keep an
+      // existing assessment at its original source and version instead.
+      if (held && (draft || reportId !== command.reportId)) {
         setMessage(EARLIER_SAVED + " Keep a copy of your changes before reloading reconciliation.");
         notice.focus();
         return;
       }
-      if ("note" in command) setNote(current => current === command.note ? "" : current);
+      if (!held && "note" in command) setNote(current => current === command.note ? "" : current);
       if (command.kind === "save") setDraft(null);
       const done = command.kind === "close_period" ? "Accounting period closed. Earlier approvals and open balances are kept." : command.kind === "reopen_period" ? "Accounting period reopened. Make corrections and get a new approval before closing it again." : `Saved reconciliation version ${result.body.version}. Earlier versions are kept.`;
       const text = await load(command.reportId).then(() => done, () => "Saved. Press Reload reconciliation to see it.");
