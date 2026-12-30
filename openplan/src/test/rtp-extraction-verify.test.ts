@@ -557,20 +557,36 @@ describe("a hallucinated figure produces zero rows", () => {
     expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
   });
 
-  it.each([
+  const fiscalHeadings = [
     "Million vehicle miles (est.): 7", "Million veh. miles:\t7",
     "Million vehicle miles vs. baseline:  7", "Million Veh. Miles (est. 2024):\n7",
     "Million veh. mi. (est.): 7", "Million equiv. vehicle miles: 7",
-  ])("keeps the value separate from an abbreviated fiscal heading %j", (heading) => {
-    const content = "VMT target period FY2025−30 " + heading;
+    "Million veh. mi. Per Day: 7", "Million vehicle miles (target: 7)",
+    "Million vehicle miles [Target: 7]", "Million vehicle miles (end-of-period target: 7)",
+    "Million vehicle miles (annual average: 7)", "Million vehicle miles\t7",
+  ];
+  it.each([
+    ...fiscalHeadings.map(heading => "VMT target period FY2025−30 " + heading),
+    ...[" (target: 7)", " [Target: 7]", " (end-of-period target: 7)", " (target 7)", ": target 7", ": Target: 7",
+      ":  7", ":\t7", ":\n7"]
+      .map(after => "VMT target FY2025−30 Million vehicle miles" + after),
+    "VMT target FY2025−30 Million veh. mi. Per Day: 7",
+    "VMT target FY2025−30 Million vehicle miles (est. 2024): 7",
+    "VMT target FY2025−30 Million vehicle miles (Source: MPO): 7",
+    "VMT fiscal range: FY2025−30 Million vehicle miles (annual average: 7)",
+  ])("keeps the declared value separate from the fiscal range in %j", (content) => {
+    const unit = content.includes("vehicle miles") ? "vehicle miles" : undefined;
+    const lastWord = unit ?? "Million";
+    const excerpt = content.slice(0, content.indexOf(lastWord) + lastWord.length);
     const checked = verifyExtractionCandidates({
       targetKind: "performance_measure",
       passages: [{ chunkId: CHUNK_A, page: 112, content }],
-      candidates: ["7", "-30000000", "30000000"].map(targetValue =>
-        candidate({ quote: normalizeForQuoteMatch(content), fields: { label: "VMT", targetYear: 2025, targetValue } })),
+      candidates: [normalizeForQuoteMatch(content), excerpt].flatMap(quote =>
+        ["7", "-30000000", "30000000"].map(targetValue =>
+          candidate({ quote, fields: { label: "VMT", targetYear: 2025, unit, targetValue } }))),
     });
     expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual(["7"]);
-    expect(checked.discarded.map(row => row.field)).toEqual(["targetValue", "targetValue"]);
+    expect(checked.discarded.map(row => row.field)).toEqual(Array(5).fill("targetValue"));
   });
 
   it.each([
@@ -578,7 +594,14 @@ describe("a hallucinated figure produces zero rows", () => {
     ["−15 million vehicle miles per day", "15000000"],
   ])("ignores colons in later sentences and source notes after %s", (change, value) => {
     const target = "VMT change target FY2025 " + change;
-    for (const after of [". Baseline: 7", " (Source: adopted plan).", " (Table A (rev.): plan).", " [Source: plan]."]) {
+    for (const after of [
+      ". Baseline: 7", " (Source: adopted plan).", " (Table A (rev.): plan).", " [Source: plan].",
+      " (2020 baseline), Source: adopted plan.", ". *Source: adopted plan.", ". †Baseline: 7",
+      ". baseline: 7", " (2020 baseline) Source: 2024 plan.", " [Source: 2024 plan].",
+      " (baseline: 7)", " (2020 baseline), Source: 7-year plan.", "\tBaseline: 7", " Source: 2024 plan.",
+      " (2020 baseline) Source: adopted plan.", " (2020 baseline) | Source: adopted plan.", ": adopted plan.",
+      " (Source: Plan target: 7)", " [Source: plan (target: 7)]", " (Source: Table 2, Target: 7)",
+    ]) {
       const content = target + after;
       const excerpt = after.startsWith(".") ? target + "." : target;
       const checked = verifyExtractionCandidates({

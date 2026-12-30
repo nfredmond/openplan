@@ -232,41 +232,45 @@ function ambiguousSpacing(prefix: string, number: string, trailing: string): boo
   return /^[-−+] $/.test(prefix) || number.includes(" ") || /^\s[kKMB]$/.test(trailing);
 }
 
-// These abbreviations can precede a capitalized word in a column title.
-const headingAbbreviations = new Set(["avg", "equiv", "est", "pct", "veh", "vs"]);
+// A heading needs a value. Only the value may be in the next cell.
+// An annotation can itself declare the target, but a citation or a
+// separate sentence cannot turn a signed measurement into a year.
+const columnValue = new RegExp("^\\s?(?:target\\b\\s?[:=]?\\s?)?(?:" + sign.source + ")?" + decimal.source, "i");
+const headingAbbreviation = /\b(?:avg|equiv|est|mi|pct|veh|vs)$/i;
 
-// Only a top-level colon can introduce a column value. Skip annotations
-// (including their dates and punctuation) and stop at another figure or sentence.
 function hasColumnHeading(tail: string): boolean {
   let depth = 0;
-  for (const { 0: mark, index } of tail.matchAll(/[()[\]:;.!?…\d]/g)) {
+  let citation = false;
+  for (const { 0: mark, index } of tail.matchAll(/\b(?:sources?|target)\b|[\t\n()[\]:=,;.!?…\d]/gi)) {
+    if (mark === "\t" || mark === "\n") return false;
     if (mark === "(" || mark === "[") depth++;
-    else if (mark === ")" || mark === "]") depth = Math.max(0, depth - 1);
-    else if (!depth) {
-      if (mark === ".") {
-        const word = /[a-z]+$/i.exec(tail.slice(0, index))?.[0].toLowerCase();
-        const startsSentence = /^\s+[A-Z]/.test(tail.slice(index + 1));
-        if (word && (!startsSentence || headingAbbreviations.has(word))) continue;
-      }
-      return mark === ":";
+    else if (mark === ")" || mark === "]") {
+      depth = Math.max(0, depth - 1);
+      if (!depth) citation = false;
+    } else if (mark.toLowerCase() === "target") {
+      if (!citation && columnValue.test(tail.slice(index))) return true;
+    } else if (/^source/i.test(mark)) {
+      if (!depth) return false;
+      citation = true;
+    } else if (!depth) {
+      if (mark === "." && headingAbbreviation.test(tail.slice(0, index))) continue;
+      return (mark === ":" || mark === "=") && columnValue.test(tail.slice(index + 1));
     }
   }
   return false;
 }
 
-// A unit may start the next column after an abbreviated fiscal range.
-// Withhold a possible endpoint when the years are consecutive (including
-// 99 to 00), the text labels a range, or a heading ends in a colon.
-// Its value may be in the next cell. A new sentence is a separate fact.
-function possibleFiscalEndpoint(cell: string, year: MeasureToken, start: number, number: string): boolean {
-  if (!year.value || !/^\d{2}$/.test(number) || !/^\s?$/.test(cell.slice(year.end, start))) return false;
+// Consecutive years (including 99 to 00) and labeled periods identify a
+// range independently of how the following unit or column is punctuated.
+function possibleFiscalEndpoint(context: string, year: MeasureToken, start: number, number: string): boolean {
+  if (!year.value || !/^\d{2}$/.test(number) || !/^\s?$/.test(context.slice(year.end, start))) return false;
   return Number(number) === (Number(year.value) + 1) % 100 ||
-    /\b(?:fiscal years|year range)\s+FY\s?$/i.test(cell.slice(0, year.start)) ||
-    hasColumnHeading(cell.slice(start + 1 + number.length));
+    /\b(?:fiscal years|period|range)\s?[:=]?\s?FY\s?$/i.test(context.slice(0, year.start)) ||
+    hasColumnHeading(context.slice(start + 1 + number.length));
 }
 
 /** Parse signs, digit groups and scale factors only within their own cell. */
-function measureCellTokens(cell: string): MeasureToken[] {
+function measureCellTokens(cell: string, context: string): MeasureToken[] {
   const tokens: MeasureToken[] = [];
   for (const match of cell.matchAll(quantity)) {
     const [text, range, lead = "", number, trailing = ""] = match;
@@ -283,7 +287,7 @@ function measureCellTokens(cell: string): MeasureToken[] {
     // label rather than a measurement, still belongs to the number.
     const previous = tokens.at(-1);
     const fiscal = previous && /^[-−]/.test(lead) && /\bFY\s?$/i.test(cell.slice(0, previous.start));
-    if (fiscal && lead.length === 1 && possibleFiscalEndpoint(cell, previous, start, number)) {
+    if (fiscal && lead.length === 1 && possibleFiscalEndpoint(context, previous, start, number)) {
       tokens[tokens.length - 1] = { start: previous.start, end, range: cell.slice(previous.start, end) };
       continue;
     }
@@ -323,7 +327,7 @@ function possibleScaleAfter(passage: string, start: number, end: number): boolea
 function measureTokens(passage: string): MeasureToken[] {
   const tokens: MeasureToken[] = [];
   for (const cell of passage.matchAll(/[^\t\n]+/g)) {
-    for (const token of measureCellTokens(cell[0])) {
+    for (const token of measureCellTokens(cell[0], passage.slice(cell.index))) {
       const start = cell.index + token.start;
       const end = cell.index + token.end;
       const previous = tokens.at(-1);
