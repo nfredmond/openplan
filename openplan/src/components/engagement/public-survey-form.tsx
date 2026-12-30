@@ -850,8 +850,11 @@ function MapPointWidget({ question, translator, answer, onChange }: WidgetProps)
   const [note, setNote] = useFieldEdit(typeof saved?.note === "string" ? saved.note : "");
   const [canDraw, setCanDraw] = useState(GEOMETRY_PICKER_CAN_DRAW);
   const noteInputId = useId();
-  const [redrawCount, setRedrawCount] = useState(0);
   const drawable = geometry && cfg.geometry_types.includes(geometry.type) ? geometry : null;
+  // Redraw a saved place when it arrives. Once drawing starts, keep the
+  // picker's own view and partial vertices until the form clears the place.
+  const [drawingRevision, setDrawingRevision] = useState<number>();
+  const redrawCount = drawingRevision ?? (drawable ? 1 : 0);
 
   const allowedModes = cfg.geometry_types.map((type) => GEO_TYPE_TO_MODE[type]);
 
@@ -896,6 +899,7 @@ function MapPointWidget({ question, translator, answer, onChange }: WidgetProps)
       ) : null}
       <GeometryPickerMap
         onGeometryChange={(next) => {
+          setDrawingRevision(redrawCount);
           emit(next, note);
         }}
         // A kind of shape this question no longer takes has no button to change it with.
@@ -920,7 +924,7 @@ function MapPointWidget({ question, translator, answer, onChange }: WidgetProps)
             aria-describedby={`${noteInputId}-place`}
             className="min-h-11 font-medium text-destructive underline-offset-2 hover:underline"
             onClick={() => {
-              setRedrawCount((count) => count + 1);
+              setDrawingRevision(redrawCount + 1);
               emit(null, note);
               document.getElementById(noteInputId)?.focus();
             }}
@@ -2060,7 +2064,8 @@ export function PublicSurveyForm({
     });
     setDraftAnswers((previous) => {
       const next = { ...previous.answers };
-      const value = budgetLine && stillOffered(question, next[questionId])
+      // A reply can arrive between keystrokes with the same IDs but new wording.
+      const value = budgetLine && previous.askedAs[questionId] === fingerprints.get(questionId) && stillOffered(question, next[questionId])
         ? mergeBudget(question, next[questionId], answer, [budgetLine])
         : answer;
       if (value === undefined) delete next[questionId];

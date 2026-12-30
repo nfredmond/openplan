@@ -49,6 +49,7 @@ function stepHeading(step: string) {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 

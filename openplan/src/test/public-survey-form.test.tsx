@@ -438,25 +438,28 @@ describe("PublicSurveyForm", () => {
     if (matches) expect(copy.words["q-budget"]).toContain("Lighting");
   });
 
-  it.each(["budget", "text"])("keeps an edit between recovery and the next paint (%s)", async (field) => {
+  it.each(["budget", "text", "changed wording"])("keeps an edit between recovery and the next paint (%s)", async (field) => {
     const { fetchSpy, release } = await resumeDuringEdit(["budget_allocation"]);
-    const budget = field === "budget";
+    const budget = field !== "text";
+    const changed = field === "changed wording";
     const input = budget ? screen.getByLabelText("Paving") : screen.getByRole("textbox", { name: "Anything else?" });
     input.focus();
-    if (budget) fireEvent.change(input, { target: { value: "6" } });
+    if (field === "budget") fireEvent.change(input, { target: { value: "6" } });
     await act(async () => {
-      release([{ ...savedBudget, words: "Paving: $70\nLighting: $10" }]);
+      release([{ ...savedBudget, ...(changed
+        ? { asked: "earlier question", words: "Paving: $70\nPlaygrounds: $10" }
+        : { words: "Paving: $70\nLighting: $10" }) }]);
       await new Promise<void>((resolve) => setImmediate(resolve));
       fireEvent.change(input, { target: { value: budget ? "65" : "T" } });
     });
     expect(input).toHaveFocus();
     expect(input).toHaveValue(budget ? "65" : "T");
-    expect(screen.getByLabelText("Lighting")).toHaveValue("10");
+    expect(screen.getByLabelText("Lighting")).toHaveValue(changed ? "" : "10");
     const local = JSON.parse(localStorage.getItem("openplan.survey.answers.token12345678")!);
-    expect(local.words["q-budget"]).toContain("Lighting");
+    expect(local.words["q-budget"].includes("Lighting")).toBe(!changed);
     expect(local.words["q-budget"]).toContain(budget ? "$65" : "$70");
     expect(local.answers["q-budget"].allocations).toEqual([
-      { option_id: "bud-a", amount: budget ? 65 : 70 }, { option_id: "bud-b", amount: 10 },
+      { option_id: "bud-a", amount: budget ? 65 : 70 }, ...(changed ? [] : [{ option_id: "bud-b", amount: 10 }]),
     ]);
     expect(local.answers["q-text"]).toEqual({ text: budget ? "Buses" : "T" });
     fetchSpy.mockResolvedValueOnce(mockOkResponse());
