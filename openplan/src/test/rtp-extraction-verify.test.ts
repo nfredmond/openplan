@@ -558,15 +558,38 @@ describe("a hallucinated figure produces zero rows", () => {
   });
 
   it.each([
-    ["−15%", "-15"], ["−15 million vehicle miles", "-15000000"],
-  ])("stops checking for a heading at the end of a sentence after %s", (change, targetValue) => {
-    const quote = "VMT change target FY2025 " + change + ".";
+    "Million vehicle miles (est.): 7", "Million veh. miles:\t7",
+    "Million vehicle miles vs. baseline:  7", "Million Veh. Miles (est. 2024):\n7",
+    "Million veh. mi. (est.): 7", "Million equiv. vehicle miles: 7",
+  ])("keeps the value separate from an abbreviated fiscal heading %j", (heading) => {
+    const content = "VMT target period FY2025−30 " + heading;
     const checked = verifyExtractionCandidates({
       targetKind: "performance_measure",
-      passages: [{ chunkId: CHUNK_A, page: 112, content: quote + " Baseline: 7" }],
-      candidates: [candidate({ quote, fields: { label: "VMT", targetYear: 2025, targetValue } })],
+      passages: [{ chunkId: CHUNK_A, page: 112, content }],
+      candidates: ["7", "-30000000", "30000000"].map(targetValue =>
+        candidate({ quote: normalizeForQuoteMatch(content), fields: { label: "VMT", targetYear: 2025, targetValue } })),
     });
-    expect(checked.accepted[0]?.proposedJson.targetValue).toBe(targetValue);
+    expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual(["7"]);
+    expect(checked.discarded.map(row => row.field)).toEqual(["targetValue", "targetValue"]);
+  });
+
+  it.each([
+    ["−15%", "15"], ["−15 million vehicle miles", "15000000"], ["−15M", "15000000"],
+    ["−15 million vehicle miles per day", "15000000"],
+  ])("ignores colons in later sentences and source notes after %s", (change, value) => {
+    const target = "VMT change target FY2025 " + change;
+    for (const after of [". Baseline: 7", " (Source: adopted plan).", " (Table A (rev.): plan).", " [Source: plan]."]) {
+      const content = target + after;
+      const excerpt = after.startsWith(".") ? target + "." : target;
+      const checked = verifyExtractionCandidates({
+        targetKind: "performance_measure",
+        passages: [{ chunkId: CHUNK_A, page: 112, content }],
+        candidates: [excerpt, content].flatMap(quote => ["-" + value, value].map(targetValue =>
+          candidate({ quote, fields: { label: "VMT", targetYear: 2025, targetValue } }))),
+      });
+      expect(checked.accepted.map(row => row.proposedJson.targetValue), content).toEqual(["-" + value, "-" + value]);
+      expect(checked.discarded.map(row => row.field), content).toEqual(["targetValue", "targetValue"]);
+    }
   });
 
   it("distinguishes a signed result beside a year from a year range", () => {

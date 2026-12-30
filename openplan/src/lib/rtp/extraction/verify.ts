@@ -232,6 +232,28 @@ function ambiguousSpacing(prefix: string, number: string, trailing: string): boo
   return /^[-−+] $/.test(prefix) || number.includes(" ") || /^\s[kKMB]$/.test(trailing);
 }
 
+// These abbreviations can precede a capitalized word in a column title.
+const headingAbbreviations = new Set(["avg", "equiv", "est", "pct", "veh", "vs"]);
+
+// Only a top-level colon can introduce a column value. Skip annotations
+// (including their dates and punctuation) and stop at another figure or sentence.
+function hasColumnHeading(tail: string): boolean {
+  let depth = 0;
+  for (const { 0: mark, index } of tail.matchAll(/[()[\]:;.!?…\d]/g)) {
+    if (mark === "(" || mark === "[") depth++;
+    else if (mark === ")" || mark === "]") depth = Math.max(0, depth - 1);
+    else if (!depth) {
+      if (mark === ".") {
+        const word = /[a-z]+$/i.exec(tail.slice(0, index))?.[0].toLowerCase();
+        const startsSentence = /^\s+[A-Z]/.test(tail.slice(index + 1));
+        if (word && (!startsSentence || headingAbbreviations.has(word))) continue;
+      }
+      return mark === ":";
+    }
+  }
+  return false;
+}
+
 // A unit may start the next column after an abbreviated fiscal range.
 // Withhold a possible endpoint when the years are consecutive (including
 // 99 to 00), the text labels a range, or a heading ends in a colon.
@@ -240,7 +262,7 @@ function possibleFiscalEndpoint(cell: string, year: MeasureToken, start: number,
   if (!year.value || !/^\d{2}$/.test(number) || !/^\s?$/.test(cell.slice(year.end, start))) return false;
   return Number(number) === (Number(year.value) + 1) % 100 ||
     /\b(?:fiscal years|year range)\s+FY\s?$/i.test(cell.slice(0, year.start)) ||
-    /^[^:;.!?…\d]*:/.test(cell.slice(start + 1 + number.length));
+    hasColumnHeading(cell.slice(start + 1 + number.length));
 }
 
 /** Parse signs, digit groups and scale factors only within their own cell. */
