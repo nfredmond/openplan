@@ -143,17 +143,21 @@ afterAll(() => {
 
 const FOOTER = "Safe Streets and Roads for All (SS4A)";
 
-/** Each page's text, with the footer the renderer adds removed. */
-async function pdfPages(name: string, html: string): Promise<string[]> {
+/** Read one PDF per case. Preserve the last physical page even when it holds only a footer. */
+async function pdfText(name: string, html: string, scope: "all" | "last"): Promise<string> {
   process.env.CHROME_EXECUTABLE_PATH = CHROME;
   const file = path.join(workDir, `${name}.pdf`);
   writeFileSync(file, await renderHtmlToPdf(html, { footerLabel: FOOTER }));
   const exe = process.platform === "win32" ? ".exe" : "";
-  const info = execFileSync(path.join(POPPLER!, `pdfinfo${exe}`), [file]).toString();
-  const pages = Number(/Pages:\s+(\d+)/.exec(info)![1]);
-  return Array.from({ length: pages }, (_, index) =>
-    readable(execFileSync(path.join(POPPLER!, `pdftotext${exe}`), ["-f", String(index + 1), "-l", String(index + 1), file, "-"]).toString())
-      .replace(/Safe Streets and Roads for All \(SS4A\)\s*\S\s*Page \d+ of \d+/, "").trim());
+  const range: string[] = [];
+  if (scope === "last") {
+    const info = execFileSync(path.join(POPPLER!, `pdfinfo${exe}`), [file]).toString();
+    const last = /Pages:\s+([1-9]\d*)/.exec(info)?.[1];
+    if (!last) throw new Error("Poppler did not report a page count");
+    range.push("-f", last, "-l", last);
+  }
+  const text = execFileSync(path.join(POPPLER!, `pdftotext${exe}`), [...range, file, "-"]).toString();
+  return readable(text).replace(/Safe Streets and Roads for All \(SS4A\)\s*\S\s*Page \d+ of \d+/g, "").trim();
 }
 
 /**
@@ -182,7 +186,7 @@ function packetEndingOnList(items: number): string {
 
 describe.runIf(PDF_TOOLS)("the SS4A export as a PDF, read back with pdftotext", () => {
   it("holds no ISO stamp and no bare coverage code on any page", async () => {
-    const text = (await pdfPages("ss4a-seeded", seededPacket())).join(" ");
+    const text = await pdfText("ss4a-seeded", seededPacket(), "all");
     expect(text.match(ISO_STAMP)?.[0] ?? null).toBeNull();
     expect(text.match(COVERAGE_CODE)?.[0] ?? null).toBeNull();
     expect(text).toContain("Retrieved: Nov 14, 2026, 05:52 UTC");
@@ -195,8 +199,8 @@ describe.runIf(PDF_TOOLS)("the SS4A export as a PDF, read back with pdftotext", 
   it("ends on the last page that holds text, at every list length across more than a page", async () => {
     const trailingBlank: number[] = [];
     for (let items = 60; items < 100; items += 1) {
-      const pages = await pdfPages(`ss4a-list-${items}`, packetEndingOnList(items));
-      if (pages[pages.length - 1] === "") trailingBlank.push(items);
+      const last = await pdfText(`ss4a-list-${items}`, packetEndingOnList(items), "last");
+      if (last === "") trailingBlank.push(items);
     }
     expect(trailingBlank).toEqual([]);
   }, 600_000);
