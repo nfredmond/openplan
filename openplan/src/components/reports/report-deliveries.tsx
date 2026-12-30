@@ -116,6 +116,8 @@ export function DeliveryHistory({ reportId, files, calendar, children }: {
         }
         const { userId, workspaceId, rows } = await response.json();
         if (!current) return;
+        // A new editor must not inherit drafts even if the file list is stale.
+        setData(previous => previous?.userId === userId && previous?.workspaceId === workspaceId ? previous : undefined);
         if (!userId || !workspaceId || !Array.isArray(rows)) throw new Error();
         setData({ files, userId, workspaceId, byFile: histories(files, rows) });
         setStatus("ready");
@@ -265,6 +267,17 @@ function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, art
       // Settle only this request against current storage. An uncertain
       // response or failed cleanup leaves the tab's exact copy in place.
       const latest = recover();
+      // The file revision is checked before the database looks up the request.
+      // A conflict on retry cannot rule out an earlier receipt. A correction
+      // to an entry already in history, however, can never be applied again.
+      if (pending && result.outcome === "refused" && result.conflict &&
+          !history.past.some(entry => entry.id === command.corrects)) {
+        setNotice("Check the file and retry the original save.");
+        reload();
+        // The helper drops a refused save. Restore only an empty shared slot.
+        if (!latest.blocked && !latest.sharedId) localStorage.setItem(key, JSON.stringify(command));
+        return;
+      }
       if (result.outcome === "unknown" || latest.blocked || latest.sharedId === command.requestId) {
         setRetries([command, ...displaced]);
         return;

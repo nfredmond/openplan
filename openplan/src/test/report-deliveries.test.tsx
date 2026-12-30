@@ -145,9 +145,10 @@ describe("delivery records in Generated files", () => {
     expect(history).toHaveTextContent(/March 2, 2025.*Corrected · Earlier date.*Withdrawn · Duplicate/);
   });
 
-  it("preserves a refused entry and retries an uncertain save unchanged after reload", async () => {
+  it.each([409, 422])("preserves an initial %i refusal and retries an uncertain save unchanged after reload", async status => {
+    const error = status === 409 ? "The report file changed" : "Check the date";
     const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified())
-      .mockResolvedValueOnce(Response.json({ error: "Check the date" }, { status: 422 }))
+      .mockResolvedValueOnce(Response.json({ error }, { status }))
       .mockRejectedValueOnce(new Error("lost response")).mockResolvedValueOnce(loaded(board))
       .mockResolvedValueOnce(Response.json({ id: "one" })).mockResolvedValueOnce(loaded(board));
     vi.stubGlobal("fetch", fetch);
@@ -159,7 +160,7 @@ describe("delivery records in Generated files", () => {
     type("Date received", board.day);
     type("Note (optional)", "Office copy");
     press("Save record");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Check the date");
+    expect(await screen.findByRole("alert")).toHaveTextContent(error);
     expect(screen.getByLabelText("Organization")).toHaveValue(board.organization);
     press("Save record");
     await screen.findByText("Retry");
@@ -284,6 +285,77 @@ describe("delivery records in Generated files", () => {
     expect(JSON.parse(posts[1][1].body).requestId).toBe("second");
     expect(posts[2][1]).toEqual(first);
     expect(screen.queryByText("Save record")).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it("reconciles a lost receipt with its original request after a file revision conflict", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified())
+      .mockRejectedValueOnce(new Error("receipt saved but response lost"))
+      .mockResolvedValueOnce(Response.json({ error: "The report file changed. Reload and try again" }, { status: 409 }))
+      .mockResolvedValueOnce(loaded(board)).mockResolvedValueOnce(loaded(board))
+      .mockResolvedValueOnce(Response.json({ id: board.id })).mockResolvedValueOnce(loaded(board));
+    vi.stubGlobal("fetch", fetch);
+    const page = panel();
+    fireEvent.click(await screen.findByText("Record delivery"));
+    await screen.findByLabelText("Organization");
+    type("Organization", board.organization);
+    type("Date received", board.day);
+    press("Save record");
+    await screen.findByText("Retry");
+    const original = fetch.mock.calls[2][1];
+    await act(async () => { press("Retry"); });
+    expect(screen.getByText("Save record")).toBeDisabled();
+    expect(screen.getByText(board.organization, { selector: "strong" })).toBeInTheDocument();
+    expect(localStorage.getItem(storageKey)).toBe(original.body);
+    expect(JSON.parse(sessionStorage.getItem(storageKey)!)).toEqual([JSON.parse(original.body)]);
+    page.unmount();
+    panel();
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Saved.");
+    expect(fetch.mock.calls.filter(([, init]) => init.method === "POST").map(([, init]) => init))
+      .toEqual([original, original, original]);
+    expect(screen.getAllByText(board.organization, { selector: "strong" })).toHaveLength(1);
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it("keeps another tab's save when the original retry returns a conflict", async () => {
+    const command = { artifactId: "new", workspaceId: "workspace", fileIdentity, requestId: "first", organization: board.organization, day: board.day };
+    const other = JSON.stringify({ ...command, requestId: "other", organization: "Other" });
+    localStorage.setItem(storageKey, JSON.stringify(command));
+    const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockImplementationOnce(async () => {
+      localStorage.setItem(storageKey, other);
+      return Response.json({}, { status: 409 });
+    }).mockResolvedValueOnce(loaded(board));
+    vi.stubGlobal("fetch", fetch);
+    panel();
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText(board.organization, { selector: "strong" });
+    expect(localStorage.getItem(storageKey)).toBe(other);
+    expect(JSON.parse(sessionStorage.getItem(storageKey)!)).toEqual([command]);
+    expect(screen.queryByText("Record delivery")).toBeNull();
+  });
+
+  it("releases a refused correction once history shows the target was already replaced", async () => {
+    const updated = { ...board, id: "two", corrects: board.id, organization: "Revised" };
+    const conflict = () => Response.json({ error: "That delivery was already changed" }, { status: 409 });
+    const fetch = vi.fn().mockResolvedValueOnce(loaded(board)).mockRejectedValueOnce(new Error("lost"))
+      .mockResolvedValueOnce(conflict()).mockResolvedValueOnce(loaded(updated, board))
+      .mockResolvedValueOnce(conflict());
+    vi.stubGlobal("fetch", fetch);
+    panel();
+    fireEvent.click(await screen.findByText("Correct"));
+    type("Reason", "Private draft");
+    press("Save record");
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Revised");
+    expect(screen.getByText("Save record")).toBeDisabled();
+    await act(async () => { press("Retry"); });
+    expect(fetch.mock.calls[4][1]).toEqual(fetch.mock.calls[1][1]);
+    expect(screen.queryByText("Retry")).toBeNull();
+    expect(screen.getByText("Cancel")).toBeEnabled();
+    expect(screen.getByLabelText("Reason")).toHaveValue("Private draft");
     expect(localStorage.getItem(storageKey)).toBeNull();
     expect(sessionStorage.getItem(storageKey)).toBeNull();
   });
@@ -464,6 +536,34 @@ describe("delivery records in Generated files", () => {
     expect(fetch.mock.calls[2][1]).toEqual(fetch.mock.calls[1][1]);
     expect(screen.queryByLabelText("Reason")).toBeNull();
   });
+
+  it.each([{ userId: "another" }, { workspaceId: "another" }])(
+    "clears the previous editor's draft when history fails after a scope change (%j)", async change => {
+      let finish!: (response: Response) => void;
+      const other = row("two", "html", "Other agency");
+      const fetch = vi.fn().mockResolvedValueOnce(loaded(board, other))
+        .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+        .mockResolvedValueOnce(Response.json({ userId: "editor", workspaceId: "workspace", ...change,
+          rows: [row("three", "new-file", "New agency")] }))
+        .mockResolvedValueOnce(loaded(board, other));
+      vi.stubGlobal("fetch", fetch);
+      panel(true, true);
+      await screen.findByText(board.organization);
+      const pdf = within(document.getElementById("artifact-new")!);
+      const html = within(document.getElementById("artifact-html")!);
+      fireEvent.click(pdf.getByText("Correct"));
+      type("Reason", "Submitted correction");
+      fireEvent.click(html.getByText("Correct"));
+      fireEvent.change(html.getByLabelText("Reason"), { target: { value: "Private draft" } });
+      fireEvent.click(pdf.getByText("Save record"));
+      await act(async () => finish(Response.json({ id: "saved" })));
+      await screen.findByText("Retry history");
+      expect(screen.queryByLabelText("Reason")).toBeNull();
+      press("Retry history");
+      await screen.findByText(board.organization);
+      expect(screen.queryByLabelText("Reason")).toBeNull();
+    }
+  );
 
   it("keeps a separate draft disabled through a failed refresh and restores it on retry", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified())
