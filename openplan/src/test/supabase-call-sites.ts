@@ -173,7 +173,6 @@ function enclosingScope(node: ts.Node): ts.Node {
  */
 function collectDeclarations(source: ts.SourceFile): {
   declarations: Declaration[];
-  shadowed: ShadowedBinding[];
   aliases: Map<string, string>;
 } {
   const declarations: Declaration[] = [];
@@ -233,19 +232,7 @@ function collectDeclarations(source: ts.SourceFile): {
   };
   visit(source);
 
-  const byName = new Map<string, Set<string>>();
-  for (const declaration of declarations) {
-    const existing = byName.get(declaration.name) ?? new Set<string>();
-    existing.add(declaration.initializer);
-    byName.set(declaration.name, existing);
-  }
-
-  const shadowed: ShadowedBinding[] = [];
-  for (const [name, initializers] of byName) {
-    if (initializers.size > 1) shadowed.push({ file: source.fileName, name, initializers: [...initializers] });
-  }
-
-  return { declarations, shadowed, aliases };
+  return { declarations, aliases };
 }
 
 /** The innermost declaration of `name` whose scope contains `position`. */
@@ -532,64 +519,68 @@ function zeroRowsHandled(write: ts.Node): boolean {
   return ZERO_ROW_HELPERS.some((helper) => text.includes(helper));
 }
 
+function policySource(file: string) {
+  const source = parse(file);
+  return { file: repoRelative(file), routeId: routeIdOf(file), source, ...collectDeclarations(source) };
+}
+
+type PolicySource = ReturnType<typeof policySource>;
+
 /** Every `insert` / `upsert` / `update` / `delete` reached through a `.from()`. */
 export function collectSupabaseWriteSites(options: CollectOptions = {}): SupabaseWriteSite[] {
   const sites: SupabaseWriteSite[] = [];
+  for (const file of targetFiles(options)) collectWrites(policySource(file), sites);
+  return sites;
+}
 
-  for (const file of targetFiles(options)) {
-    const source = parse(file);
-    const { declarations, aliases } = collectDeclarations(source);
+function collectWrites({ file, routeId, source, declarations, aliases }: PolicySource, sites: SupabaseWriteSite[]) {
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const verb = node.expression.name.getText(source) as SupabaseWriteVerb;
 
-    const visit = (node: ts.Node) => {
-      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-        const verb = node.expression.name.getText(source) as SupabaseWriteVerb;
+      if (verb in VERB_COMMAND) {
+        const fromCall = findFromCall(node.expression.expression);
+        const resolved = fromCall ? resolveFrom(fromCall, source) : null;
 
-        if (verb in VERB_COMMAND) {
-          const fromCall = findFromCall(node.expression.expression);
-          const resolved = fromCall ? resolveFrom(fromCall, source) : null;
+        if (resolved) {
+          const chain = chainAfter(node, source);
+          const chainNames = chain.map((entry) => entry.name);
 
-          if (resolved) {
-            const chain = chainAfter(node, source);
-            const chainNames = chain.map((entry) => entry.name);
+          // A write can only observe how many rows it changed if it asks.
+          // `.single()` raises PGRST116 on zero rows; `.maybeSingle()` returns
+          // null; a count option returns the number outright. Without one of
+          // them, supabase-js reports `error: null` whether the write matched
+          // one row or none.
+          const selectEntry = chain.find((entry) => entry.name === "select");
+          const optionsText = selectEntry?.call.arguments[1]?.getText(source) ?? "";
+          const observable =
+            chainNames.includes("select") ||
+            chainNames.includes("maybeSingle") ||
+            /count:\s*["'](exact|planned|estimated)["']/.test(optionsText);
+          const verifiesAffectedRows =
+            chainNames.includes("single") || (observable && resultIsInspected(node, source));
 
-            // A write can only observe how many rows it changed if it asks.
-            // `.single()` raises PGRST116 on zero rows; `.maybeSingle()` returns
-            // null; a count option returns the number outright. Without one of
-            // them, supabase-js reports `error: null` whether the write matched
-            // one row or none.
-            const selectEntry = chain.find((entry) => entry.name === "select");
-            const optionsText = selectEntry?.call.arguments[1]?.getText(source) ?? "";
-            const observable =
-              chainNames.includes("select") ||
-              chainNames.includes("maybeSingle") ||
-              /count:\s*["'](exact|planned|estimated)["']/.test(optionsText);
-            const verifiesAffectedRows =
-              chainNames.includes("single") || (observable && resultIsInspected(node, source));
-
-            sites.push({
-              handlesZeroRows: zeroRowsHandled(node),
-              file: repoRelative(file),
-              routeId: routeIdOf(file),
-              line: lineOf(source, node),
-              verb,
-              command: VERB_COMMAND[verb],
-              table: resolved.table,
-              tableExpression: resolved.tableExpression,
-              receiver: resolved.receiver,
-              clientKind: resolveClientKind(source, declarations, aliases, resolved.receiver, node.getStart(source)),
-              chain: chainNames,
-              verifiesAffectedRows,
-            });
-          }
+          sites.push({
+            handlesZeroRows: zeroRowsHandled(node),
+            file,
+            routeId,
+            line: lineOf(source, node),
+            verb,
+            command: VERB_COMMAND[verb],
+            table: resolved.table,
+            tableExpression: resolved.tableExpression,
+            receiver: resolved.receiver,
+            clientKind: resolveClientKind(source, declarations, aliases, resolved.receiver, node.getStart(source)),
+            chain: chainNames,
+            verifiesAffectedRows,
+          });
         }
       }
+    }
 
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-  }
-
-  return sites;
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
 }
 
 /** Every `.select()` reached through a `.from()`, read or RETURNING. */
@@ -769,68 +760,93 @@ const CLIENT_PROPERTY_NAMES = new Set(["supabase", "client", "service", "service
 export function collectHelperCallSites(functionNames: string[], options: CollectOptions = {}): HelperCallSite[] {
   const wanted = new Set(functionNames);
   const sites: HelperCallSite[] = [];
-
-  for (const file of targetFiles(options)) {
-    const source = parse(file);
-    const { declarations, aliases } = collectDeclarations(source);
-
-    const visit = (node: ts.Node) => {
-      if (ts.isCallExpression(node)) {
-        const callee = ts.isIdentifier(node.expression)
-          ? node.expression.text
-          : ts.isPropertyAccessExpression(node.expression)
-            ? node.expression.name.text
-            : null;
-
-        if (callee && wanted.has(callee)) {
-          const candidates: string[] = [];
-          for (const argument of node.arguments) {
-            if (ts.isObjectLiteralExpression(argument)) {
-              for (const property of argument.properties) {
-                const name = property.name && ts.isIdentifier(property.name) ? property.name.text : null;
-                if (!name || !CLIENT_PROPERTY_NAMES.has(name)) continue;
-                candidates.push(
-                  ts.isPropertyAssignment(property) ? property.initializer.getText(source) : name
-                );
-              }
-            } else {
-              candidates.push(argument.getText(source));
-            }
-          }
-
-          let chosen = candidates[0] ?? "";
-          let kind: ClientKind = "unresolved";
-          for (const candidate of candidates) {
-            const resolved = resolveClientKind(source, declarations, aliases, candidate, node.getStart(source));
-            if (resolved !== "unresolved") {
-              chosen = candidate;
-              kind = resolved;
-              break;
-            }
-          }
-
-          sites.push({
-            file: repoRelative(file),
-            line: lineOf(source, node),
-            fn: callee,
-            argumentText: chosen,
-            clientKind: kind,
-          });
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-  }
-
+  for (const file of targetFiles(options)) collectHelperCalls(policySource(file), wanted, sites);
   return sites;
+}
+
+function collectHelperCalls(
+  { file, source, declarations, aliases }: PolicySource,
+  wanted: ReadonlySet<string>,
+  sites: HelperCallSite[]
+) {
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node)) {
+      const callee = ts.isIdentifier(node.expression)
+        ? node.expression.text
+        : ts.isPropertyAccessExpression(node.expression)
+          ? node.expression.name.text
+          : null;
+
+      if (callee && wanted.has(callee)) {
+        const candidates: string[] = [];
+        for (const argument of node.arguments) {
+          if (ts.isObjectLiteralExpression(argument)) {
+            for (const property of argument.properties) {
+              const name = property.name && ts.isIdentifier(property.name) ? property.name.text : null;
+              if (!name || !CLIENT_PROPERTY_NAMES.has(name)) continue;
+              candidates.push(
+                ts.isPropertyAssignment(property) ? property.initializer.getText(source) : name
+              );
+            }
+          } else {
+            candidates.push(argument.getText(source));
+          }
+        }
+
+        let chosen = candidates[0] ?? "";
+        let kind: ClientKind = "unresolved";
+        for (const candidate of candidates) {
+          const resolved = resolveClientKind(source, declarations, aliases, candidate, node.getStart(source));
+          if (resolved !== "unresolved") {
+            chosen = candidate;
+            kind = resolved;
+            break;
+          }
+        }
+
+        sites.push({
+          file,
+          line: lineOf(source, node),
+          fn: callee,
+          argumentText: chosen,
+          clientKind: kind,
+        });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+}
+
+/** Run both policy visitors before releasing each file's syntax tree and scope information. */
+export function collectWritePolicySites(functionNames: string[], options: CollectOptions = {}) {
+  const wanted = new Set(functionNames);
+  const writeSites: SupabaseWriteSite[] = [];
+  const calls: HelperCallSite[] = [];
+  for (const file of targetFiles(options)) {
+    const parsed = policySource(file);
+    collectWrites(parsed, writeSites);
+    collectHelperCalls(parsed, wanted, calls);
+  }
+  return { writeSites, calls };
 }
 
 /** Identifiers bound more than once, with different initializers, in one file. */
 export function collectShadowedBindings(options: CollectOptions = {}): ShadowedBinding[] {
   return targetFiles(options).flatMap((file) => {
-    const source = parse(file);
-    return collectDeclarations(source).shadowed.map((entry) => ({ ...entry, file: repoRelative(file) }));
+    const { declarations } = collectDeclarations(parse(file));
+    const byName = new Map<string, Set<string>>();
+    for (const declaration of declarations) {
+      const existing = byName.get(declaration.name) ?? new Set<string>();
+      existing.add(declaration.initializer);
+      byName.set(declaration.name, existing);
+    }
+
+    const shadowed: ShadowedBinding[] = [];
+    for (const [name, initializers] of byName) {
+      if (initializers.size > 1) shadowed.push({ file: repoRelative(file), name, initializers: [...initializers] });
+    }
+    return shadowed;
   });
 }
 
@@ -838,44 +854,7 @@ export function collectShadowedBindings(options: CollectOptions = {}): ShadowedB
 export function parseWriteSitesFromSource(code: string): SupabaseWriteSite[] {
   const file = path.join(SRC_DIR, "__fixture__.ts");
   const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const { declarations, aliases } = collectDeclarations(source);
   const sites: SupabaseWriteSite[] = [];
-
-  const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-      const verb = node.expression.name.getText(source) as SupabaseWriteVerb;
-      if (verb in VERB_COMMAND) {
-        const fromCall = findFromCall(node.expression.expression);
-        const resolved = fromCall ? resolveFrom(fromCall, source) : null;
-        if (resolved) {
-          const chain = chainAfter(node, source).map((entry) => entry.name);
-          const selectEntry = chainAfter(node, source).find((entry) => entry.name === "select");
-          const optionsText = selectEntry?.call.arguments[1]?.getText(source) ?? "";
-          sites.push({
-            file: "__fixture__.ts",
-            routeId: null,
-            handlesZeroRows: zeroRowsHandled(node),
-            line: lineOf(source, node),
-            verb,
-            command: VERB_COMMAND[verb],
-            table: resolved.table,
-            tableExpression: resolved.tableExpression,
-            receiver: resolved.receiver,
-            clientKind: resolveClientKind(source, declarations, aliases, resolved.receiver, node.getStart(source)),
-            chain,
-            verifiesAffectedRows:
-              chain.includes("single") ||
-              ((chain.includes("select") ||
-                chain.includes("maybeSingle") ||
-                /count:\s*["'](exact|planned|estimated)["']/.test(optionsText)) &&
-                resultIsInspected(node, source)),
-          });
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-
+  collectWrites({ file: "__fixture__.ts", routeId: null, source, ...collectDeclarations(source) }, sites);
   return sites;
 }
