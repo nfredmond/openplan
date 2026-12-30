@@ -20,7 +20,7 @@ export function CloseoutPanel(props: Props) {
 function CloseoutPanelEditor({ programId, userId, reports }: Props) {
   const savedTime = useSavedTime();
   const [reportId, setReportId] = useReportingDraft("closeoutReport", ""), [data, setData] = useState<CloseoutData | null>(null);
-  const [draft, setDraft] = useReportingDraft("reconciliation", null);
+  const [drafts, setDrafts] = useReportingDraft("reconciliations", []);
   const [initial, setInitial] = useState<CloseoutAssessment | null>(null);
   const [busy, setBusy] = useState(false);
   const url = `/api/programs/${programId}/work-program/closeout`, recoveryKey = `owp-closeout-pending:${userId}:${programId}`;
@@ -51,12 +51,23 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
     setBusy(true);
     try {
       if (!pending && command.kind === "save") {
-        setDraft(current => current?.assessment === command.assessment ? { ...current, requestId: command.requestId } : current);
+        setDrafts(current => current.map(entry => entry.assessment === command.assessment ? { ...entry, requestId: command.requestId } : entry));
       }
       const result = await submit(command, () => {
         if ("note" in command) confirmNote(command.requestId);
-        else setDraft(current => current?.requestId === command.requestId ? null : current);
-      });
+        else setDrafts(current => current.filter(entry => entry.requestId !== command.requestId));
+      }, held && command.kind === "save" ? why => {
+        // When the tab was full the refused request may be the only copy.
+        const { reportId, sourceHash, expectedVersion: version, assessment, requestId } = command;
+        setDrafts(current => {
+          if (current.some(entry => entry.requestId === requestId)) return current;
+          // A partial tab copy or a later edit can share the same source.
+          const reviewOnly = current.some(entry => entry.reportId === reportId && entry.sourceHash === sourceHash && entry.version === version);
+          return [...current, { reportId, sourceHash, version, assessment, requestId, reviewOnly }];
+        });
+        setMessage(why.error ?? "The retry was refused.");
+        notice.focus();
+      } : undefined);
       if (!result) return;
       // A fresh editor can read the result of a restored request. Keep an
       // existing assessment at its original source and version instead.
@@ -74,15 +85,18 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
   const latest = data?.records.at(-1), approved = latest?.state === "approved" && latest.report_id === reportId;
   // Do not silently apply a draft to a new reconciliation or a changed source.
   const version = latest?.version ?? 0;
-  const assessment = draft && draft.reportId === reportId && draft.sourceHash === data?.sourceHash && draft.version === version ? draft.assessment : initial;
+  const draft = drafts.find(entry => !entry.reviewOnly && entry.reportId === reportId && entry.sourceHash === data?.sourceHash && entry.version === version);
+  const assessment = draft?.assessment ?? initial;
   function setAssessment(change: SetStateAction<CloseoutAssessment>) {
     if (!data || !assessment) return;
-    setDraft({ reportId, sourceHash: data.sourceHash, version, assessment: typeof change === "function" ? change(assessment) : change });
+    const edited = { reportId, sourceHash: data.sourceHash, version, assessment: typeof change === "function" ? change(assessment) : change };
+    setDrafts(current => [edited, ...current.filter(entry => entry !== draft)]);
   }
   const closure = data?.closures?.filter(row => row.period_id === data.source.report.period_id).at(-1), closed = closure?.kind === "close_period";
   const closureVersion = data?.closures?.at(-1)?.version ?? 0;
+  const noteScope = `closeout:${reportId}`;
   const { note, setNote, startAction, confirmNote, available, previous } = useActionNote(
-    `closeout:${reportId}:${data?.sourceHash}`, `${version}, period decision ${closureVersion}`);
+    `${noteScope}:${data?.sourceHash}`, `${version}, period decision ${closureVersion}`, noteScope);
   const approvalAction = approved ? "Reopen approved reconciliation" : "Save reconciliation approval";
   const closureAction = closed ? "Reopen accounting period" : "Close accounting period";
   const dirty = JSON.stringify(assessment) !== JSON.stringify(latest?.content.assessment);
@@ -96,10 +110,17 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
     <Button className={buttonClass} variant="outline" disabled={busy || !reportId} onClick={() => { setBusy(true); setMessage(""); void load(reportId).catch(error => setMessage(describeReadFailure(error, "read the closeout"))).finally(() => setBusy(false)); }}>Reload reconciliation</Button>
     <div ref={notice.ref} tabIndex={-1} className="space-y-3">{message && <p role="status" className="break-words rounded-lg border p-3">{message}</p>}
     {pending && <RetrySave what={guidance} busy={busy} onRetry={() => void send(pending)}/>}</div>
-    {data && assessment && <>
+    {data && data.source.report.id === reportId && assessment && <>
       <p>Version {data.source.report.snapshot.baseline.revision}. Report through {data.source.report.snapshot.period.ends_on}. {latest ? `Latest reconciliation: version ${latest.version}, ${workProgramWord(latest.state)}.` : "No reconciliation saved yet."}</p>
       {data.source.report.snapshot.period.ends_on !== data.source.report.snapshot.baseline.content_json.periodEnd && <p role="status">The report ends before the cycle does, so this is not final.</p>}
       {latest && latest.source_hash !== data.sourceHash && <p role="status">Entries changed after this was saved. Reopen it if it was approved, check it again and save a new version.</p>}
+      {drafts.map(entry => entry.reportId === data.source.report.id && entry !== draft &&
+        <details key={entry.requestId ?? `${entry.version}:${entry.sourceHash}`} className="min-w-0 space-y-2 rounded-lg border p-3 text-sm">
+          <summary className="cursor-pointer font-semibold">Earlier reconciliation draft · {entry.version ? `based on version ${entry.version}` : "before first save"}{entry.sourceHash !== data.sourceHash && " · sources changed"}</summary>
+          <p>Review or copy your earlier notes and allocations here. Check them against the current records before entering them below.</p>
+          <p className="whitespace-pre-wrap break-words">{entry.assessment.registerEvidence}</p>
+          <textarea aria-label="Earlier reconciliation draft" className="w-full font-mono" rows={10} readOnly value={JSON.stringify(entry.assessment, null, 2)}/>
+        </details>)}
       <form onSubmit={event => { event.preventDefault(); void send({ ...base(), kind: "save", assessment }); }}>
         <fieldset disabled={busy || !!pending || approved || closed} className="min-w-0 space-y-4">
           <Field label="Register completeness and reconciliation evidence" name="registerEvidence" multiline value={assessment.registerEvidence} onChange={registerEvidence => setAssessment({ ...assessment, registerEvidence })}/>

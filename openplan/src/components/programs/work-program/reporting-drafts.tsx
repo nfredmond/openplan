@@ -15,6 +15,7 @@ const actionNote = z.strictObject({
 const reconciliation = z.strictObject({
   reportId: z.string().uuid(), sourceHash: z.string().regex(/^[a-f0-9]{64}$/), version: z.number().int().nonnegative(),
   requestId: z.string().uuid().optional(),
+  reviewOnly: z.boolean().optional(),
   assessment: z.custom<CloseoutAssessment>(raw => {
     // An unfinished amount, empty payment picker or long note is still editable.
     const result = closeoutAssessmentSchema.safeParse(raw);
@@ -33,7 +34,7 @@ type Drafts = {
   packet: ReimbursementClaim;
   actionNotes: Record<string, z.infer<typeof actionNote>>;
   closeoutReport: string;
-  reconciliation: z.infer<typeof reconciliation> | null;
+  reconciliations: z.infer<typeof reconciliation>[];
 };
 type ByOwner = Record<string, Partial<Drafts>>;
 const DraftContext = createContext<{ owner: string; draft?: Partial<Drafts>; update: Dispatch<SetStateAction<ByOwner>> } | null>(null);
@@ -73,7 +74,8 @@ function rawCommand<T>(schema: z.ZodType<T>) {
 }
 const decisionCopy = z.strictObject({
   actionNotes: z.record(z.string(), actionNote).optional(),
-  reconciliation: reconciliation.nullish(),
+  // Tabs opened before the upgrade kept one draft.
+  reconciliation: z.union([z.array(reconciliation), reconciliation.transform(value => [value])]).nullish(),
   reporting: rawCommand(managementCommandSchema),
   packet: rawCommand(reimbursementCommandSchema),
   closeout: rawCommand(closeoutCommandSchema),
@@ -83,20 +85,20 @@ function DecisionBackup({ owner, draft, update, visible }: BackupProps) {
   const reporting = draft?.pendingReporting?.submitted;
   const packet = draft?.pendingPacket?.submitted;
   const copy = {
-    actionNotes: draft?.actionNotes, reconciliation: draft?.reconciliation,
+    actionNotes: draft?.actionNotes, reconciliation: draft?.reconciliations,
     reporting: reporting && "periodId" in reporting && reporting.kind !== "period" ? reporting : undefined,
     packet: packet && packet.kind !== "save" ? packet : undefined,
     closeout: draft?.pendingCloseout?.submitted,
   };
-  const dirty = copy.reporting || copy.packet || copy.closeout || copy.reconciliation ||
+  const dirty = copy.reporting || copy.packet || copy.closeout || copy.reconciliation?.length ||
     Object.values(copy.actionNotes ?? {}).some(note => note.text);
   const kept = useKeptDraft(`owp-decisions:${owner}`, dirty ? copy : null, raw => {
     const result = decisionCopy.safeParse(raw);
     if (!result.success) return;
     const { actionNotes, reconciliation, reporting, packet, closeout } = result.data;
     update(all => ({ ...all, [owner]: {
-      ...all[owner], actionNotes, reconciliation,
-      closeoutReport: closeout?.reportId ?? reconciliation?.reportId ?? "",
+      ...all[owner], actionNotes, reconciliations: reconciliation ?? [],
+      closeoutReport: closeout?.reportId ?? reconciliation?.[0]?.reportId ?? "",
       ...(reporting && { pendingReporting: { submitted: reporting } }),
       ...(packet && { pendingPacket: { submitted: packet } }),
       ...(closeout && { pendingCloseout: { submitted: closeout } }),
@@ -117,16 +119,17 @@ export function ReportingDrafts({ owner, children }: { owner: string; children: 
   </DraftContext.Provider>;
 }
 
-/** Only submitted text is bound to a decision. A later edit, even the same
- * words typed again, stays available when the earlier request is confirmed. */
-export function useActionNote(scope: string, version: string | number) {
+/** Closeout notes can authorize a specific reconciliation, so even unsent
+ * text stays with that version. A receipt retires only its own submission. */
+export function useActionNote(scope: string, version: string | number, reportScope?: string) {
   const [notes, update] = useReportingDraft("actionNotes", {});
   const key = `${scope}:${version}`;
-  const submitted = notes[scope] ? undefined : notes[key];
-  const note = notes[scope]?.text ?? submitted?.text ?? "";
+  const editKey = reportScope ? `${key}:draft` : scope;
+  const submitted = notes[editKey] ? undefined : notes[key];
+  const note = notes[editKey]?.text ?? submitted?.text ?? "";
   function setNote(text: string) {
     update(current => {
-      const next = { ...current, [scope]: { text } };
+      const next = { ...current, [editKey]: { text } };
       delete next[key];
       return next;
     });
@@ -138,7 +141,7 @@ export function useActionNote(scope: string, version: string | number) {
     const requestId = crypto.randomUUID();
     update(current => {
       const next = { ...current, [key]: { text: note, submission: { requestId, action, version } } };
-      delete next[scope];
+      delete next[editKey];
       return next;
     });
     return requestId;
@@ -155,8 +158,8 @@ export function useActionNote(scope: string, version: string | number) {
   const previous = <>
     {submitted?.submission && <p className="text-sm">This note is for “{submitted.submission.action}”. Edit the note before choosing another action.</p>}
     {Object.entries(notes).map(([id, entry]) =>
-      entry.submission && entry !== submitted && id.startsWith(scope + ":") && <details key={id} className="text-sm">
-        <summary>Earlier note for “{entry.submission.action}” · version {entry.submission.version}</summary>
+      entry.text && id !== editKey && entry !== submitted && id.startsWith((reportScope ?? scope) + ":") && <details key={id} className="text-sm">
+        <summary>Earlier note{entry.submission && ` for “${entry.submission.action}” · version ${entry.submission.version}`}</summary>
         <p className="whitespace-pre-wrap break-words">{entry.text}</p>
       </details>)}
   </>;

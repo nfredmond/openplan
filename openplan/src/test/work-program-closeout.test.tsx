@@ -228,16 +228,54 @@ describe("saved closeout evidence and recovery", () => {
     expect(screen.getByLabelText(note)).toHaveValue("Local note");
     expect(screen.getByText(/earlier.*saved.*still unsaved/i)).toBeInTheDocument();
   });
-  it("restores the raw reconciliation after a refused retry and retires the correction on success", async () => {
+  it("opens an older tab's displaced reconciliation only after reading that report", async () => {
+    const data = example(), report = data.source.report, other = example();
+    const programId = randomUUID(), userId = randomUUID();
+    const assessment = { ...initialCloseoutAssessment(data.source), registerEvidence: "Earlier register" };
+    sessionStorage.setItem(`owp-decisions:team:${programId}:${userId}`, JSON.stringify({
+      reconciliation: { reportId: report.id, sourceHash: data.sourceHash, version: 0, assessment },
+    }));
+    data.records.push(savedRecord(data));
+    let denied = true;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.includes("/closeout")) return denied ? Response.json({ error: "Access withdrawn" }, { status: 403 })
+        : Response.json(url.includes(report.id) ? data : other);
+      if (url.endsWith("/reimbursement")) return Response.json(data.source.reimbursement);
+      return Response.json({ canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [], events: [], reports: [report, other.source.report] });
+    });
+    render(<ReportingPanel programId={programId} workspaceId="team" userId={userId} canWrite/>);
+    await screen.findByText(/Access withdrawn/);
+    expect(screen.queryByLabelText("Earlier reconciliation draft")).toBeNull();
+    denied = false;
+    fireEvent.click(screen.getByRole("button", { name: "Reload reconciliation" }));
+    const copy = await screen.findByLabelText<HTMLTextAreaElement>("Earlier reconciliation draft");
+    expect(JSON.parse(copy.value)).toEqual(assessment);
+    fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: other.source.report.id } });
+    await screen.findByLabelText("Register completeness and reconciliation evidence");
+    expect(screen.queryByLabelText("Earlier reconciliation draft")).toBeNull();
+  });
+  it.each(["unchanged", "version", "source", "full tab", "partial tab", "confirmed"])("recovers the exact reconciliation after retry (%s)", async scenario => {
     const data = example(), report = data.source.report, posts: string[] = [];
-    const editor = <ReportingPanel programId={randomUUID()} workspaceId="team" userId={randomUUID()} canWrite/>;
+    const props = { programId: randomUUID(), workspaceId: "team", userId: randomUUID(), canWrite: true };
+    const editor = <ReportingPanel {...props}/>;
+    const unchanged = scenario === "unchanged" || scenario === "partial tab";
+    const tab = sessionStorage;
+    const fillTab = () => vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => tab.getItem(key), removeItem: (key: string) => tab.removeItem(key),
+      setItem: () => { throw new DOMException("Full", "QuotaExceededError"); },
+    });
+    if (scenario === "full tab") fillTab();
     const field = "Register completeness and reconciliation evidence", amount = "Claim 1 receipt 1 amount";
     const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       if (init.method === "POST") {
         posts.push(String(init.body));
-        return Response.json({ error: "Receipt allocations exceed payment", version: 1 }, { status: posts.length === 1 ? 503 : posts.length === 2 ? 400 : 200 });
+        if (posts.length === 1) return Response.json({}, { status: 503 });
+        if (posts.length === 2 && scenario !== "confirmed") return unchanged
+          ? Response.json({ error: "Receipt allocations exceed payment" }, { status: 400 })
+          : Response.json({ error: "Closeout changed" }, { status: 409 });
+        return Response.json({ version: data.records.length + 1 });
       }
       if (url.includes("/closeout")) return Response.json(data);
       if (url.endsWith("/reimbursement")) return Response.json(data.source.reimbursement);
@@ -249,19 +287,87 @@ describe("saved closeout evidence and recovery", () => {
     change("Reconciliation source report", report.id);
     await screen.findByLabelText(field);
     change(field, "  Checked  ");
+    if (scenario === "partial tab") fillTab();
     click("Match receipt to claim 1");
     const payment = data.source.actuals.find(a => a.kind === "payment" && a.currency === "USD")!;
     change("Claim 1 receipt 1", payment.id);
-    change(amount, "8.00");
+    change(amount, unchanged ? "8.00" : "7.00");
+    change("Claim 1 reconciliation evidence", "  Original bank reference  ");
     click("Save reconciliation draft");
     await screen.findByRole("button", { name: "Retry" });
     view.unmount();
+    const original = JSON.parse(posts[0]);
+    expect(closeoutCommandSchema.safeParse(original).success).toBe(true);
+    if (scenario === "version" || scenario === "confirmed") {
+      data.records.push(savedRecord(data, { ...initialCloseoutAssessment(data.source), registerEvidence: "Current register" }));
+    } else if (!unchanged) {
+      data.source.actuals = data.source.actuals.filter(row => row.id !== payment.id);
+      data.sourceHash = "d".repeat(64);
+    }
     const reopened = render(editor);
     await screen.findByLabelText(field);
     await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
     click("Retry");
-    await screen.findByText(/Receipt allocations exceed/);
+    await screen.findByText(scenario === "confirmed" ? /Saved reconciliation version/ : /retry was refused/i);
     expect(posts).toEqual([posts[0], posts[0]]);
+    const earlier = "Earlier reconciliation draft";
+    if (scenario === "confirmed") {
+      expect(screen.queryByLabelText(earlier)).toBeNull();
+      expect(JSON.stringify(sessionStorage)).not.toContain("Original bank reference");
+      return;
+    }
+    const checkCopy = () => {
+      const copy = screen.getByLabelText<HTMLTextAreaElement>(earlier);
+      expect(copy).toHaveAttribute("readonly");
+      expect(JSON.parse(copy.value)).toEqual(original.assessment);
+    };
+    if (scenario === "partial tab") {
+      expect(screen.getByLabelText(field)).toHaveValue("  Checked  ");
+      checkCopy();
+      vi.stubGlobal("sessionStorage", tab);
+      change(field, "Review in progress");
+      click("Save reconciliation draft");
+      await screen.findByText(/Saved reconciliation version/);
+      checkCopy();
+      expect(screen.queryByLabelText(amount)).toBeNull();
+      return;
+    }
+    if (!unchanged) {
+      expect(screen.getByLabelText(field)).toHaveValue(scenario === "version" ? "Current register" : "");
+      expect(screen.queryByLabelText(amount)).toBeNull();
+      checkCopy();
+      if (scenario === "full tab") {
+        expect(screen.getByText(/could not update the review notes/)).toBeInTheDocument();
+        vi.stubGlobal("sessionStorage", tab);
+      }
+      change(field, "Later edit");
+      checkCopy();
+      reopened.unmount();
+      const other = render(<ReportingPanel {...props} userId={randomUUID()}/>);
+      const selector = await screen.findByLabelText("Reconciliation source report");
+      await waitFor(() => expect(selector).toBeEnabled());
+      change("Reconciliation source report", report.id);
+      await screen.findByLabelText(field);
+      expect(screen.queryByLabelText(earlier)).toBeNull();
+      other.unmount();
+      const again = render(editor);
+      expect(await screen.findByLabelText(field)).toHaveValue("Later edit");
+      checkCopy();
+      click("Save reconciliation draft");
+      await screen.findByText(/Saved reconciliation version/);
+      expect(JSON.parse(posts[2])).toMatchObject({
+        expectedVersion: data.records.length, sourceHash: data.sourceHash,
+        assessment: { ...initialCloseoutAssessment(data.source), registerEvidence: "Later edit" },
+      });
+      checkCopy();
+      again.unmount();
+      render(editor);
+      await screen.findByLabelText(earlier);
+      checkCopy();
+      expect(screen.getByLabelText(field)).not.toHaveValue("Later edit");
+      return;
+    }
+    expect(screen.queryByLabelText(earlier)).toBeNull();
     expect(screen.getByLabelText(field)).toHaveValue("  Checked  ");
     expect(screen.getByLabelText("Claim 1 receipt 1")).toHaveValue(payment.id);
     expect(screen.getByLabelText(amount)).toHaveValue("8.00");
@@ -321,14 +427,17 @@ describe("saved closeout evidence and recovery", () => {
     expect(await screen.findByRole("button", { name: "Reopen accounting period" })).toBeDisabled();
     expect(screen.getByText("Close only")).toBeInTheDocument();
   });
-  it.each(["saved report", "new draft", "changed source"])("isolates approval evidence for a %s", async scenario => {
+  it.each(["saved report", "new draft", "changed source", "changed version"])("isolates approval evidence for a %s", async scenario => {
     const first = example(), second = example();
     first.records = [savedRecord(first)];
-    if (scenario === "changed source") {
+    const sameReport = scenario === "changed source" || scenario === "changed version";
+    if (sameReport) {
       second.source.report = first.source.report;
-      second.sourceHash = "c".repeat(64);
+      if (scenario === "changed source") second.sourceHash = "c".repeat(64);
+      else second.source = first.source;
     }
     if (scenario !== "new draft") second.records = [savedRecord(second)];
+    if (scenario === "changed version") second.records[0].version = 2;
     const posts: unknown[] = [];
     let selected = first;
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
@@ -338,7 +447,7 @@ describe("saved closeout evidence and recovery", () => {
       if (command.kind === "save") selected.records = [savedRecord(selected, command.assessment)];
       return Response.json({ version: command.expectedVersion + 1 });
     });
-    const reports = scenario === "changed source" ? [first.source.report] : [first.source.report, second.source.report];
+    const reports = sameReport ? [first.source.report] : [first.source.report, second.source.report];
     render(<CloseoutPanel programId={randomUUID()} userId={randomUUID()} reports={reports}/>);
     const label = "Reconciliation approval or reopening evidence";
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -346,13 +455,15 @@ describe("saved closeout evidence and recovery", () => {
       selected = data;
       const selector = screen.getByLabelText("Reconciliation source report");
       await waitFor(() => expect(selector).toBeEnabled());
-      if (scenario === "changed source" && screen.queryByLabelText(label)) click("Reload reconciliation");
+      if (sameReport && screen.queryByLabelText(label)) click("Reload reconciliation");
       else fireEvent.change(selector, { target: { value: data.source.report.id } });
       await screen.findByLabelText(label);
     }
     await open(first);
     fireEvent.change(screen.getByLabelText(label), { target: { value: "August only" } });
     await open(second);
+    if (sameReport) expect(screen.getByText("August only")).toBeInTheDocument();
+    else expect(screen.queryByText("August only")).toBeNull();
     if (scenario === "new draft") {
       fireEvent.change(screen.getByLabelText("Register completeness and reconciliation evidence"), { target: { value: "September register" } });
       click("Save reconciliation draft");
@@ -362,7 +473,7 @@ describe("saved closeout evidence and recovery", () => {
     expect(screen.getByRole("button", { name: "Save reconciliation approval" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText(label), { target: { value: "Current evidence" } });
     click("Save reconciliation approval");
-    await screen.findByText(/Saved reconciliation version 2/);
+    await screen.findByText(scenario === "changed version" ? /Saved reconciliation version 3/ : /Saved reconciliation version 2/);
     expect(posts.at(-1)).toMatchObject({ kind: "approve", reportId: second.source.report.id, sourceHash: second.sourceHash, note: "Current evidence" });
     expect(screen.getByLabelText(label)).toHaveValue("");
     await open(first);
