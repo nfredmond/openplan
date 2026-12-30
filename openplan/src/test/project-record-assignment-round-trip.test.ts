@@ -121,6 +121,10 @@ function rlsClient() {
           return {
             eq: () => ({
               eq: () => ({
+                match: (filters: object) => {
+                  expect(filters).toEqual({});
+                  return { select: () => ({ maybeSingle: async () => ({ data: recordRow(table), error: null }) }) };
+                },
                 select: () => ({ maybeSingle: async () => ({ data: recordRow(table), error: null }) }),
               }),
             }),

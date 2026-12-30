@@ -135,6 +135,7 @@ export function RecordEditControl({
   recordId,
   recordType,
   values,
+  seen,
   canWrite,
   awardManaged = false,
   returned = false,
@@ -147,6 +148,7 @@ export function RecordEditControl({
   recordType: EditableRecordType;
   /** What the page rendered, keyed the way the route names each field. */
   values: RecordEditValues;
+  seen?: string;
   /** False for the read-only viewer tier. The route refuses them as well. */
   canWrite: boolean;
   /** A milestone or submittal made from an award's terms: the award owns its title and dates. */
@@ -174,6 +176,7 @@ export function RecordEditControl({
   const [calendar, setCalendar] = useState(pageCalendar);
   /** What the form showed when it opened. Never the live props: see the header. */
   const [initial, setInitial] = useState(start);
+  const [originalVersion, setOriginalVersion] = useState(seen);
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const idOf = (key: FieldKey) => `record-edit-${recordId}-${key}`;
@@ -211,6 +214,7 @@ export function RecordEditControl({
               const opened = start();
               setCalendar(pageCalendar);
               setInitial(opened);
+              setOriginalVersion(seen);
               setDraft(opened);
               setError(null);
               refusal.clear();
@@ -266,7 +270,10 @@ export function RecordEditControl({
           ...(changed("attendeesSummary") ? { attendeesSummary: text("attendeesSummary") } : {}),
           ...(changed("notes") ? { notes: text("notes") } : {}),
           // The route takes a sent day as `submittedOn` and clears one through `submittedAt`.
-          ...(changed("submittedOn") ? (text("submittedOn") ? { submittedOn: text("submittedOn") } : { submittedAt: null }) : {}),
+          ...(changed("submittedOn") ? {
+            seen: originalVersion,
+            ...(text("submittedOn") ? { submittedOn: text("submittedOn") } : { submittedAt: null }),
+          } : {}),
         }),
       });
 

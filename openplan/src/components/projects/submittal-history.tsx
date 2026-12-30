@@ -64,7 +64,7 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
   canWrite: boolean;
   resending: boolean;
   /** Change the status alone: this site keeps no history yet, or there is no acceptance to withdraw. */
-  onPlainEdit: () => void;
+  onPlainEdit: (seen: string | undefined, historyUnavailable: boolean) => void;
   onClose: (message?: string) => void;
 }) {
   const router = useRouter();
@@ -92,7 +92,7 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
         const data: History & { notInstalled?: true; error?: string } = await response.json();
         if (!response.ok && data?.notInstalled) {
           if (!active) return;
-          if (kind && canWrite) plainEdit();
+          if (kind && canWrite) plainEdit(original, true);
           else setError(data.error ?? failed);
           return;
         }
@@ -109,7 +109,7 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
         }
         if (kind === "undo" && !copy && data.seen === original) {
           const last = currentSteps(data.steps).at(-1);
-          if (last?.kind !== "accepted") return plainEdit();
+          if (last?.kind !== "accepted") return plainEdit(original, false);
           setChange({ step: last, withdraw: true });
         }
         setHistory(data);
@@ -159,6 +159,8 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
   const again = resending || current.some(step => step.kind === "sent");
   // After a return or an acceptance this is a new send. Otherwise the day already on record stands.
   const newSend = resending || (current.length > 0 && current.at(-1)?.kind !== "sent");
+  const legacySentDay = !editing && (action === "returned" || action === "accepted")
+    && !current.some(step => step.kind === "sent") ? sentOn : null;
   const startDay = editing?.day ?? (action === "sent" && !newSend && sentOn ? sentOn : today);
   const submitLabel = change?.withdraw ? "Withdraw step" : change ? "Save correction"
     : action === "sent" ? (again ? "Mark resubmitted" : "Mark submitted")
@@ -237,7 +239,7 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, agency, refer
           {!change?.withdraw ? (
             <>
               <label className={field}>Date {action}
-                <Input name="day" type="date" required max={today} value={day ?? startDay} onChange={event => setDay(event.target.value)} disabled={busy} />
+                <Input name="day" type="date" required min={legacySentDay ?? undefined} max={today} value={day ?? startDay} onChange={event => setDay(event.target.value)} disabled={busy} />
               </label>
               <label className={field}>Agency
                 <Input name="agency" maxLength={200} defaultValue={(editing ? editing.agency : agency) ?? ""} disabled={busy} />

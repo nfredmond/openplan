@@ -23,7 +23,7 @@ let updates: Array<{ table: string; values: Record<string, unknown> }> = [];
 /** Every filter returns the chain; only the terminal calls answer. */
 function chain(answer: () => unknown) {
   const self: Record<string, unknown> = {};
-  for (const method of ["eq", "is", "select"]) self[method] = () => self;
+  for (const method of ["eq", "is", "select", "match"]) self[method] = () => self;
   self.single = async () => answer();
   self.maybeSingle = async () => answer();
   return self;
@@ -69,6 +69,8 @@ vi.mock("@/lib/observability/audit", () => ({
 
 import { PATCH } from "@/app/api/projects/[projectId]/records/[recordId]/route";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
+
+const seen = "2026-01-02T12:00:00.123456Z";
 
 function patch(payload: unknown, headers: Record<string, string> = {}) {
   return PATCH(
@@ -195,8 +197,8 @@ describe("PATCH a project record's wording and dates", () => {
 
     expect((await patch({ recordType: "milestone", actualDate: "2026-12-18" })).status).toBe(200);
     expect((await patch({ recordType: "milestone", actualDate: null })).status).toBe(200);
-    expect((await patch({ recordType: "submittal", submittedOn: "2026-12-18" })).status).toBe(200);
-    expect((await patch({ recordType: "submittal", submittedAt: null })).status).toBe(200);
+    expect((await patch({ recordType: "submittal", seen, submittedOn: "2026-12-18" })).status).toBe(200);
+    expect((await patch({ recordType: "submittal", seen, submittedAt: null })).status).toBe(200);
 
     expect(written()).toEqual([
       { table: "project_milestones", values: { actual_date: "2026-12-18" } },
@@ -217,7 +219,7 @@ describe("PATCH a project record's wording and dates", () => {
       for (const [payload, message] of [
         [{ recordType: "milestone", status: "complete", actualDate: "2031-01-01" }, "The completion date cannot be in the future."],
         [{ recordType: "milestone", actualDate: "2026-12-25" }, "The completion date cannot be in the future."],
-        [{ recordType: "submittal", status: "submitted", submittedOn: "2026-12-25" }, "The sent date cannot be in the future."],
+        [{ recordType: "submittal", seen, status: "submitted", submittedOn: "2026-12-25" }, "The sent date cannot be in the future."],
         [{ recordType: "submittal", submittedAt: "2026-12-25T12:00:00-08:00" }, "The sent date cannot be in the future."],
       ] as const) {
         const response = await patch(payload);
@@ -230,7 +232,7 @@ describe("PATCH a project record's wording and dates", () => {
     it("is not today or earlier on the workspace calendar, and a target date may be ahead", async () => {
       for (const payload of [
         { recordType: "milestone", status: "complete", actualDate: "2026-12-24" },
-        { recordType: "submittal", status: "submitted", submittedOn: "2026-12-24" },
+        { recordType: "submittal", seen, status: "submitted", submittedOn: "2026-12-24" },
         { recordType: "milestone", targetDate: "2031-01-01" },
       ]) {
         expect((await patch(payload)).status, JSON.stringify(payload)).toBe(200);
@@ -270,7 +272,7 @@ describe("PATCH a project record's wording and dates", () => {
     ])("stores noon of that day in %s, which reads back as the same day there", async (zone, instant) => {
       timeZone = zone;
 
-      const response = await patch({ recordType: "submittal", status: "submitted", submittedOn: "2026-12-23" });
+      const response = await patch({ recordType: "submittal", seen, status: "submitted", submittedOn: "2026-12-23" });
 
       expect(response.status).toBe(200);
       expect(written()).toEqual([{ table: "project_submittals", values: { status: "submitted", submitted_at: instant } }]);
@@ -278,7 +280,7 @@ describe("PATCH a project record's wording and dates", () => {
     });
 
     it("writes the review cycle a resubmission names", async () => {
-      await patch({ recordType: "submittal", status: "submitted", submittedOn: "2026-12-23", reviewCycle: 2 });
+      await patch({ recordType: "submittal", seen, status: "submitted", submittedOn: "2026-12-23", reviewCycle: 2 });
 
       expect(written()[0].values).toMatchObject({ status: "submitted", review_cycle: 2 });
     });

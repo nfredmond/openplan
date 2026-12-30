@@ -695,6 +695,7 @@ export function ProjectDeliveryBoard({
                       projectId={project.id}
                       recordId={submittal.id}
                       recordType="submittal"
+                      seen={submittal.updated_at}
                       values={{
                         title: submittal.title,
                         dueDate: submittal.due_date,

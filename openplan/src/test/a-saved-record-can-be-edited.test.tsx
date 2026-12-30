@@ -207,26 +207,31 @@ describe("RecordEditControl", () => {
 
   it("sends a submittal's sent day as a day, and a cleared one as no sent time", async () => {
     const values = { title: "Authorization packet", dueDate: null, agencyLabel: null, referenceNumber: null, submittedOn: "2026-11-03" };
-    render(<RecordEditControl projectId={PROJECT_ID} recordId="s-1" recordType="submittal" values={values} canWrite />);
+    const seen = "2026-11-03T12:00:00.123456Z";
+    const later = "2026-11-03T12:00:00.123457Z";
+    const control = (version: string) => <RecordEditControl projectId={PROJECT_ID} recordId="s-1" recordType="submittal" seen={version} values={values} canWrite />;
+    const row = render(control(seen));
     fireEvent.click(screen.getByRole("button", { name: "Edit Authorization packet" }));
+    row.rerender(control(later));
     fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-11-04" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(lastRequest().body).toEqual({ recordType: "submittal", submittedOn: "2026-11-04" });
+    expect(lastRequest().body).toEqual({ recordType: "submittal", seen, submittedOn: "2026-11-04" });
 
     fireEvent.click(screen.getByRole("button", { name: "Edit Authorization packet" }));
     fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(lastRequest().body).toEqual({ recordType: "submittal", submittedAt: null });
+    expect(lastRequest().body).toEqual({ recordType: "submittal", seen: later, submittedAt: null });
   });
 
   // The award's terms own the title and the due date, never the day it went out.
   it("offers only the sent date on a sent submittal made from award terms", async () => {
     const values = { title: "Quarterly report", dueDate: "2026-12-01", agencyLabel: null, referenceNumber: null, submittedOn: null };
-    render(<RecordEditControl projectId={PROJECT_ID} recordId="s-9" recordType="submittal" values={values} canWrite awardManaged />);
+    const seen = "2026-11-03T12:00:00.123456Z";
+    render(<RecordEditControl projectId={PROJECT_ID} recordId="s-9" recordType="submittal" seen={seen} values={values} canWrite awardManaged />);
 
     expect(screen.getByText("Title and dates come from the award terms.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit date sent Quarterly report" }));
@@ -236,7 +241,7 @@ describe("RecordEditControl", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(lastRequest().body).toEqual({ recordType: "submittal", submittedOn: "2026-11-30" });
+    expect(lastRequest().body).toEqual({ recordType: "submittal", seen, submittedOn: "2026-11-30" });
   });
 
   it("moves focus into the form, and back to Edit on Escape, Cancel or save", async () => {
@@ -582,7 +587,7 @@ describe("the edit control on the project page's five lists", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Mark submitted" }));
 
     await waitFor(() => expect(lastRequest().url).toBe(`/api/projects/${PROJECT_ID}/records/s-1`));
-    expect(lastRequest().body).toEqual({ recordType: "submittal", status: "submitted" });
+    expect(lastRequest().body).toEqual({ recordType: "submittal", seen: accepted.updated_at, status: "submitted" });
   });
 
   it("lets a sent packet's date be corrected from its Edit form, on the workspace's calendar", async () => {
@@ -596,7 +601,7 @@ describe("the edit control on the project page's five lists", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(lastRequest().url).toBe(`/api/projects/${PROJECT_ID}/records/s-1`));
-    expect(lastRequest().body).toEqual({ recordType: "submittal", submittedOn: "2026-12-22" });
+    expect(lastRequest().body).toEqual({ recordType: "submittal", seen: sent.updated_at, submittedOn: "2026-12-22" });
   });
 
   it("offers a date field only to the rows that have got that far", () => {

@@ -88,8 +88,9 @@ export function RecordStatusAdvanceButton({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  /** The status waiting on a date, while the date form is open. */
-  const [askingFor, setAskingFor] = useState<string | null>(null);
+  type PlainEdit = { seen?: string; historyUnavailable: boolean };
+  /** Keep the version the planner saw when the date form opened. */
+  const [askingFor, setAskingFor] = useState<{ status: string; plain?: PlainEdit } | null>(null);
   const [actualDate, setActualDate] = useState("");
   /** Which control opened the date form, so cancelling returns there. */
   const [opener, setOpener] = useState<"button" | "list">("list");
@@ -124,7 +125,7 @@ export function RecordStatusAdvanceButton({
     return recordType === "submittal" && status === "submitted" && !resubmitting(status) ? sentOn : null;
   }
 
-  const datePrompt = askingFor ? datePromptFor(askingFor) : null;
+  const datePrompt = askingFor ? datePromptFor(askingFor.status) : null;
   /** One day for the prefill and for the latest date the prompt accepts, so the prefill is always valid. */
   const promptDay = today ?? browserToday();
 
@@ -134,7 +135,7 @@ export function RecordStatusAdvanceButton({
   });
 
   /** `plain` saves the status alone: there is no review step to record or withdraw. */
-  async function applyStatus(status: string, date?: string, dateAnswered = false, from: "button" | "list" = "list", plain = dateAnswered) {
+  async function applyStatus(status: string, date?: string, dateAnswered = false, from: "button" | "list" = "list", plain?: PlainEdit) {
     if (status === currentStatus) return;
     const kind = recordType === "submittal" && !plain ? submittalReviewStep(currentStatus, status) : null;
     if (kind) {
@@ -148,7 +149,7 @@ export function RecordStatusAdvanceButton({
       setActualDate(recordedSentDay(status) ?? promptDay);
       setError(null);
       setOpener(from);
-      setAskingFor(status);
+      setAskingFor({ status, plain });
       return;
     }
     const nextReviewCycle = resubmitting(status) && reviewCycle !== undefined && reviewCycle < 99 ? reviewCycle + 1 : null;
@@ -166,6 +167,7 @@ export function RecordStatusAdvanceButton({
         body: JSON.stringify({
           recordType,
           status,
+          ...(recordType === "submittal" ? { seen: plain ? plain.seen : seen } : {}),
           ...(date && recordType === "milestone" ? { actualDate: date } : {}),
           // An unchanged recorded day is not sent, so the stored time stays as it was.
           ...(date && recordType === "submittal" && date !== recordedSentDay(status) ? { submittedOn: date } : {}),
@@ -178,7 +180,8 @@ export function RecordStatusAdvanceButton({
         throw new Error(payload.error || `Failed to update ${recordType} status`);
       }
 
-      setMessage(`${recordLabel} moved to ${recordCodeLabel(status)}.`);
+      const notice = plain?.historyUnavailable ? " Review history was unavailable. No step was recorded." : "";
+      setMessage(`${recordLabel} moved to ${recordCodeLabel(status)}.${notice}`);
       setAskingFor(null);
       // The button that opened the form is about to change or go.
       setOpener("list");
@@ -242,7 +245,10 @@ export function RecordStatusAdvanceButton({
             seen={seen} agency={agency} reference={reference} canWrite={canWrite}
             kind={review.kind} today={promptDay} sentOn={sentOn}
             resending={currentStatus === "revise_and_resubmit"}
-            onPlainEdit={() => { setReview(null); void applyStatus(review.status, undefined, false, opener, true); }}
+            onPlainEdit={(original, historyUnavailable) => {
+              setReview(null);
+              void applyStatus(review.status, undefined, false, opener, { seen: original, historyUnavailable });
+            }}
             onClose={(notice) => { setReview(null); setMessage(notice ?? null); }}
           />
         </div>
@@ -257,7 +263,7 @@ export function RecordStatusAdvanceButton({
             if (datePrompt.required && !actualDate) {
               return setError(completeNeedsDate ? "Enter the date the award was obligated." : "Enter the date it was sent.");
             }
-            void applyStatus(askingFor, actualDate || undefined, true);
+            void applyStatus(askingFor.status, actualDate || undefined, true, opener, askingFor.plain);
           }}
         >
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={`status-date-${recordId}`}>

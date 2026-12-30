@@ -102,6 +102,18 @@ describe("opening a submittal's review history", () => {
     expect(JSON.parse(send.mock.calls[3][1].body).entry).toMatchObject({ kind: "accepted", agency: "Office", reference: "File" });
   });
 
+  it("does not post a response earlier than a known legacy send", async () => {
+    renderRow(true, "submitted", "2026-01-10");
+    click("Mark accepted");
+    await waitFor(() => expect(button("Mark accepted")).toBeEnabled());
+    enter("Date accepted", "2026-01-09");
+    click("Mark accepted");
+    expect(send).toHaveBeenCalledTimes(1);
+    enter("Date accepted", "2026-01-10");
+    click("Mark accepted");
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  });
+
   it("refuses to save from a stale project row", async () => {
     send.mockResolvedValueOnce(response({ seen: "later", steps: [], userId: "writer" }));
     renderRow();
@@ -132,7 +144,7 @@ describe("opening a submittal's review history", () => {
       const row = renderRow(true, from);
       expect(screen.getAllByRole<HTMLOptionElement>("option").some(option => option.disabled)).toBe(false);
       choose(to);
-      await waitFor(() => expect(plainSaves()).toEqual([{ recordType: "submittal", status: to }]));
+      await waitFor(() => expect(plainSaves()).toEqual([{ recordType: "submittal", seen, status: to }]));
       row.unmount();
     }
   });
@@ -166,8 +178,9 @@ describe("opening a submittal's review history", () => {
     it.each([["submitted", "accepted"], ["submitted", "revise_and_resubmit"]])("still moves %s to %s", async (from, to) => {
       renderRow(true, from);
       choose(to);
-      await waitFor(() => expect(plainSaves()).toEqual([{ recordType: "submittal", status: to }]));
       await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+      expect(screen.getByRole("status")).toHaveTextContent("Review history was unavailable. No step was recorded.");
+      expect(plainSaves()).toEqual([{ recordType: "submittal", seen, status: to }]);
     });
 
     it.each([
@@ -181,7 +194,22 @@ describe("opening a submittal's review history", () => {
       expect(screen.getByLabelText("Date sent")).toHaveFocus();
       expect(plainSaves()).toEqual([]);
       click(name);
-      await waitFor(() => expect(plainSaves()).toEqual([{ recordType: "submittal", status: "submitted", ...extra }]));
+      expect(await screen.findByRole("status")).toHaveTextContent("Review history was unavailable. No step was recorded.");
+      expect(plainSaves()).toEqual([{ recordType: "submittal", seen, status: "submitted", ...extra }]);
+    });
+
+    it("keeps the opening version through the date prompt and reports a conflict without claiming success", async () => {
+      send.mockResolvedValueOnce(response({ error: "Reload this submittal before saving the change." }, 409));
+      const row = renderRow(true, "internal_review");
+      click("Mark submitted");
+      await waitFor(() => expect(screen.queryByLabelText("Agency")).toBeNull());
+      row.rerender(<RecordStatusAdvanceButton projectId="project" recordId="packet" recordType="submittal"
+        currentStatus="internal_review" seen="2026-02-01T10:00:00Z" today="2026-02-01" />);
+      click("Mark submitted");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Reload this submittal");
+      expect(plainSaves()).toEqual([{ recordType: "submittal", seen, status: "submitted", submittedOn: "2026-02-01" }]);
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(refresh).not.toHaveBeenCalled();
     });
 
     it("says so instead of offering another try", async () => {
