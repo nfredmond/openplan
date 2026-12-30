@@ -270,6 +270,8 @@ describe("a hallucinated figure produces zero rows", () => {
     ["Mileage FY2024 -25", "Mileage FY2024 -25", "-25"],
     ["Mileage FY24−25", "Mileage FY24−25", "-25"],
     ["Mileage FY24-25", "Mileage FY24-25", "25"],
+    ["Mileage FY2025-26", "Mileage FY2025-26", "-26"],
+    ["Mileage 1900–2200", "Mileage 1900–2200", "2200"],
     ["Mileage FY24-25 345", "Mileage FY24-25 345", "-25345"],
     ["Mileage 2020   -   2025", "Mileage 2020 - 2025", "-2025"],
     ["Mileage FY2025-12\u202f345", "Mileage FY2025-12 345", "345"],
@@ -450,6 +452,10 @@ describe("a hallucinated figure produces zero rows", () => {
     ["-10--5", "-10", "-5", "5"],
     ["−10-5.25", "-10", "5.25", "-5.25"],
     ["10,000-15,000", "10000", "15000", "-15000"],
+    ["3000-5000", "3000", "5000", "-5000"],
+    ["3000–5000", "3000", "5000", "-5000"],
+    ["1800-2200", "1800", "2200", "-2200"],
+    ["2000-3000", "2000", "3000", "-3000"],
     ["10K-15K", "10000", "15000", "-15000"],
   ])("checks both signed endpoints of %s", (range, baselineValue, targetValue, wrong) => {
     const quote = "Transit headway target " + range + " minutes";
@@ -496,6 +502,18 @@ describe("a hallucinated figure produces zero rows", () => {
       candidates: [candidate({ quote, fields: { label: "Mileage", targetYear: 2025, targetValue } })],
     });
     expect(checked.accepted[0]?.proposedJson).toMatchObject({ targetYear: 2025, targetValue });
+  });
+
+  it.each(["−15%", "-15 percent", "−15.0%"])("keeps a signed percentage %s after a fiscal label", (change) => {
+    const quote = "VMT change target FY2025 " + change;
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+      candidates: ["-15", "15"].map(targetValue =>
+        candidate({ quote, fields: { label: "VMT change", targetYear: 2025, targetValue } })),
+    });
+    expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual(["-15"]);
+    expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
   });
 
   it("distinguishes a signed result beside a year from a year range", () => {

@@ -201,8 +201,13 @@ function measureText(text: string): MeasureText {
 // A compact range can precede a separate value ("FY24-25 345"). With a
 // separated sign, "FY2025 −12 345" instead has one signed measurement.
 // A narrow digit group always continues a two-digit number.
-const shortFiscalRange = /FY\s?(?:\d{4}|\d{2})[ \u202f][-−]\s?(?:FY\s?)?\d{2}(?![ \u202f]\d{3}(?!\d))/;
-const yearRange = /(?:FY\s?\d{2}|(?:FY\s?)?\d{4})(?:[-–−]\s?|\s[-–]\s|\s–)(?:FY\s?)?(?:\d{4}|\d{2}(?!\u202f\d{3}(?!\d)))/;
+// Use the extraction contract's year limits. Four-digit ridership ranges
+// such as 3000-5000 are measurements, and FY2025 −15% has a signed target.
+const fullYear = /(?:19\d{2}|2[01]\d{2}|2200)/;
+const shortFiscalRange = new RegExp("FY\\s?(?:" + fullYear.source +
+  "|\\d{2})[ \\u202f][-−]\\s?(?:FY\\s?)?\\d{2}(?![ \\u202f]\\d{3}(?!\\d)|\\s?(?:%|percent\\b))");
+const yearRange = new RegExp("(?:FY\\s?\\d{2}|(?:FY\\s?)?" + fullYear.source +
+  ")(?:[-–−]\\s?|\\s[-–]\\s|\\s–)(?:FY\\s?)?(?:" + fullYear.source + "|\\d{2}(?!\\u202f\\d{3}(?!\\d)))");
 const sign = /[-−+]\s?(?:\$\s?)?|\$\s?(?:[-−+]\s?)?/;
 const decimal = /(?:\d{1,3}(?:[ ,\u202f]\d{3}(?!\d))+|\d+)(?:\.\d+)?|\.\d+/;
 const suffix = "\\s?(?:%|percent\\b|" + magnitudeWord.source + ")";
