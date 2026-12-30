@@ -645,7 +645,11 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
   const numberById = new Map(
     data.ledger.lines.filter((line) => line.invoiceId).map((line) => [line.invoiceId as string, line.invoiceNumber])
   );
-  const rows = orderResubmissionsAfterOriginals(selection.lines)
+  const ordered = orderResubmissionsAfterOriginals(selection.lines);
+  const missingDeposits = ordered
+    .filter(line => line.isPaid && !line.deposits?.rows.some(row => row.kind === "payment"))
+    .map(line => textOr(line.invoiceNumber, "Unnumbered request"));
+  const rows = ordered
     .map(
       (line) => `<tr>
         <td${(line.invoiceNumber?.length ?? 0)>14 ? ' class="long-number"' : ""}>${textOr(line.invoiceNumber, "<span class=\"empty\">Not numbered</span>")}${
@@ -658,8 +662,7 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
         }</td>
         <td>${worksheetDate(line.invoiceDate)}</td>
         <td>${worksheetDate(line.dueDate)}</td>
-        <td>${worksheetDate(line.paidDate)}${line.isPaid && !line.deposits?.rows.some(row => row.kind === "payment")
-          ? '<span class="row-note">No deposit detail recorded</span>' : ""}</td>
+        <td>${worksheetDate(line.paidDate)}</td>
         <td class="num">${formatAmount(line.grossAmount, currency)}</td>
         <td class="num">${formatAmount(line.retentionWithheld, currency)}</td>
         <td class="num">${formatAmount(line.netAmount, currency)}</td>
@@ -690,6 +693,7 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
         </tbody>
       </table>
       <p class="note">Totals for this award appear once, under Award position.</p>
+      ${missingDeposits.length ? `<p class="note">No deposit detail recorded for ${missingDeposits.join(", ")}.</p>` : ""}
       ${missingDateNotice(selection)}
       ${overCeilingScopeNotice(data, selection)}
     </section>`;
@@ -730,6 +734,8 @@ function requestCostSection(data: ReimbursementWorksheetData, selection: Workshe
 function costSection(data: ReimbursementWorksheetData): string {
   const currency = resolveWorksheetCurrency(data).code;
   const { costs } = data;
+  const heading = "<h2>Recorded project costs in this period</h2>";
+  const scope = "The project ledger covers all costs entered for this period. A request may claim only part of them.";
 
   if (!costs.ok) {
     const reason = "unassessed" in costs && costs.unassessed
@@ -738,8 +744,8 @@ function costSection(data: ReimbursementWorksheetData): string {
       ? "The project cost ledger is not available on this deployment yet, so no cost detail is shown. This is not a statement that no costs were recorded."
       : "The project cost ledger could not be read, so no cost detail is shown. This is not a statement that no costs were recorded.";
     return `<section class="costs">
-      <h2>All project costs recorded in this period, not a claim</h2>
-      <p class="alert">${esc(reason)}</p>
+      ${heading}
+      <p class="alert">${scope} ${esc(reason)}</p>
     </section>`;
   }
 
@@ -751,7 +757,8 @@ function costSection(data: ReimbursementWorksheetData): string {
   // a money document.
   if (costs.recordedTotal === null) {
     return `<section class="costs">
-      <h2>All project costs recorded in this period, not a claim</h2>
+      ${heading}
+      <p class="note">${scope}</p>
       <p class="empty">No cost entries recorded for this period.</p>
     </section>`;
   }
@@ -768,7 +775,8 @@ function costSection(data: ReimbursementWorksheetData): string {
     .join("\n");
 
   return `<section class="costs">
-      <h2>All project costs recorded in this period, not a claim</h2>
+      ${heading}
+      <p class="note">${scope}</p>
       <table class="lines">
         <thead>
           <tr><th>Date</th><th>Description</th><th>Vendor</th><th class="num">Amount</th></tr>
@@ -783,7 +791,6 @@ function costSection(data: ReimbursementWorksheetData): string {
           )}</td></tr>
         </tfoot>
       </table>
-      <p class="note">These are the cost rows this workspace entered against the award's project. They are the project's own ledger, not a reconciliation of it against the invoice records above.</p>
     </section>`;
 }
 

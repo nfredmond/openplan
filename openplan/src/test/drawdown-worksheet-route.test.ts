@@ -245,11 +245,12 @@ describe("GET the reimbursement worksheet", () => {
     }] });
     await GET(request(), context());
     expect(costRead).toHaveBeenCalledWith("read_request_costs", { p_invoices: [costs.id], p_picker: false });
-    const [requests, period] = renderedHtml().split("All project costs recorded in this period, not a claim");
+    const [requests, period] = renderedHtml().split("Recorded project costs in this period");
     expect(requests).toContain("Costs in request RB-2026-001");
     expect(requests).toContain("Survey &lt;A&gt;");
     expect(requests).toContain("Claimed more than the recorded cost");
     expect(requests).toContain("Not linked to a cost: $79,939.99");
+    expect(period).toContain("The project ledger covers all costs entered for this period. A request may claim only part of them.");
     expect(period).toContain("$4,210.75");
     expect(period).not.toContain("$4,270.76");
     const { bytes } = writeTextPdf({ title: "Cost worksheet", generatedAt: null, blocks: htmlToPdfBlocks(renderedHtml()) });

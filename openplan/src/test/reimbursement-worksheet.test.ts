@@ -269,7 +269,9 @@ it("prints current deposits, short payments and released retention without chang
   expect(html).toContain("Still held $15.00");
   expect(html).toContain("&lt;check&gt;");
   expect(html).not.toContain("<check>");
-  expect(renderFixture({ period: null })).toContain("No deposit detail recorded");
+  const legacy = renderFixture({ period: null });
+  expect(legacy).toContain("No deposit detail recorded for RB-2026-001");
+  expect(legacy.match(/<section class="invoices">[\s\S]*?<\/table>/)?.[0]).not.toContain("No deposit detail recorded");
 });
 
 it("distinguishes unassessed award cost applicability from a failed cost read", () => {
@@ -551,7 +553,7 @@ describe("the worksheet prints the ledger's figures and computes none of its own
   });
 
   it("carries no total row on the invoice table — the award position totals once", () => {
-    const invoiceTable = html.slice(html.indexOf("Invoice records in this period"), html.indexOf("All project costs recorded in this period, not a claim"));
+    const invoiceTable = html.slice(html.indexOf("Invoice records in this period"), html.indexOf("Recorded project costs in this period"));
     expect(invoiceTable).not.toContain("<tfoot>");
     expect(invoiceTable).toContain("Totals for this award appear once, under Award position.");
   });
@@ -579,6 +581,7 @@ describe("the worksheet prints the ledger's figures and computes none of its own
   });
 
   it("prints the period cost ledger and its hand-derived total", () => {
+    expect(html).toContain("The project ledger covers all costs entered for this period. A request may claim only part of them.");
     expect(html).toContain("Traffic count program");
     expect(html).toContain("Ridgeline Engineering");
     expect(html).toContain("$24,451.00");
@@ -587,7 +590,8 @@ describe("the worksheet prints the ledger's figures and computes none of its own
   it("says 'no cost entries recorded' rather than $0.00 when the period has none", () => {
     const empty = renderFixture({ costs: summarizeWorksheetCostEntries({ ok: true, entries: [] }) });
     expect(empty).toContain("No cost entries recorded for this period.");
-    const costBlock = empty.slice(empty.indexOf("All project costs recorded in this period, not a claim"), empty.indexOf("Reimbursement process"));
+    const costBlock = empty.slice(empty.indexOf("Recorded project costs in this period"), empty.indexOf("Reimbursement process"));
+    expect(costBlock).toContain("The project ledger covers all costs entered for this period. A request may claim only part of them.");
     expect(costBlock).not.toContain("$0.00");
   });
 

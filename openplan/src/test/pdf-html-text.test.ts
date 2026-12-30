@@ -113,7 +113,7 @@ describe("htmlToPdfBlocks", () => {
     expect(headings.length).toBeGreaterThan(0);
     expect(headings.every((block) => block.keepWithNext === true)).toBe(true);
     expect(headings).toContainEqual({
-      kind: "heading", level: 1, text: "All project costs recorded in this period, not a claim", keepWithNext: true,
+      kind: "heading", level: 1, text: "Recorded project costs in this period", keepWithNext: true,
     });
   });
 

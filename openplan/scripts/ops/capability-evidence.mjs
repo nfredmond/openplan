@@ -2820,10 +2820,7 @@ function checkWorksheetText(journey, rule, pdfLabel, pages, position) {
 
   const lines = pages.flatMap((page) => page.split(/\r?\n/).filter((line) => !footer.test(line)));
   const sectionAt = (name) => {
-    // Archived worksheets keep their original heading. New worksheets distinguish
-    // the full project ledger from a request's list. Require exactly one of the two.
     const found = headingBlocks(lines, sheet.sections[name]);
-    if (name === "costs") found.push(...headingBlocks(lines, "All project costs recorded in this period, not a claim", 2));
     if (found.length !== 1) refuse(`${pdfLabel} must print the heading "${sheet.sections[name]}" exactly once as a line of its own, found ${found.length}`);
     return found[0];
   };
