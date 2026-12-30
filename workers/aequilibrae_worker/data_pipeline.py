@@ -714,6 +714,17 @@ def _haversine_miles(lon1: float, lat1: float, lon2: float, lat2: float) -> floa
     return 2 * 3958.7613 * math.asin(math.sqrt(a))
 
 
+def _gravity_distances_miles(lons: np.ndarray, lats: np.ndarray) -> np.ndarray:
+    """Gravity uses its own radians conversion and interzonal distance floor."""
+    n = len(lons)
+    dist = np.zeros((n, n), dtype=float)
+    for i in range(n):
+        dist[i, i] = 0.75  # intrazonal friction surrogate
+        for j in range(i + 1, n):
+            dist[i, j] = dist[j, i] = max(_haversine_miles(lons[i], lats[i], lons[j], lats[j]), 0.25)
+    return dist
+
+
 def build_daily_od_matrix(
     zones: pd.DataFrame,
     od_by_pair: dict[tuple[str, str], int] | None = None,
@@ -750,15 +761,8 @@ def build_daily_od_matrix(
     if attractions.sum() > 0:
         attractions = attractions * (productions.sum() / attractions.sum())
 
-    dist = np.zeros((n, n), dtype=float)
-    for i in range(n):
-        for j in range(n):
-            if i == j:
-                dist[i, j] = 0.75  # intrazonal friction surrogate
-            else:
-                dist[i, j] = max(_haversine_miles(lons[i], lats[i], lons[j], lats[j]), 0.25)
-
     # Smooth distance decay to avoid zeroing moderate-length rural flows.
+    dist = _gravity_distances_miles(lons, lats)
     friction = 1.0 / np.power(1.0 + (dist / 6.0), 1.6)
     np.fill_diagonal(friction, friction.diagonal() * 1.8)
 

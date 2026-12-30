@@ -4562,6 +4562,19 @@ def consume_assignment_transit(prepared: dict, zone_geometry: dict, out_dir: str
         raise WorkerStateWriteUnconfirmed("Retained assignment transit requires reconciliation") from error
 
 
+def _assignment_distances_miles(
+    n_zones: int, lons: np.ndarray, lats: np.ndarray, areas: np.ndarray | None = None,
+) -> np.ndarray:
+    """Symmetric great-circle distances. Only mode choice uses intrazonal miles."""
+    distances = np.zeros((n_zones, n_zones))
+    for i in range(n_zones):
+        if areas is not None:
+            distances[i, i] = intrazonal_miles(areas[i])
+        for j in range(i + 1, n_zones):
+            distances[i, j] = distances[j, i] = haversine_miles(lons[i], lats[i], lons[j], lats[j])
+    return distances
+
+
 def stage_assignment(
     run_id: str,
     stage_id: str,
@@ -4598,7 +4611,8 @@ def stage_assignment(
     # The assignment graph carries internal + external cordon centroids; cordons
     # only ever appear in the assembled assignment matrix — internal logic (mode
     # choice, resident VMT, od_array) stays on the internal sub-block.
-    assignment_centroids = sorted(set(centroids_sorted) | set(cordon_map.values()))
+    cordon_nodes = set(cordon_map.values())
+    assignment_centroids = sorted(set(centroids_sorted) | cordon_nodes)
     n_assign = len(assignment_centroids)
     _pos = {node: k for k, node in enumerate(assignment_centroids)}
     ii = np.array([_pos[c] for c in centroids_sorted])        # internal positions in the full matrix
@@ -4822,13 +4836,7 @@ def stage_assignment(
                 lons = np.asarray(zone_geometry["lons"], dtype=float)
                 lats = np.asarray(zone_geometry["lats"], dtype=float)
                 areas = np.asarray(zone_geometry["areas_sq_mi"], dtype=float)
-                dist_miles = np.zeros((n_zones, n_zones))
-                for i in range(n_zones):
-                    for j in range(n_zones):
-                        dist_miles[i, j] = (
-                            intrazonal_miles(areas[i]) if i == j
-                            else haversine_miles(lons[i], lats[i], lons[j], lats[j])
-                        )
+                dist_miles = _assignment_distances_miles(n_zones, lons, lats, areas)
 
                 # Transit LOS from a published GTFS feed. A feed failure falls back to
                 # the auto/active split, but records transit_status so a 0 transit
@@ -5119,9 +5127,9 @@ def stage_assignment(
 
         from external_distribution import condition_external_demand
 
+        is_cordon = np.array([node in cordon_nodes for node in assignment_centroids])
         external_od, external_distribution_record = condition_external_demand(
-            external_od, time_skim_full,
-            np.array([node in set(cordon_map.values()) for node in assignment_centroids]),
+            external_od, time_skim_full, is_cordon,
         )
         if external_distribution_record is not None:
             external_distribution_record["ordered_centroid_nodes"] = [int(node) for node in assignment_centroids]
@@ -5286,11 +5294,7 @@ def stage_assignment(
             zc_cd = zattr_cd.loc[ordered_zone_ids, ["centroid_lon", "centroid_lat"]]
             lons_cd = zc_cd["centroid_lon"].to_numpy(dtype=float)
             lats_cd = zc_cd["centroid_lat"].to_numpy(dtype=float)
-            straight_mi = np.zeros((n_zones, n_zones))
-            for i in range(n_zones):
-                for j in range(n_zones):
-                    if i != j:
-                        straight_mi[i, j] = haversine_miles(lons_cd[i], lats_cd[i], lons_cd[j], lats_cd[j])
+            straight_mi = _assignment_distances_miles(n_zones, lons_cd, lats_cd)
             routed_m = resident_class.results.skims.matrix["distance_net"][np.ix_(ii, ii)]
             convergence_diag = convergence.routed_effective_circuity(
                 resident_od[np.ix_(ii, ii)], routed_m, straight_mi
@@ -5309,9 +5313,6 @@ def stage_assignment(
         # centroids, so cordon membership marks the boundary-injection zones.
         select_link_analysis = None
         if select_link_sets:
-            cordon_nodes = set(cordon_map.values())
-            is_cordon = np.array([c in cordon_nodes for c in assignment_centroids])
-
             def _sl_od(cls, name):
                 arr = np.asarray(cls.results.select_link_od.matrix[name])
                 return arr[:, :, 0] if arr.ndim == 3 else arr
