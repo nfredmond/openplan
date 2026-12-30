@@ -1,6 +1,7 @@
 import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import Link from "next/link";
 import { renderToString } from "react-dom/server";
 
 import { PageTabNav } from "@/components/ui/page-tab-nav";
@@ -79,7 +80,7 @@ describe("the tab strip links every tab by URL", () => {
     const panel = (key: string) => <>
       <PageTabNav tabs={tabs} activeKey={key} basePath="/reports/r" ariaLabel="Report sections"
         stripId="report-tabs" searchParams={{ from: "queue" }} />
-      <a href="/reports/r?from=queue&tab=history#drift" onClick={(event) => event.preventDefault()}>Show changes</a>
+      <Link href="/reports/r?from=queue&tab=history#drift" onClick={(event) => event.preventDefault()}>Show changes</Link>
       <div id="drift">Changes</div>
     </>;
     try {
