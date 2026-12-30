@@ -299,12 +299,19 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
         { status: 502 }
       );
     }
+    // A correction outside the selected claims, or one saved since the read,
+    // would make the apparent final payment in a chain stale. Read only IDs.
+    const corrected = new Set(payments.data?.map(row => row.corrects));
+    const lastPayments = payments.data?.filter(row => !corrected.has(row.id)).map(row => row.id) ?? [];
+    const later = await readMeasureBatches<{ id: string }>(lastPayments, (ids, from, to) =>
+      supabase.from("measure_retention_payments").select("id", { count: "exact" })
+        .in("corrects", ids).order("id").range(from, to));
     // The interactive page can show the annual net alone. A statement also
     // needs a complete history of payments against the year's retained amounts.
-    if (!claimResult.ok || claimResult.ledger.retentionPaid === null) {
+    if (!claimResult.ok || claimResult.ledger.retentionPaid === null || later.error || later.data?.length !== 0) {
       audit.error("claim_ledger_failed", {
         measureId: fund.id,
-        message: claimResult.ok ? "Retention payments could not be reconciled." : claimResult.message,
+        message: claimResult.ok ? later.error?.message ?? "Retention payments could not be reconciled." : claimResult.message,
       });
       return NextResponse.json(
         { error: "This year's claims could not be read, so no statement was produced." },

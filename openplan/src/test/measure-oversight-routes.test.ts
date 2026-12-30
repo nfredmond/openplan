@@ -165,7 +165,7 @@ function chain(table: string, rows: unknown): Record<string, unknown> {
           (row) => !(column in row) || values.includes(row[column])
         )
       : rows;
-    return chain(table, next);
+    return chain(column === "corrects" ? table + "#corrects" : table, next);
   };
   node.order = () => chain(table, rows);
   node.limit = () => chain(table, rows);
@@ -574,19 +574,37 @@ describe("the annual statement route", () => {
     expect((await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext())).ok).toBe(true);
   });
 
-  it.each(["other claim", "previous year", "cycle"])("refuses a statement with a broken retention correction (%s)", async kind => {
+  it.each(["failed", "incomplete"])("refuses a statement when the final correction check is %s", async (state) => {
+    amendYear();
+    scenario.claims = retainedYearClaims();
+    scenario.payments = [{ id: "first", claim_id: "paid", day: "2026-07-01", amount: "0.50", corrects: null, withdrawn: false }];
+    const lookup = "measure_retention_payments#corrects";
+    if (state === "failed") scenario.errors[lookup] = { message: "PRIVATE-CORRECTION-READ" };
+    else scenario.extraCount = lookup;
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(502);
+    expect(response.headers.has("Content-Disposition")).toBe(false);
+    expect(await response.text()).not.toMatch(/<html|PRIVATE-CORRECTION-READ/);
+  });
+
+  it.each(["other claim", "previous year", "following year", "cycle"])("refuses a statement with a broken retention correction (%s)", async kind => {
     amendYear();
     const claims = retainedYearClaims();
     scenario.claims = [claims[0], { ...claims[0], id: "other" }, claims.at(-1)!];
     const payment = { claim_id: "paid", day: "2026-07-01", amount: "0.50", withdrawn: false };
     scenario.payments = [
-      { ...payment, id: "first", claim_id: kind === "cycle" ? "paid" : kind === "previous year" ? "prior-year" : "other",
+      { ...payment, id: "first", claim_id: kind === "cycle" ? "paid" : kind === "other claim" ? "other" : "prior-year",
         corrects: kind === "cycle" ? "revision" : null },
       { ...payment, id: "revision", corrects: "first" },
     ];
-    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    const year = kind === "following year" ? "2025" : "2026";
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%20" + year), measureContext());
     expect(response.status).toBe(502);
     expect(response.headers.has("Content-Disposition")).toBe(false);
+    if (kind === "following year") {
+      expect(capturedFilters).toContainEqual({ table: "measure_retention_payments", column: "corrects", value: ["first"] });
+      expect(capturedSelects).toContainEqual({ table: "measure_retention_payments", columns: "id" });
+    }
     expect(await response.json()).toEqual({ error: "This year's claims could not be read, so no statement was produced." });
     expect(mockAudit.error).toHaveBeenCalledWith("claim_ledger_failed", expect.objectContaining({ measureId: MEASURE_ID }));
   });
