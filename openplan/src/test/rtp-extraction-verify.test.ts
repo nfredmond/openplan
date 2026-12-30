@@ -504,15 +504,18 @@ describe("a hallucinated figure produces zero rows", () => {
     expect(checked.accepted[0]?.proposedJson).toMatchObject({ targetYear: 2025, targetValue });
   });
 
-  it.each(["−15%", "-15 percent", "−15.0%"])("keeps a signed percentage %s after a fiscal label", (change) => {
+  it.each([
+    ["−15%", "15"], ["-15 percent", "15"], ["−15.0%", "15"], ["−15 percentage points", "15"],
+    ["−15 million vehicle miles", "15000000"], ["−15 thousand vehicle miles", "15000"], ["−15M vehicle miles", "15000000"],
+  ])("keeps a signed measurement %s after a fiscal label", (change, value) => {
     const quote = "VMT change target FY2025 " + change;
     const checked = verifyExtractionCandidates({
       targetKind: "performance_measure",
       passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
-      candidates: ["-15", "15"].map(targetValue =>
+      candidates: ["-" + value, value].map(targetValue =>
         candidate({ quote, fields: { label: "VMT change", targetYear: 2025, targetValue } })),
     });
-    expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual(["-15"]);
+    expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual(["-" + value]);
     expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
   });
 
