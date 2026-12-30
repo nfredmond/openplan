@@ -226,7 +226,10 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       data: { ...read.data, updated_at: "2026-12-29T21:00:00Z" }, error: null,
     });
     billingInvoicesUpdateSingleMock.mockResolvedValueOnce({ data: null, error: null });
-    expect((await patchInvoice(jsonRequest({ ...workspace, status: "submitted" }), invoiceParams)).status).toBe(409);
+    const response = await patchInvoice(jsonRequest({ ...workspace, status: "submitted", reviewedAt: read.data.updated_at }), invoiceParams);
+    expect(billingInvoicesUpdateMock).toHaveBeenCalledOnce();
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/request changed/i);
   });
 
   it("reports a PGRST116 update the same way, without retrying against the legacy select", async () => {
