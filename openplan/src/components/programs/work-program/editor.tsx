@@ -1,4 +1,5 @@
 "use client";
+import { expectedUserHeader } from "@/lib/http/expected-user";
 import { WorkProgramWorkflow } from "./workflow";
 import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import { WorkProgramComparison } from "./comparison";
@@ -29,7 +30,10 @@ type PendingSave = { expectedRevision: number; requestId: string; draft: WorkPro
 function emptyDraft(agency: string): WorkProgramDraft {
   return { schemaVersion: 1, documentKind: "owp", agency, responsibleAuthority: "", authorityBasis: "", periodStart: "", periodEnd: "", introduction: "", staffing: "", financialNotes: "", currency: "USD", priorBalance: null, priorBalanceBasis: "", elements: [] };
 }
-export function WorkProgramEditor({ programId, workspaceId, userId, agency, initial, documents, evidenceDocuments = documents, projects, canWrite, staff = [], contracts = [] }: Props) {
+export function WorkProgramEditor(props: Props) {
+  return <WorkProgramEditorForm key={`${props.workspaceId}:${props.programId}:${props.userId}:${props.canWrite}`} {...props}/>;
+}
+function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial, documents, evidenceDocuments = documents, projects, canWrite, staff = [], contracts = [] }: Props) {
   const savedTime = useSavedTime();
   const [preparation, setPreparation] = useState(initial);
   const [draft, setDraft] = useState(initial.latest?.content_json ?? emptyDraft(agency));
@@ -77,7 +81,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
   useLeaveWarning(dirty);
   const update = <K extends keyof WorkProgramDraft>(key: K, value: WorkProgramDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
   async function refreshSources() {
-    const response = await fetch(`/api/programs/${programId}/work-program`, { cache: "no-store" });
+    const response = await fetch(`/api/programs/${programId}/work-program`, { cache: "no-store", headers: expectedUserHeader(userId) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error ?? "Could not reload the saved sources");
     setPreparation(result);
@@ -97,7 +101,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
     if (!pending.current || JSON.stringify(pending.current.draft) !== JSON.stringify(parsed.data) || pending.current.expectedRevision !== baseRevision) pending.current = { expectedRevision: baseRevision, requestId: crypto.randomUUID(), draft: parsed.data };
     try {
       try { sessionStorage.setItem(storageKey, JSON.stringify({ draft, baseRevision, pending: pending.current })); } catch { /* The confirmed server revision is the durable record. */ }
-      const response = await fetch(`/api/programs/${programId}/work-program`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pending.current) });
+      const response = await fetch(`/api/programs/${programId}/work-program`, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(userId) }, body: JSON.stringify(pending.current) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "This was not saved. Try again.");
       const revision = result.revision as WorkProgramRevision;
@@ -110,7 +114,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
   async function loadLatest() {
     setBusy(true);
     try {
-      const response = await fetch(`/api/programs/${programId}/work-program`, { cache: "no-store" });
+      const response = await fetch(`/api/programs/${programId}/work-program`, { cache: "no-store", headers: expectedUserHeader(userId) });
       const result = await response.json() as WorkProgramPreparation & { error?: string };
       if (!response.ok) throw new Error(result.error ?? "The saved version could not be loaded.");
       setReload((version) => version + 1);
@@ -129,7 +133,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
   return <div className="min-w-0 space-y-6">
     <div className="rounded-lg border p-4 text-sm">{canWrite ? <p>Saving here does not adopt a program, approve spending, assign work or record costs.</p> : <ReadOnlyAccessNote />}<p className="mt-2">{preparation.latest ? `You are ${canWrite ? "editing" : "reading"} version ${baseRevision}. The latest saved version is ${preparation.latest.revision}.` : "Nothing saved yet."}{dirty ? " You have unsaved changes." : ""}{recovered ? " Unsaved changes from this tab were brought back." : ""}</p></div>
     <WorkProgramWorkflow programId={programId} workspaceId={workspaceId} userId={userId} preparation={preparation} dirty={dirty} behind={baseRevision !== (preparation.latest?.revision ?? 0)} canWrite={canWrite} saving={busy} documents={evidenceDocuments} onAmendment={loadLatest} />
-    <WorkProgramSources programId={programId} workspaceId={workspaceId} sources={selectedSources} documents={documents} canWrite={canWrite && !busy} onAttached={refreshSources} onSelectVersion={(sourceId, versionId) => {
+    <WorkProgramSources userId={userId} programId={programId} workspaceId={workspaceId} sources={selectedSources} documents={documents} canWrite={canWrite && !busy} onAttached={refreshSources} onSelectVersion={(sourceId, versionId) => {
       const converted = upgradeWorkProgramDraft(draft);
       const p = converted.preparation!;
       setDraft({ ...converted, preparation: { ...p, extractionSelections: [...p.extractionSelections.filter((row) => row.sourceId !== sourceId), { sourceId, versionId }] } });

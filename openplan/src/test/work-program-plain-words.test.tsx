@@ -73,7 +73,7 @@ describe("the work program says stored values in plain words", () => {
   });
 
   it("words source roles and folds the original's checksum away", () => {
-    const { container } = render(<WorkProgramSources programId="program" workspaceId="workspace" documents={[]} canWrite onAttached={vi.fn()} onPropose={vi.fn()} onSelectVersion={vi.fn()}
+    const { container } = render(<WorkProgramSources userId="user" programId="program" workspaceId="workspace" documents={[]} canWrite onAttached={vi.fn()} onPropose={vi.fn()} onSelectVersion={vi.fn()}
       sources={[{ id: "source", title: "Last year's program", source_role: "predecessor", page_count: 4, document_id: "document", document_checksum: hash, versions: [], extraction_json: { elements: [], warnings: [] } } as unknown as WorkProgramSource]} />);
     expect(screen.getByText(/Last year's program · Predecessor · 4 PDF pages/)).toBeInTheDocument();
     container.querySelectorAll("details").forEach(node => { if (!node.textContent?.startsWith("Technical details")) node.setAttribute("open", ""); });

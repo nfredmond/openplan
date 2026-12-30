@@ -5,6 +5,7 @@ import { WorkProgramEditor } from "@/components/programs/work-program/editor";
 import { WorkProgramWorkflow } from "@/components/programs/work-program/workflow";
 import { workProgramDraftSchema } from "@/lib/programs/work-program/schema";
 import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
+import { SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { emptyWorkflow } from "@/lib/programs/work-program/workflow";
 
 vi.mock("@/components/programs/work-program/exports", () => ({ WorkProgramExports: () => null }));
@@ -32,6 +33,34 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("the work program editor", () => {
+  it.each(["proposal", "review"])("keeps the %s request with its author across account changes", async kind => {
+    const review = kind === "review", key = review ? "owp-review:planner:program" : KEY;
+    const requests: RequestInit[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") return Response.json({ state: emptyWorkflow, events: [], assignments: [], members: [] });
+      requests.push(init);
+      return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+    }));
+    const form = (editor: string) => <WorkProgramEditor programId="program" workspaceId="workspace" userId={editor} agency="Agency" initial={preparation(v3)} documents={[]} projects={[]} canWrite/>;
+    const view = render(form("planner"));
+    await screen.findByText(/Review status: Draft/);
+    const field = () => review ? screen.getByLabelText("Review note or requested changes") : narrative();
+    fireEvent.change(field(), { target: { value: "Original work" } });
+    const save = review ? "Save selected action" : "Save work program";
+    fireEvent.click(screen.getByRole("button", { name: save }));
+    await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+    const stored = JSON.parse(sessionStorage.getItem(key)!);
+    expect(review ? stored : stored.pending).toEqual(JSON.parse(String(requests[0].body)));
+    view.rerender(form("other"));
+    expect(field()).not.toHaveValue("Original work");
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    view.rerender(form("planner"));
+    await screen.findByText(/Review status: Draft/);
+    fireEvent.click(screen.getByRole("button", { name: review ? "Retry" : save }));
+    await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+    expect(requests.map(r => new Headers(r.headers).get("x-openplan-expected-user"))).toEqual(["planner", "planner"]);
+    expect(JSON.parse(String(requests[1].body))).toEqual(JSON.parse(String(requests[0].body)));
+  });
   it("opens on a colleague's newer version when nothing here was unsaved", async () => {
     expect(workProgramDraftSchema.safeParse(v3.content_json).success).toBe(true);
     const first = open(preparation(v3));

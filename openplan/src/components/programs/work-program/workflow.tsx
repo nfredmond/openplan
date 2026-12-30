@@ -1,4 +1,5 @@
 "use client";
+import { expectedUserHeader, SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { z } from "zod";
 import { describeReadFailure } from "@/lib/http/request-failure";
 import { useEffect, useRef, useState } from "react";
@@ -16,7 +17,10 @@ import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 
 const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({note:z.string().max(12000)});
 type Props = { programId: string; workspaceId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; /** The editor beside this form shows an older version than the latest. */ behind?: boolean; canWrite: boolean; saving?: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
-export function WorkProgramWorkflow({ programId, workspaceId, userId, preparation, dirty, behind = false, canWrite, saving = false, documents, onAmendment }: Props) {
+export function WorkProgramWorkflow(props: Props) {
+  return <WorkProgramWorkflowForm key={`${props.workspaceId}:${props.programId}:${props.userId}:${props.canWrite}`} {...props}/>;
+}
+function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, dirty, behind = false, canWrite, saving = false, documents, onAmendment }: Props) {
   const savedTime = useSavedTime(), refusal = useEntryRefusal();
   const [data, setData] = useState<WorkflowData | null>(null), [message, setMessage] = useState("");
   const [selected, setSelected] = useState(""), [kind, setKind] = useState<WorkflowCommand["kind"]>("submit");
@@ -55,12 +59,12 @@ export function WorkProgramWorkflow({ programId, workspaceId, userId, preparatio
   }, [recoveryReady,canWrite,recoveryKey,revision,kind,note,authority,scope,evidenceDate,dueOn,reviewers,evidence,visibility,target]);
   useEffect(() => {
     let active = true;
-    void fetch(`/api/programs/${programId}/work-program/workflow${revision?.id ? `?revisionId=${revision.id}` : ""}`, { cache: "no-store" }).then(async response => {
+    void fetch(`/api/programs/${programId}/work-program/workflow${revision?.id ? `?revisionId=${revision.id}` : ""}`, { cache: "no-store", headers: expectedUserHeader(userId) }).then(async response => {
       const result = await response.json(); if (!response.ok) throw new Error(result.error);
       if (active) setData(result);
     }).catch(error => { if (active) { setData(null); setMessage(describeReadFailure(error, "read the review history")); } });
     return () => { active = false; };
-  }, [programId, preparation.latest?.id, revision?.id, generation]);
+  }, [programId, userId, preparation.latest?.id, revision?.id, generation]);
   async function record(retry = false) {
     if (!data || !revision || !preparation.latest) return;
     if (pending.current && !retry) { setMessage("An earlier save may have gone through. Retry it first."); return; }
@@ -70,9 +74,10 @@ export function WorkProgramWorkflow({ programId, workspaceId, userId, preparatio
     try { sessionStorage.setItem(recoveryKey, JSON.stringify(command)); } catch { setMessage("This browser has no room to keep a copy of this save. Keep this page open until it is saved."); }
     setBusy(true);
     try {
-      const response = await fetch(`/api/programs/${programId}/work-program/workflow`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
+      const response = await fetch(`/api/programs/${programId}/work-program/workflow`, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(userId) }, body: JSON.stringify(command) });
       const result = await response.json();
       if (!response.ok) {
+        if (result.code === SIGNED_IN_AS_ANOTHER.code) { setMessage(SIGNED_IN_AS_ANOTHER.error); return; }
         if (!mayHaveSaved(response.status, retry)) { pending.current = null; sessionStorage.removeItem(recoveryKey); }
         if (refusal.refuse(result)) return;
         throw new Error(result.error ?? "This was not saved. Try again.");

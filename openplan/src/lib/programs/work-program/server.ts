@@ -2,6 +2,7 @@ import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { SIGNED_IN_AS_ANOTHER, signedInAsAnother } from "@/lib/http/expected-user";
 import { loadProgramAccess } from "@/lib/programs/api";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import type { WorkProgramPreparation, WorkProgramRevision, WorkProgramSource } from "./types";
@@ -12,6 +13,7 @@ export async function authorizeWorkProgram(request: NextRequest, programId: stri
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  if (signedInAsAnother(request.headers, user.id)) return { response: NextResponse.json(SIGNED_IN_AS_ANOTHER, { status: 403 }) };
   const access = await loadProgramAccess(supabase, programId, user.id, write ? "programs.write" : "programs.read");
   if (access.error) return { response: NextResponse.json({ error: "Could not verify program access" }, { status: 503 }) };
   if (!access.program || !access.membership) return { response: NextResponse.json({ error: "Program not found" }, { status: 404 }) };

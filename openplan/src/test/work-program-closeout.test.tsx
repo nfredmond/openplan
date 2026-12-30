@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { packetFixture } from "./helpers/owp-reimbursement-fixture";
 import { carryoverAllocations, closeoutRefundBalance, closeoutClaimBalance, closeoutCommandSchema, initialCloseoutAssessment, type CloseoutData, type CloseoutSource } from "@/lib/programs/work-program/closeout";
 import { refusedForm } from "@/lib/programs/work-program/refusals";
+import { SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { CloseoutPanel } from "@/components/programs/work-program/closeout-panel";
 
 function example(): CloseoutData {
@@ -143,6 +144,57 @@ describe("saved closeout evidence and recovery", () => {
     command.assessment.claims[0].refundDue = "0.001";
     expect(closeoutCommandSchema.safeParse(command).success).toBe(false);
     expect(closeoutCommandSchema.safeParse({ ...command, kind: "approve", assessment: undefined, note: "", actorId: randomUUID() }).success).toBe(false);
+  });
+  it("retains the original closeout after an account switch and a failed read", async () => {
+    const data = example(), userId = randomUUID(), programId = randomUUID();
+    const key = `owp-closeout-pending:${userId}:${programId}`, requests: RequestInit[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      requests.push(init);
+      if (init.method === "POST") return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+      return requests.length === 1 ? Response.json(data) : Response.json({ error: "Read failed" }, { status: 503 });
+    }));
+    const form = (editor: string) => <CloseoutPanel programId={programId} userId={editor} reports={[data.source.report]}/>;
+    const view = render(form(userId));
+    await waitFor(() => expect(screen.getByLabelText("Reconciliation source report")).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: data.source.report.id } });
+    fireEvent.click(await screen.findByRole("button", { name: "Save reconciliation draft" }));
+    await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    expect(localStorage.getItem(key)).toBe(requests[1].body);
+    view.rerender(form("other"));
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    view.rerender(form(userId));
+    await screen.findByText("Read failed");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+    expect(requests.map(r => new Headers(r.headers).get("x-openplan-expected-user"))).toEqual(Array(4).fill(userId));
+    expect(JSON.parse(String(requests[3].body))).toEqual(JSON.parse(String(requests[1].body)));
+    expect(localStorage.getItem(key)).toBe(requests[1].body);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+  });
+  it("keeps typed reconciliation and evidence when another save is confirmed", async () => {
+    const data = example(), userId = randomUUID(), programId = randomUUID(), reportId = data.source.report.id;
+    const other = { kind: "save", requestId: randomUUID(), reportId, expectedVersion: 0, sourceHash: data.sourceHash, assessment: initialCloseoutAssessment(data.source) };
+    const posts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") return Response.json(data);
+      posts.push(JSON.parse(String(init.body)));
+      return Response.json({ version: 1 });
+    }));
+    render(<CloseoutPanel programId={programId} userId={userId} reports={[data.source.report]}/>);
+    await waitFor(() => expect(screen.getByLabelText("Reconciliation source report")).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: reportId } });
+    const field = "Register completeness and reconciliation evidence", note = "Reconciliation approval or reopening evidence";
+    fireEvent.change(await screen.findByLabelText(field), { target: { value: "Local Y" } });
+    fireEvent.change(screen.getByLabelText(note), { target: { value: "Local note" } });
+    localStorage.setItem(`owp-closeout-pending:${userId}:${programId}`, JSON.stringify(other));
+    fireEvent.click(screen.getByRole("button", { name: "Save reconciliation draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.getByLabelText(field)).toBeEnabled());
+    expect(posts).toEqual([other]);
+    expect(screen.getByLabelText(field)).toHaveValue("Local Y");
+    expect(screen.getByLabelText(note)).toHaveValue("Local note");
+    expect(screen.getByText(/earlier.*saved.*still unsaved/i)).toBeInTheDocument();
   });
   it("retains an uncertain save across remount and retries exactly once without allowing a second command", async () => {
     const data = example(), programId = randomUUID(), userId = randomUUID(), bodies: string[] = [];

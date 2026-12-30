@@ -2,9 +2,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { describeReadFailure } from "@/lib/http/request-failure";
 import { Button } from "@/components/ui/button";
-import { useEntryRefusal } from "@/components/ui/entry-refusal";
-import { RetrySave, useFocusNotice } from "@/components/ui/retry-save";
-import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
+import { RetrySave } from "@/components/ui/retry-save";
+import { expectedUserHeader } from "@/lib/http/expected-user";
+import { EARLIER_SAVED, useWorkProgramSave } from "./use-work-program-save";
 import { downloadText } from "@/lib/export/download";
 import { carryoverAllocations, closeoutRefundBalance, closeoutClaimBalance, closeoutCommandSchema, initialCloseoutAssessment, type CloseoutAssessment, type CloseoutCommand, type CloseoutData } from "@/lib/programs/work-program/closeout";
 import type { PeriodReport } from "@/lib/programs/work-program/reporting";
@@ -13,37 +13,42 @@ import { formatMoney } from "@/lib/money/format";
 import { entryName, TechnicalDetails, useSavedTime, workProgramWord } from "./display";
 
 const buttonClass = "h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground";
-export function CloseoutPanel({ programId, userId, reports }: { programId: string; userId: string; reports: PeriodReport[] }) {
-  const savedTime = useSavedTime(), notice = useFocusNotice(), refusal = useEntryRefusal();
+type Props = { programId: string; userId: string; reports: PeriodReport[] };
+export function CloseoutPanel(props: Props) {
+  return <CloseoutPanelEditor key={`${props.userId}:${props.programId}`} {...props}/>;
+}
+function CloseoutPanelEditor({ programId, userId, reports }: Props) {
+  const savedTime = useSavedTime();
   const [reportId, setReportId] = useState(""), [data, setData] = useState<CloseoutData | null>(null);
   const [assessment, setAssessment] = useState<CloseoutAssessment | null>(null), [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [pending, setPending] = useState<CloseoutCommand | null>(null);
+  const [busy, setBusy] = useState(false);
   const url = `/api/programs/${programId}/work-program/closeout`, recoveryKey = `owp-closeout-pending:${userId}:${programId}`;
+  const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave<CloseoutCommand>(url, recoveryKey, userId);
   const load = useCallback(async (selected: string) => {
     setData(null);
     if (!selected) { setAssessment(null); return; }
-    const response = await fetch(`${url}?reportId=${selected}`, { cache: "no-store" });
+    const response = await fetch(`${url}?reportId=${selected}`, { cache: "no-store", headers: expectedUserHeader(userId) });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error);
     const loaded = body as CloseoutData, latest = loaded.records.at(-1);
     setData(loaded);
     setAssessment(latest?.report_id === selected ? latest.content.assessment : initialCloseoutAssessment(loaded.source));
-  }, [url]);
+  }, [url, userId]);
   useEffect(() => {
     try {
       const raw = localStorage.getItem(recoveryKey);
-      if (raw) { const saved = closeoutCommandSchema.parse(JSON.parse(raw)); setPending(saved); setReportId(saved.reportId); }
+      if (raw) { const saved = closeoutCommandSchema.parse(JSON.parse(raw)); restore(saved); setReportId(saved.reportId); }
     } catch { setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again."); }
-  }, [recoveryKey]);
-  useEffect(() => { let active = true; setBusy(true); void load(reportId).catch(error => { if (active) setMessage(describeReadFailure(error, "read the closeout")); }).finally(() => { if (active) setBusy(false); }); return () => { active = false; }; }, [load, reportId]);
+  }, [recoveryKey, restore, setMessage]);
+  useEffect(() => { let active = true; setBusy(true); void load(reportId).catch(error => { if (active) setMessage(describeReadFailure(error, "read the closeout")); }).finally(() => { if (active) setBusy(false); }); return () => { active = false; }; }, [load, reportId, setMessage]);
   async function send(command: CloseoutCommand) {
-    setBusy(true); setMessage(""); refusal.clear();
+    setBusy(true);
     try {
-      const result = await sendRecoverableSave(url, recoveryKey, command, pending);
-      setPending(result.outcome === "unknown" ? command : result.outcome === "held" ? result.command : null);
-      if (result.outcome !== "saved") {
-        const why = result.outcome === "refused" ? result.body : result.outcome === "held" ? { error: HELD_SAVE } : result.message ? { error: result.message } : null;
-        if (!why || pending || !refusal.refuse(why)) { setMessage(why ? why.error ?? "This was not saved. Try again." : ""); notice.focus(); }
+      const result = await submit(command);
+      if (!result) return;
+      if (held) {
+        setMessage(EARLIER_SAVED + " Keep a copy of your changes before reloading reconciliation.");
+        notice.focus();
         return;
       }
       setNote("");
@@ -65,7 +70,7 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
     <fieldset disabled={busy || !!pending} className="min-w-0"><SelectField label="Reconciliation source report" value={reportId} onChange={setReportId}><option value="">Select an issued management report</option>{reports.map(report => <option key={report.id} value={report.id}>{report.snapshot.period.name} · version {report.version}</option>)}</SelectField></fieldset>
     <Button className={buttonClass} variant="outline" disabled={busy || !reportId} onClick={() => { setBusy(true); setMessage(""); void load(reportId).catch(error => setMessage(describeReadFailure(error, "read the closeout"))).finally(() => setBusy(false)); }}>Reload reconciliation</Button>
     <div ref={notice.ref} tabIndex={-1} className="space-y-3">{message && <p role="status" className="break-words rounded-lg border p-3">{message}</p>}
-    {pending && <RetrySave busy={busy} onRetry={() => void send(pending)}/>}</div>
+    {pending && <RetrySave what={guidance} busy={busy} onRetry={() => void send(pending)}/>}</div>
     {data && assessment && <>
       <p>Version {data.source.report.snapshot.baseline.revision}. Report through {data.source.report.snapshot.period.ends_on}. {latest ? `Latest reconciliation: version ${latest.version}, ${workProgramWord(latest.state)}.` : "No reconciliation saved yet."}</p>
       {data.source.report.snapshot.period.ends_on !== data.source.report.snapshot.baseline.content_json.periodEnd && <p role="status">The report ends before the cycle does, so this is not final.</p>}

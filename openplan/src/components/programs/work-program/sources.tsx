@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { expectedUserHeader } from "@/lib/http/expected-user";
 import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import { Button } from "@/components/ui/button";
 import type { WorkProgramSource } from "@/lib/programs/work-program/types";
@@ -9,13 +10,13 @@ import { TechnicalDetails, useSavedTime, workProgramWord } from "./display";
 import { uploadKnowledgeBaseFile } from "@/lib/knowledge-base/upload-client";
 
 type Props = {
-  programId: string; workspaceId: string; sources: WorkProgramSource[];
+  programId: string; userId: string; workspaceId: string; sources: WorkProgramSource[];
   documents: { id: string; title: string }[]; canWrite: boolean;
   onAttached: () => Promise<void>;
   onSelectVersion: (sourceId: string, versionId: string | null) => void;
   onPropose: (source: WorkProgramSource, elements: WorkProgramSourceElement[]) => void;
 };
-export function WorkProgramSources({ programId, workspaceId, sources, documents, canWrite, onAttached, onPropose, onSelectVersion }: Props) {
+export function WorkProgramSources({ programId, userId, workspaceId, sources, documents, canWrite, onAttached, onPropose, onSelectVersion }: Props) {
   const savedTime = useSavedTime();
   const [documentId, setDocumentId] = useState("");
   const [role, setRole] = useState("predecessor");
@@ -70,7 +71,7 @@ export function WorkProgramSources({ programId, workspaceId, sources, documents,
       const payload = { documentId: selected, role, sourceUrl: url.trim() || null, extraction, ...(extractionId ? { documentExtractionId: extractionId } : {}), ...(pageCount ? { pageCount: Number(pageCount) } : {}) };
       const key = JSON.stringify(payload);
       if (!request.current || request.current.key !== key) request.current = { key, id: crypto.randomUUID() };
-      const response = await fetch(`/api/programs/${programId}/work-program/sources`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, requestId: request.current.id }) });
+      const response = await fetch(`/api/programs/${programId}/work-program/sources`, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(userId) }, body: JSON.stringify({ ...payload, requestId: request.current.id }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "This was not saved. Try again.");
       if (result.job) { setJob(result.job); setMessage(result.notice); return; }
