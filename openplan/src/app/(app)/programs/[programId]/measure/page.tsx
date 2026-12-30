@@ -612,7 +612,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
                   <ClaimDecisionControls
                     key={line.claimId}
                     retention={line.isPaid && line.retentionWithheld > 0
-                      ? { payments: line.payments, references, userId: user.id } : undefined}
+                      ? { payments: line.payments, references, userId: user.id, workspaceId: program.workspace_id, canPay: canDecide } : undefined}
                     measureId={fund.id}
                     currencyCode={currencyCode}
                     canDecide={canDecide && !claimDocumentsResult.error && !attachableDocumentsResult.error}
