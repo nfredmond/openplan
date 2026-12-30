@@ -830,7 +830,7 @@ export default async function PublicMeasureOversightPage({
             <p className="mt-2 text-sm text-muted-foreground">{noClaimsSentence(fiscalYearLabel)}</p>
           ) : (
             <div className="mt-3">
-              <p className="text-sm text-muted-foreground">{MEASURE_OVERSIGHT_COPY.recipientPaymentNote}</p>
+              <p className="text-sm text-muted-foreground">{fiscalYearLabel ? MEASURE_OVERSIGHT_COPY.recipientPaymentNote : MEASURE_OVERSIGHT_COPY.allYearsPaymentNote}</p>
               <OversightTable
                 label={MEASURE_OVERSIGHT_COPY.recipientsHeading}
                 columns={[

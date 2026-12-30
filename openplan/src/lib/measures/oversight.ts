@@ -56,26 +56,9 @@ import { joinList } from "@/lib/text/words";
  * WHAT THIS MODULE COMPUTES, AND WHAT IT REFUSES TO
  * ============================================================================
  *
- * Almost nothing. The receipt ledger (`receipts.ts`), the claim ledger and the
- * maintenance-of-effort summary (`claims.ts`) already derived every money
- * figure, and this module composes their output into sentences. TWO pieces of
- * arithmetic live here, both isolated, exported and pinned by hand-derived
- * fixtures:
- *
- *   `summarizeMeasureRecipientOutcomes` rolls the ledger's per-claim lines up to
- *   one row per recipient — the public page's central question ("who asked for
- *   it and what did they get?") has no answer in the ledger's own shape. It sums
- *   the LINES rather than the buckets, because a bucket is per (recipient,
- *   category, year) and summing buckets would be correct only by accident.
- *
- *   `buildMeasureDivisionSummary` closes the arithmetic a committee member does
- *   in their head: received, less what the ordinance took out first, against
- *   what reached the purposes voters approved. See its own header for why it is
- *   scoped to the periods that have actually been divided up.
- *
- * `roundCurrencyAmount` is imported from the invoice register so a recipient's
- * total on this page agrees to the cent with the same money elsewhere in the
- * product.
+ * Use the receipt and claim ledgers for fund totals. Roll up each recipient's
+ * claim lines in cents. Only totals across all years include later payments.
+ * Reconcile the ordinance against the periods actually divided among purposes.
  *
  * It computes NO percentage of a total, no per-capita figure, and no share of
  * the tax "your city gets". Every one of those is a derived claim a resident
@@ -184,6 +167,8 @@ export const MEASURE_OVERSIGHT_COPY = {
 
   recipientPaymentNote:
     "Claim payments exclude later retention payments. The records do not establish when payment is due.",
+  allYearsPaymentNote:
+    "Totals for all years include later retention payments. The records do not establish when payment is due.",
 
   notDeterminedLabel: "Not enough recorded to say",
 } as const;
@@ -403,7 +388,8 @@ export function claimCoverageSentence(
   if (what === "paid" && ledger.retentionWithheld) {
     parts.push(
       `${formatOversightMoney(ledger.retentionWithheld, currencyCode)} is recorded as held back on paid ` +
-        "claims and is not part of this figure. " + retentionNote(ledger.retentionPaid, ledger.retentionHeld, currencyCode)
+        (fiscalYearLabel ? "claims and is not part of this figure. " : "claims. This figure includes later retention payments. ") +
+        retentionNote(ledger.retentionPaid, ledger.retentionHeld, currencyCode)
     );
   }
   if (ledger.allocationsWithUnknownPeriodCount > 0) {
@@ -430,34 +416,42 @@ function retentionNote(paid: ExactMoneyAmount | null, held: ExactMoneyAmount | n
     ` ${formatOversightMoney(held, currency)} still held according to these records.`;
 }
 
-function paymentNotes(lines: MeasureClaimLedger["lines"], currency: string, original: ExactMoneyAmount) {
+/** Later releases count once in the fund total. Annual statements keep their original net. */
+function recipientPayments(outcome: MeasureRecipientOutcome, currency: string, allYears: boolean) {
+  const lines = outcome.retained;
+  const original = formatOversightMoney(outcome.paidNet, currency);
+  if (!lines.length) return { paidText: original, paidNotes: [] };
   const balance = retentionBalance(lines);
-  const withheld = formatOversightMoney(balance?.withheld ?? original, currency);
+  const withheld = formatOversightMoney(balance?.withheld ?? sumMoney(lines.map(line => line.retentionWithheld)), currency);
   const note = `${withheld} recorded as held back on ${lines.length} paid ${plural(lines.length, "claim", "claims")}.`;
-  if (!balance) return [note, "Retention payments could not be loaded."];
+  if (!balance) return {
+    paidText: allYears ? "Total unavailable" : original,
+    paidNotes: [note, "Retention payments could not be loaded."],
+  };
   const current = lines.flatMap(line => line.payments?.filter(p => p.current) ?? []);
-  return [
-    note, retentionNote(balance.paid, balance.held, currency),
-    ...current.sort((a, b) => a.day.localeCompare(b.day)).map(p =>
-      `${formatOversightDate(p.day)} · ${p.year} · ${formatOversightMoney(p.amount, currency)}`),
-  ];
+  return {
+    paidText: allYears ? formatOversightMoney(sumMoney([outcome.paidNet, balance.paid]), currency) : original,
+    paidNotes: [
+      note, retentionNote(balance.paid, balance.held, currency),
+      ...current.sort((a, b) => a.day.localeCompare(b.day)).map(p =>
+        `${formatOversightDate(p.day)} · ${p.year} · ${formatOversightMoney(p.amount, currency)}`),
+    ],
+  };
 }
 
-export type MeasureRecipientOutcome = {
+type MeasureRecipientOutcome = {
   recipientId: string;
   /** Σ gross over claims that were filed and not taken back. */
-  askedForGross: number;
+  askedForGross: ExactMoneyAmount;
   askedForCount: number;
   /** Σ net over claims recorded as paid. */
-  paidNet: number;
+  paidNet: ExactMoneyAmount;
   paidCount: number;
-  /** Original retention on paid claims. */
-  paidRetention: ExactMoneyAmount;
-  paidRetentionCount: number;
-  approvedUnpaidNet: number;
+  retained: MeasureClaimLedger["lines"];
+  approvedUnpaidNet: ExactMoneyAmount;
   approvedUnpaidCount: number;
-  awaitingDecisionNet: number;
-  unpaidRetention: number;
+  awaitingDecisionNet: ExactMoneyAmount;
+  unpaidRetention: ExactMoneyAmount;
   /** Filed and still waiting on the agency. */
   awaitingDecisionCount: number;
   /** Drafts, denials and withdrawals — reported, folded into no total. */
@@ -467,25 +461,10 @@ export type MeasureRecipientOutcome = {
 };
 
 /**
- * One row per recipient, from the ledger's per-claim LINES.
- *
- * WHY LINES AND NOT BUCKETS. A bucket is per (recipient, category, fiscal
- * year), and a recipient's row is the sum over all of them — which is right
- * only while every claim lands in exactly one bucket. Lines are the atoms: one
- * per claim, each with its own `isClaimed` and `isPaid` already decided by the
- * ledger against the shared status partition. Summing the atoms cannot
- * double-count and cannot silently drop a claim whose bucket key was empty.
- *
- * WHY THE PREDICATES ARE IMPORTED. `isClaimed`/`isPaid` come off the line, and
- * "waiting on the agency" is asked of `isMeasureClaimAwaitingDecision`. A local
- * `status === "submitted" || status === "under_review"` here would be a second
- * definition of the review queue, and the reminder sweep, the workspace page
- * and this public page would eventually disagree about what is outstanding.
- *
- * Rounded at every addition with the invoice register's own rounding, so a
- * recipient's total here and the same money on the staff page agree to the cent.
+ * Count each claim line once, even if its category has no bucket. Keep the
+ * ledger's status rules and add money in cents across categories and years.
  */
-export function summarizeMeasureRecipientOutcomes(
+function summarizeMeasureRecipientOutcomes(
   ledger: MeasureClaimLedger
 ): MeasureRecipientOutcome[] {
   const byRecipient = new Map<string, MeasureRecipientOutcome>();
@@ -503,8 +482,7 @@ export function summarizeMeasureRecipientOutcomes(
         askedForCount: 0,
         paidNet: 0,
         paidCount: 0,
-        paidRetention: 0,
-        paidRetentionCount: 0,
+        retained: [],
         approvedUnpaidNet: 0,
         approvedUnpaidCount: 0,
         awaitingDecisionNet: 0,
@@ -519,25 +497,24 @@ export function summarizeMeasureRecipientOutcomes(
 
     if (line.isClaimed) {
       row.askedForCount += 1;
-      row.askedForGross = roundCurrencyAmount(row.askedForGross + line.grossAmount);
+      row.askedForGross = sumMoney([row.askedForGross, line.grossAmount]);
     } else {
       row.notCountedCount += 1;
     }
 
     if (line.isPaid) {
       row.paidCount += 1;
-      row.paidNet = roundCurrencyAmount(row.paidNet + line.netAmount);
-      row.paidRetention = sumMoney([row.paidRetention, line.retentionWithheld]);
-      if (line.retentionWithheld > 0) row.paidRetentionCount += 1;
+      row.paidNet = sumMoney([row.paidNet, line.netAmount]);
+      if (line.retentionWithheld > 0) row.retained.push(line);
     } else if (line.isClaimed) {
-      row.unpaidRetention = roundCurrencyAmount(row.unpaidRetention + line.retentionWithheld);
+      row.unpaidRetention = sumMoney([row.unpaidRetention, line.retentionWithheld]);
       if (isMeasureClaimAwaitingDecision(line.status)) {
         row.awaitingDecisionCount += 1;
-        row.awaitingDecisionNet = roundCurrencyAmount(row.awaitingDecisionNet + line.netAmount);
+        row.awaitingDecisionNet = sumMoney([row.awaitingDecisionNet, line.netAmount]);
       } else {
         // The shared claimed partition leaves only approved claims after paid and pending decisions.
         row.approvedUnpaidCount += 1;
-        row.approvedUnpaidNet = roundCurrencyAmount(row.approvedUnpaidNet + line.netAmount);
+        row.approvedUnpaidNet = sumMoney([row.approvedUnpaidNet, line.netAmount]);
       }
     }
 
@@ -1506,13 +1483,6 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
     recipients = { ok: false, sentence: claimsUnavailable };
   } else {
     const ledger = input.claimResult.ledger;
-    const retained = new Map<string, MeasureClaimLedger["lines"]>();
-    for (const line of ledger.lines) {
-      if (!line.recipientId || !line.isPaid || !line.retentionWithheld) continue;
-      const claims = retained.get(line.recipientId) ?? [];
-      claims.push(line);
-      retained.set(line.recipientId, claims);
-    }
     ledgerHasStaffEntered = ledger.hasManualAllocation;
 
     askedFor = {
@@ -1524,10 +1494,15 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
         isFloor: false,
       }),
     };
-    paidOut = {
+    const allYears = !input.fiscalYearLabel;
+    const paid = allYears ? ledger.paidOutTotal : ledger.paidNetTotal;
+    paidOut = paid === null ? {
+      ok: false,
+      sentence: "Retention payments could not be loaded. The total paid across all years is unavailable.",
+    } : {
       ok: true,
       value: oversightFigure({
-        amount: ledger.paidNetTotal,
+        amount: paid,
         currencyCode,
         coverageSentence: claimCoverageSentence(ledger, "paid", currencyCode, input.fiscalYearLabel),
         isFloor: false,
@@ -1551,10 +1526,7 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
           name: known?.name ?? "An area the agency has not named on this page",
           kindLabel: known?.kindLabel ?? "",
           askedForText: formatOversightMoney(outcome.askedForGross, currencyCode),
-          paidText: formatOversightMoney(outcome.paidNet, currencyCode),
-          paidNotes: outcome.paidRetentionCount > 0
-            ? paymentNotes(retained.get(outcome.recipientId) ?? [], currencyCode, outcome.paidRetention)
-            : [],
+          ...recipientPayments(outcome, currencyCode, allYears),
           waitingNotes: [
             ...(outcome.approvedUnpaidCount > 0
               ? [`${outcome.approvedUnpaidCount} approved but not yet paid, ` +
@@ -1564,7 +1536,7 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
               ? [`${outcome.awaitingDecisionCount} waiting on a decision, ` +
                   `${formatOversightMoney(outcome.awaitingDecisionNet, currencyCode)} after proposed retention.`]
               : []),
-            ...(outcome.unpaidRetention > 0
+            ...(outcome.unpaidRetention
               ? [`${formatOversightMoney(outcome.unpaidRetention, currencyCode)} in proposed retention on unpaid claims. ` +
                   "The unpaid amounts above exclude this sum."]
               : []),
@@ -1624,10 +1596,7 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
         if (total.allocatedAmount === null) return accumulated;
         return roundCurrencyAmount((accumulated ?? 0) + total.allocatedAmount);
       }, null);
-      const claimed = totals.reduce(
-        (accumulated, total) => roundCurrencyAmount(accumulated + total.claimedGross),
-        0
-      );
+      const claimed = sumMoney(totals.map(total => total.claimedGross));
       // A FAILED ALLOCATIONS READ IS NOT AN EMPTY SET-ASIDE. With the read
       // failed the ledger was handed no allocation rows at all, so `setAside`
       // is null for every category and the page would print "Nothing set aside

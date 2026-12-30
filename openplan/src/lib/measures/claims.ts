@@ -5,7 +5,7 @@ import {
   roundCurrencyAmount,
 } from "@/lib/invoicing/invoice-records";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
-import { sumMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { compareMoney, moneyCents, moneyFromCents, subtractMoney, sumMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { paymentHistories, retentionBalance, type PaymentHistory, type RetentionPayment } from "./retention";
 import type { StatusTone } from "@/lib/ui/status";
 import { isNarrativeRule, type MeasureAllocationRule } from "@/lib/measures/allocation";
@@ -537,14 +537,14 @@ export type MeasureClaimBucket = {
   fiscalYearLabel: string;
   /** Σ recorded per-recipient allocations for this bucket. NULL means none is recorded. */
   allocatedAmount: number | null;
-  claimedGross: number;
+  claimedGross: ExactMoneyAmount;
   claimedCount: number;
-  paidNet: number;
+  paidNet: ExactMoneyAmount;
   paidCount: number;
-  outstandingNet: number;
+  outstandingNet: ExactMoneyAmount;
   outstandingCount: number;
   /** `allocated − claimedGross`, UNCLAMPED. Null whenever `allocatedAmount` is null. */
-  remainingAllocated: number | null;
+  remainingAllocated: ExactMoneyAmount | null;
   /** True only when a ceiling is recorded AND the claims exceed it. */
   isOverClaimed: boolean;
 };
@@ -559,17 +559,17 @@ export type MeasureClaimCategoryTotal = {
   allocatedAmount: number | null;
   /** True when at least one allocation in this category was entered by hand. */
   hasManualAllocation: boolean;
-  claimedGross: number;
+  claimedGross: ExactMoneyAmount;
   claimedCount: number;
-  remainingAllocated: number | null;
+  remainingAllocated: ExactMoneyAmount | null;
   isOverClaimed: boolean;
 };
 
 export type MeasureClaimLedger = {
   /** Σ gross over CLAIMED. What sub-recipients have asked the fund for. */
-  claimedGrossTotal: number;
+  claimedGrossTotal: ExactMoneyAmount;
   claimedCount: number;
-  claimedNetTotal: number;
+  claimedNetTotal: ExactMoneyAmount;
 
   /** Original net for the paid claims in this statement, before later releases. */
   paidNetTotal: ExactMoneyAmount;
@@ -587,7 +587,7 @@ export type MeasureClaimLedger = {
    */
   paidWithNoDateCount: number;
 
-  outstandingNetTotal: number;
+  outstandingNetTotal: ExactMoneyAmount;
   outstandingCount: number;
   /** Waiting on the agency rather than on the claimant. Drives the review queue. */
   awaitingDecisionCount: number;
@@ -595,7 +595,7 @@ export type MeasureClaimLedger = {
   retentionHeld: ExactMoneyAmount | null;
   retentionWithheld: ExactMoneyAmount;
   retentionPaid: ExactMoneyAmount | null;
-  retentionPendingOnUnpaid: number;
+  retentionPendingOnUnpaid: ExactMoneyAmount;
 
   /** Reported, folded into no total. */
   draftNetTotal: number;
@@ -611,7 +611,7 @@ export type MeasureClaimLedger = {
    */
   allocatedTotal: number | null;
   /** Σ category remainders, unclamped, over the categories that have a ceiling. */
-  remainingAllocatedTotal: number | null;
+  remainingAllocatedTotal: ExactMoneyAmount | null;
   /** Categories whose allocation could not be established. Reported, never zero. */
   categoriesWithNoAllocationCount: number;
   /**
@@ -849,8 +849,8 @@ export function buildMeasureClaimLedger({
 
     if (isClaimed) {
       ledger.claimedCount += 1;
-      ledger.claimedGrossTotal = roundCurrencyAmount(ledger.claimedGrossTotal + grossAmount);
-      ledger.claimedNetTotal = roundCurrencyAmount(ledger.claimedNetTotal + netAmount);
+      ledger.claimedGrossTotal = sumMoney([ledger.claimedGrossTotal, grossAmount]);
+      ledger.claimedNetTotal = sumMoney([ledger.claimedNetTotal, netAmount]);
     }
 
     if (isPaid) {
@@ -860,8 +860,8 @@ export function buildMeasureClaimLedger({
       }
     } else if (isClaimed) {
       ledger.outstandingCount += 1;
-      ledger.outstandingNetTotal = roundCurrencyAmount(ledger.outstandingNetTotal + netAmount);
-      ledger.retentionPendingOnUnpaid = roundCurrencyAmount(ledger.retentionPendingOnUnpaid + retentionWithheld);
+      ledger.outstandingNetTotal = sumMoney([ledger.outstandingNetTotal, netAmount]);
+      ledger.retentionPendingOnUnpaid = sumMoney([ledger.retentionPendingOnUnpaid, retentionWithheld]);
     }
 
     if (isMeasureClaimAwaitingDecision(status)) {
@@ -891,18 +891,18 @@ export function buildMeasureClaimLedger({
     if (isClaimed) {
       const categoryTotal = ensureCategoryTotal(categoryId, fiscalYearLabel);
       categoryTotal.claimedCount += 1;
-      categoryTotal.claimedGross = roundCurrencyAmount(categoryTotal.claimedGross + grossAmount);
+      categoryTotal.claimedGross = sumMoney([categoryTotal.claimedGross, grossAmount]);
 
       if (recipientId) {
         const bucket = ensureBucket(recipientId, categoryId, fiscalYearLabel);
         bucket.claimedCount += 1;
-        bucket.claimedGross = roundCurrencyAmount(bucket.claimedGross + grossAmount);
+        bucket.claimedGross = sumMoney([bucket.claimedGross, grossAmount]);
         if (isPaid) {
           bucket.paidCount += 1;
-          bucket.paidNet = roundCurrencyAmount(bucket.paidNet + netAmount);
+          bucket.paidNet = sumMoney([bucket.paidNet, netAmount]);
         } else {
           bucket.outstandingCount += 1;
-          bucket.outstandingNet = roundCurrencyAmount(bucket.outstandingNet + netAmount);
+          bucket.outstandingNet = sumMoney([bucket.outstandingNet, netAmount]);
         }
       }
     }
@@ -910,7 +910,7 @@ export function buildMeasureClaimLedger({
 
   /* THE REMAINDERS ------------------------------------------------- */
   let allocatedTotal: number | null = null;
-  let remainingAllocatedTotal: number | null = null;
+  let remainingCents = BigInt(0);
 
   for (const categoryTotal of categoryTotals.values()) {
     if (categoryTotal.allocatedAmount === null) {
@@ -922,24 +922,20 @@ export function buildMeasureClaimLedger({
     }
     // UNCLAMPED. A negative remainder is an over-claim against the ordinance's
     // own split, and it is the figure an administrator must act on today.
-    categoryTotal.remainingAllocated = roundCurrencyAmount(
-      categoryTotal.allocatedAmount - categoryTotal.claimedGross
-    );
-    categoryTotal.isOverClaimed = categoryTotal.remainingAllocated < 0;
+    categoryTotal.remainingAllocated = subtractMoney(categoryTotal.allocatedAmount, categoryTotal.claimedGross);
+    categoryTotal.isOverClaimed = compareMoney(categoryTotal.remainingAllocated, 0) < 0;
     allocatedTotal = roundCurrencyAmount((allocatedTotal ?? 0) + categoryTotal.allocatedAmount);
-    remainingAllocatedTotal = roundCurrencyAmount(
-      (remainingAllocatedTotal ?? 0) + categoryTotal.remainingAllocated
-    );
+    remainingCents += moneyCents(categoryTotal.remainingAllocated);
   }
 
   for (const bucket of buckets.values()) {
     if (bucket.allocatedAmount === null) continue;
-    bucket.remainingAllocated = roundCurrencyAmount(bucket.allocatedAmount - bucket.claimedGross);
-    bucket.isOverClaimed = bucket.remainingAllocated < 0;
+    bucket.remainingAllocated = subtractMoney(bucket.allocatedAmount, bucket.claimedGross);
+    bucket.isOverClaimed = compareMoney(bucket.remainingAllocated, 0) < 0;
   }
 
   ledger.allocatedTotal = allocatedTotal;
-  ledger.remainingAllocatedTotal = remainingAllocatedTotal;
+  ledger.remainingAllocatedTotal = allocatedTotal === null ? null : moneyFromCents(remainingCents);
 
   const sortByKey = <T extends { categoryId: string; fiscalYearLabel: string }>(left: T, right: T) =>
     left.fiscalYearLabel.localeCompare(right.fiscalYearLabel) || left.categoryId.localeCompare(right.categoryId);

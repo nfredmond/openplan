@@ -181,6 +181,7 @@ describe("the measure claim ledger", () => {
     });
     expect(result).toMatchObject({ ok: true, ledger: {
       paidNetTotal: 141999999999997.16, paidOutTotal: "141999999999997.17",
+      buckets: [{ paidNet: 141999999999997.16 }],
     } });
   });
 
@@ -251,7 +252,7 @@ describe("the measure claim ledger", () => {
 
     // None of the three reaches a claimed or outstanding figure.
     const excludedGross = 15000 + 22500 + 9000;
-    expect(ledger.claimedGrossTotal + excludedGross).toBe(490912.37);
+    expect(ledger.claimedGrossTotal).toBe(490912.37 - excludedGross);
     expect(ledger.claimedGrossTotal).not.toBe(490912.37);
   });
 

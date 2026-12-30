@@ -541,9 +541,58 @@ describe("the public measure oversight page", () => {
     expect(plain(paymentRow().textContent)).toContain(available ? total + " still held" : "Retention payments could not be loaded");
   });
 
-  it("keeps the paid amount but reports missing retention history", async () => {
+  it.each([
+    [undefined, false, 940], ["FY 2026", false, 900], [undefined, true, 900],
+  ] as const)("counts a corrected release once for %s, withdrawn=%s", async (year, withdrawn, total) => {
+    tableData.measure_claims = [{ ...retentionClaims()[0], amount: "1000.00" }];
+    const entry = { id: "a", claim_id: "paid", day: "2026-07-11", amount: "55.00", corrects: null, withdrawn: false };
+    tableData.measure_retention_payments = [
+      entry, { ...entry, id: "b", corrects: "a", amount: "40.00" },
+      ...(withdrawn ? [{ ...entry, id: "c", corrects: "b", withdrawn: true }] : []),
+    ];
+    await renderPage(year);
+    expect(figureAmount("Fund payments")).toBe(total);
+    const row = paymentRow().querySelectorAll("td")[2];
+    expect(money(row.firstChild?.textContent)).toBe(total);
+    const coverage = plain(screen.getByText("Fund payments").closest("div")?.textContent);
+    expect(coverage).toContain(year ? "is not part of this figure" : "includes later retention payments");
+    expect(plain(row.textContent)).toContain(withdrawn ? "No later payment recorded" : "USD 40.00 paid since");
+    expect(document.body.textContent).not.toMatch(/PRIVATE-RETENTION|55\.00 paid since/);
+  });
+
+  it.each([
+    [undefined, "USD 141,999,999,999,997.17"], ["FY 2026", "USD 141,999,999,999,997.16"],
+  ])("keeps the recipient and fund totals equal to the cent for %s", async (year, paid) => {
+    const base = retentionClaims()[0];
+    tableData.measure_claims = Array.from({ length: 142 }, (_, i) => ({
+      ...base, id: "paid-" + i, amount: "999999999999.99", retention_amount: "0.01",
+    }));
+    tableData.measure_retention_payments = [
+      { id: "r", claim_id: "paid-1", day: "2028-01-01", amount: "0.01", corrects: null, withdrawn: false },
+    ];
+    await renderPage(year);
+    const cells = paymentRow().querySelectorAll("td");
+    for (const [index, heading, amount] of [
+      [2, "Fund payments", paid], [1, "Recipient claims", "USD 141,999,999,999,998.58"],
+    ] as const) {
+      expect(plain(screen.getByText(heading).closest("div")?.querySelector(".tabular-nums")?.textContent)).toBe(amount);
+      expect(plain(cells[index].textContent).startsWith(amount)).toBe(true);
+    }
+  });
+
+  it.each([undefined, "FY 2026"])("keeps only the original annual net when payment history fails for %s", async year => {
     tableErrors.measure_retention_payments = { message: "schema cache" };
-    await renderPage();
+    await renderPage(year);
+    const card = screen.getByText("Fund payments").closest("div")!;
+    const paid = paymentRow().querySelectorAll("td")[2];
+    if (year) {
+      expect(figureAmount("Fund payments")).toBe(1140000);
+      expect(money(paid.textContent)).toBe(1140000);
+    } else {
+      expect(card.querySelector(".tabular-nums")).toBeNull();
+      expect(card).toHaveTextContent("Retention payments could not be loaded");
+      expect(paid).toHaveTextContent(/^Total unavailable/);
+    }
     expect(plain(paymentRow().textContent)).toContain("Retention payments could not be loaded");
     expect(plain(document.body.textContent)).not.toMatch(/No later payment recorded|still held according/);
   });
@@ -571,7 +620,7 @@ describe("the public measure oversight page", () => {
       money(waitingNotes[0].textContent) + money(waitingNotes[1].textContent) + money(waitingNotes[2].textContent);
     expect(Number(reconciled.toFixed(2))).toBe(money(cells[1].firstChild?.textContent));
     expect(screen.getByText(/EUR.11\.02 is recorded as held back on paid claims/)).toBeTruthy();
-    expect(plain(document.body.textContent)).toContain("Claim payments exclude later retention payments. The records do not establish when payment is due");
+    expect(plain(document.body.textContent)).toContain("Totals for all years include later retention payments. The records do not establish when payment is due");
     expect(document.body.textContent).not.toMatch(/Nothing outstanding|PRIVATE-RETENTION|USD/);
     expect(elementKeys(ui).join(" ")).not.toContain("PRIVATE-RETENTION");
     const projections = readLog.filter((read) => read.table === "measure_claims");
@@ -1134,7 +1183,7 @@ describe("the public measure oversight page", () => {
     expect(plain(paidBlock.textContent)).not.toContain("USD 1,600,000.00");
     // The claim records retention, but it cannot tell a resident whether the agency released it.
     expect(plain(paidBlock.textContent)).toContain(
-      "USD 60,000.00 is recorded as held back on paid claims and is not part of this figure. " +
+      "USD 60,000.00 is recorded as held back on paid claims. This figure includes later retention payments. " +
         "No later payment recorded. USD 60,000.00 still held according to these records."
     );
   });

@@ -6,7 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { BasisValueEditor } from "@/components/measures/basis-value-editor";
 import { ClaimActivity, ClaimListNote } from "@/components/measures/claim-activity";
 import { ClaimComposer } from "@/components/measures/claim-composer";
-import { moneyCents } from "@/lib/money/optional-amount";
+import { moneyCents, subtractMoney } from "@/lib/money/optional-amount";
 import { ClaimDecisionControls } from "@/components/measures/claim-decision-controls";
 import { RetentionEntries } from "@/components/measures/retention-payments";
 import { MeasureFundPanel, type MeasurePanelPeriod } from "@/components/measures/measure-fund-panel";
@@ -607,7 +607,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
                   {claimLedgerResult.ledger.overClaimedBuckets.map((bucket) => (
                     <li key={`${bucket.recipientId}-${bucket.categoryId}-${bucket.fiscalYearLabel}`}>
                       {recipientNameById.get(bucket.recipientId) ?? bucket.recipientId} · {bucket.categoryId} ·{" "}
-                      {bucket.fiscalYearLabel}: over by {money(Math.abs(bucket.remainingAllocated ?? 0))}
+                      {bucket.fiscalYearLabel}: over by {money(subtractMoney(0, bucket.remainingAllocated ?? 0))}
                     </li>
                   ))}
                 </ul>
