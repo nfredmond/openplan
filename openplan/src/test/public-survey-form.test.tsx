@@ -320,10 +320,10 @@ describe("PublicSurveyForm", () => {
     }));
   });
 
-  async function resumeDuringEdit(types: string[]) {
+  async function resumeDuringEdit(types: string[], token = "s".repeat(43)) {
     const resume = Promise.withResolvers<Response>();
     const fetchSpy = vi.spyOn(global, "fetch").mockReturnValueOnce(resume.promise);
-    localStorage.setItem("openplan.survey.draft.token12345678", "s".repeat(43));
+    localStorage.setItem("openplan.survey.draft.token12345678", token);
     const questions = await englishQuestions(SOURCE_QUESTIONS.filter((q) => types.includes(q.questionType) || q.id === "q-text"));
     const view = render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={questions} messages={EN_BUNDLE} />);
     await waitFor(() => expect(fetchSpy.mock.calls[0]?.[0]).toMatch(/\/draft\/resume$/));
@@ -387,12 +387,15 @@ describe("PublicSurveyForm", () => {
     expect(within(reload.container).getByLabelText("Lighting")).toHaveValue("10");
   });
 
-  it.each([true, false])("keeps an unfinished amount and focus during recovery (earlier amount: %s)", async (earlier) => {
+  it.each(["prior edit", "paste", "typing"])("keeps an unfinished amount and focus during recovery (%s)", async (action) => {
     const { fetchSpy, recover } = await resumeDuringEdit(["budget_allocation"]);
     const input = screen.getByLabelText("Paving");
     input.focus();
+    const earlier = action === "prior edit";
     if (earlier) fireEvent.change(input, { target: { value: "50" } });
-    fireEvent.change(input, { target: { value: "1,00" } });
+    for (const value of action === "typing" ? ["1", "1,", "1,0", "1,00"] : ["1,00"]) {
+      fireEvent.change(input, { target: { value } });
+    }
     await recover(earlier ? [] : [savedBudget]);
     expect(screen.getByLabelText("Paving")).toHaveValue("1,00");
     expect(input).toHaveFocus();
@@ -411,6 +414,57 @@ describe("PublicSurveyForm", () => {
         { option_id: "bud-a", amount: 65 }, ...(earlier ? [] : [{ option_id: "bud-b", amount: 10 }]),
       ] },
     });
+  });
+
+  it.each(["same draft", "cleared", "other draft", "changed question"])("matches pending edits to the right budget on reload (%s)", async (scenario) => {
+    const first = await resumeDuringEdit(["budget_allocation"]);
+    const paving = screen.getByLabelText("Paving");
+    fireEvent.change(paving, { target: { value: "65" } });
+    if (scenario === "cleared") fireEvent.change(paving, { target: { value: "" } });
+    first.unmount();
+    first.fetchSpy.mockRestore();
+
+    const next = await resumeDuringEdit(["budget_allocation"], scenario === "other draft" ? "t".repeat(43) : undefined);
+    await next.recover([scenario === "changed question" ? { ...savedBudget, asked: "earlier wording" } : savedBudget]);
+    const matches = scenario === "same draft" || scenario === "cleared";
+    expect(screen.getByLabelText("Paving")).toHaveValue(scenario === "cleared" ? "" : "65");
+    expect(screen.getByLabelText("Lighting")).toHaveValue(matches ? "10" : "");
+    const copy = JSON.parse(localStorage.getItem("openplan.survey.answers.token12345678")!);
+    expect(copy.pendingLines).toBeUndefined();
+    expect(copy.answers["q-budget"].allocations).toEqual([
+      ...(scenario === "cleared" ? [] : [{ option_id: "bud-a", amount: 65 }]),
+      ...(matches ? [{ option_id: "bud-b", amount: 10 }] : []),
+    ]);
+    if (matches) expect(copy.words["q-budget"]).toContain("Lighting");
+  });
+
+  it("keeps a cleared line when another amount is incomplete on reload", async () => {
+    const { recover, unmount } = await resumeDuringEdit(["budget_allocation"]);
+    await recover([savedBudget]);
+    fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "1,00" } });
+    fireEvent.change(screen.getByLabelText("Lighting"), { target: { value: "" } });
+    expect(screen.getByLabelText("Paving")).toBeInvalid();
+    unmount();
+    const questions = await englishQuestions(SOURCE_QUESTIONS.filter((q) => ["q-budget", "q-text"].includes(q.id)));
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={questions} messages={EN_BUNDLE} />);
+    expect(screen.getByLabelText("Paving")).toHaveValue("70");
+    expect(screen.getByLabelText("Lighting")).toHaveValue("");
+  });
+
+  it("shows a recovered budget line for review before submitting a locally edited amount", async () => {
+    const { fetchSpy } = await resumeDuringEdit(["budget_allocation"]);
+    fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "65" } });
+    fetchSpy.mockResolvedValueOnce(Response.json({ answers: [savedBudget] })).mockResolvedValueOnce(mockOkResponse());
+    const submit = screen.getByRole("button", { name: "Submit survey" });
+    fireEvent.click(submit);
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Lighting")).toHaveValue("10");
+    fireEvent.click(submit);
+    await screen.findByText("Thank you. Your survey response has been received.");
+    expect(JSON.parse(String(fetchSpy.mock.calls[2][1]?.body)).answers[0].answer.allocations).toEqual([
+      { option_id: "bud-a", amount: 65 }, { option_id: "bud-b", amount: 10 },
+    ]);
   });
 
   it("ignores an upload from a photo question hidden and reopened during the request", async () => {

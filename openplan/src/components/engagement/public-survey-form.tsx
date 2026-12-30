@@ -476,7 +476,7 @@ type WidgetProps<T = unknown> = {
    * this form can be added in English by accident.
    */
   translator: PortalTranslator;
-  onChange: (answer: T | undefined) => void;
+  onChange: (answer: T | undefined, budgetLine?: string) => void;
 };
 
 /** A hint above a widget — the same shape for every question type. */
@@ -1037,6 +1037,13 @@ function budgetUnitSymbol(unit: "usd" | "points" | "percent", bcp47: string): st
   }
 }
 
+function budgetLines(answer: unknown) {
+  const lines = asAnswerRecord(answer)?.allocations;
+  return Array.isArray(lines) ? lines.filter((line): line is { option_id: string; amount: number } =>
+    typeof line?.option_id === "string" && Number.isFinite(line.amount)
+  ) : [];
+}
+
 function BudgetWidget({
   question,
   translator,
@@ -1052,16 +1059,9 @@ function BudgetWidget({
   // untouched lines can fill in without replacing the field being edited.
   const [edits, setEdits] = useState<Record<string, string>>({});
   const restoredAmounts = useMemo<Record<string, string>>(() => {
-    const saved = asAnswerRecord(initialAnswer)?.allocations;
-    if (!Array.isArray(saved)) return {};
     const restored: Record<string, string> = {};
-    for (const allocation of saved) {
-      const record = asAnswerRecord(allocation);
-      if (typeof record?.option_id === "string" && typeof record.amount === "number") {
-        restored[record.option_id] = cfg.unit === "usd" && !Number.isInteger(record.amount)
-          ? record.amount.toFixed(2)
-          : String(record.amount);
-      }
+    for (const { option_id, amount } of budgetLines(initialAnswer)) {
+      restored[option_id] = cfg.unit === "usd" && !Number.isInteger(amount) ? amount.toFixed(2) : String(amount);
     }
     return restored;
   }, [initialAnswer, cfg.unit]);
@@ -1078,12 +1078,15 @@ function BudgetWidget({
   const amount = (value: number) => formatBudgetAmount(value, cfg.unit, translator.bcp47);
   const unitSymbol = budgetUnitSymbol(cfg.unit, translator.bcp47);
 
-  function emit(nextAmounts: Record<string, string>) {
-    if (question.options.some((option) => !Number.isFinite(allocation(nextAmounts[option.id])))) return;
+  function editLine(id: string, raw: string) {
+    setEdits((previous) => ({ ...previous, [id]: raw }));
+    // Keep valid changes and explicit clears even while a different line is invalid.
+    if (!Number.isFinite(allocation(raw))) return;
+    const nextAmounts = { ...restoredAmounts, [id]: raw };
     const allocations = question.options
       .map((option) => ({ option_id: option.id, amount: allocation(nextAmounts[option.id]) }))
       .filter((allocation) => allocation.amount > 0);
-    onChange(allocations.length ? { allocations } : undefined);
+    onChange(allocations.length ? { allocations } : undefined, id);
   }
 
   return (
@@ -1117,9 +1120,7 @@ function BudgetWidget({
                   const entered = readTypedAmount(event.target.value, "allocation");
                   event.target.setCustomValidity(entered.ok ? "" : entered.message);
                 }
-                const next = { ...edits, [option.id]: event.target.value };
-                setEdits(next);
-                emit({ ...restoredAmounts, ...next });
+                editLine(option.id, event.target.value);
               }}
             />
           </div>
@@ -1464,7 +1465,7 @@ function QuestionField({
   error?: PortalDisclosureView;
   /** This participant's saved answer, when they are resuming. */
   initialAnswer?: unknown;
-  onChange: (answer: unknown) => void;
+  onChange: WidgetProps["onChange"];
   /** Set while the answer was given to an earlier form of this question. */
   onKeep?: () => void;
   /** That answer names a choice this question no longer has, so it can only be answered again or left blank. */
@@ -1738,6 +1739,8 @@ export function PublicSurveyForm({
   // That draft could not be opened yet. Nothing here replaces it, and every
   // visit and save tries again until it opens, expires or is discarded.
   const [siteDraftUnread, setSiteDraftUnread] = useState(false);
+  // Until the site's draft opens, an edit claims only that budget line.
+  const pendingLines = useRef(new Map<string, string[]>());
   // Counts what makes an earlier request for that draft moot: a newer one, a cleared form or a send.
   const opening = useRef(0);
   const [openingCleared, setOpeningCleared] = useState(false);
@@ -1817,15 +1820,22 @@ export function PublicSurveyForm({
     if (!localReady || previewMode || localProblem) return;
     // Even a form opened blank can be stale. Typing never takes over another tab's copy.
     const linked = resumeToken && !siteDraftUnread && !receiptId;
+    // When a controlling answer hides a budget, all its lines are cleared.
+    for (const id of pendingLines.current.keys()) {
+      if (!visibility.visible.has(id)) pendingLines.current.delete(id);
+    }
     const kept = replaceHeld(localCopy.current, JSON.stringify({ version: 1, configurationVersionId, answers, askedAs, submittedBy, receiptId, receiptWords, priorReceipt, aside,
       words: Object.fromEntries(Object.entries(words).filter(([id]) => id in answers)),
+      pendingLines: siteDraftUnread && resumeToken && pendingLines.current.size
+        ? { draft: portalSourceFingerprint(resumeToken), edits: Object.fromEntries(pendingLines.current) }
+        : undefined,
       siteDraft: linked ? portalSourceFingerprint(resumeToken) : null, savedAt: linked ? savedAt : undefined, requestId: requestId.current }));
     const conflict = kept === "newer" && typedHere.current;
     setCopyConflict(conflict);
     setStorageUnavailable(kept === "blocked" || conflict);
     if (kept === "done") typedHere.current = false;
     else if (kept === "blocked" && receiptId) replaceHeld(localCopy.current, null);
-  }, [localReady, localProblem, previewMode, configurationVersionId, answers, askedAs, words, aside, submittedBy, receiptId, receiptWords, priorReceipt, resumeToken, siteDraftUnread, savedAt]);
+  }, [localReady, localProblem, previewMode, configurationVersionId, answers, askedAs, words, aside, submittedBy, receiptId, receiptWords, priorReceipt, resumeToken, siteDraftUnread, savedAt, visibility]);
 
   function markEdited() {
     typedHere.current = true;
@@ -1972,6 +1982,7 @@ export function PublicSurveyForm({
       setSavedAt(gone ? undefined : payload.savedAt);
       setSiteDraftUnread(false);
       if (gone) {
+        pendingLines.current.clear();
         replaceHeld({ key: draftStorageKey, text: token }, null);
         setResumeToken(null);
         if (Object.keys(typed.answers).length === 0) setDraftNotice({ kind: "gone" });
@@ -1988,6 +1999,18 @@ export function PublicSurveyForm({
         words: { ...site.words, ...typed.words },
         aside: [...typed.aside, ...alsoAside],
       };
+      for (const [id, edited] of pendingLines.current) {
+        const question = questions.find((q) => q.id === id);
+        if (question?.questionType !== "budget_allocation" || site.askedAs[id] !== fingerprints.get(id) ||
+            typed.askedAs[id] !== site.askedAs[id]) continue;
+        const extra = budgetLines(site.answers[id]).filter((line) => !edited.includes(line.option_id));
+        if (!extra.length) continue;
+        const lines = new Map([...extra, ...budgetLines(typed.answers[id])].map((line) => [line.option_id, line]));
+        const answer = { allocations: question.options.flatMap((option) => lines.get(option.id) ?? []) };
+        both.answers[id] = answer;
+        both.words[id] = answerWords(id, answer, shownWording(question), translator);
+      }
+      pendingLines.current.clear();
       if (Object.keys(both.answers).length === 0 && both.aside.length === 0) {
         setDraftNotice(Object.keys(site.answers).length + site.aside.length === 0 ? { kind: "gone" } : null);
         return { ...typed, token, savedAt: payload.savedAt };
@@ -2003,6 +2026,7 @@ export function PublicSurveyForm({
   function openKept(stopped: () => boolean = () => false, token = readKey(draftStorageKey)) {
     const raw = readKey(localAnswerKey);
     localCopy.current = { key: localAnswerKey, text: raw };
+    pendingLines.current.clear();
     setSavedAt(undefined);
     let unread = token !== null;
     let keepSeparate = false;
@@ -2016,6 +2040,17 @@ export function PublicSurveyForm({
         const holdsSomething = ids.length > 0 || asideHere.length > 0 || Boolean(saved.submittedBy) || priorReceipt !== null;
         // Older copies do not identify a site draft. Local answers alone cannot prove it was opened.
         if (token) unread = saved.siteDraft !== portalSourceFingerprint(token);
+        if (unread && token && saved.pendingLines?.draft === portalSourceFingerprint(token)) {
+          const edits = asAnswerRecord(saved.pendingLines.edits);
+          for (const question of questions) {
+            const lines = edits?.[question.id];
+            if (question.questionType !== "budget_allocation" || !Array.isArray(lines) ||
+                saved.askedAs?.[question.id] !== fingerprints.get(question.id)) continue;
+            if (lines.length && lines.every((id) => question.options.some((option) => option.id === id))) {
+              pendingLines.current.set(question.id, lines);
+            }
+          }
+        }
         if (token && !unread && typeof saved.savedAt === "string") setSavedAt(saved.savedAt);
         // Opening a different draft under a read-only copy can hide its answers behind the same question.
         keepSeparate = readOnly && holdsSomething;
@@ -2075,9 +2110,15 @@ export function PublicSurveyForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shareToken]);
 
-  function setAnswer(questionId: string, answer: unknown) {
+  function setAnswer(questionId: string, answer: unknown, budgetLine?: string) {
     if (held) return;
     markEdited();
+    if (siteDraftUnread && budgetLine) {
+      const lines = pendingLines.current.get(questionId);
+      if (lines || !(questionId in latest.current.askedAs)) {
+        pendingLines.current.set(questionId, [...new Set([...(lines ?? []), budgetLine])]);
+      }
+    }
     setAskedAs((previous) => ({ ...previous, [questionId]: fingerprints.get(questionId) ?? "" }));
     const question = questions.find((entry) => entry.id === questionId);
     if (question) setWords((previous) => ({ ...previous, [questionId]: answerWords(questionId, answer, shownWording(question), translator) }));
@@ -2258,6 +2299,7 @@ export function PublicSurveyForm({
   function clearForm(site: "clear" | "reopen" | "keep" | "reload" = "clear") {
     opening.current += 1;
     typedHere.current = false;
+    pendingLines.current.clear();
     setSavedAt(undefined);
     const copy = site === "reload" ? "newer" : replaceHeld(localCopy.current, null);
     const newerToken = site === "clear" && copy !== "newer" && replaceHeld({ key: draftStorageKey, text: resumeToken }, null) === "newer";
@@ -2298,6 +2340,7 @@ export function PublicSurveyForm({
   /** The site's older answers, for a resident who cleared the ones here. */
   async function openCleared(token: string) {
     setOpeningCleared(true);
+    pendingLines.current.clear();
     // An earlier "we brought back" would be on a blank form until these arrive.
     setDraftNotice(null);
     setAskedAs({});
@@ -2376,7 +2419,7 @@ export function PublicSurveyForm({
       if (!unopened && site.token && site.unread) {
         const opened = await openSiteDraft(site.token);
         // Answers that just came back are looked at before anything is sent.
-        if (opened && (payloadOf(opened.answers).length > payloadAnswers.length || opened.aside.length > aside.length)) {
+        if (opened && (Object.entries(opened.answers).some(([id, answer]) => answers[id] !== answer) || opened.aside.length > aside.length)) {
           setFocusTitle(true);
           return;
         }
@@ -2717,7 +2760,7 @@ export function PublicSurveyForm({
             error={fieldErrors[question.id]}
             // Read when the box is drawn, so what it shows is what is sent.
             initialAnswer={stillOffered(question, answers[question.id]) ? answers[question.id] : undefined}
-            onChange={(answer) => setAnswer(question.id, answer)}
+            onChange={(answer, line) => setAnswer(question.id, answer, line)}
             onKeep={changedSinceAnswered(question.id) ? () => keepAnswer(question) : undefined}
             answerGone={!stillOffered(question, answers[question.id])}
             earlierWords={words[question.id]}
