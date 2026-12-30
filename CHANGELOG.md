@@ -30,6 +30,7 @@ Install these database changes in this order, then deploy. They change no saved 
 - `20261230000400_measure_retention_payments.sql`
 - `20261230000500_measure_observations.sql`
 - `20261230000600_request_cost_links.sql`
+- `20261230000700_request_receipts.sql`
 - `20261230000800_award_contributions.sql`
 - `20261230000900_program_schedule_editions.sql`
 

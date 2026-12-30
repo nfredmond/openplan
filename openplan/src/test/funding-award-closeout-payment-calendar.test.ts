@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 vi.mock("server-only", () => ({}));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -25,7 +26,7 @@ const AWARD = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const PROJECT = "44444444-4444-4444-8444-444444444444";
 const WORKSPACE = "33333333-3333-4333-8333-333333333333";
 const USER = "22222222-2222-4222-8222-222222222222";
-const INVOICE_COLUMNS = "status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date";
+const INVOICE_COLUMNS = `status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`;
 const context = () => ({ params: Promise.resolve({ awardId: AWARD }) });
 type Invoice = { status: string; amount: number; paid_date: string | null; invoice_date: string | null };
 let award: CloseableFundingAward;

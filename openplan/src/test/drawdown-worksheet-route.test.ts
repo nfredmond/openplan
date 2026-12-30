@@ -364,6 +364,28 @@ describe("GET the reimbursement worksheet", () => {
     expect(renderedHtml()).toContain(title);
   });
 
+  it.each(["CAD", "USD", "ZZZ"])("checks the award's %s currency before printing a USD deposit", async currency_code => {
+    Object.assign(tableResults.funding_awards.data as object, { currency_code });
+    const invoices = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+    Object.assign(invoices[0], { currency_code: "USD", request_receipts: [{
+      id: handoffId(503), day: "2026-02-10", kind: "payment", amount: "76000", disallowed: "0",
+    }] });
+    const response = await GET(request(), context());
+    expect(selects.funding_awards[0].split(", ")).toContain("currency_code");
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toContain("US dollars");
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
+  it("withholds the ordinary worksheet when a payment is in another currency", async () => {
+    const invoices = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+    invoices.push({ ...invoices[0], id: handoffId(501), invoice_number: "CAD-40", currency_code: "CAD", amount: "40.00" });
+    const response = await GET(request(), context());
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toContain("US dollars");
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
   it("asks the database for every column the ledger needs, including the payment date", async () => {
     await GET(request(), context());
 

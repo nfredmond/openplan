@@ -205,6 +205,8 @@ const SERVICE_ONLY_TABLES = new Set(["billing_webhook_receipts"]);
 const DEDICATED_LIVE_RLS_PROBES = new Set([
   // request-costs-rls: invoice-scoped reads, direct-write denial and finance-only claims.
   "request_cost_links",
+  // request-receipts-rls: read through the parent, finance-only deposits and corrections.
+  "request_receipts",
   // award-contributions-rls: award access, append-only custody and finance roles.
   "award_contributions",
   // program-schedule-rls: viewer reads, outsider isolation, append-only and role checks.
@@ -1883,6 +1885,7 @@ describe("workspace RLS isolation inventory", () => {
     expect([...SERVICE_ONLY_TABLES]).toEqual(["billing_webhook_receipts"]);
     expect([...DEDICATED_LIVE_RLS_PROBES]).toEqual([
       "request_cost_links",
+      "request_receipts",
       "award_contributions",
       "program_schedule_editions",
       "measure_retention_payments",

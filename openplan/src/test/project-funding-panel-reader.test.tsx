@@ -165,6 +165,20 @@ describe("the project Funding tab for a reader", () => {
     }
   });
 
+  it("keeps an award with unresolved currency out of project coverage and the dollar breakdown", () => {
+    const profile = { funding_need_amount: 1000, local_match_need_amount: 200 };
+    const awards = [{ id: "one", title: "Bridge", awarded_amount: 1000, match_amount: 200, currency_code: "CAD",
+      match_posture: "secured", spending_status: "active", risk_flag: "none", updated_at: "2026-12-01T00:00:00Z" }];
+    const summary = buildProjectFundingStackSummary(profile, awards);
+    renderPanel(false, { fundingAwards: awards, fundingOpportunities: [], projectFundingProfile: profile,
+      fundingStackSummary: summary, committedFundingAmount: summary.committedFundingAmount,
+      committedMatchAmount: summary.committedMatchAmount, fundingNeedAmount: summary.fundingNeedAmount });
+    expect(document.body).toHaveTextContent("no currency in current award terms");
+    expect(document.body).toHaveTextContent("Check the award currency before comparing reimbursements.");
+    expect(document.body).toHaveTextContent("Not assessed");
+    expect(document.body).not.toHaveTextContent(/Awarded \$1,000|Match \$200|100% covered|\bFunded\b|NaN/);
+  });
+
   it("names a rescinded award and keeps its money out of the committed total", () => {
     const row = (id: string, awarded_amount: string, state: string) => ({
       id, title: `Award ${id}`, awarded_amount, match_amount: "0.00", currency_code: "USD", spending_status: "active", risk_flag: "none",

@@ -32,6 +32,7 @@ import {
 } from "@/lib/dashboard/insights";
 import { addDays } from "@/lib/dashboard/coming-up";
 import { awardIssuance, awardMoneyCurrency, invoiceUsesAwardTerms, isRescindedAward, type ComparableAward } from "@/lib/grants/award-handoff";
+import { isOrdinaryUsdRequest } from "@/lib/invoicing/invoice-records";
 import { currencyMix, groupByCurrency } from "@/lib/money/currency-mix";
 import { formatMoney } from "@/lib/money/format";
 import { calendarDayOf, todayIn } from "@/lib/time/workspace-calendar";
@@ -200,7 +201,7 @@ function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly A
       unattributedCount++;
       if (!withUnlinked) return false;
     } else if (!award) return false;
-    const managed = row.award_handoff_revision_id || row.handoff_applicable_revision_id || row.currency_code;
+    const managed = !isOrdinaryUsdRequest(row);
     // An ordinary invoice is in dollars, unless its award says otherwise. Then its currency is unknown.
     codes.push(managed ? row.currency_code ?? null : !award || awardMoneyCurrency(award) === "USD" ? "USD" : null);
     if (award && (managed || award.current_handoff_revision_id) && !invoiceUsesAwardTerms(row, award)) unmatchedCount++;

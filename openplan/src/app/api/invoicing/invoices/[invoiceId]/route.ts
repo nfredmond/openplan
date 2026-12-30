@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -20,6 +21,8 @@ import { optionalRequestDate, requestDate } from "@/lib/invoicing/request-date-s
 import { type RequestDateWarning, invoiceDateOrderProblem, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { formatMoney } from "@/lib/money/format";
 
+const currencyReview = "Check the currency and award conditions before claiming. The award and its claims cannot be compared in US dollars.";
+
 const paramsSchema = z.object({
   invoiceId: z.string().uuid(),
 });
@@ -31,16 +34,18 @@ const deleteDraftQuerySchema = z.object({
 });
 
 const INVOICE_SELECT_LEGACY =
-  "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at";
+  `id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, ${REQUEST_RECEIPT_COLUMNS}`;
 
 // Keep both projections literal so the schema guard checks every selected
 // column. Older rows still use caltrans_posture before the profile backfill.
 const INVOICE_SELECT =
-  "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note";
+  `id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note, ${REQUEST_RECEIPT_COLUMNS}`;
 
 // Read before a change, and read again when the change matched nothing.
-const INVOICE_REVIEW_SELECT =
+const INVOICE_REVIEW_SCALARS =
   "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at";
+const INVOICE_REVIEW_FIELDS = INVOICE_REVIEW_SCALARS.split(", ");
+const INVOICE_REVIEW_SELECT = `${INVOICE_REVIEW_SCALARS}, ${REQUEST_RECEIPT_COLUMNS}`;
 
 const REQUEST_CHANGED = "This request changed. Reload and try again.";
 
@@ -447,6 +452,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (fundingAward.latest_handoff_revision_id && invoice.funding_award_id !== fundingAward.id) {
         if (executionSource !== "manual") return NextResponse.json({error:"Managed award binding has no registered agent action."},{status:403});
         if (!fundingAward.current_handoff_revision_id || parsed.data.awardHandoffRevisionId !== fundingAward.current_handoff_revision_id || parsed.data.currencyCode !== fundingAward.currency_code) return NextResponse.json({error:"Review current award terms before binding this invoice."},{status:409});
+        if (invoice.request_receipts?.length) {
+          return NextResponse.json({ error: "A request with deposit history cannot be linked to award conditions." }, { status: 409 });
+        }
         handoffBinding={award_handoff_revision_id:fundingAward.current_handoff_revision_id,currency_code:fundingAward.currency_code};
       }
       if (executionSource !== "manual" && (
@@ -471,8 +479,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (newlyClaimedOnAward && effectiveFundingAwardId) {
       const { data: ceilingAward, error: ceilingAwardError } = await supabase
         .from("funding_awards")
-        .select("id, awarded_amount, latest_handoff_revision_id")
+        .select("id, awarded_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code")
         .eq("id", effectiveFundingAwardId)
+        .eq("workspace_id", invoice.workspace_id)
         .single();
       if (ceilingAwardError || !ceilingAward) {
         audit.warn("award_ceiling_read_failed", { invoiceId: invoice.id, message: ceilingAwardError?.message ?? null });
@@ -481,8 +490,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (!ceilingAward.latest_handoff_revision_id) {
         const awardInvoices = await supabase
           .from("billing_invoice_records")
-          .select("id, status, amount", { count: "exact" })
+          .select(`id, status, amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
           .eq("funding_award_id", effectiveFundingAwardId)
+          .eq("workspace_id", invoice.workspace_id)
           .limit(1000);
         if (awardInvoices.error || !awardInvoices.data || awardInvoices.count !== awardInvoices.data.length) {
           audit.warn("award_ceiling_claims_read_incomplete", {
@@ -497,11 +507,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           );
         }
         const over = checkClaimAgainstAwardCeiling({
-          awardedAmount: ceilingAward.awarded_amount,
-          invoiceId: invoice.id,
-          invoiceAmount: invoice.amount,
+          award: ceilingAward,
+          invoice,
           otherInvoices: awardInvoices.data ?? [],
         });
+        if (over === "incompatible") return NextResponse.json({ error: currencyReview }, { status: 422 });
         const review: AwardCeilingReview | null = over && {
           awardId: effectiveFundingAwardId,
           requestId: invoice.id,
@@ -574,7 +584,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           const now = await supabase.from("billing_invoice_records").select(INVOICE_REVIEW_SELECT).eq("id", invoice.id).single();
           const before: Record<string, unknown> = invoice;
           const after: Record<string, unknown> | null = now.data;
-          if (isNoRowsMatchedError(now.error) || (after && Object.keys(before).some((key) => before[key] !== after[key]))) {
+          if (isNoRowsMatchedError(now.error) || (after && INVOICE_REVIEW_FIELDS.some((key) => before[key] !== after[key]))) {
             throw new InvoiceUpdateRefusedError(REQUEST_CHANGED, 409);
           }
           throw new InvoiceUpdateMatchedNoRowsError();
@@ -754,7 +764,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       .eq("workspace_id", workspaceId)
       .eq("status", "draft")
       .eq("updated_at", updatedAt)
-      .select("id, project_id, funding_award_id, invoice_number, amount, retention_amount, net_amount, invoice_date, period_start, period_end, resubmits_invoice_id, created_at")
+      .select(`id, project_id, funding_award_id, invoice_number, amount, retention_amount, net_amount, invoice_date, period_start, period_end, resubmits_invoice_id, created_at, ${REQUEST_RECEIPT_COLUMNS}`)
       .maybeSingle();
     if (error?.code === "23514") {
       audit.warn("billing_invoice_delete_refused", { invoiceId, workspaceId, message: error.message });

@@ -611,6 +611,20 @@ function overCeilingScopeNotice(data: ReimbursementWorksheetData, selection: Wor
   return notices.map((notice) => `<p class="note">${esc(notice)}</p>`).join("\n");
 }
 
+function depositRows(line: LedgerInvoiceLine, currency: string) {
+  const position = line.deposits;
+  const detail = position?.rows.map(row => [
+    row.kind === "payment" ? "Deposit" : "Released retention",
+    worksheetDate(row.day), formatAmount(row.amount, currency),
+    Number(row.disallowed) > 0 && `Not paid by the funder ${formatAmount(row.disallowed, currency)}`,
+    row.reference && esc(row.reference), row.note && esc(row.note),
+  ].filter(Boolean).join(" · ")) ?? [];
+  if (position && (line.isPaid || line.isClaimed)) {
+    detail.push(`Received so far ${formatAmount(position.received, currency)} · Still due ${formatAmount(position.stillDue, currency)} · Still held ${formatAmount(position.held, currency)}`);
+  }
+  return detail.map(text => `<tr><td colspan="8" class="row-note">${text}</td></tr>`).join("");
+}
+
 function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetInvoiceSelection): string {
   const currency = resolveWorksheetCurrency(data).code;
 
@@ -644,11 +658,12 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
         }</td>
         <td>${worksheetDate(line.invoiceDate)}</td>
         <td>${worksheetDate(line.dueDate)}</td>
-        <td>${worksheetDate(line.paidDate)}</td>
+        <td>${worksheetDate(line.paidDate)}${line.isPaid && !line.deposits?.rows.some(row => row.kind === "payment")
+          ? '<span class="row-note">No deposit detail recorded</span>' : ""}</td>
         <td class="num">${formatAmount(line.grossAmount, currency)}</td>
         <td class="num">${formatAmount(line.retentionWithheld, currency)}</td>
         <td class="num">${formatAmount(line.netAmount, currency)}</td>
-      </tr>${overCeilingExplanationRows(line)}`
+      </tr>${overCeilingExplanationRows(line)}${depositRows(line, currency)}`
     )
     .join("\n");
 
@@ -838,8 +853,8 @@ function disclosureSection(data: ReimbursementWorksheetData): string {
   const disclosures: string[] = [
     "Claimed totals include invoices under internal review and those submitted, approved for payment or paid. Drafts and rejected invoices are excluded from claimed totals.",
     "Only requests marked paid count toward payments. Approval alone does not confirm payment.",
-    "Retention on paid requests counts as withheld. On unpaid requests it is proposed.",
-    "OpenPlan does not record later retention payments or release dates.",
+    "Retention on paid requests excludes amounts released or denied. On unpaid requests it is proposed.",
+    "Paid totals include released retention and exclude amounts the funder did not pay.",
   ];
 
   let heldCents: bigint | null = null;

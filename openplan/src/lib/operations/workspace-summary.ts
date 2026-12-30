@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { CURRENT_TERMS_SELECT, checkedFundingRead } from "@/lib/grants/award-handoff";
 import { buildAerialProjectPosture, type AerialProjectPosture } from "@/lib/aerial/public";
 import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
@@ -1089,7 +1090,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("billing_invoice_records")
-      .select("id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, due_date", { count: "exact" })
+      .select(`id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, due_date, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("due_date", { ascending: true })
       .limit(WORKSPACE_MODULE_ROW_CAP),

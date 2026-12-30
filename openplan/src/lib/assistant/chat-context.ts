@@ -196,7 +196,7 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
       } else {
         const r = lane.reimbursements;
         const outstanding = r.submitted + r.approvedForPayment === 0 ? null
-          : `${formatCurrencyTotals(r.outstandingNet.totals)} net outstanding${r.outstandingNet.leftOut.length ? ` (${r.outstandingNet.leftOut.map((item) => awardsLeftOutText(item, "request").replace(/\.$/, "")).join("; ")})` : ""}`;
+          : `${formatCurrencyTotals(r.outstandingNet.totals)} net outstanding${r.deposits ? ` (open requests include partial payments, ${formatCurrencyTotals(r.deposits.received.totals)} received so far, ${formatCurrencyTotals(r.deposits.due.totals)} still due)` : ""}${r.outstandingNet.leftOut.length ? ` (${r.outstandingNet.leftOut.map((item) => awardsLeftOutText(item, "request").replace(/\.$/, "")).join("; ")})` : ""}`;
         lines.push(
           `Funder reimbursements: ${r.invoiceCount} invoices across ${r.awardsWithInvoices} funding awards (${r.invoiceCount - r.linkedToAwardCount} not linked to an award) · ${r.draft} draft, ${r.internalReview} in internal review, ${r.submitted} submitted, ${r.approvedForPayment} approved for payment, ${r.paid} paid, ${r.rejected} rejected${outstanding ? ` · ${outstanding}` : ""}`
         );

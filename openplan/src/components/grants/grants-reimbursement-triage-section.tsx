@@ -1,3 +1,4 @@
+import { currentReceipts, requestPosition } from "@/lib/invoicing/invoice-records";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate, isInvoiceOverdue } from "@/lib/work/deadlines";
 import type { ReactNode } from "react";
@@ -195,6 +196,8 @@ export function GrantsReimbursementTriageSection({
                     ) : null}
                     <span className="module-record-chip">Due {formatWorkDeadlineDate(invoice.due_date) ?? "Not set"}</span>
                     {net ? <span className="module-record-chip">Net {net}</span> : null}
+                    {invoice.request_receipts?.length && invoice.status === "approved_for_payment" ?
+                      <span className="module-record-chip">Still due {requestAmount(invoice, award, requestPosition(invoice).stillDue)}</span> : null}
                   </div>
 
                   <div className="mt-4 flex min-w-0 flex-wrap items-start gap-3 text-sm font-semibold [&>*]:max-w-full">
@@ -218,7 +221,7 @@ export function GrantsReimbursementTriageSection({
                         invoiceId={invoice.id}
                         workspaceId={workspaceId}
                         currentStatus={invoice.status}
-                        canWrite={canWriteInvoices}
+                        canWrite={canWriteInvoices && !currentReceipts(invoice.request_receipts ?? []).length}
                       />
                     )}
                     <Link href={triageHref} className="inline-flex items-center gap-2 text-[color:var(--pine)] transition hover:text-[color:var(--pine-deep)]">

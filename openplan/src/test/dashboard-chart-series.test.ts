@@ -231,7 +231,11 @@ describe("money drawn against money awarded", () => {
         awardsRead([{ id: "legacy", awarded_amount: 200 }]),
         invoicesRead([{ funding_award_id: "legacy", amount: 50, status: "paid" }])
       )!;
-      for (const totals of [stated, ordinary]) {
+      const explicit = awardDrawdownTotals(
+        awardsRead([{ id: "legacy", awarded_amount: 200 }]),
+        invoicesRead([{ funding_award_id: "legacy", amount: 50, status: "paid", currency_code: "USD" }])
+      )!;
+      for (const totals of [stated, ordinary, explicit]) {
         expect(totals).toMatchObject({ authorised: 200, drawn: 50, percent: 25 });
         expect(totals.byCurrency).toBeUndefined();
         expect(awardedFigure(totals)).toEqual({ value: "$200", qualifier: "25% drawn" });

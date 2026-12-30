@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded, unsettledObligationFilter } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT, submittalAwardRescinded } from "@/lib/projects/submittal-award";
 /**
@@ -393,8 +394,8 @@ type StaticFilter =
  * which is the direction that would tell an agency it has money it does not.
  */
 export type SweepSourceContext = {
-  /** Award id → its drawdown position. Empty unless a source asked for one. */
-  awardLedgers: ReadonlyMap<string, AwardDrawdownLedger>;
+  /** Null means incompatible amounts. A missing entry means no ledger was read. */
+  awardLedgers: ReadonlyMap<string, AwardDrawdownLedger | null>;
   /**
    * Award id → the ISO-4217 code its workspace's reimbursement process
    * declares. Absent means no profile declared one; the sentence then says USD
@@ -862,7 +863,7 @@ const awardObligationsSource: SweepSource = {
  * means is "we could not tell".
  */
 const AWARD_LEDGER_INVOICE_COLUMNS =
-  "funding_award_id, status, amount, retention_percent, retention_amount";
+  `funding_award_id, status, amount, retention_percent, retention_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`;
 
 async function loadAwardDrawdownLedgers(
   client: WorkSweepClient,
@@ -880,11 +881,7 @@ async function loadAwardDrawdownLedgers(
   try {
     const result = await readEveryPageByIds<Record<string, unknown>>(awardIds, (batch, from, to) => client
       .from("billing_invoice_records")
-      // Deliberately NOT `DRAWDOWN_INVOICE_COLUMNS`: this read needs only the
-      // four fields the claimed total is built from, and asking for a column
-      // this sentence does not use would make the whole reminder fail on any
-      // deployment that has one of the two 2026-08-12 migrations and not the
-      // other.
+      // Read the claim amounts and the fields that establish whether the ledger can add them.
       .select(AWARD_LEDGER_INVOICE_COLUMNS)
       .in("funding_award_id", batch)
       .order("id", { ascending: true })
@@ -908,12 +905,16 @@ async function loadAwardDrawdownLedgers(
       byAward.set(awardId, existing);
     }
 
-    const awardLedgers = new Map<string, AwardDrawdownLedger>();
+    const awardLedgers = new Map<string, AwardDrawdownLedger | null>();
     for (const row of rows) {
       const awardId = asString(row.id);
       if (!awardId) continue;
       const built = buildAwardDrawdownLedger({
         award: {
+          id: awardId,
+          latest_handoff_revision_id: asString(row.latest_handoff_revision_id),
+          current_handoff_revision_id: asString(row.current_handoff_revision_id),
+          currency_code: asString(row.currency_code),
           awarded_amount: (row.awarded_amount ?? null) as number | string | null,
           match_amount: (row.match_amount ?? null) as number | string | null,
           match_posture: asString(row.match_posture),
@@ -921,6 +922,7 @@ async function loadAwardDrawdownLedgers(
         invoiceRead: { ok: true, invoices: byAward.get(awardId) ?? [] },
       });
       if (built.ok) awardLedgers.set(awardId, built.ledger);
+      else if (built.incompatible) awardLedgers.set(awardId, null);
     }
 
     return {
@@ -1016,22 +1018,18 @@ function reminderMoney(value: number, currencyCode: string | null | undefined): 
 /**
  * What is at stake on the lapse date — or, honestly, why that cannot be said.
  *
- * FIVE BRANCHES, and none of them may collapse into another. The two that state
- * no figure are the point of the function: an unread invoice register and an
- * award with no recorded amount both mean "OpenPlan cannot tell you", and the
- * one thing this sentence must never say in either case is "$0 at risk", which
- * reads as a finding and would stop a planner acting. `remaining === 0` is a
- * genuinely different fact — every authorized dollar HAS been claimed — and it
- * gets its own words for that reason.
- *
- * Exported for test: all five were reachable only through the sweep, and three
- * of them survived mutation because no fixture ever produced them.
+ * An unread register, incompatible amounts and an absent ceiling need
+ * different follow-up. Only a measured zero means every dollar was claimed.
  */
 export function expenditureAtRiskSentence(
-  ledger: AwardDrawdownLedger | undefined,
+  ledger: AwardDrawdownLedger | null | undefined,
   contextUnavailable: boolean,
   currencyCode?: string | null
 ): string {
+  // The legacy calendar excludes current terms. A pending revision cannot establish a balance.
+  if (ledger === null || ledger?.managed) {
+    return "Check the currency and award conditions. The amount at risk could not be assessed.";
+  }
   if (contextUnavailable || !ledger) {
     return "OpenPlan could not read this award's invoices, so the amount at risk is not stated here.";
   }
@@ -1068,7 +1066,7 @@ const awardExpendituresSource: SweepSource = {
   kind: "award_expenditure_due",
   table: "legacy_calendar_funding_awards",
   select:
-    "id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, created_by",
+    "id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, latest_handoff_revision_id, current_handoff_revision_id, currency_code, created_by",
   dateColumn: "expenditure_deadline_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",

@@ -1,3 +1,5 @@
+import { isOrdinaryUsdAward } from "@/lib/grants/award-handoff";
+import { isOrdinaryUsdRequest, REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
 
@@ -6,7 +8,7 @@ import {
   type FundingAwardCloseoutEvent,
 } from "@/lib/grants/award-handoff-server";
 import {
-  computeInvoiceRetentionWithheld,
+  requestRetentionHeld,
   parseCurrencyAmount,
   summarizeBillingInvoiceRecords,
   type BillingInvoiceSummary,
@@ -138,12 +140,12 @@ export type FundingAwardCloseoutCoverage = {
   invoiceStatusBreakdown: CloseoutInvoiceCoverageBreakdown;
 };
 
-/** Held retention is claimed money, and this increment has no settlement action. */
+/** Held retention is claimed money, until the funder settles it. */
 export function fundingAwardRetentionRefusal(coverage: FundingAwardCloseoutCoverage) {
   return {
     code: "retention_held",
     error: "Close-out is blocked by held retention on paid requests",
-    details: `${formatCurrency(coverage.retentionHeld)} remains held on paid requests. The gross claim already includes this money. OpenPlan cannot yet record a later retention payment. Keep the award open. Do not remove retention or create another claim for it.`,
+    details: `${formatCurrency(coverage.retentionHeld)} remains held on paid requests. The gross claim already includes this money. Record released retention on the original request. Keep the award open. Do not remove retention or create another claim for it.`,
     retentionHeld: coverage.retentionHeld,
     coverage,
   };
@@ -232,7 +234,7 @@ export async function evaluateFundingAwardCloseoutCoverage({
 }): Promise<FundingAwardCoverageEvaluation> {
   const { data: invoiceRows, error: invoiceError, count } = await supabase
     .from("billing_invoice_records")
-    .select("status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date", { count: "exact" })
+    .select(`status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
     .eq("workspace_id", award.workspace_id)
     .eq("funding_award_id", award.id);
 
@@ -249,6 +251,14 @@ export async function evaluateFundingAwardCloseoutCoverage({
       outcome: "read_failed",
       message: "The complete linked request set could not be verified; close-out totals are unavailable.",
       code: "incomplete_invoice_read",
+    };
+  }
+
+  if (!isOrdinaryUsdAward(award) || !invoiceRows.every(isOrdinaryUsdRequest)) {
+    return {
+      outcome: "refused", status: 422,
+      message: "The award and its linked requests cannot be compared in US dollars",
+      detail: "Check the currency and conditions on the award and each request before closing this award.",
     };
   }
 
@@ -285,7 +295,7 @@ export async function evaluateFundingAwardCloseoutCoverage({
     // Follow the ledger's precedence and clamp legacy retention to gross.
     const held = Math.min(
       Math.max(0, parseCurrencyAmount(invoice.amount)),
-      computeInvoiceRetentionWithheld(invoice.amount, invoice.retention_amount, invoice.retention_percent)
+      requestRetentionHeld(invoice)
     );
     return total + moneyCents(held);
   }, BigInt(0));
@@ -389,7 +399,9 @@ export async function actOnFundingAwardClosure({
   audit,
   now = () => new Date(),
   calendarDate,
+  reviewedCoverage,
 }: {
+  reviewedCoverage?: FundingAwardCloseoutCoverage;
   supabase: FundingAwardClosureSupabaseLike;
   award: CloseableFundingAward;
   userId: string;
@@ -416,7 +428,14 @@ export async function actOnFundingAwardClosure({
     }
     commandCalendarDate = calendar.today;
   }
+  if (financialClose && !reviewedCoverage) {
+    return { outcome: "refused", status: 409, message: "Review the award amounts before closing.", detail: null };
+  }
   const command = await runFundingAwardCloseoutCommand({
+    ...(reviewedCoverage && { reviewed: {
+      paid: reviewedCoverage.paidAmount.toFixed(2),
+      ceiling: reviewedCoverage.awardedAmount.toFixed(2),
+    } }),
     actorId: userId,
     awardId: award.id,
     event,

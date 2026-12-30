@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { currentModelResultRows } from "@/lib/models/attempt-output-read";
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import { presentedSummaryText, shortRunSummary } from "@/lib/analysis/run-summary-presentation";
@@ -195,7 +196,7 @@ export default async function ProjectDetailPage({
   // caltrans_posture stays selected as the legacy read fallback for rows that
   // predate the reimbursement-profile backfill (20260727000009).
   const projectInvoiceSelectLegacy =
-    "id, funding_award_id, invoice_number, consultant_name, billing_basis, status, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, funding_awards(id, title, latest_handoff_revision_id, current_handoff_revision_id)";
+    `id, funding_award_id, invoice_number, consultant_name, billing_basis, status, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, funding_awards(id, title, latest_handoff_revision_id, current_handoff_revision_id), ${REQUEST_RECEIPT_COLUMNS}`;
   const projectInvoiceSelect = projectInvoiceSelectLegacy.replace(
     "caltrans_posture,",
     "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection,"
@@ -646,7 +647,7 @@ export default async function ProjectDetailPage({
         ...invoice,
         fundingAward: Array.isArray(invoice.funding_awards) ? (invoice.funding_awards[0] ?? null) : invoice.funding_awards ?? null,
       }));
-  const projectInvoiceTotalsWithheldReason = projectInvoicesPending ? null : countedReadWithheldReason(invoiceResult, projectInvoices.length, { failed: "Invoice records could not be read, so no invoice totals are shown.", withheld: "Invoice totals withheld", records: "invoice records" });
+  const projectInvoiceTotalsWithheldReason = projectInvoicesPending ? "Invoice totals are unavailable until the database is updated." : countedReadWithheldReason(invoiceResult, projectInvoices.length, { failed: "Invoice records could not be read, so no invoice totals are shown.", withheld: "Invoice totals withheld", records: "invoice records" });
 
   const projectFundingProfilePending = looksLikePendingSchema(projectFundingProfileResult.error?.message);
   // No panel asserts "no funding profile", but the crosslink board's funding
@@ -766,7 +767,6 @@ export default async function ProjectDetailPage({
       (invoice) => isInvoiceOverdue(invoice.status, invoice.due_date, now, workspaceCalendar)
     ) ?? null;
   const submittalAwards = fundingAwards.map(({ id, title }) => ({ id, title }));
-  if(fundingAwards.some((a)=>a.latest_handoff_revision_id) && (awardInvoicesResult.error || awardInvoicesResult.count!==awardInvoicesResult.data?.length))return <p>Complete managed award invoice history is unavailable. Claim coverage remains unassessed.</p>;
   // Every award total on the Funding tab sums this read, never the six-row
   // display list (KI-2026-11-16-132). A failed read or a length that differs
   // from the exact count withholds the totals with the reason; nothing falls

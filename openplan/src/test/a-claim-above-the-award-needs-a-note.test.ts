@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
@@ -22,7 +23,7 @@ const AWARD_ID = "77777777-7777-4777-8777-777777777777";
 const INVOICE_ID = "99999999-9999-4999-8999-999999999999";
 
 const review = { awardId: AWARD_ID, requestId: INVOICE_ID, gross: 15000, ceiling: 100000, claimedAfter: 105000 };
-const legacyColumns = "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at";
+const legacyColumns = `id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, ${REQUEST_RECEIPT_COLUMNS}`;
 const invoiceColumns = `${legacyColumns}, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note`;
 
 const createClientMock = vi.fn();
@@ -39,6 +40,7 @@ const updateFilter = vi.fn();
 const invoiceRead = vi.fn();
 const updateSelect = vi.fn();
 const awardRead = vi.fn();
+const scopeRead = vi.fn();
 let updateError: { code: string; message: string; hint?: string; details?: string } | null;
 const awardInvoicesSelectMock = vi.fn();
 
@@ -53,20 +55,27 @@ function from(table: string) {
   if (table === "funding_awards") {
     return { select: (columns: string) => {
       awardRead(columns);
-      return { eq: () => ({ single: async () => ({ data: awardRow, error: null }) }) };
+      return {
+        eq(column: string, value: string) { scopeRead(table, column, value); return this; },
+        single: async () => ({ data: awardRow, error: null }),
+      };
     } };
   }
   if (table === "billing_invoice_records") {
     return {
       select: (columns: string, options?: { count?: string }) => ({
-        eq: (column: string) => ({
+        eq: (column: string, id: string) => ({
+          eq: (field: string, workspace: string) => {
+            scopeRead(table, column, id);
+            scopeRead(table, field, workspace);
+            return { limit: async () => {
+              awardInvoicesSelectMock(columns, options, column);
+              return awardInvoices;
+            } };
+          },
           single: async () => {
             invoiceRead(columns);
             return { data: invoiceRow, error: null };
-          },
-          limit: async () => {
-            awardInvoicesSelectMock(columns, options, column);
-            return awardInvoices;
           },
         }),
       }),
@@ -158,9 +167,48 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(body.overCeilingReview).toEqual(review);
     expect(body.overCeiling).toEqual({ ceiling: 100000, claimedBefore: 90000, claimedAfter: 105000, excess: 5000 });
     expect(updateMock).not.toHaveBeenCalled();
-    expect(awardRead).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id");
-    expect(invoiceRead).toHaveBeenCalledWith("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at");
-    expect(awardInvoicesSelectMock).toHaveBeenCalledWith("id, status, amount", { count: "exact" }, "funding_award_id");
+    expect(awardRead).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code");
+    expect(invoiceRead).toHaveBeenCalledWith(`id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at, ${REQUEST_RECEIPT_COLUMNS}`);
+    expect(awardInvoicesSelectMock).toHaveBeenCalledWith(`id, status, amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }, "funding_award_id");
+  });
+
+  it.each([
+    ["request", { currency_code: "CAD" }],
+    ["request", { handoff_applicable_revision_id: "old" }],
+    ["claim", { currency_code: "CAD" }],
+    ["claim", { award_handoff_revision_id: "old" }],
+    ["award", { currency_code: "USD" }],
+    ["award", { current_handoff_revision_id: "unknown" }],
+  ] as const)("checks currency before claiming against the ceiling with incompatible %s %j", async (side, fields) => {
+    const claim = { id: "a", status: "paid", amount: 980, currency_code: "USD" };
+    awardRow.awarded_amount = 1000;
+    invoiceRow.amount = 40;
+    Object.assign(side === "award" ? awardRow : side === "request" ? invoiceRow : claim, fields);
+    awardInvoices = { data: [claim], count: 1, error: null };
+    const response = await patch({ status: "internal_review" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: expect.stringContaining("currency") });
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("scopes currency reads to the workspace and award and counts only other claims", async () => {
+    invoiceRow.currency_code = "USD";
+    awardInvoices.data = others.map(row => ({ ...row, currency_code: ["c", "d"].includes(row.id) ? "CAD" : null }));
+    awardInvoices.count = others.length;
+    const response = await patch({ status: "internal_review" });
+    expect((await response.json()).overCeilingReview).toEqual(review);
+    expect(scopeRead.mock.calls).toEqual([
+      ["funding_awards", "id", AWARD_ID], ["funding_awards", "workspace_id", WORKSPACE_ID],
+      ["billing_invoice_records", "funding_award_id", AWARD_ID], ["billing_invoice_records", "workspace_id", WORKSPACE_ID],
+    ]);
+  });
+
+  it("reports a currency change under lock without inviting another explanation", async () => {
+    invoiceRow.amount = 1;
+    updateError = { code: "23514", message: "Check the currency and award conditions before claiming", hint: "incompatible_claim_currency" };
+    const response = await patch({ status: "internal_review" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: updateError.message });
   });
 
   it("allows a move that lands exactly on the ceiling (drafts and rejected requests count in none of it)", async () => {

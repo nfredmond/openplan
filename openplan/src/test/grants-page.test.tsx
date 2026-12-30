@@ -1579,6 +1579,21 @@ describe("GrantsPage", () => {
     expect(invoiceRecordsSelectMock).toHaveBeenCalledWith(expect.stringContaining("project_id, funding_award_id, invoice_number, status, due_date"), { count: "exact" });
   });
 
+  it.each([false, true])("keeps the Grants overview usable while deposit history is pending (managed %s)", async managed => {
+    seedComposerStackAward();
+    const awards = await fundingAwardsOrderMock();
+    if (managed) Object.assign(awards.data[0], { latest_handoff_revision_id: "r", current_handoff_revision_id: "r", currency_code: "USD" });
+    invoiceRecordsOrderMock.mockResolvedValue({ data: null, error: { message: "column billing_invoice_records.request_receipt_history does not exist", code: "42703" } });
+    await renderPage({ tab: "awards" });
+    expect(invoiceRecordsSelectMock.mock.calls[0][0]).toContain("request_receipt_history");
+    expect(document.body).toHaveTextContent(/database update/i);
+    expect(document.body).toHaveTextContent("Safety corridor construction award");
+    expect(document.getElementById("grants-award-conversion-lane")).not.toBeNull();
+    expect(screen.getByLabelText("Grants sections")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Paid \$0|Outstanding \$0|Uninvoiced|Award-linked invoices/);
+    expect(invoiceRecordComposerMock).not.toHaveBeenCalled();
+  });
+
   it("keeps the Grants composer closed when a current reference leaves reimbursement unassessed", async () => {
     seedComposerStackAward();
     const sample = (await fundingAwardsOrderMock()).data[0];
@@ -1619,6 +1634,39 @@ it("keeps a prepared unassessed grant packet visible in triage and monitor advic
       opportunityId: "opp-1", modelingSupport: expect.objectContaining({ recommendedDecisionState: "monitor", recommendedNextActionTitle: "Review unassessed supporting evidence" }),
     }));
   } finally { spy.mockRestore(); }
+});
+
+it.each([
+  [null, "CAD", null, null], [null, "USD", "unresolved", null], [null, "USD", null, "unresolved"],
+  ["CAD", "USD", null, null], ["USD", null, null, null], ["ZZZ", null, null, null],
+  [null, "USD", null, null], [null, null, null, null],
+] as const)("checks gross claims by currency and terms on Grants (%s, %s, %s, %s)", async (awardCode, currency_code, award_handoff_revision_id, handoff_applicable_revision_id) => {
+  seedComposerStackAward();
+  const award = (await fundingAwardsOrderMock()).data[0];
+  Object.assign(award, { awarded_amount: 1000, currency_code: awardCode });
+  const first = { id: "one", project_id: award.project_id, funding_award_id: award.id, invoice_number: "one", status: "paid",
+    amount: 980, currency_code: "USD", retention_amount: 0, retention_percent: 0, net_amount: 980, due_date: null,
+    award_handoff_revision_id: null, handoff_applicable_revision_id: null, request_receipts: [
+      { id: "deposit", kind: "payment", day: "2025-04-15", amount: "960", disallowed: "20", note: "Excluded" },
+    ] };
+  invoiceRecordsOrderMock.mockResolvedValue({ data: [first, { ...first, id: "two", invoice_number: "two", amount: 40,
+    net_amount: 40, request_receipts: [], currency_code, award_handoff_revision_id, handoff_applicable_revision_id }], error: null });
+  await renderPage({ tab: "awards" });
+  for (const field of ["currency_code", "award_handoff_revision_id", "handoff_applicable_revision_id"]) {
+    expect(invoiceRecordsSelectMock.mock.calls[0][0].split(", ")).toContain(field);
+  }
+  const register = document.getElementById("grants-awards-reimbursement")!;
+  const card = (label: string) => within(register).getByText(label, { selector: "p.module-summary-label" })
+    .parentElement!.querySelector(".module-summary-value");
+  if (awardCode || currency_code === "CAD" || award_handoff_revision_id || handoff_applicable_revision_id) {
+    expect(register).not.toHaveTextContent(/Claimed above awards|Above individual ceilings/);
+    expect(card("Uninvoiced")).toHaveTextContent(/^Unassessed$/);
+    expect(register).toHaveTextContent("Uninvoiced Unassessed");
+    if (awardCode) expect(card("Committed dollars")).toHaveTextContent(/^Unassessed$/);
+  } else {
+    expect(card("Uninvoiced")).toHaveTextContent("$0.00");
+    expect(card("Claimed above awards")).toHaveTextContent("$20.00");
+  }
 });
 
 it("sums Uninvoiced award by award and shows an over-claim as its own figure (KI-2026-11-16-133)", async () => {

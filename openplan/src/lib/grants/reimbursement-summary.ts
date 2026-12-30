@@ -1,11 +1,11 @@
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
 import {
-  awardBalancesByAward, BILLING_INVOICE_STATUSES, computeInvoiceRetentionWithheld,
-  isClaimedInvoiceStatus, roundCurrencyAmount, summarizeBillingInvoiceRecords, type BillingInvoiceRecordLike,
+  awardBalancesByAward, BILLING_INVOICE_STATUSES, requestRetentionHeld, requestPaidAmount, requestPosition,
+  isClaimedInvoiceStatus, isOrdinaryUsdRequest, roundCurrencyAmount, summarizeBillingInvoiceRecords, type BillingInvoiceRecordLike,
 } from "@/lib/invoicing/invoice-records";
 import type { FundingAwardLike, FundingInvoiceLike, ProjectFundingReimbursementStatus } from "@/lib/projects/funding";
 import {
-  awardLeftOutReason, awardMoneyCurrency, awardsLeftOutText, countLeftOut, isRescindedAward, managedInvoiceTotals, storageMoney,
+  awardLeftOutReason, awardMoneyCurrency, awardsLeftOutText, countLeftOut, isOrdinaryUsdAward, isRescindedAward, managedInvoiceTotals, storageMoney,
   type AwardsLeftOut,
 } from "@/lib/grants/award-handoff";
 import { formatCurrencyTotals, requestCurrency, requestNet, type RequestAward } from "@/lib/grants/award-currency";
@@ -29,7 +29,7 @@ function hasFinancialClosure(award: FundingAwardLike, invoices: FundingInvoiceLi
     && Number.isFinite(closedAt)
     && (reopenedAt === null || (Number.isFinite(reopenedAt) && reopenedAt < closedAt))
     && invoices.every((row) => row.status === "rejected" || (row.status === "paid"
-      && computeInvoiceRetentionWithheld(row.amount, row.retention_amount, row.retention_percent) === 0));
+      && requestRetentionHeld(row) === 0));
 }
 
 function cents(value: number | string | null | undefined) {
@@ -47,8 +47,8 @@ function cents(value: number | string | null | undefined) {
  * billing authority, even when its release left the ceiling partly unused.
  */
 export function summarizeAwardBalances(awards: FundingAwardLike[], invoices: FundingInvoiceLike[]) {
-  if (awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)
-      || invoices.some((row) => row.award_handoff_revision_id)) return null;
+  if (!awards.every(isOrdinaryUsdAward)
+      || invoices.some((row) => !isOrdinaryUsdRequest(row))) return null;
 
   // Some single-award calculations already receive scoped rows with no keys
   // on either side. Never infer a link to a named award or across several.
@@ -94,7 +94,7 @@ export function summarizeAwardBalances(awards: FundingAwardLike[], invoices: Fun
     coveredPaid = roundCurrencyAmount(coveredPaid + Math.min(Number(award.awarded_amount), paid));
   }
   const retentionHeld = linked.reduce((sum, row) => row.status === "paid"
-    ? roundCurrencyAmount(sum + computeInvoiceRetentionWithheld(row.amount, row.retention_amount, row.retention_percent))
+    ? roundCurrencyAmount(sum + requestRetentionHeld(row))
     : sum, 0);
   return {
     totals, openTotals, coveredPaid, retentionHeld,
@@ -132,9 +132,9 @@ export function uninvoicedByCurrency(awards: readonly FundingAwardRow[], invoice
       continue;
     }
     const managed = Boolean(award.current_handoff_revision_id);
-    // A managed award's requests must be on its current terms. Another's must carry no terms or currency of their own.
+    // A managed award's requests must be on its current terms. Ordinary requests may state USD explicitly.
     const claimed = managed ? managedInvoiceTotals(rows, award).grossClaimed
-      : rows.some((row) => row.award_handoff_revision_id || row.currency_code) ? null
+      : rows.some((row) => !isOrdinaryUsdRequest(row)) ? null
         : summarizeBillingInvoiceRecords(rows).claimedGrossAmount;
     try {
       if (claimed === null) throw new Error("unmatched");
@@ -153,11 +153,11 @@ export function uninvoicedByCurrency(awards: readonly FundingAwardRow[], invoice
   };
 }
 
-export type RequestFigure = "requested" | "outstanding" | "paid" | "unsettled" | "rejected";
+export type RequestFigure = "requested" | "outstanding" | "paid" | "unsettled" | "rejected" | "received" | "due";
 
 function requestCounts(figure: RequestFigure, status: string): boolean {
   if (figure === "requested") return isClaimedInvoiceStatus(status);
-  if (figure === "outstanding") return isClaimedInvoiceStatus(status) && status !== "paid";
+  if (figure === "outstanding" || figure === "received" || figure === "due") return isClaimedInvoiceStatus(status) && status !== "paid";
   if (figure === "unsettled") return requestCounts("outstanding", status) || status === "draft";
   return status === figure;
 }
@@ -187,7 +187,11 @@ export function requestTotals(records: readonly BillingInvoiceRecordLike[], figu
       const gross = storageMoney(row.amount!, "invoice");
       const net = requestNet(row);
       if (row.award_handoff_revision_id && moneyCents(gross) - moneyCents(storageMoney(row.retention_amount!, "invoice")) !== moneyCents(net)) throw new Error("disagree");
-      usable.push({ currency, net: counted ? moneyCents(net) : BigInt(0) });
+      const amount = row.award_handoff_revision_id ? (figure === "received" ? 0 : net)
+        : figure === "paid" ? requestPaidAmount(row)
+        : figure === "received" ? requestPosition(row).received
+        : figure === "due" ? requestPosition(row).stillDue : net;
+      usable.push({ currency, net: counted ? moneyCents(amount) : BigInt(0) });
     } catch { leaveOut("amount missing or not valid"); }
   }
   if (usable.length === 0 && skipped.length === 0) usable.push({ currency: DEFAULT_MONEY_CURRENCY, net: BigInt(0) });

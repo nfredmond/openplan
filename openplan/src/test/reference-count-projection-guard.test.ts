@@ -7,7 +7,7 @@ import { collectSupabaseSelectSites, type SupabaseSelectSite } from "./supabase-
 import { loadSchemaInventory } from "./migrations/schema-inventory";
 import { MODEL_LINK_TARGETS } from "@/lib/models/link-targets";
 import { PROJECT_JURISDICTION_COLUMNS } from "@/lib/projects/project-jurisdiction";
-import { blankComments, splitTopLevel } from "./migrations/read-migrations";
+import { blankComments, readMigration, splitTopLevel } from "./migrations/read-migrations";
 import { CHAT_PROJECTION } from "@/lib/assistant/provider-chat-task";
 
 /**
@@ -193,9 +193,26 @@ function checkableSites(): SupabaseSelectSite[] {
   );
 }
 
+// PostgREST exposes a scalar function taking the whole row as a computed
+// field. Keep this separate from physical columns and from writable fields.
+const receiptSql = readMigration("20261230000700_request_receipts.sql");
+function declaresReceiptHistory(sql: string): boolean {
+  const source = blankComments(sql).toLowerCase().replace(/\s+/g, " ");
+  const signature = "public.request_receipt_history(public.billing_invoice_records)";
+  return source.includes(`create function ${signature} returns jsonb language sql stable security invoker`)
+    && source.includes(`revoke all on function ${signature} from public, anon;`)
+    && source.includes(`grant execute on function ${signature} to authenticated, service_role;`);
+}
+
+const receiptHistoryAvailable = declaresReceiptHistory(receiptSql);
+function hasProjectionField(table: string, column: string) {
+  return schema.hasColumn(table, column) ||
+    (table === "billing_invoice_records" && column === "request_receipt_history" && receiptHistoryAvailable);
+}
+
 function missingProjectionColumns(tables: readonly string[], projection: string): string[] {
   return tables.flatMap((table) => projectionColumns(projection)
-    .filter((column) => !schema.hasColumn(table, column))
+    .filter((column) => !hasProjectionField(table, column))
     .map((column) => `${table}.${column}`));
 }
 
@@ -485,10 +502,27 @@ describe("reference count projections", () => {
     expect(unknown.projection).toBeNull();
   });
 
+  it("accepts the invoice history only on the declared row type with caller permissions", () => {
+    expect(declaresReceiptHistory(receiptSql)).toBe(true);
+    expect(declaresReceiptHistory(receiptSql.replace("returns jsonb", "RETURNS   JSONB"))).toBe(true);
+    for (const [original, wrong] of [
+      ["request_receipt_history(public.billing_invoice_records)", "request_receipt_history(public.projects)"],
+      ["returns jsonb", "returns setof jsonb"], ["stable security invoker", "stable security definer"],
+      ["grant execute on function public.request_receipt_history", "revoke execute on function public.request_receipt_history"],
+    ]) {
+      const changed = receiptSql.replace(original, wrong);
+      expect(declaresReceiptHistory(changed)).toBe(false);
+    }
+    expect(missingProjectionColumns(["billing_invoice_records", "projects"], "history:request_receipt_history"))
+      .toEqual(["projects.request_receipt_history"]);
+    expect(missingProjectionColumns(["billing_invoice_records"], "request_receipt_histories"))
+      .toEqual(["billing_invoice_records.request_receipt_histories"]);
+  });
+
   it("never names a column on a table it cannot see", () => {
     const missing = checkableSites().flatMap((site) =>
       projectionColumns(site.projection as string)
-        .filter((column) => !schema.hasColumn(site.table as string, column))
+        .filter((column) => !hasProjectionField(site.table as string, column))
         .map((column) => `${site.file}:${site.line} → ${site.table}.${column} does not exist`)
     );
 

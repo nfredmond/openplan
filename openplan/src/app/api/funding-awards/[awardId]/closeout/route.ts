@@ -270,6 +270,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       award: closeableAward,
       userId: user.id,
       event: basis,
+      reviewedCoverage: coverage,
       calendarDate: evaluation.calendarDate,
       note: notes,
       audit,

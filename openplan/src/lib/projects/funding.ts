@@ -2,7 +2,7 @@ import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { calendarDaysUntil, isTimestampPast } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
-import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, matchLeftOutText, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
+import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, isOrdinaryUsdAward, matchLeftOutText, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
 import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/reimbursement-summary";
 import { roundCurrencyAmount, summarizeBillingInvoiceRecords, uninvoicedCommittedAwardAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
@@ -337,8 +337,7 @@ export function buildProjectFundingStackSummary(
     opportunitiesUnread?: boolean;
   } = {}
 ) {
-  const managed = awards.some((a) => a.latest_handoff_revision_id || a.current_handoff_revision_id);
-  if (managed) {
+  if (!awards.every(isOrdinaryUsdAward)) {
     const comparableFunding = comparableAwardFunding(awards);
     return {
       grossClaimedAmount: null, overClaimedAmount: null, retentionHeld: null, releasedAmount: null,
@@ -355,7 +354,9 @@ export function buildProjectFundingStackSummary(
       status: "unknown" as ProjectFundingStackStatus, label: "Award limits recorded. Coverage unknown",
       reason: "To compare awards with the funding target, confirm the target currency and which costs it covers.",
       pipelineStatus: "unknown" as ProjectFundingPipelineStatus, pipelineLabel: "Expected funding not compared", pipelineReason: "Estimates for awards already issued are excluded. Document any additional funding separately.",
-      reimbursementStatus: "unknown" as ProjectFundingReimbursementStatus, reimbursementLabel: "See each award's reimbursements", reimbursementReason: "These awards have conditions, so reimbursement is tracked on each award.",
+      reimbursementStatus: "unknown" as ProjectFundingReimbursementStatus, reimbursementLabel: "See each award's reimbursements", reimbursementReason: awards.some(a => a.latest_handoff_revision_id || a.current_handoff_revision_id)
+        ? "These awards have conditions, so reimbursement is tracked on each award."
+        : "Check the award currency before comparing reimbursements.",
       pursuedWithoutAmountCount: 0, gapAtMost: false,
       hasTargetNeed: false, coverageRatio:null, pipelineCoverageRatio:null, reimbursementCoverageRatio:null, paidReimbursementCoverageRatio:null,
     };
@@ -476,7 +477,7 @@ export function buildProjectFundingStackSummary(
       // A missing closure record cannot establish full or partial coverage.
       reimbursementLabel = "Closure needs verification";
       reimbursementReason = "Payments are recorded on open awards. Check the closure records before assessing the project balance.";
-    } else if (open.paidCount > 0 && balances.retentionHeld === 0 && balances.overClaimedAmount === 0 && uninvoicedAwardAmount === 0) {
+    } else if (open.paidCount > 0 && open.paidNetAmount >= open.claimedGrossAmount && balances.retentionHeld === 0 && balances.overClaimedAmount === 0 && uninvoicedAwardAmount === 0) {
       reimbursementStatus = "paid";
       reimbursementLabel = "Awarded dollars reimbursed";
       reimbursementReason = balances.hasClosedAwards
@@ -485,7 +486,7 @@ export function buildProjectFundingStackSummary(
     } else if (open.paidCount > 0) {
       reimbursementStatus = "partially_paid";
       reimbursementLabel = "Partially reimbursed";
-      reimbursementReason = balances.hasClosedAwards || balances.overClaimedAmount > 0 || balances.retentionHeld > 0
+      reimbursementReason = balances.hasClosedAwards || balances.overClaimedAmount > 0 || balances.retentionHeld > 0 || open.paidNetAmount < open.claimedGrossAmount
         ? "Review payments and the remaining balance on each open award."
         : "Some linked award invoices are already paid, but additional committed award dollars remain uninvoiced or unpaid.";
     } else {
@@ -1314,11 +1315,12 @@ export function buildPortfolioFundingSnapshot(input: {
     }
   }
 
-  if (projectSnapshots.some((p) => p.comparableFunding)) { label="Recorded ceilings; portfolio coverage unassessed"; reason="Use exact version/currency totals. Target currency and cost basis remain unestablished."; reimbursementLabel="Reimbursement comparability requires award-version review"; reimbursementReason="Unknown or unbound invoice coverage cannot establish a portfolio total."; }
+  const compareByCurrency = projectSnapshots.some((p) => p.comparableFunding);
+  if (compareByCurrency) { label="Recorded ceilings; portfolio coverage unassessed"; reason="Use exact version/currency totals. Target currency and cost basis remain unestablished."; reimbursementLabel="Reimbursement comparability requires award-version review"; reimbursementReason="Unknown or unbound invoice coverage cannot establish a portfolio total."; }
   return {
     capturedAt: input.capturedAt ?? null,
     latestSourceUpdatedAt,
-    comparableFunding: input.projects.some((p) => p.awards.some((a) => a.latest_handoff_revision_id)) ? comparableAwardFunding(input.projects.flatMap((p) => p.awards)) : undefined,
+    comparableFunding: compareByCurrency ? comparableAwardFunding(input.projects.flatMap((p) => p.awards)) : undefined,
     linkedProjectCount,
     trackedProjectCount,
     fundedProjectCount,

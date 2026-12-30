@@ -2119,7 +2119,9 @@ function buildInvoicingLaneResponse(context: WorkspaceAssistantContext, workflow
     : waiting === 0
       ? "No grant reimbursement is waiting for payment."
       : [
-          reimbursements.outstandingNet.totals.length > 0
+          reimbursements.deposits
+            ? `${counted(waiting, "grant reimbursement request")} still open. Received so far ${formatCurrencyTotals(reimbursements.deposits.received.totals)}. Still due ${formatCurrencyTotals(reimbursements.deposits.due.totals)}.`
+            : reimbursements.outstandingNet.totals.length > 0
             ? `${formatCurrencyTotals(reimbursements.outstandingNet.totals)} in grant reimbursements is waiting for payment, on ${counted(waiting - reimbursements.outstandingNet.leftOut.reduce((sum, item) => sum + item.count, 0), "invoice")}.`
             : `${counted(waiting, "grant reimbursement invoice")} ${waiting === 1 ? "is" : "are"} waiting for payment. The total is unknown.`,
           ...reimbursements.outstandingNet.leftOut.map((item) => awardsLeftOutText(item, "request")),

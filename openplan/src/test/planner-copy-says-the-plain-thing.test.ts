@@ -249,7 +249,8 @@ const BASELINE: Readonly<Record<string, number>> = {
   // Four uses in the report file history, including the action "Record delivery".
   // The required empty state "No results recorded" uses the verb.
   // The schedule uses the verb for prior adoption, the missing opening and the stale draft warning.
-  record: 179,
+  // Deposit and retention actions use the verb “Record”.
+  record: 181,
   registry: 4,
   resolve: 2,
   scaffold: 0,
