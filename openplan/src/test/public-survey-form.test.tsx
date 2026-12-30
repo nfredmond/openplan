@@ -1142,15 +1142,10 @@ describe("PublicSurveyForm", () => {
         messages={bundleFor("es")}
       />
     );
-    expect(screen.getByRole("button", { name: /enviar encuesta/i })).toBeTruthy();
-    // Field labels and the review notice are OpenPlan's own copy.
+    expect(screen.getByRole("button", { name: /enviar encuesta/i })).toHaveAccessibleDescription(
+      /no publica sus respuestas.*si se aprueban.*descarga pública.*ubicaciones exactas.*fotos.*nombres de archivo.*identificarle.*campo de nombre/i
+    );
     expect(screen.getByText("Su nombre, o el nombre que quiera usar")).toBeTruthy();
-    expect(
-      screen.getAllByText(
-        "El equipo del proyecto revisa cada respuesta. Sus respuestas no se publican en esta página."
-      )
-        .length
-    ).toBeGreaterThan(0);
     // The required marker's accessible word, not an asterisk read aloud.
     expect(screen.getByText("Obligatorio")).toBeTruthy();
   });

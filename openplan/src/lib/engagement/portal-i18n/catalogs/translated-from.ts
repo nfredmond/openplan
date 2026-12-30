@@ -377,9 +377,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   // Unreviewed machine translations of what the comment form keeps in this browser.
   "recovery.restored": "88be81f4",
   "recovery.sharedComputer": "e819655f",
-  // 2026-12-29: the survey's own name hint and review note; new translations are unreviewed
+  // 2026-12-29: the survey's own name hint; new translations are unreviewed
   "survey.nameHint": "5bcc0a8c",
-  "survey.reviewNotice": "488a24d1",
   // 2026-12-29: reworded when only a photo that never uploaded brings it up; new translations are unreviewed
   "recovery.photoRestored": "ee99b197",
   // 2026-12-29: how to start over when survey answers are not yours, and a discard that failed; unreviewed machine translations
@@ -404,6 +403,11 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "recovery.clearSaved": "9f7aefab",
   // 2026-12-29: the line over a map that is on its way; unreviewed machine translations
   "portal.mapLoading": "c7f93c4a",
+  // 2026-12-30: public page and download disclosures, machine translated in all 20 catalogs without human review.
+  "portal.nameHint": "78187577",
+  "portal.reviewNotice": "0395df0c",
+  "portal.demographicsHint": "088f5f45",
+  "survey.reviewNotice": "fa547931",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {
