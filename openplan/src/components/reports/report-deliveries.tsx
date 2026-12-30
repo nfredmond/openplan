@@ -41,10 +41,11 @@ function matchesFile(file: GeneratedFile, identity: FileIdentity) {
 function histories(files: GeneratedFile[], rows: Delivery[]) {
   const byFile = new Map<string, History>();
   const replaced = new Set(rows.map(row => row.corrects));
-  const newest = new Set<string>();
+  const newest = new Map<string, string>();
   const latest = new Map<string, { row: Delivery; history: History; older: boolean }>();
   for (const file of files) {
     if (!file.deliveryDigest || !file.generated_at) throw new Error("The file could not be verified");
+    if (!newest.has(file.artifact_kind)) newest.set(file.artifact_kind, utcTime(file.generated_at));
     byFile.set(file.id, { artifact: file, current: [], past: [], earlier: new Set() });
   }
   for (const row of rows) {
@@ -56,8 +57,8 @@ function histories(files: GeneratedFile[], rows: Delivery[]) {
     const history = byFile.get(file.id)!;
     // Receipt dates can move backwards. Display changes in recording order.
     history.past.sort((a, b) => utcTime(a.recorded_at).localeCompare(utcTime(b.recorded_at)));
-    const older = newest.has(file.artifact_kind);
-    newest.add(file.artifact_kind);
+    // File IDs break sorting ties but do not establish a later edition.
+    const older = utcTime(file.generated_at!) < newest.get(file.artifact_kind)!;
     for (const row of history.current) {
       const key = file.artifact_kind + ":" + row.organization.trim().replace(/\s+/g, " ").toLowerCase();
       const prior = latest.get(key);

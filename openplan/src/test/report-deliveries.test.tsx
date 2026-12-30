@@ -59,6 +59,23 @@ describe("delivery records in Generated files", () => {
     expect(screen.getByRole("link", { name: "Download PDF" })).toBeInTheDocument();
   });
 
+  it.each([[".000000", false], [".000001", true]] as const)(
+    "requires a strictly newer edition before flagging delivery (fraction %s)", async (fraction, earlier) => {
+      const copies = [
+        { ...files[0], generated_at: "2025-01-01T14:00:00" + fraction + "+00:00" },
+        { ...files[0], id: "second", deliveryDigest: "b".repeat(64) },
+      ];
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(loaded({
+        ...board, artifact_id: "second", file_identity: { ...fileIdentity, digest: copies[1].deliveryDigest },
+      })));
+      render(<deliveryControls.DeliveryHistory reportId="report" files={copies} calendar={null}>
+        <deliveryControls.FileDeliveries artifactId="second" />
+      </deliveryControls.DeliveryHistory>);
+      await screen.findByText(board.organization, { selector: "strong" });
+      expect(Boolean(screen.queryByText("Has an earlier version"))).toBe(earlier);
+    }
+  );
+
   it("marks only the latest active receipt per organization and format, ignoring only case and spaces", async () => {
     const fetch = vi.fn().mockResolvedValue(loaded(
       row("a", "old", "Other Board", "2025-03-04"),
