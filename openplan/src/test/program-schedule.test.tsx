@@ -248,15 +248,15 @@ describe("programming schedule", () => {
       if (init.method !== "POST") {
         if (!saved) return Response.json(sample);
         return Response.json(JSON.parse(saves[0]).entry.kind === "draft"
-          ? { latest: 5, current, selected: { ...draft, revision: 5 } }
-          : { latest: 5, current: { ...current, revision: 5 }, selected: draft });
+          ? { latest: 5, current, selected: { ...draft, revision: 5, content_json: JSON.parse(saves[0]).entry.content } }
+          : { latest: 5, current: { ...current, revision: 5, reason: JSON.parse(saves[0]).entry.reason }, selected: draft });
       }
       saves.push(String(init.body));
       return response;
     }));
-    return { saves, finish: async () => act(async () => {
-      saved = true;
-      reply(Response.json({ revision: 5 }));
+    return { saves, finish: async (status = 200) => act(async () => {
+      saved = status === 200;
+      reply(Response.json(saved ? { revision: 5 } : { error: "Check the project." }, { status }));
     }) };
   }
 
@@ -267,6 +267,129 @@ describe("programming schedule", () => {
     const dialog = await screen.findByRole("alertdialog");
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Record correction" })); });
   }
+
+  it.each([
+    ["draft", "before"], ["draft", "after"], ["correction", "before"], ["correction", "after"],
+  ])("retires only the saved %s when the program reopens %s the reply", async (kind, when) => {
+    const { saves, finish } = delaySave();
+    const view = render(<Funding {...props} />);
+    if (kind === "correction") await submitCorrection();
+    else {
+      fireEvent.click(await screen.findByText("Edit draft"));
+      fireEvent.change(screen.getByLabelText("Project"), { target: { value: "Submitted ramp" } });
+      click("Save draft");
+    }
+    expect(saves).toHaveLength(1);
+    view.unmount();
+    if (when === "before") {
+      render(<Funding {...props} />);
+      expect(screen.queryByText("Retry")).toBeNull();
+      expect(mayHaveUnsavedWork()).toBe(true);
+    }
+    await finish();
+    if (when === "after") render(<Funding {...props} />);
+    await screen.findByText(/In force · Edition/);
+    expect(screen.queryByText("Retry")).toBeNull();
+    expect(screen.queryByText("Cancel edits")).toBeNull();
+    expect(mayHaveUnsavedWork()).toBe(false);
+    expect(screen.getByText(kind === "draft" ? "Draft amendment · Edition 5" : "In force · Edition 5")).toBeVisible();
+    expect(sessionStorage.length).toBe(0);
+    expect(saves).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(3); // One read per visit and the original save.
+  });
+
+  it.each([409, 422])("restores a refused %i amendment retry after the original tab closes", async status => {
+    const saves: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") return Response.json(saves.length && status === 409
+        ? { ...sample, latest: 5, selected: { ...draft, revision: 5 } } : sample);
+      saves.push(String(init.body));
+      if (saves.length === 1) throw new Error("No reply");
+      return Response.json({ error: "Check the project." }, { status });
+    }));
+    const view = render(<Funding {...props} canRecord={false} />);
+    fireEvent.click(await screen.findByText("Edit draft"));
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "Refused ramp" } });
+    click("Save draft");
+    await screen.findByText("Retry");
+    view.unmount();
+    sessionStorage.clear();
+    const other = render(<Funding {...props} canRecord={false} />);
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText(/retry was refused/i);
+    expect(saves).toEqual([saves[0], saves[0]]);
+    expect(localStorage.length).toBe(0);
+    expect(screen.getByLabelText("Project")).toHaveValue("Refused ramp");
+    expect(screen.getByLabelText("Project")).toBeEnabled();
+    expect(mayHaveUnsavedWork()).toBe(true);
+    other.unmount();
+    render(<Funding {...props} />);
+    await screen.findByText("In force · Edition 3");
+    expect(screen.getByLabelText("Project")).toHaveValue("Refused ramp");
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "Repaired ramp" } });
+    if (status === 409) {
+      expect(screen.getByRole("region", { name: "Changes from edition 5" })).toHaveTextContent(/Ramp.*Repaired ramp/);
+      click("Replace draft");
+      expect(saves).toHaveLength(2);
+      fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Replace draft" }));
+    } else click("Save draft");
+    await waitFor(() => expect(saves).toHaveLength(3));
+    expect(JSON.parse(saves[2])).toMatchObject({ expected: status === 409 ? 5 : 4,
+      entry: { content: { lines: [{ project: "Repaired ramp" }] } } });
+    expect(JSON.parse(saves[2]).requestId).not.toBe(JSON.parse(saves[0]).requestId);
+  });
+
+  it.each(["before", "after"])("keeps both amendments when the program reopens %s a refused retry", async when => {
+    const { saves, finish } = delaySave();
+    const local = render(<Funding {...props} />);
+    fireEvent.click(await screen.findByText("Edit draft"));
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "Local work" } });
+    local.unmount();
+    // A separate tab lost its reply and closed. Only its shared request remains.
+    const key = `program-schedule:${props.userId}:${workspaceId}:${props.programId}:amendment`;
+    const command = { workspaceId, expected: 4, requestId: crypto.randomUUID(), entry: {
+      kind: "draft", content: { ...after, lines: [{ ...line, project: "Recovered work" }] },
+    } };
+    localStorage.setItem(key, JSON.stringify(command));
+    const retry = render(<Funding {...props} />);
+    fireEvent.click(await screen.findByText("Retry"));
+    expect(JSON.parse(saves[0])).toEqual(command);
+    retry.unmount();
+    if (when === "before") render(<Funding {...props} />);
+    await finish(422);
+    if (when === "after") render(<Funding {...props} />);
+    await screen.findByText("In force · Edition 3");
+    expect(screen.getByLabelText("Project")).toHaveValue("Local work");
+    expect(screen.getByText(/Another amendment/)).toBeVisible();
+    click("Cancel edits");
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel edits" }));
+    expect(await screen.findByDisplayValue("Recovered work")).toBeEnabled();
+    expect(screen.queryByText("Retry")).toBeNull();
+    expect(mayHaveUnsavedWork()).toBe(true);
+    expect(saves).toHaveLength(1);
+  });
+
+  it("preserves a newer tab request and a changed session copy after a delayed success", async () => {
+    const { saves, finish } = delaySave();
+    const view = render(<Funding {...props} />);
+    fireEvent.click(await screen.findByText("Edit draft"));
+    click("Save draft");
+    view.unmount();
+    const key = `program-schedule:${props.userId}:${workspaceId}:${props.programId}:amendment`;
+    const next = { ...JSON.parse(saves[0]), requestId: crypto.randomUUID(), expected: 5 };
+    next.entry.content.lines[0].project = "Another tab";
+    localStorage.setItem(key, JSON.stringify(next));
+    const local = JSON.parse(sessionStorage.getItem(key)!);
+    local.content.lines[0].project = "Later edits";
+    sessionStorage.setItem(key, JSON.stringify(local));
+    await finish();
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(next);
+    render(<Funding {...props} />);
+    await screen.findByText("Draft amendment · Edition 5");
+    expect(screen.getByLabelText("Project")).toHaveValue("Later edits");
+    expect(screen.getByText("Retry")).toBeEnabled();
+    expect(saves).toHaveLength(1);
+  });
 
   it.each(["admin", "viewer"])("keeps a delayed draft save locked after switching to %s and refreshes the active editor", async role => {
     const { saves, finish } = delaySave();
@@ -485,17 +608,19 @@ describe("programming schedule", () => {
     expect(JSON.parse(saves[0])).toMatchObject({ expected: 0, workspaceId });
   });
 
-  it("shows both line edits and requires explicit replacement of the newer draft", async () => {
+  it.each(["mounted", "away"])("shows both edits and confirms replacement before losing the reply while %s", async where => {
+    let lose!: () => void;
+    const lost = new Promise<Response>((_, reject) => { lose = () => reject(new Error("Lost reply")); });
     const second = { ...line, project: "Park" };
     const read = (amount: string, latest: number) => Response.json({ ...sample, latest,
       selected: { ...draft, revision: latest, content_json: { ...after, lines: [{ ...line, amount }, second] } } });
     const fetch = vi.fn().mockResolvedValueOnce(read("100", 4))
       .mockResolvedValueOnce(Response.json({ error: "Changed" }, { status: 409 }))
-      .mockResolvedValueOnce(read("150", 5)).mockRejectedValueOnce(new Error("Lost reply"))
-      .mockResolvedValueOnce(Response.json({ revision: 6 }))
-      .mockResolvedValueOnce(read("100", 6));
+      .mockResolvedValueOnce(read("150", 5)).mockImplementationOnce(() => lost);
+    if (where === "away") fetch.mockResolvedValueOnce(read("150", 5));
+    fetch.mockResolvedValueOnce(Response.json({ revision: 6 })).mockResolvedValueOnce(read("100", 6));
     vi.stubGlobal("fetch", fetch);
-    render(<Funding {...props} />);
+    const view = render(<Funding {...props} />);
     fireEvent.click(await screen.findByText("Edit draft"));
     fireEvent.change(screen.getAllByLabelText("Amount")[1], { target: { value: "200" } });
     click("Save draft");
@@ -506,10 +631,14 @@ describe("programming schedule", () => {
     click("Replace draft");
     expect(fetch).toHaveBeenCalledTimes(3);
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Replace draft" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+    if (where === "away") view.unmount();
+    await act(async () => lose());
+    if (where === "away") render(<Funding {...props} />);
     fireEvent.click(await screen.findByText("Retry"));
     await screen.findByText("Saved edition 6.");
-    expect(screen.queryByLabelText("Amount")).toBeNull();
-    expect(fetch.mock.calls[4][1].body).toBe(fetch.mock.calls[3][1].body);
+    expect(screen.queryAllByLabelText("Amount")).toHaveLength(0);
+    expect(fetch.mock.calls.at(-2)![1].body).toBe(fetch.mock.calls[3][1].body);
     expect(JSON.parse(fetch.mock.calls[3][1].body)).toMatchObject({ expected: 5,
       entry: { kind: "draft", content: { lines: [{ amount: "100" }, { amount: "200" }] } } });
   });
