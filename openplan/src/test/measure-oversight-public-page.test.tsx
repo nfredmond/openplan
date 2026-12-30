@@ -528,6 +528,19 @@ describe("the public measure oversight page", () => {
     }
   });
 
+  it.each([true, false])("keeps exact retention cents on large funds with history available=%s", async available => {
+    const base = retentionClaims()[0];
+    tableData.measure_claims = Array.from({ length: 71 }, (_, i) => ({
+      ...base, id: "large-" + i, amount: "999999999999.99", retention_amount: "999999999999.99",
+    }));
+    if (!available) tableErrors.measure_retention_payments = { message: "schema cache" };
+    await renderPage("FY 2026");
+    const total = "USD 70,999,999,999,999.29";
+    expect(plain(paymentRow().textContent)).toContain(total + " recorded as held back on 71 paid claims.");
+    expect(plain(document.body.textContent)).toContain(total + " is recorded as held back on paid claims");
+    expect(plain(paymentRow().textContent)).toContain(available ? total + " still held" : "Retention payments could not be loaded");
+  });
+
   it("keeps the paid amount but reports missing retention history", async () => {
     tableErrors.measure_retention_payments = { message: "schema cache" };
     await renderPage();

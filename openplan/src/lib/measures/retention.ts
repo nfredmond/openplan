@@ -1,4 +1,5 @@
-import { amountToCents, centsToAmount } from "./allocation";
+import { moneyFromCents } from "@/lib/money/optional-amount";
+import { amountToCents } from "./allocation";
 import type { MeasureFundPeriodRecord } from "./fund";
 
 export type RetentionPayment = {
@@ -61,6 +62,5 @@ export function retentionBalance(claims: RetainedClaim[]) {
     withheld += initial;
     paid += released;
   }
-  if (withheld > BigInt(Number.MAX_SAFE_INTEGER)) return null;
-  return { withheld: centsToAmount(withheld), paid: centsToAmount(paid), held: exceeded ? null : centsToAmount(withheld - paid) };
+  return { withheld: moneyFromCents(withheld), paid: moneyFromCents(paid), held: exceeded ? null : moneyFromCents(withheld - paid) };
 }

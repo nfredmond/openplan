@@ -5,6 +5,7 @@ import {
   roundCurrencyAmount,
 } from "@/lib/invoicing/invoice-records";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+import { sumMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { paymentHistories, retentionBalance, type PaymentHistory, type RetentionPayment } from "./retention";
 import type { StatusTone } from "@/lib/ui/status";
 import { isNarrativeRule, type MeasureAllocationRule } from "@/lib/measures/allocation";
@@ -589,9 +590,9 @@ export type MeasureClaimLedger = {
   /** Waiting on the agency rather than on the claimant. Drives the review queue. */
   awaitingDecisionCount: number;
 
-  retentionHeld: number | null;
-  retentionWithheld: number;
-  retentionPaid: number | null;
+  retentionHeld: ExactMoneyAmount | null;
+  retentionWithheld: ExactMoneyAmount;
+  retentionPaid: ExactMoneyAmount | null;
   retentionPendingOnUnpaid: number;
 
   /** Reported, folded into no total. */
@@ -852,7 +853,6 @@ export function buildMeasureClaimLedger({
     if (isPaid) {
       ledger.paidCount += 1;
       ledger.paidNetTotal = roundCurrencyAmount(ledger.paidNetTotal + netAmount);
-      ledger.retentionWithheld = roundCurrencyAmount(ledger.retentionWithheld + retentionWithheld);
       if (!paidOn) {
         ledger.paidWithNoDateCount += 1;
       }
@@ -948,8 +948,9 @@ export function buildMeasureClaimLedger({
   );
   ledger.overClaimedBuckets = ledger.buckets.filter((bucket) => bucket.isOverClaimed);
 
-  const balance = retentionBalance(ledger.lines.filter(line => line.isPaid));
-  if (balance) ledger.retentionWithheld = balance.withheld;
+  const paidLines = ledger.lines.filter(line => line.isPaid);
+  const balance = retentionBalance(paidLines);
+  ledger.retentionWithheld = balance?.withheld ?? sumMoney(paidLines.map(line => line.retentionWithheld));
   ledger.retentionHeld = balance?.held ?? null;
   ledger.retentionPaid = balance?.paid ?? null;
   return { ok: true, ledger };

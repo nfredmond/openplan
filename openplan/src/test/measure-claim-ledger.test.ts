@@ -154,6 +154,22 @@ function bucket(recipientId: string, categoryId: string) {
 }
 
 describe("the measure claim ledger", () => {
+  it("formats large retention payments and remaining holds beyond the safe integer cent range", () => {
+    const claims = Array.from({ length: 142 }, (_, i) => ({
+      ...CLAIMS[0], id: "claim-" + i, amount: "999999999999.99", retention_amount: "999999999999.99",
+    }));
+    // Release the first half in installments within the per-payment limit.
+    const payments = claims.slice(0, 71).flatMap(claim => Array.from({ length: 101 }, (_, i) => ({
+      id: claim.id + "-" + i, claim_id: claim.id, day: "2026-07-01", corrects: null, withdrawn: false,
+      amount: i === 100 ? "0.99" : "9999999999.99",
+    })));
+    const result = buildMeasureClaimLedger({ claimRead: { ok: true, claims }, periods: PERIODS, payments });
+    if (!result.ok) throw new Error(result.message);
+    const text = claimCoverageSentence(result.ledger, "paid", "USD").replaceAll("\u00a0", " ");
+    expect(text).toContain("USD 141,999,999,999,998.58 is recorded as held back");
+    expect(text).toContain("USD 70,999,999,999,999.29 paid since. USD 70,999,999,999,999.29 still held");
+  });
+
   it("applies only current retention payments without changing original net or allocations", () => {
     const claim = { ...CLAIMS[0], amount: "1000", retention_amount: "100.00" };
     const payment = { id: "a", day: "2026-07-01", amount: "55.00", claim_id: claim.id, corrects: null, withdrawn: false };
