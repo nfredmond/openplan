@@ -12,8 +12,9 @@ let operator: string;
 let role: "admin" | "member" | "viewer";
 let reads: Array<{ table: string; columns: string[]; order: string[]; from: number; filters: Row }>;
 
+const refreshRoute = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh: refreshRoute }),
   notFound: () => { throw new Error("unexpected missing program"); },
   redirect: () => { throw new Error("unexpected anonymous visit"); },
 }));
@@ -185,6 +186,77 @@ describe("filing and allocating under the same period rule", () => {
   const retentionKey = "measure-retention:operator:workspace:fund:claim-1";
   const warnsOnReload = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 
+  it("keeps a separate payment draft through failed fund reads after another claim saves", async () => {
+    retainedClaim();
+    records.measure_claims.push({ ...records.measure_claims[0], id: "claim-2", claim_reference: "ST-303" });
+    const refresh = await showFund();
+    const claim = (reference: string) => within(screen.getByRole("article", { name: `Claim ${reference} for Agency` }));
+    for (const [reference, value] of [["ST-302", "35"], ["ST-303", "12"]]) {
+      const card = claim(reference);
+      fireEvent.click(card.getByRole("button", { name: "Record retention payment" }));
+      fireEvent.change(card.getByLabelText("Payment date"), { target: { value: "2025-10-19" } });
+      fireEvent.change(card.getByLabelText("Amount (USD)"), { target: { value } });
+      fireEvent.change(card.getByLabelText("Payment reference"), { target: { value: reference } });
+      fireEvent.change(card.getByLabelText("Note"), { target: { value: "Partial release" } });
+    }
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ id: "saved" })));
+    fireEvent.click(claim("ST-303").getByRole("button", { name: "Save payment" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" }));
+    await screen.findByText("Payment saved.");
+    for (const table of ["measure_moe_records", "measure_allocations", "measure_allocation_rules",
+      "measure_recipients", "measure_fund_periods", "measure_claims", "measure_funds"]) {
+      failure = table;
+      await refresh();
+      expect(screen.getByText(/fund( records)? unavailable/i)).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Save payment|Retry$/ })).toBeNull();
+      expect(warnsOnReload()).toBe(true);
+      refreshRoute.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Refresh records" }));
+      expect(refreshRoute).toHaveBeenCalledOnce();
+      failure = null;
+      await refresh();
+      const draft = claim("ST-302");
+      expect(draft.getByLabelText("Amount (USD)")).toHaveValue("35");
+      expect(draft.getByLabelText("Payment date")).toHaveValue("2025-10-19");
+      expect(draft.getByLabelText("Payment reference")).toHaveValue("ST-302");
+      expect(draft.getByLabelText("Note")).toHaveValue("Partial release");
+      expect(draft.getByRole("button", { name: "Save payment" })).toBeEnabled();
+      expect(claim("ST-303").queryByLabelText("Payment date")).toBeNull();
+    }
+    failure = "measure_claims";
+    await refresh();
+    records.measure_retention_payments.push({ id: "new", claim_id: "claim-1", amount: "10", day: "2025-10-18", withdrawn: false });
+    failure = null;
+    await refresh();
+    expect(claim("ST-302").getByRole("button", { name: "Save payment" })).toBeDisabled();
+    expect(claim("ST-302").getByRole("button", { name: "I reviewed changes" })).toBeEnabled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["actor", "workspace", "authority"])("drops private drafts when the %s changes during a failed fund read", async change => {
+    retainedClaim();
+    const refresh = await showFund();
+    fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Private draft" } });
+    failure = "measure_claims";
+    await refresh();
+    expect(warnsOnReload()).toBe(true);
+    if (change === "actor") operator = "other";
+    if (change === "workspace") records.programs[0].workspace_id = "other";
+    if (change === "authority") role = "member";
+    await refresh();
+    expect(warnsOnReload()).toBe(false);
+    failure = null;
+    await refresh();
+    expect(screen.queryByDisplayValue("Private draft")).toBeNull();
+    operator = "operator";
+    records.programs[0].workspace_id = "workspace";
+    role = "admin";
+    await refresh();
+    expect(screen.queryByLabelText("Payment date")).toBeNull();
+    expect(warnsOnReload()).toBe(false);
+  });
+
   it.each(["kb_documents", "measure_claim_documents"])("keeps the payment draft when %s fails but clears it on loss of authority", async table => {
     retainedClaim();
     const refresh = await showFund();
@@ -209,7 +281,7 @@ describe("filing and allocating under the same period rule", () => {
     expect(amount).not.toBeInTheDocument();
   });
 
-  it.each(["discard", "refresh"])("protects an unsent payment when another tab has a pending withdrawal (%s)", async step => {
+  it.each(["discard", "refresh", "history unavailable"])("protects an unsent payment when another tab has a pending withdrawal (%s)", async step => {
     retainedClaim();
     records.measure_retention_payments = [{ id: "p", claim_id: "claim-1", day: "2025-10-18", amount: "40", withdrawn: false }];
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: "withdrawal" }) }));
@@ -232,6 +304,16 @@ describe("filing and allocating under the same period rule", () => {
       expect(fetch).not.toHaveBeenCalled();
       const dialog = await screen.findByRole("alertdialog");
       expect(dialog).toHaveTextContent("Withdraw $40.00 paid on 2025-10-18");
+      if (step === "history unavailable") {
+        failure = "measure_retention_payments";
+        await refresh();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Discard and retry" }));
+        expect(await screen.findByText(/Retention payments could not be loaded/)).toBeVisible();
+        expect(fetch).not.toHaveBeenCalled();
+        expect(localStorage.getItem(key)).toBe(pending);
+        expect(amount).toHaveValue("$35.00");
+        return;
+      }
       fireEvent.click(within(dialog).getByRole("button", { name: "Keep entry" }));
       expect(amount).toHaveValue("$35.00");
       expect(localStorage.getItem(key)).toBe(pending);
@@ -332,6 +414,7 @@ describe("filing and allocating under the same period rule", () => {
       const first = vi.mocked(fetch).mock.calls[0][1]?.body as string;
       const other = JSON.stringify({ ...JSON.parse(first), requestId: crypto.randomUUID(), amount: "12.00" });
       localStorage.setItem(key, other);
+      const writeFromOtherTab = localStorage.setItem.bind(localStorage);
       if (step === "storage full") vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
       fireEvent.click(retry);
       expect(await screen.findByText("Record $12.00 on 2025-10-19")).toBeInTheDocument();
@@ -347,6 +430,23 @@ describe("filing and allocating under the same period rule", () => {
       if (step === "storage full") {
         expect(warnsOnReload()).toBe(true);
         expect(document.body).toHaveTextContent("Leaving or reloading may lose it");
+        failure = "measure_moe_records";
+        await refresh();
+        expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+        expect(warnsOnReload()).toBe(true);
+        // Another tab gets the shared slot while this tab still cannot store a backup.
+        writeFromOtherTab(key, third);
+        failure = "measure_retention_payments";
+        await refresh();
+        expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+        expect(warnsOnReload()).toBe(true);
+        expect(screen.getByRole("button", { name: "Refresh records" })).toBeEnabled();
+        failure = null;
+        await refresh();
+        expect(warnsOnReload()).toBe(true);
+        expect(screen.getByText("Record $8.00 on 2025-10-19")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" }));
+        expect(warnsOnReload()).toBe(true);
         vi.restoreAllMocks();
       } else {
         if (step === "another save") expect(localStorage.getItem(key)).toBe(third);
@@ -384,6 +484,9 @@ describe("filing and allocating under the same period rule", () => {
     const refresh = await showFund();
     fireEvent.click(screen.getByRole("button", { name: "Correct payment" }));
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Returned check" } });
+    failure = "measure_allocations";
+    await refresh();
+    expect(warnsOnReload()).toBe(true);
     failure = "measure_retention_payments";
     await refresh();
     expect(screen.getByLabelText("Reason")).toHaveValue("Returned check");

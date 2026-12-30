@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useReimbursementCalendarDay } from "@/components/invoicing/use-reimbursement-calendar-day";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,61 @@ type Command = {
 };
 type Edit = { original?: PaymentHistory[number]; withdraw?: boolean };
 type Draft = Edit & Pick<Command, "expectedUpdatedAt" | "expectedCount">;
+type Work = {
+  edit: Draft | null;
+  fields: Pick<Command, "day" | "amount" | "reference" | "note" | "reason">;
+  retries: Command[];
+  entryId: string | null;
+  busy: boolean;
+  unprotected: boolean;
+};
+const empty: Work = { edit: null, fields: {}, retries: [], entryId: null, busy: false, unprotected: false };
+
+// Only the edited claim needs to render on each keystroke. A request that
+// finishes while the list is unavailable still updates the same entry.
+function createEntries() {
+  const entries = new Map<string, Work>();
+  const listeners = new Set<() => void>();
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    hasEntries: () => entries.size > 0,
+    read: (key: string) => entries.get(key) ?? empty,
+    update(key: string, patch: Partial<Work>) {
+      const next = { ...(entries.get(key) ?? empty), ...patch };
+      if (next.edit || next.retries.length || next.busy) entries.set(key, next);
+      else entries.delete(key);
+      listeners.forEach(listener => listener());
+    },
+  };
+}
+const Entries = createContext<ReturnType<typeof createEntries> | null>(null);
+
+function RefreshRecords() {
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+  return <Button disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>
+    {refreshing ? "Refreshing…" : "Refresh records"}
+  </Button>;
+}
+
+export function RetentionEntries({ children, unavailable }: { children: ReactNode; unavailable: boolean }) {
+  const [entries] = useState(createEntries);
+  const hasEntries = useSyncExternalStore(entries.subscribe, entries.hasEntries, entries.hasEntries);
+  useLeaveWarning(unavailable && hasEntries);
+  return <Entries.Provider value={entries}>
+    <div className="space-y-6 p-6">
+      {children}
+      {unavailable && hasEntries && <div role="alert" className="space-y-2">
+        <p>Keep this tab open. Reloading may lose your pending payments.</p>
+        <RefreshRecords />
+      </div>}
+    </div>
+  </Entries.Provider>;
+}
+
 type Entry = Pick<Command, "corrects" | "withdrawn">;
 const ACTIONS = {
   record: { save: "Save payment", saved: "Payment saved." },
@@ -64,16 +119,16 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
   const router = useRouter();
   const refusal = useEntryRefusal();
   const { confirm, confirmDialog } = useConfirmDialog();
-  const [edit, setEdit] = useState<Draft | null>(null);
-  const [reference, setReference] = useState("");
-  const [retries, setRetries] = useState<Command[]>([]);
+  const shared = useContext(Entries);
+  const [entries] = useState(() => shared ?? createEntries());
+  const snapshot = () => entries.read(key);
+  const { edit, fields, retries, entryId, busy, unprotected } = useSyncExternalStore(entries.subscribe, snapshot, snapshot);
+  const update = (patch: Partial<Work>) => entries.update(key, patch);
+  const reference = fields.reference ?? "";
   const retry = retries[0] ?? null;
-  const [unprotected, setUnprotected] = useState(false);
-  const [entryId, setEntryId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
   const [refreshing, startRefresh] = useTransition();
-  const sending = useRef(false);
+  const retryControl = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<string | null>(null);
@@ -85,7 +140,7 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
   useLeaveWarning((!!retry && unprotected) || (!!edit && (!retry || separateEntry)));
 
   useEffect(() => {
-    if (!canPay) return;
+    if (!canPay || entries.read(key).busy) return;
     const pending = new Map<string, Command>();
     try {
       for (const slot of [key, ...Object.keys(localStorage).filter(name => name.startsWith(key + ":"))]) {
@@ -95,12 +150,18 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
     } catch {
       setNotice("Check the history before entering a payment again. The last save could not be read.");
     }
-    if (pending.size) setRetries([...pending.values()]);
-  }, [key, canPay]);
+    if (pending.size) {
+      for (const command of entries.read(key).retries) pending.set(command.requestId, command);
+      entries.update(key, { retries: [...pending.values()] });
+    }
+  }, [key, canPay, entries]);
 
   // Keep displaced requests by ID. Only the shared save helper writes the current slot.
   useEffect(() => {
     if (!retries.length) return;
+    function setUnprotected(value: boolean) {
+      if (entries.read(key).unprotected !== value) entries.update(key, { unprotected: value });
+    }
     function protect(event?: StorageEvent) {
       if (event?.key && event.key !== key && !event.key.startsWith(key + ":")) return;
       try {
@@ -122,7 +183,7 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
     protect();
     window.addEventListener("storage", protect);
     return () => window.removeEventListener("storage", protect);
-  }, [key, retries]);
+  }, [key, retries, entries]);
 
   // Opening replaces the pressed button with the form, and Cancel puts the button back.
   useEffect(() => {
@@ -136,8 +197,10 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
     clearReceipt();
     refusal.clear();
     setNotice("");
-    setReference(next?.original?.reference ?? "");
-    setEdit(next && claim.updatedAt && payments ? { ...next, expectedUpdatedAt: claim.updatedAt, expectedCount: payments.length } : null);
+    update({
+      fields: { reference: next?.original?.reference ?? "" },
+      edit: next && claim.updatedAt && payments ? { ...next, expectedUpdatedAt: claim.updatedAt, expectedCount: payments.length } : null,
+    });
   };
   const sameReference = references.get(reference.trim());
   const original = edit?.original;
@@ -160,15 +223,15 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
   }
 
   function dismissRetry() {
-    if (!retry || sending.current) return;
+    if (!retry || snapshot().busy) return;
     try {
       const kept = readCommand(key) && dropKeptSave(key, retry);
       localStorage.removeItem(key + ":" + retry.requestId);
       const remaining = retries.slice(1);
-      setRetries(kept ? prioritize(kept, remaining) : remaining);
+      update({ retries: kept ? prioritize(kept, remaining) : remaining });
       setNotice("");
     } catch {
-      setUnprotected(true);
+      update({ unprotected: true });
       setNotice("The browser could not dismiss this save. Check the payment history.");
     }
     region.focus();
@@ -182,21 +245,20 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
       consequence: "Only the earlier save will be sent. If it succeeds, your unsent entry will be lost.",
       confirmLabel: "Discard and retry", cancelLabel: "Keep entry",
     })) return;
-    await send(retry);
+    // A refresh may have removed the history or target during confirmation.
+    if (retryControl.current) await send(retry);
   }
 
   async function send(command: Command) {
-    if (sending.current) return;
+    if (snapshot().busy) return;
     try {
       readCommand(key);
     } catch {
-      setUnprotected(true);
+      update({ unprotected: true });
       setNotice("The last save could not be read. Nothing was sent.");
       return;
     }
-    sending.current = true;
-    if (!retry) setEntryId(command.requestId);
-    setBusy(true);
+    update({ busy: true, entryId: retry ? entryId : command.requestId });
     setNotice("");
     refusal.clear();
     const { onSaved, finish } = beginSave(actionFor(command).saved);
@@ -206,39 +268,35 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
         localStorage.removeItem(key + ":" + command.requestId);
       }
       if (result.outcome === "held" || result.outcome === "unknown") {
-        setRetries(prioritize(result.outcome === "held" ? result.command : command, retries));
+        update({ retries: prioritize(result.outcome === "held" ? result.command : command, retries) });
         region.focus();
       } else if (result.outcome === "refused") {
-        if (!result.kept) setRetries(retries.slice(1));
+        if (!result.kept) update({ retries: retries.slice(1) });
         if (retry || !refusal.refuse(result.body)) {
           setNotice(result.body.error ?? "Check the payment and try again.");
           region.focus();
         }
       } else {
-        setRetries(retries.slice(1));
-        if (!displaced) {
-          opener.current = null;
-          setEdit(null);
-        }
+        update({ retries: retries.slice(1), ...(!displaced && { edit: null, fields: {} }) });
+        if (!displaced) opener.current = null;
         onSaved();
         // Until the new history arrives, another payment would be refused as out of date.
         startRefresh(() => router.refresh());
       }
     } catch {
-      setRetries(prioritize(command, retries));
+      update({ retries: prioritize(command, retries) });
       setNotice("The browser could not clear this save. Check the payment history before retrying.");
       region.focus();
     } finally {
       finish();
-      sending.current = false;
-      setBusy(false);
+      update({ busy: false });
     }
   }
 
   async function submit(element: HTMLFormElement) {
     if (!edit || blocked || !writable || busy || retry) return;
-    const fields = new FormData(element);
-    const text = (name: string) => String(fields.get(name) ?? "").trim();
+    const values = new FormData(element);
+    const text = (name: string) => String(values.get(name) ?? "").trim();
     const amount = readTypedDecimal(text("amount"), "payment");
     if (!edit.withdraw && (!amount.ok || !amount.value || !moneyCents(amount.value))) {
       refusal.refuse({ field: "amount", error: amount.ok ? "Enter more than zero." : amount.message });
@@ -263,7 +321,10 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
 
   const controls = writable && !edit && !retry && !busy && !refreshing;
   return <section ref={region.ref} tabIndex={-1} aria-label="Retention payments" className="mt-3 space-y-2 border-t pt-3 text-sm [overflow-wrap:anywhere]" {...refusal.pressed}>
-    {!payments || !balance ? <p role="alert">Retention payments could not be loaded. Refresh the page.</p> : <>
+    {!payments || !balance ? <div role="alert" className="space-y-2">
+      <p>Retention payments could not be loaded.</p>
+      {(edit || retry) && <RefreshRecords />}
+    </div> : <>
       <p className="tabular-nums">{money(balance.withheld)} withheld · {money(balance.paid)} paid since{balance.held !== null && ` · ${money(balance.held)} still held`}</p>
       {balance.held === null && <p role="alert">Payments are more than the amount withheld. Check each payment.</p>}
       {!balance.paid && <p>No later payment recorded.</p>}
@@ -283,7 +344,7 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
       {writable && separateEntry && <p role="status">Your entry was not sent. Another save is pending.</p>}
       {displaced && <p role="status">Check this save first. You can then retry your earlier payment.</p>}
       {writable && retry && (retryLabel
-        ? <RetrySave what={retryLabel} busy={busy} onRetry={() => void retrySave()} onDismiss={dismissRetry} />
+        ? <div ref={retryControl}><RetrySave what={retryLabel} busy={busy} onRetry={() => void retrySave()} onDismiss={dismissRetry} /></div>
         : <div role="alert">
             <p>The payment to change is missing from this history. Refresh before retrying.</p>
             <Button variant="outline" onClick={dismissRetry}>I checked, dismiss it</Button>
@@ -296,7 +357,7 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
           : <>
             <p>Review the updated claim and payment history before saving this entry.</p>
             {!retry && <Button type="button" variant="outline" disabled={busy} onClick={() => {
-              if (payments && claim.updatedAt) setEdit({ ...edit, expectedCount: payments.length, expectedUpdatedAt: claim.updatedAt });
+              if (payments && claim.updatedAt) update({ edit: { ...edit, expectedCount: payments.length, expectedUpdatedAt: claim.updatedAt } });
             }}>I reviewed changes</Button>}
           </>}
       </div>}
@@ -305,21 +366,24 @@ export function RetentionPayments({ record, claim, measureId, currency, calendar
         {!edit.withdraw && <>
           <MeasureField label="Payment date" htmlFor={key + "-day"}>
             <Input id={key + "-day"} name="day" type="date" required min={claim.paidOn ?? undefined} max={today || undefined}
-              onFocus={refreshToday} defaultValue={original?.day} />
+              onFocus={refreshToday} value={fields.day ?? original?.day ?? ""} onChange={e => update({ fields: { ...fields, day: e.target.value } })} />
           </MeasureField>
           <MeasureField label={`Amount (${currency})`} htmlFor={key + "-amount"}>
-            <Input id={key + "-amount"} name="amount" type="text" inputMode="decimal" required defaultValue={original?.amount} />
+            <Input id={key + "-amount"} name="amount" type="text" inputMode="decimal" required value={fields.amount ?? original?.amount ?? ""}
+              onChange={e => update({ fields: { ...fields, amount: e.target.value } })} />
           </MeasureField>
           <MeasureField label="Payment reference" htmlFor={key + "-reference"}>
-            <Input id={key + "-reference"} name="reference" maxLength={200} value={reference} onChange={e => setReference(e.target.value)} />
+            <Input id={key + "-reference"} name="reference" maxLength={200} value={reference} onChange={e => update({ fields: { ...fields, reference: e.target.value } })} />
             {sameReference !== undefined && <span role="status">Already recorded under this reference · {money(moneyFromCents(sameReference))}</span>}
           </MeasureField>
           <MeasureField label="Note" htmlFor={key + "-note"}>
-            <Textarea id={key + "-note"} name="note" maxLength={1000} defaultValue={original?.note ?? ""} />
+            <Textarea id={key + "-note"} name="note" maxLength={1000} value={fields.note ?? original?.note ?? ""}
+              onChange={e => update({ fields: { ...fields, note: e.target.value } })} />
           </MeasureField>
         </>}
         {original && <MeasureField label="Reason" htmlFor={key + "-reason"}>
-          <Textarea id={key + "-reason"} name="reason" required maxLength={500} />
+          <Textarea id={key + "-reason"} name="reason" required maxLength={500} value={fields.reason ?? ""}
+            onChange={e => update({ fields: { ...fields, reason: e.target.value } })} />
         </MeasureField>}
         <div className="flex flex-wrap gap-2 md:col-span-2">
           <Button ref={submitButton} type="submit" disabled={blocked}>{busy ? "Saving…" : saveLabel}</Button>
