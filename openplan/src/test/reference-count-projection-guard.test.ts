@@ -36,7 +36,7 @@ import { CHAT_PROJECTION } from "@/lib/assistant/provider-chat-task";
  *
  * NOT ASSERTED: columns inside PostgREST embedded resources
  * (`stages:model_run_stages(id, status)`), and computed imported projections.
- * Direct named exports of string literals are checked. The skipped counts are
+ * Direct named exports of fixed strings and templates are checked. The skipped counts are
  * pinned so the skipped set cannot quietly grow into the whole codebase. The
  * two award handoff views have direct source/reader assertions below. Other views
  * remain outside the column inventory because
@@ -198,23 +198,7 @@ function callerProjections(file: string, text: string): Array<{ site: string; ta
  * name columns of a DIFFERENT table; JSON path operators; and `*`.
  */
 export function projectionColumns(projection: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let current = "";
-
-  for (const character of projection) {
-    if (character === "(") depth += 1;
-    if (character === ")") depth -= 1;
-    if (character === "," && depth === 0) {
-      parts.push(current);
-      current = "";
-      continue;
-    }
-    current += character;
-  }
-  parts.push(current);
-
-  return parts
+  return splitTopLevel(projection, ",")
     .map((part) => part.trim())
     .filter(Boolean)
     .filter((part) => !part.includes("(") && part !== "*")
@@ -232,19 +216,37 @@ function checkableSites(): SupabaseSelectSite[] {
 
 // PostgREST exposes a scalar function taking the whole row as a computed
 // field. Keep this separate from physical columns and from writable fields.
-const receiptSql = readMigration("20261230000700_request_receipts.sql");
-function declaresReceiptHistory(sql: string): boolean {
+const computedFields = [
+  {
+    table: "billing_invoice_records", column: "request_receipt_history",
+    sql: readMigration("20261230000700_request_receipts.sql"),
+    options: "security invoker set search_path=''",
+    revoke: "public, anon", grant: "authenticated, service_role",
+  },
+  {
+    table: "report_artifacts", column: "report_delivery_identity",
+    sql: readMigration("20261230000300_report_deliveries.sql"),
+    // Invoker is the default. Delivery identity is for signed-in users only.
+    options: "set search_path = '' set timezone = 'utc'",
+    revoke: "public, anon, service_role", grant: "authenticated",
+  },
+];
+
+function declaresComputedField(field: typeof computedFields[number], sql: string): boolean {
   const source = blankComments(sql).toLowerCase().replace(/\s+/g, " ");
-  const signature = "public.request_receipt_history(public.billing_invoice_records)";
-  return source.includes(`create function ${signature} returns jsonb language sql stable security invoker`)
-    && source.includes(`revoke all on function ${signature} from public, anon;`)
-    && source.includes(`grant execute on function ${signature} to authenticated, service_role;`);
+  const signature = `public.${field.column}(public.${field.table})`;
+  const header = `create function ${signature} returns jsonb language sql stable ${field.options} as $$`;
+  const permissions = source.split(";").map((statement) => statement.trim())
+    .filter((statement) => /^(grant|revoke) /.test(statement) && statement.includes(signature));
+  return source.includes(header) && permissions.length === 2
+    && permissions[0] === `revoke all on function ${signature} from ${field.revoke}`
+    && permissions[1] === `grant execute on function ${signature} to ${field.grant}`;
 }
 
-const receiptHistoryAvailable = declaresReceiptHistory(receiptSql);
+const availableFields = computedFields.filter((field) => declaresComputedField(field, field.sql));
 function hasProjectionField(table: string, column: string) {
   return schema.hasColumn(table, column) ||
-    (table === "billing_invoice_records" && column === "request_receipt_history" && receiptHistoryAvailable);
+    availableFields.some((field) => field.table === table && field.column === column);
 }
 
 function missingProjectionColumns(tables: readonly string[], projection: string): string[] {
@@ -456,6 +458,36 @@ describe("reference count projections", () => {
     expect(projectionColumns(sites[0].projection as string).every((column) => schema.hasColumn("projects", column))).toBe(true);
   });
 
+  it("resolves fixed templates in their declaring scope and applies only literal replacements", () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "openplan-template-"));
+    const file = path.join(directory, "reader.ts");
+    try {
+      writeFileSync(path.join(directory, "columns.ts"), [
+        'const LINK = "funding_opportunity_id";',
+        'export const AWARD = `id, ${LINK}`;',
+        'let mutable = "id";',
+        'export const UNKNOWN = `id, ${mutable}`;',
+      ].join("\n"));
+      writeFileSync(file, [
+        'import { AWARD as columns, UNKNOWN } from "./columns";',
+        'const LINK = "wrong_scope";',
+        'const changed = columns.replace("funding_opportunity_id", "title");',
+        'const dynamic = columns.replace("id", compute());',
+        'let local = "id"; local = compute();',
+        'db.from("funding_awards").select(`project_id, ${columns}`);',
+        'db.from("funding_awards").select(changed);',
+        'db.from("funding_awards").select(dynamic);',
+        'db.from("funding_awards").select(UNKNOWN);',
+        'db.from("funding_awards").select(local);',
+      ].join("\n"));
+      expect(collectSupabaseSelectSites({ files: [file] }).map((site) => site.projection)).toEqual([
+        "project_id, id, funding_opportunity_id", "id, title", null, null, null,
+      ]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("resolves direct imported literals while retaining computed, mutable and shadowed unknowns", () => {
     const directory = mkdtempSync(path.join(tmpdir(), "openplan-projection-"));
     const file = path.join(directory, "reader.ts");
@@ -544,21 +576,26 @@ describe("reference count projections", () => {
     expect(new Set(calls.filter((call) => call.site.startsWith("src/lib/reports/rtp-packet-plan-reads.ts")).map((call) => call.site)).size).toBe(2);
   });
 
-  it("accepts the invoice history only on the declared row type with caller permissions", () => {
-    expect(declaresReceiptHistory(receiptSql)).toBe(true);
-    expect(declaresReceiptHistory(receiptSql.replace("returns jsonb", "RETURNS   JSONB"))).toBe(true);
-    for (const [original, wrong] of [
-      ["request_receipt_history(public.billing_invoice_records)", "request_receipt_history(public.projects)"],
-      ["returns jsonb", "returns setof jsonb"], ["stable security invoker", "stable security definer"],
-      ["grant execute on function public.request_receipt_history", "revoke execute on function public.request_receipt_history"],
+  it.each(computedFields)("accepts $column only on $table with caller permissions", (field) => {
+    const { sql, table, column } = field;
+    expect(declaresComputedField(field, sql)).toBe(true);
+    expect(declaresComputedField(field, sql.replace(/returns jsonb/i, "RETURNS   JSONB"))).toBe(true);
+    const signature = `public.${column}(public.${table})`;
+    const source = sql.toLowerCase().replace(/\s+/g, " ");
+    for (const broken of [
+      source.replace(signature, `public.${column}(public.projects)`),
+      source.replace(`${signature} returns jsonb`, `${signature} returns setof jsonb`),
+      source.replace("stable " + field.options, "volatile " + field.options),
+      source.replace(field.options, "security definer"),
+      source.replace(`${signature} from ${field.revoke};`, `${signature} from public;`),
+      source.replace(`revoke all on function ${signature}`, ""),
+      source.replace(`grant execute on function ${signature}`, "revoke execute"),
+      source + `grant execute on function ${signature} to anon;`,
     ]) {
-      const changed = receiptSql.replace(original, wrong);
-      expect(declaresReceiptHistory(changed)).toBe(false);
+      expect(declaresComputedField(field, broken)).toBe(false);
     }
-    expect(missingProjectionColumns(["billing_invoice_records", "projects"], "history:request_receipt_history"))
-      .toEqual(["projects.request_receipt_history"]);
-    expect(missingProjectionColumns(["billing_invoice_records"], "request_receipt_histories"))
-      .toEqual(["billing_invoice_records.request_receipt_histories"]);
+    expect(missingProjectionColumns([table, "projects"], `alias:${column}`)).toEqual([`projects.${column}`]);
+    expect(missingProjectionColumns([table], `${column}_typo`)).toEqual([`${table}.${column}_typo`]);
   });
 
   it("never names a column on a table it cannot see", () => {
@@ -692,10 +729,9 @@ describe("reference count projections", () => {
 
     // What is deliberately not checked, pinned so the skipped set cannot grow
     // into the whole codebase without someone noticing.
-    // Resolving direct imported literals banks 69 checked sites, including the
-    // new jurisdiction reader. Keep the previous one-site growth sensitivity.
+    // Fixed imported templates and literal replacements now count as checked.
     // The shared plan readers' parameter is checked at each call, above.
-    expect(selectSites.filter((site) => site.projection === null && site.file !== COLUMN_PARAMETER_READERS_FILE).length).toBeLessThan(182);
+    expect(selectSites.filter((site) => site.projection === null && site.file !== COLUMN_PARAMETER_READERS_FILE).length).toBeLessThan(176);
     // Reads of a VIEW are not column-checked, because the schema inventory is
     // built from CREATE TABLE. The list is pinned so that exemption cannot grow
     // quietly: a new entry means a new unchecked projection, and it should only

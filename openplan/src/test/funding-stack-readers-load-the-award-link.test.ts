@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { CURRENT_TERMS_SELECT, FUNDING_AWARD_COLUMNS } from "@/lib/grants/award-handoff";
+import { splitTopLevel } from "./migrations/read-migrations";
+import { collectSupabaseSelectSites } from "./supabase-call-sites";
 
 /**
  * A pursued call stops counting as likely money once an award is recorded for
@@ -13,16 +16,13 @@ import { describe, expect, it } from "vitest";
 const SRC = path.resolve(__dirname, "..");
 const BUILDERS = /\b(buildProjectFundingStackSummary|buildProjectFundingSnapshot|buildRtpFundingReviewSummary|sumLikelyFunding|summarizePursuedDollars)\(/;
 
-/** The shared read behind every plan page, report, export and chapter draft. */
-const FEEDERS = ["lib/rtp/plan-reads.ts"];
-
-/** Without its current terms, a rescinded award is counted as committed money. */
-const CURRENT_TERMS = "${CURRENT_TERMS_SELECT}";
+/** These shared reads feed totals even when the builder runs in another file. */
+const FEEDERS = ["lib/rtp/plan-reads.ts", "app/(app)/reports/[reportId]/_components/_helpers.ts"];
 
 /** Selects in a reader file that never reach the funding totals. */
 const NOT_FUNDING_TOTALS: Record<string, readonly string[]> = {
   // The Planner Agent's module list: calls by title and status, no totals.
-  "lib/assistant/context.ts": ["MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS"],
+  "src/lib/assistant/context.ts": ["MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS"],
 };
 
 function sourceFiles(dir: string): string[] {
@@ -33,74 +33,57 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-/** The columns a select loads: a string literal, or a constant declared in the same file. */
-function resolveColumns(text: string, argument: string, depth = 0): string | null {
-  if (/^["'`]/.test(argument)) return argument.slice(1, -1);
-  if (depth > 3) return null;
-  const declaration = new RegExp(`const ${argument}\\s*=\\s*([\\s\\S]*?);\\s*\\n`).exec(text)?.[1];
-  if (!declaration) return null;
-  const literal = /^\s*(["'`][\s\S]*?["'`])\s*$/.exec(declaration)?.[1];
-  if (literal) return literal.slice(1, -1);
-  // A constant built from another one, for example BASE.replace("a,", "a, b,").
-  const base = /^\s*([A-Z][A-Z0-9_]*)\b/.exec(declaration)?.[1];
-  const inherited = base ? resolveColumns(text, base, depth + 1) : null;
-  return inherited === null ? null : `${inherited} ${declaration}`;
+/** A joined table's id and an aliased-away field cannot supply the row's own keys. */
+function missingFields(table: string, projection: string): string[] {
+  const fields = splitTopLevel(projection, ",").map((field) => field.trim());
+  const key = table === "funding_awards" ? "funding_opportunity_id" : "id";
+  const missing = fields.includes(key) ? [] : [key];
+  if (table === "funding_awards" && fields.includes("awarded_amount") && !fields.includes(CURRENT_TERMS_SELECT)) {
+    missing.push("current terms");
+  }
+  return missing;
 }
-
-function selects(text: string, table: string): Array<{ argument: string; columns: string | null }> {
-  const pattern = new RegExp(
-    `\\.from\\("${table}"\\)\\s*\\.select\\(\\s*("[^"]*"|'[^']*'|\`[^\`]*\`|[A-Za-z_][A-Za-z0-9_]*)`,
-    "g"
-  );
-  return [...text.matchAll(pattern)].map((match) => ({
-    argument: match[1],
-    columns: resolveColumns(text, match[1]),
-  }));
-}
-
-/** Columns of the row itself. A joined table's columns, in brackets, are not the row's. */
-const hasColumn = (columns: string, column: string) =>
-  columns.replace(/\([^()]*\)/g, "").split(/[\s,]+/).some((token) => token === column);
 
 describe("every reader of the funding totals loads the award's link to its call and its current terms", () => {
   const readers = sourceFiles(SRC)
-    .map((absolute) => ({ file: path.relative(SRC, absolute).split(path.sep).join("/"), text: readFileSync(absolute, "utf8") }))
-    .filter(({ file, text }) => BUILDERS.test(text) || FEEDERS.includes(file));
+    .map((absolute) => path.relative(SRC, absolute).split(path.sep).join("/"))
+    .filter((file) => FEEDERS.includes(file) || BUILDERS.test(readFileSync(path.join(SRC, file), "utf8")));
+  const sites = collectSupabaseSelectSites({ files: readers.map((file) => path.join(SRC, file)) })
+    .filter(({ table }) => table === "funding_awards" || table === "funding_opportunities")
+    .filter(({ file, projectionExpression }) => !NOT_FUNDING_TOTALS[file]?.includes(projectionExpression));
 
   it("finds the readers it is meant to check", () => {
-    const names = readers.map((reader) => reader.file);
-    for (const feeder of FEEDERS) expect(names).toContain(feeder);
-    expect(names).toContain("app/(app)/rtp/[rtpCycleId]/page.tsx");
-    expect(names).toContain("lib/operations/workspace-summary.ts");
-    expect(names.length).toBeGreaterThanOrEqual(14);
+    for (const feeder of FEEDERS) expect(readers).toContain(feeder);
+    expect(readers).toContain("app/(app)/rtp/[rtpCycleId]/page.tsx");
+    expect(readers).toContain("lib/operations/workspace-summary.ts");
+    expect(readers.length).toBeGreaterThanOrEqual(14);
   });
 
   it("loads funding_opportunity_id with awards and id with calls", () => {
-    const problems: string[] = [];
-    let checked = 0;
-    for (const { file, text } of readers) {
-      const skipped = NOT_FUNDING_TOTALS[file] ?? [];
-      for (const [table, column] of [["funding_awards", "funding_opportunity_id"], ["funding_opportunities", "id"]] as const) {
-        for (const select of selects(text, table)) {
-          if (skipped.includes(select.argument)) continue;
-          checked += 1;
-          if (select.columns === null) problems.push(`${file}: cannot read the ${table} select ${select.argument}`);
-          else if (!hasColumn(select.columns, column)) problems.push(`${file}: the ${table} select leaves out ${column}`);
-          if (table === "funding_awards" && select.columns && hasColumn(select.columns, "awarded_amount") && !select.columns.includes(CURRENT_TERMS)) problems.push(`${file}: the award select leaves out its current terms`);
-        }
-      }
-    }
-    expect(problems).toEqual([]);
-    // Fourteen readers, most with one select per table. A walk that matched nothing proves nothing.
-    expect(checked).toBeGreaterThanOrEqual(24);
+    expect(sites.length).toBeGreaterThanOrEqual(26);
+    expect(sites.flatMap(({ file, line, table, projection, projectionExpression }) => {
+      if (!table || projection === null) return [`${file}:${line} cannot resolve ${projectionExpression}`];
+      return missingFields(table, projection).map((field) => `${file}:${line} ${table} leaves out ${field}`);
+    })).toEqual([]);
   });
 
-  it("reports a select that leaves a column out", () => {
-    const text = 'supabase.from("funding_awards").select("id, awarded_amount")';
-    expect(selects(text, "funding_awards")).toEqual([{ argument: '"id, awarded_amount"', columns: "id, awarded_amount" }]);
-    expect(hasColumn("id, awarded_amount", "funding_opportunity_id")).toBe(false);
-    // A joined table that names the column does not count as loading it on the row.
-    expect(hasColumn("project_id, funding_opportunities(id, title)", "id")).toBe(false);
-    expect(hasColumn("id, funding_opportunity_id, title", "funding_opportunity_id")).toBe(true);
+  it("checks the shared award projection directly and after the plan reader adds project_id", () => {
+    const awards = sites.filter(({ table }) => table === "funding_awards");
+    expect(CURRENT_TERMS_SELECT).toBe(
+      "current_terms:funding_award_handoff_revisions!funding_awards_current_handoff_revision_id_id_project_id_w_fkey(state:terms->issuanceDisposition->>state)"
+    );
+    expect(awards.filter(({ projection }) => projection === FUNDING_AWARD_COLUMNS).length).toBeGreaterThanOrEqual(5);
+    expect(awards).toContainEqual(expect.objectContaining({
+      file: "src/lib/rtp/plan-reads.ts", projection: `project_id, ${FUNDING_AWARD_COLUMNS}`,
+    }));
+  });
+
+  it("rejects missing links, joined substitutes and missing current terms", () => {
+    expect(missingFields("funding_awards", FUNDING_AWARD_COLUMNS.replace("funding_opportunity_id", "")))
+      .toEqual(["funding_opportunity_id"]);
+    expect(missingFields("funding_awards", FUNDING_AWARD_COLUMNS.replace(CURRENT_TERMS_SELECT, "")))
+      .toEqual(["current terms"]);
+    expect(missingFields("funding_awards", `  ${FUNDING_AWARD_COLUMNS}, programs(id) `)).toEqual([]);
+    expect(missingFields("funding_opportunities", "project_id, funding_awards(id, projects(id))")).toEqual(["id"]);
   });
 });

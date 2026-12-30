@@ -583,6 +583,32 @@ function collectWrites({ file, routeId, source, declarations, aliases }: PolicyS
   visit(source);
 }
 
+function fixedTemplate(template: ts.TemplateExpression, resolve: (node: ts.Expression) => string | null) {
+  let text = template.head.text;
+  for (const span of template.templateSpans) {
+    const part = resolve(span.expression);
+    if (part === null) return null;
+    text += part + span.literal.text;
+  }
+  return text;
+}
+
+// An exported template can use earlier literal constants in its own module.
+// Never look up a substitution in the importing reader's scope.
+function exportedTemplate(source: ts.SourceFile, template: ts.TemplateExpression) {
+  const literals = new Map<string, string>();
+  for (const statement of source.statements) {
+    if (statement.end > template.pos) break;
+    if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
+    for (const { name, initializer } of statement.declarationList.declarations) {
+      if (ts.isIdentifier(name) && initializer && ts.isStringLiteralLike(initializer)) {
+        literals.set(name.text, initializer.text);
+      }
+    }
+  }
+  return fixedTemplate(template, (node) => ts.isIdentifier(node) ? literals.get(node.text) ?? null : null);
+}
+
 /** Every `.select()` reached through a `.from()`, read or RETURNING. */
 export function collectSupabaseSelectSites(options: CollectOptions = {}): SupabaseSelectSite[] {
   const sites: SupabaseSelectSite[] = [];
@@ -616,13 +642,7 @@ export function collectSupabaseSelectSites(options: CollectOptions = {}): Supaba
      */
     const literalProjection = (argument: ts.Node): string | null => {
       if (ts.isStringLiteralLike(argument)) return argument.text;
-      // A template is fixed when every part put into it is.
-      if (ts.isTemplateExpression(argument)) {
-        return argument.templateSpans.reduce<string | null>((text, span) => {
-          const part = text === null ? null : literalProjection(span.expression);
-          return part === null ? null : text + part + span.literal.text;
-        }, argument.head.text);
-      }
+      if (ts.isTemplateExpression(argument)) return fixedTemplate(argument, literalProjection);
       const property = ts.isPropertyAccessExpression(argument) && ts.isIdentifier(argument.expression) ? argument : null;
       const identifier = property ? property.expression as ts.Identifier : ts.isIdentifier(argument) ? argument : null;
       if (!identifier) return null;
@@ -630,7 +650,7 @@ export function collectSupabaseSelectSites(options: CollectOptions = {}): Supaba
       const declaration = lookup(declarations, identifier.text, argument.getStart(source));
       if (!declaration) {
         if (localNames.has(identifier.text)) return null;
-        // Read direct named exports without executing a module. Computed values,
+        // Read direct named exports without executing a module. Dynamic expressions,
         // mutable bindings, packages and re-exports remain unknown.
         for (const statement of source.statements) {
           if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
@@ -652,6 +672,7 @@ export function collectSupabaseSelectSites(options: CollectOptions = {}): Supaba
               !exported.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
             const value = exported.declarationList.declarations.find((entry) => ts.isIdentifier(entry.name) && entry.name.text === exportedName)?.initializer;
             if (!property && value && ts.isStringLiteralLike(value)) return value.text;
+            if (!property && value && ts.isTemplateExpression(value)) return exportedTemplate(imported, value);
             // A frozen object's own literal property is fixed too. Do not infer
             // values through spreads, getters, mutable objects or computed keys.
             if (property && value && ts.isCallExpression(value) && value.arguments.length === 1 &&
@@ -672,12 +693,20 @@ export function collectSupabaseSelectSites(options: CollectOptions = {}): Supaba
       }
 
       if (property) return null;
-      if (ts.isTemplateExpression(declaration.initializerNode)) return literalProjection(declaration.initializerNode);
-      const text = declaration.initializer.trim();
-      const quoted = text.match(/^(["'`])([\s\S]*)\1$/);
-      // A template literal with an interpolation is not a fixed projection.
-      if (!quoted || quoted[2].includes("${")) return null;
-      return quoted[2];
+      const value = declaration.initializerNode;
+      const binding = value.parent;
+      if (!ts.isVariableDeclaration(binding) || !ts.isIdentifier(binding.name) ||
+        !(binding.parent.flags & ts.NodeFlags.Const) || value.end > argument.getStart(source)) return null;
+      if (ts.isStringLiteralLike(value) || ts.isTemplateExpression(value)) return literalProjection(value);
+      // Grants adds closure fields to its legacy projection with a literal replacement.
+      if (ts.isCallExpression(value) && ts.isPropertyAccessExpression(value.expression) &&
+        value.expression.name.text === "replace" && value.arguments.length === 2) {
+        const [search, replacement] = value.arguments;
+        if (ts.isStringLiteralLike(search) && ts.isStringLiteralLike(replacement)) {
+          return literalProjection(value.expression.expression)?.replace(search.text, replacement.text) ?? null;
+        }
+      }
+      return null;
     };
 
     const visit = (node: ts.Node) => {
