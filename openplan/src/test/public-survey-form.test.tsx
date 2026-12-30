@@ -320,6 +320,93 @@ describe("PublicSurveyForm", () => {
     }));
   });
 
+  async function resumeDuringEdit(types: string[]) {
+    const resume = Promise.withResolvers<Response>();
+    const fetchSpy = vi.spyOn(global, "fetch").mockReturnValueOnce(resume.promise);
+    localStorage.setItem("openplan.survey.draft.token12345678", "s".repeat(43));
+    const questions = await englishQuestions(SOURCE_QUESTIONS.filter((q) => types.includes(q.questionType) || q.id === "q-text"));
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={questions} messages={EN_BUNDLE} />);
+    await waitFor(() => expect(fetchSpy.mock.calls[0]?.[0]).toMatch(/\/draft\/resume$/));
+    const recover = async (other: unknown[] = []) => {
+      resume.resolve(Response.json({ answers: [{ questionId: "q-text", answer: { text: "Buses" } }, ...other] }));
+      await screen.findByDisplayValue("Buses");
+    };
+    return { fetchSpy, recover };
+  }
+
+  it.each(["draft", "upload"])("shows the submitted photo when the %s finishes first during recovery", async (first) => {
+    const { fetchSpy, recover } = await resumeDuringEdit(["file_upload"]);
+    const upload = Promise.withResolvers<Response>();
+    fetchSpy.mockReturnValueOnce(upload.promise).mockResolvedValueOnce(mockOkResponse());
+    const file = new File(["pixels"], "crossing.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Attach a photo"), { target: { files: [file] } });
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    const submit = screen.getByRole("button", { name: "Submit survey" });
+    if (first === "draft") await recover();
+    expect(submit).toBeDisabled();
+    upload.resolve(Response.json({ photoPath: "test/crossing.png" }));
+    await screen.findByText(file.name);
+    if (first === "upload") await recover();
+    expect(screen.getByText(file.name)).toBeVisible();
+    fireEvent.click(submit);
+    await screen.findByText("Thank you. Your survey response has been received.");
+    const { answers } = JSON.parse(String(fetchSpy.mock.calls[2][1]?.body));
+    expect(answers).toHaveLength(2);
+    expect(answers).toContainEqual({ questionId: "q-file", answer: { files: [
+      { path: "test/crossing.png", mime: "image/png", size: file.size, original_name: file.name },
+    ] } });
+    expect(answers).toContainEqual({ questionId: "q-text", answer: { text: "Buses" } });
+  });
+
+  it.each([true, false])("keeps an unfinished amount and focus during recovery (earlier amount: %s)", async (earlier) => {
+    const { fetchSpy, recover } = await resumeDuringEdit(["budget_allocation"]);
+    const input = screen.getByLabelText("Paving");
+    input.focus();
+    if (earlier) fireEvent.change(input, { target: { value: "50" } });
+    fireEvent.change(input, { target: { value: "1,00" } });
+    await recover(earlier ? [] : [{ questionId: "q-budget", answer: { allocations: [{ option_id: "bud-a", amount: 70 }] } }]);
+    expect(screen.getByLabelText("Paving")).toHaveValue("1,00");
+    expect(input).toHaveFocus();
+    expect(input).toBeInvalid();
+    fireEvent.click(screen.getByRole("button", { name: /save and finish later/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit survey" }));
+    fireEvent.submit(input.closest("form")!);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    fetchSpy.mockResolvedValueOnce(mockOkResponse());
+    fireEvent.change(input, { target: { value: "65" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit survey" }));
+    await screen.findByText("Thank you. Your survey response has been received.");
+    expect(JSON.parse(String(fetchSpy.mock.calls[1][1]?.body)).answers).toContainEqual({
+      questionId: "q-budget", answer: { allocations: [{ option_id: "bud-a", amount: 65 }] },
+    });
+  });
+
+  it("ignores an upload from a photo question hidden and reopened during the request", async () => {
+    const control = { ...SOURCE_QUESTIONS[0], id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+    const file = SOURCE_QUESTIONS.find((q) => q.id === "q-file")!;
+    const photo = { ...file, config: { ...(file.config as Record<string, unknown>), visible_when: { question_id: control.id, operator: "equals", value: "opt-bike" } } };
+    const upload = Promise.withResolvers<Response>();
+    const fetchSpy = vi.spyOn(global, "fetch").mockReturnValueOnce(upload.promise).mockResolvedValueOnce(mockOkResponse());
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions([control, photo])} messages={EN_BUNDLE} />);
+    const bike = screen.getByRole("radio", { name: /Bike lane/ });
+    fireEvent.click(bike);
+    fireEvent.change(screen.getByLabelText("Attach a photo"), { target: { files: [new File(["pixels"], "hidden.png", { type: "image/png" })] } });
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("radio", { name: /Bus stop/ }));
+    expect(screen.queryByLabelText("Attach a photo")).toBeNull();
+    fireEvent.click(bike);
+    expect(screen.getByLabelText("Attach a photo")).toBeVisible();
+    upload.resolve(Response.json({ photoPath: "test/hidden.png" }));
+    const submit = screen.getByRole("button", { name: "Submit survey" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(screen.queryByText("hidden.png")).toBeNull();
+    fireEvent.click(submit);
+    await screen.findByText("Thank you. Your survey response has been received.");
+    expect(JSON.parse(String(fetchSpy.mock.calls[1][1]?.body)).answers).toEqual([
+      { questionId: control.id, answer: { option_id: "opt-bike" } },
+    ]);
+  });
+
   it.each([true, false])("offers an honest photo retry and accepts the same file (required: %s)", async (required) => {
     const questions = SOURCE_QUESTIONS.filter((question) => question.questionType === "file_upload").map((q) => ({ ...q, required }));
     const upload = vi.spyOn(global, "fetch").mockRejectedValueOnce(new TypeError("Failed to fetch"))

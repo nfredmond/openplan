@@ -1075,7 +1075,11 @@ function BudgetWidget({
   const unitSymbol = budgetUnitSymbol(cfg.unit, translator.bcp47);
 
   function emit(nextAmounts: Record<string, string>) {
-    if (question.options.some((option) => !Number.isFinite(allocation(nextAmounts[option.id])))) return;
+    if (question.options.some((option) => !Number.isFinite(allocation(nextAmounts[option.id])))) {
+      // A first edit can be incomplete. A late draft must not fill this field over it.
+      if (initialAnswer === undefined) onChange(undefined);
+      return;
+    }
     const allocations = question.options
       .map((option) => ({ option_id: option.id, amount: allocation(nextAmounts[option.id]) }))
       .filter((allocation) => allocation.amount > 0);
@@ -1247,6 +1251,8 @@ function FileUploadWidget({
       const upload = await uploadPortalPhoto(shareToken, file, {
         maxBytes: cfg.max_size_bytes, accept: cfg.accept,
       });
+      // A conditional question can disappear and reopen while the request is in flight.
+      if (!inputRef.current) return;
       if (!upload.ok) {
         setUploadError(upload.photoError === "tooLarge" ? portalMessageView(translator, "portal.photoTooLarge", { limit: sizeLimit })
           : upload.photoError === "unreadable" ? portalMessageView(translator, "portal.photoUnreadable")
@@ -1723,6 +1729,7 @@ export function PublicSurveyForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, PortalDisclosureView>>({});
   // Remounts every widget on "submit another" so local widget state resets.
   const [formNonce, setFormNonce] = useState(0);
+  const [widgetRevisions, setWidgetRevisions] = useState<Record<string, number>>({});
 
   // ── Save and resume ────────────────────────────────────────────────────────
   /** The credential for this browser's saved draft, if it holds one. */
@@ -1913,7 +1920,12 @@ export function PublicSurveyForm({
   }
 
   /** Put brought-back answers in the form and its widgets, and say so. */
-  function bringBack({ answers: saved, askedAs, words, aside }: KeptAnswers, changed: boolean, savedAt: string | null): KeptAnswers {
+  function bringBack(
+    { answers: saved, askedAs, words, aside }: KeptAnswers,
+    changed: boolean,
+    savedAt: string | null,
+    restored = saved
+  ): KeptAnswers {
     const answers = resolveSurveyVisibility(visibilityQuestions, saved).answers;
     // At once: the site's draft can arrive before this is on screen.
     latest.current = { answers, askedAs, words, aside };
@@ -1922,8 +1934,13 @@ export function PublicSurveyForm({
     setWords(words);
     setAside(aside);
     setBroughtBack(true);
-    // Remount the widgets so each one seeds itself from the restored answer.
-    setFormNonce((nonce) => nonce + 1);
+    // Only newly restored answers need fresh controls. Other controls can hold
+    // input that has no answer yet, including an upload or an unfinished amount.
+    setWidgetRevisions((previous) => {
+      const next = { ...previous };
+      for (const id of Object.keys(restored)) next[id] = (next[id] ?? 0) + 1;
+      return next;
+    });
     const answersBack = someStillFit(answers);
     const asksAgain = changed || aside.length > 0 || Object.keys(answers).some((id) => askedAs[id] !== fingerprints.get(id));
     // A kept name alone is not an answer, so nothing says answers are back.
@@ -1976,7 +1993,7 @@ export function PublicSurveyForm({
         setDraftNotice(Object.keys(site.answers).length + site.aside.length === 0 ? { kind: "gone" } : null);
         return { ...typed, token, savedAt: payload.savedAt };
       }
-      return { ...bringBack(both, false, payload.savedAt ?? null), token, savedAt: payload.savedAt };
+      return { ...bringBack(both, false, payload.savedAt ?? null, untouched), token, savedAt: payload.savedAt };
     } catch {
       if (mine === opening.current) setDraftNotice({ kind: "checkFailed" });
       return null;
@@ -2323,7 +2340,7 @@ export function PublicSurveyForm({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pendingUploads > 0) return;
-    if (previewMode || localProblem || held) return;
+    if (previewMode || localProblem || held || !event.currentTarget.reportValidity()) return;
     setError(null);
     setFieldErrors({});
 
@@ -2694,7 +2711,7 @@ export function PublicSurveyForm({
         {visibleQuestions.map((question) => (
           <QuestionField
             onUploadChange={(change) => setPendingUploads((count) => count + change)}
-            key={question.id}
+            key={`${question.id}:${widgetRevisions[question.id] ?? 0}`}
             question={question}
             translator={translator}
             shareToken={shareToken}
