@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { expectedUserHeader } from "@/lib/http/expected-user";
 import { useEntryRefusal, type Refusal } from "@/components/ui/entry-refusal";
 import { useFocusNotice } from "@/components/ui/retry-save";
@@ -35,7 +35,10 @@ export function useHistoryRead<T>(userId: string) {
 
 /** A restored request may have come from another tab while the editor was
  * unavailable. Only the request started here can settle this editor's draft. */
-export function useWorkProgramSave<T extends { requestId: string }>(url: string, key: string, userId: string) {
+export function useWorkProgramSave<T extends { requestId: string }>(
+  url: string, key: string, userId: string,
+  [pending, setPending]: readonly [T | null, Dispatch<SetStateAction<T | null>>, boolean],
+) {
   const active = useRef(true);
   useLayoutEffect(() => {
     active.current = true;
@@ -43,30 +46,30 @@ export function useWorkProgramSave<T extends { requestId: string }>(url: string,
   }, []);
   const refusal = useEntryRefusal(), notice = useFocusNotice();
   const [message, setMessage] = useState("");
-  const [pending, setPending] = useState<T | null>(null);
   const [submittedId, setSubmittedId] = useReportingDraft(`submitted:${key}`, null);
   const held = pending !== null && pending.requestId !== submittedId;
   const [guidance, setGuidance] = useState<string>();
 
-  async function submit(command: T, refusedRow?: (why: Refusal) => unknown) {
+  async function submit<R>(command: T, confirm: (body: Record<string, unknown>) => R, refusedRow?: (why: Refusal) => unknown) {
     setMessage(""); refusal.clear();
     if (!pending) setSubmittedId(command.requestId);
     const result = await sendRecoverableSave(url, key, command, pending, userId);
-    // A replacement editor can already be retrying or editing a different record.
-    if (!active.current) return null;
-    // A late history read can replace the status message. Keep sign-in instructions with Retry.
-    setGuidance(result.outcome === "refused" && result.kept ? result.body.error : undefined);
-    if (result.outcome === "held") {
-      setPending(result.command);
-      setSubmittedId(current => current === command.requestId ? null : current);
-    } else if (result.outcome === "unknown" || (result.outcome === "refused" && result.kept)) {
+    // A remount may have restored the in-flight command. Settle just that
+    // request before checking whether this editor can still display the result.
+    if (!active.current && result.outcome !== "saved") return null;
+    if (result.outcome === "unknown" || (result.outcome === "refused" && result.kept)) {
       setPending(command);
     } else {
-      setPending(null);
       setSubmittedId(current => current === command.requestId ? null : current);
+      if (result.outcome === "held") setPending(result.command);
+      else setPending(current => current?.requestId === command.requestId ? null : current);
     }
-
-    if (result.outcome === "saved") return result;
+    if (result.outcome === "saved") {
+      const confirmed = held ? undefined : confirm(result.body);
+      return active.current ? { ...result, confirmed } : null;
+    }
+    // A late history read can replace the status message. Keep sign-in instructions with Retry.
+    setGuidance(result.outcome === "refused" && result.kept ? result.body.error : undefined);
     if (result.outcome === "refused" && result.kept) notice.focus();
     else if (result.outcome === "refused" && refusedRow) refusedRow(result.body);
     else {

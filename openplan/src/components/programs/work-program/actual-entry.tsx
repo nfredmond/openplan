@@ -80,13 +80,7 @@ export function ActualEntry({ programId, data, save, disabled, ref }: { ref?: Re
  }
  return <section tabIndex={-1} id="actual-work" className="space-y-5 rounded-xl border p-4 min-w-0">
   <h3 className="text-xl font-semibold">Actual work</h3><p className="text-sm text-muted-foreground">Enter time and costs for this work program. An owner or administrator approves each cost. Billing, commitments and payments never add to costs.</p>
-  <form className="space-y-4" onSubmit={async e => {
-   e.preventDefault();
-   if (await save(command)) {
-    const blank = newActual(command.revisionId, data.canManage, timeZone);
-    setCommand(current => current === command ? blank : current);
-   }
-  }}>
+  <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save(command); }}>
    <fieldset disabled={disabled} className="space-y-4 min-w-0">
    <div className="grid gap-4 md:grid-cols-2">
     <SelectField label="Work program version" name="revisionId" value={command.revisionId} onChange={v => patch({ revisionId: v, allocations: [] })}>{data.revisions.map(r => <option key={r.id} value={r.id}>Version {r.revision}</option>)}</SelectField>

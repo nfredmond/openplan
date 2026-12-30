@@ -1,18 +1,20 @@
 "use client";
 import { createContext, useCallback, useContext, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { newReportingPeriod, type ActualCommand, type ManagementCommand, type ReportingPeriod } from "@/lib/programs/work-program/reporting";
-import type { ReimbursementClaim } from "@/lib/programs/work-program/reimbursement";
-import type { CloseoutAssessment } from "@/lib/programs/work-program/closeout";
+import type { ReimbursementClaim, ReimbursementCommand } from "@/lib/programs/work-program/reimbursement";
+import type { CloseoutAssessment, CloseoutCommand } from "@/lib/programs/work-program/closeout";
 
 type Drafts = {
+  pendingReporting: ActualCommand | ManagementCommand | null;
+  pendingPacket: ReimbursementCommand | null;
+  pendingCloseout: CloseoutCommand | null;
   staffEntry: ActualCommand;
   managerEntry: ActualCommand;
-  periodEditor: { period: ReportingPeriod; saved: ReportingPeriod | null; cutoff: string | null; copiedFrom: string | null; notes: Record<string, string> };
+  periodEditor: { period: ReportingPeriod; saved: ReportingPeriod | null; cutoff: string | null; copiedFrom: string | null };
   rate: { staffId: string; startsOn: string; endsOn: string; hourlyCost: string; sourceReference: string };
   packet: ReimbursementClaim;
-  packetNote: string;
+  actionNotes: Record<string, { text: string; requestId?: string }>;
   closeoutReport: string;
-  closeoutNote: string;
   reconciliation: { reportId: string; sourceHash: string; version: number; assessment: CloseoutAssessment } | null;
   [key: `submitted:${string}`]: string | null;
 };
@@ -26,8 +28,33 @@ export function ReportingDrafts({ owner, children }: { owner: string; children: 
   return <DraftContext.Provider value={{ owner, draft: drafts[owner], update }}>{children}</DraftContext.Provider>;
 }
 
-/** Retry runs outside the entry form, sometimes while the editor is unavailable. */
-export function useConfirmRetriedEntry() {
+/** Tag only the edit included in this request. A later edit (even the same
+ * words typed again) belongs to the next decision, including across retries. */
+export function useActionNote(scope: string) {
+  const [notes, update] = useReportingDraft("actionNotes", {});
+  const note = notes[scope]?.text ?? "";
+  function setNote(text: string) {
+    update(current => ({ ...current, [scope]: { text } }));
+  }
+  function startAction() {
+    const requestId = crypto.randomUUID();
+    update(current => ({ ...current, [scope]: { text: note, requestId } }));
+    return requestId;
+  }
+  function confirmNote(requestId: string) {
+    update(current => {
+      const key = Object.keys(current).find(id => current[id].requestId === requestId);
+      if (!key) return current;
+      const remaining = { ...current };
+      delete remaining[key];
+      return remaining;
+    });
+  }
+  return { note, setNote, startAction, confirmNote };
+}
+
+/** A receipt can arrive while the entry form is unavailable or displaying another draft. */
+export function useConfirmEntry() {
   const scope = useContext(DraftContext);
   return (requestId: string, blank: (manager: boolean) => ActualCommand) => {
     if (!scope) return;
@@ -47,9 +74,11 @@ type PeriodCommand = Extract<ManagementCommand, { periodId: string }>;
  * saved version. Only that same selection can receive the refreshed row. */
 export function usePeriodEditor() {
   const [editor, update] = useReportingDraft("periodEditor", () => ({
-    period: newReportingPeriod(), saved: null, cutoff: null, copiedFrom: null, notes: {},
+    period: newReportingPeriod(), saved: null, cutoff: null, copiedFrom: null,
   }));
+  const action = useActionNote(`period:${editor.period.id}`);
   function confirm(command: PeriodCommand) {
+    if (command.kind !== "period") action.confirmNote(command.requestId);
     const { period } = editor;
     const matches = (row: ReportingPeriod) => row.id === command.periodId && row.version === command.expectedVersion;
     if (!matches(period)) return;
@@ -62,9 +91,7 @@ export function usePeriodEditor() {
           note: command.kind === "return" || command.kind === "correct" ? command.note.trim() : period.note };
     update(current => {
       if (!matches(current.period)) return current;
-      const { notes } = current;
-      return { period: confirmed, saved: confirmed, cutoff: null, copiedFrom: null,
-        notes: command.kind !== "period" && notes[period.id] === command.note ? { ...notes, [period.id]: "" } : notes };
+      return { period: confirmed, saved: confirmed, cutoff: null, copiedFrom: null };
     });
     return (history: ReportingPeriod[] = []) => {
       const latest = history.find(row => row.id === period.id && row.version >= version);
@@ -73,7 +100,7 @@ export function usePeriodEditor() {
         ? { ...current, period: saved, saved, cutoff: null, copiedFrom: null } : current);
     };
   }
-  return { editor, update, confirm, shared: useContext(DraftContext) !== null };
+  return { editor, update, action, confirm, shared: useContext(DraftContext) !== null };
 }
 
 export function useReportingDraft<K extends keyof Drafts>(field: K, initial: Drafts[K] | (() => Drafts[K])) {

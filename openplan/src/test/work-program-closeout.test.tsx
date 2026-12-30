@@ -14,6 +14,9 @@ function example(): CloseoutData {
   const source: CloseoutSource = { report: sourceReport, actuals: [{ ...actual, currency: "USD" }, ...["USD", "EUR"].map(currency => ({ ...actual, id: randomUUID(), entry_id: randomUUID(), currency, source_key: `synthetic-${currency}-receipt`, kind: "payment" as const, amount: "7.00", hours: null, detail: { ...actual.detail, description: `Synthetic ${currency} receipt`, kind: "payment" as const, amount: "7.00", hours: null } }))], successors: [], reimbursement: { claims: [{ id: report.snapshot.reimbursement!.claimId, version: 2, state: "reviewed", current_report_id: report.id, draft }], reports: [report], events: [] } };
   return { source, sourceHash: "a".repeat(64), records: [] };
 }
+function savedRecord(data: CloseoutData, assessment = initialCloseoutAssessment(data.source)) {
+  return { id: randomUUID(), version: 1, state: "draft" as const, report_id: data.source.report.id, source_hash: data.sourceHash, content_hash: "b".repeat(64), actor_id: randomUUID(), created_at: "2026-09-09T00:00:00Z", content: { source: data.source, assessment, note: "" } };
+}
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 describe("saved closeout evidence and recovery", () => {
   it("restores unsent reconciliation after losing reporting access and keeps the note out of a draft save", async () => {
@@ -246,9 +249,57 @@ describe("saved closeout evidence and recovery", () => {
     await waitFor(() => expect(bodies).toHaveLength(2)); expect(bodies[1]).toBe(bodies[0]);
     expect(JSON.parse(localStorage.getItem(`owp-closeout-pending:${userId}:${programId}`)!)).toEqual(JSON.parse(bodies[0]));
   });
+  it.each(["saved report", "new draft", "changed source"])("isolates approval evidence for a %s", async scenario => {
+    const first = example(), second = example();
+    first.records = [savedRecord(first)];
+    if (scenario === "changed source") {
+      second.source.report = first.source.report;
+      second.sourceHash = "c".repeat(64);
+    }
+    if (scenario !== "new draft") second.records = [savedRecord(second)];
+    const posts: unknown[] = [];
+    let selected = first;
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") return Response.json(selected);
+      const command = closeoutCommandSchema.parse(JSON.parse(String(init.body)));
+      posts.push(command);
+      if (command.kind === "save") selected.records = [savedRecord(selected, command.assessment)];
+      return Response.json({ version: command.expectedVersion + 1 });
+    });
+    const reports = scenario === "changed source" ? [first.source.report] : [first.source.report, second.source.report];
+    render(<CloseoutPanel programId={randomUUID()} userId={randomUUID()} reports={reports}/>);
+    const label = "Reconciliation approval or reopening evidence";
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    async function open(data: CloseoutData) {
+      selected = data;
+      const selector = screen.getByLabelText("Reconciliation source report");
+      await waitFor(() => expect(selector).toBeEnabled());
+      if (scenario === "changed source" && screen.queryByLabelText(label)) click("Reload reconciliation");
+      else fireEvent.change(selector, { target: { value: data.source.report.id } });
+      await screen.findByLabelText(label);
+    }
+    await open(first);
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "August only" } });
+    await open(second);
+    if (scenario === "new draft") {
+      fireEvent.change(screen.getByLabelText("Register completeness and reconciliation evidence"), { target: { value: "September register" } });
+      click("Save reconciliation draft");
+      await screen.findByText(/Saved reconciliation version 1/);
+    }
+    expect(screen.getByLabelText(label)).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Save reconciliation approval" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "Current evidence" } });
+    click("Save reconciliation approval");
+    await screen.findByText(/Saved reconciliation version 2/);
+    expect(posts.at(-1)).toMatchObject({ kind: "approve", reportId: second.source.report.id, sourceHash: second.sourceHash, note: "Current evidence" });
+    expect(screen.getByLabelText(label)).toHaveValue("");
+    await open(first);
+    expect(screen.getByLabelText(label)).toHaveValue("August only");
+  });
+
   it("requires a saved current assessment for approval and hides private exports after a failed reload", async () => {
     const data = example();
-    data.records = [{ id: randomUUID(), version: 1, state: "draft", report_id: data.source.report.id, source_hash: data.sourceHash, content_hash: "b".repeat(64), actor_id: randomUUID(), created_at: "2026-09-09T00:00:00Z", content: { source: data.source, assessment: initialCloseoutAssessment(data.source), note: "" } }];
+    data.records = [savedRecord(data)];
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json(data)).mockResolvedValueOnce(Response.json({ error: "Synthetic history unavailable" }, { status: 503 })).mockImplementation(async () => Response.json(data)); vi.stubGlobal("fetch", fetcher);
     render(<CloseoutPanel programId={randomUUID()} userId={randomUUID()} reports={[data.source.report]}/>);
     await act(async () => {});

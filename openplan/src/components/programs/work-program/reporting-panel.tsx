@@ -7,7 +7,7 @@ import { ActualEntry, newActual, type OpenSource, type ReportingData, type SaveE
 import { useEntryZone } from "./display";
 import { ReimbursementPanel } from "./reimbursement-panel";
 import { PeriodReporting } from "./period-reporting";
-import { ReportingDrafts, useConfirmRetriedEntry, usePeriodEditor } from "./reporting-drafts";
+import { ReportingDrafts, useConfirmEntry, usePeriodEditor, useReportingDraft } from "./reporting-drafts";
 import { RetrySave } from "@/components/ui/retry-save";
 import { EARLIER_SAVED, useHistoryRead, useWorkProgramSave } from "./use-work-program-save";
 import type { ActualCommand, ManagementCommand, ReportingPeriod, PeriodReport } from "@/lib/programs/work-program/reporting";
@@ -22,13 +22,13 @@ export function ReportingPanel({ canWrite, ...props }: Props & { canWrite: boole
  </ReportingDrafts>;
 }
 function ProgramReporting({ programId, workspaceId, userId }: Props) {
- const confirmRetry = useConfirmRetriedEntry(), { timeZone } = useEntryZone();
+ const confirmEntry = useConfirmEntry(), { timeZone } = useEntryZone();
  const { confirm: confirmPeriod } = usePeriodEditor();
  const openSource = useRef<OpenSource>(null);
  const { read, reading } = useHistoryRead<Data>(userId);
  const [data, setData] = useState<Data | null>(null), [busy, setBusy] = useState(false);
  const key = `owp-reporting-pending:${userId}:${programId}`, url = `/api/programs/${programId}/work-program/reporting`;
- const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave<ActualCommand | ManagementCommand>(url, key, userId);
+ const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave(url, key, userId, useReportingDraft("pendingReporting", null));
  const reload = useCallback(async () => {
   try {
    const result = await read(url, () => setData(null));
@@ -44,9 +44,11 @@ function ProgramReporting({ programId, workspaceId, userId }: Props) {
  const save: SaveEntry<ActualCommand | ManagementCommand> = async (command, refused) => {
   setBusy(true);
   try {
-   if (!await submit(command, refused)) return false;
-   if (pending && !held && "entryId" in command) confirmRetry(command.requestId, manager => newActual(command.revisionId, manager, timeZone));
-   const reconcile = !held && "periodId" in command ? confirmPeriod(command) : undefined;
+   const receipt = await submit(command, () => {
+    if ("entryId" in command) confirmEntry(command.requestId, manager => newActual(command.revisionId, manager, timeZone));
+    if ("periodId" in command) return confirmPeriod(command);
+   }, refused);
+   if (!receipt) return false;
    const saved = held ? EARLIER_SAVED : "Saved.";
    let text = saved;
    const refreshed = await reload().catch(error => {
@@ -54,7 +56,7 @@ function ProgramReporting({ programId, workspaceId, userId }: Props) {
     return null;
    });
    if (refreshed === undefined) return false;
-   reconcile?.(refreshed?.periods);
+   receipt.confirmed?.(refreshed?.periods);
    // An import saves row by row and says by its own button how it went.
    if (refused) setMessage(text); else refusal.say(text, message => { setMessage(message); notice.focus(); });
    return true;
