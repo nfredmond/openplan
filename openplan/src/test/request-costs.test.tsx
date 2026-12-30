@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { InvoiceFundingAwardLinker } from "@/components/invoicing/invoice-funding-award-linker";
 import { InvoiceRequestEditor } from "@/components/invoicing/invoice-request-editor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InvoiceStatusAdvanceButton } from "@/components/invoicing/invoice-status-advance-button";
@@ -21,6 +22,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetcher);
   fetcher.mockReset();
   localStorage.clear();
+  sessionStorage.clear();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -126,6 +128,191 @@ describe("listed project costs", () => {
     render(<InvoiceStatusAdvanceButton invoiceId={invoiceId} updatedAt={seen} workspaceId="workspace"
       viewerId="someone-else" currentStatus="internal_review" canWrite workspaceCalendar={null} />);
     expect(screen.getByText("Mark submitted")).toBeEnabled();
+  });
+
+  it.each(["amount", "removal"])("keeps a refused %s after reopening without overwriting another editor's addition", async kind => {
+    answer({ ...record, history: [change] });
+    const view = render(reviewRow(seen));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    const box = await screen.findByRole("checkbox");
+    if (kind === "amount") typeAmount("$35.01");
+    else fireEvent.click(box);
+    fetcher.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    fireEvent.click(screen.getByText("Save costs"));
+    await screen.findByText("Retry save");
+    view.unmount();
+
+    const newer = { ...record, seen: later, costs: [cost, design],
+      history: [change, { ...change, id: design.id, description: "Design", at: later }] };
+    answer(newer);
+    render(reviewRow(later));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    fetcher.mockResolvedValueOnce(Response.json({ error: "Request changed" }, { status: 409 }));
+    fireEvent.click(await screen.findByText("Retry save"));
+    await screen.findByText(/Request changed/);
+    expect(fetcher.mock.calls[3][1].body).toBe(fetcher.mock.calls[1][1].body);
+    expect(screen.getByText("Move to internal review")).toBeDisabled();
+    expect(screen.getByText("Delete draft")).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /Design/ })).toBeChecked();
+    if (kind === "amount") expect(screen.getAllByLabelText("Amount claimed")[0]).toHaveValue("$35.01");
+    else expect(screen.getByLabelText(/Survey/)).not.toBeChecked();
+
+    fetcher.mockResolvedValueOnce(Response.json({ updatedAt: later }));
+    const amount = kind === "amount" ? "-24.99" : "-60";
+    answer({ ...newer, history: [...newer.history, { ...change, amount }] });
+    fireEvent.click(screen.getByText("Save costs"));
+    await screen.findByText("Saved.");
+    const body = JSON.parse(fetcher.mock.calls[4][1].body);
+    expect(body.requestId).not.toBe(JSON.parse(fetcher.mock.calls[1][1].body).requestId);
+    expect(body.seen).toBe(later);
+    expect(body.entry.lines).toEqual([
+      ...(kind === "amount" ? [{ spendEntryId: cost.id, amount: "35.01" }] : []),
+      { spendEntryId: design.id, amount: "60.00" },
+    ]);
+    expect(screen.getByText("Move to internal review")).toBeEnabled();
+  });
+
+  it.each(["amount", "removal"])("requires a decision on a refused %s when only the old retry survives", async kind => {
+    const lines = kind === "amount" ? [{ spendEntryId: cost.id, amount: "35" }] : [];
+    localStorage.setItem(`request-costs:${owner}:${invoiceId}`, JSON.stringify({ requestId: crypto.randomUUID(), seen, entry: { lines } }));
+    answer({ ...record, seen: later, history: [change] });
+    const view = render(reviewRow(later));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    fetcher.mockResolvedValueOnce(Response.json({ error: "Request changed" }, { status: 409 }));
+    fireEvent.click(await screen.findByText("Retry save"));
+    await screen.findByText(/Request changed/);
+    expect(screen.getByText("Move to internal review")).toBeDisabled();
+    expect(screen.getByText("Save costs")).toBeDisabled();
+    view.unmount();
+    answer({ ...record, seen: later, history: [change] });
+    render(reviewRow(later));
+    expect(screen.getByText("Move to internal review")).toBeDisabled();
+    fireEvent.click(screen.getByText("Costs in this request"));
+    expect(await screen.findByText(kind === "amount" ? /Survey.*35/ : /Survey.*removal/)).toBeVisible();
+    expect(screen.getByText("Save costs")).toBeDisabled();
+    fireEvent.click(screen.getByText("Discard edits"));
+    expect(screen.getByText("Move to internal review")).toBeEnabled();
+    expect(screen.getByLabelText("Amount claimed")).toHaveValue("60.00");
+  });
+
+  it("restores unsent costs after saving an award link filters the row out and All brings it back", async () => {
+    const award = { id: "award", projectId: "project", spendingStatus: "active", title: "Roads", managed: false };
+    const path = window.location.href;
+    window.history.replaceState(null, "", "/invoicing?linkage=unlinked");
+    try {
+      answer({ ...record, history: [change] });
+      const view = render(<>{reviewRow(seen)}<InvoiceFundingAwardLinker invoiceId={invoiceId} workspaceId="workspace"
+        projectId="project" fundingAwards={[award]} canWrite /></>);
+      fireEvent.click(screen.getByText("Costs in this request"));
+      await screen.findByLabelText("Amount claimed");
+      typeAmount("35");
+      fetcher.mockResolvedValueOnce(Response.json({ award: { id: award.id, project_id: "project", workspace_id: "workspace",
+        current_handoff_revision_id: null, latest_handoff_revision_id: null, currency_code: null }, history: [] }));
+      fireEvent.change(screen.getByRole("combobox", { name: "Funding award link" }), { target: { value: award.id } });
+      await screen.findByText(/No award conditions are recorded/);
+      fetcher.mockResolvedValueOnce(Response.json({ invoice: { id: invoiceId, funding_award_id: award.id } }));
+      fireEvent.click(screen.getByText("Save funding link"));
+      await waitFor(() => expect(window.location.search).toContain(`relinkedInvoiceId=${invoiceId}`));
+      expect(fetcher.mock.calls[2][1].method).toBe("PATCH");
+      view.rerender(<></>);
+      window.history.replaceState(null, "", "/invoicing");
+      view.rerender(reviewRow(later));
+      expect(screen.getByText("Move to internal review")).toBeDisabled();
+      answer({ ...record, seen: later, history: [change] });
+      fireEvent.click(screen.getByText("Costs in this request"));
+      expect(await screen.findByLabelText("Amount claimed")).toHaveValue("35");
+      expect(screen.getByText("Move to internal review")).toBeDisabled();
+      expect(fetcher.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
+      fireEvent.click(screen.getByText("Discard edits"));
+      view.unmount();
+      render(reviewRow(later));
+      expect(screen.getByText("Move to internal review")).toBeEnabled();
+    } finally {
+      window.history.replaceState(null, "", path);
+    }
+  });
+
+  it("scopes a recovered edit to its writer and checks the original cents against the new list", async () => {
+    answer({ ...record, history: [change] });
+    const view = render(reviewRow(seen));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    await screen.findByLabelText("Amount claimed");
+    typeAmount("35");
+    const other = crypto.randomUUID();
+    const panel = (viewerId: string, canWrite: boolean) =>
+      <RequestCosts invoiceId={invoiceId} updatedAt={later} canWrite={canWrite} viewerId={viewerId} calendar={null} />;
+    view.rerender(panel(other, true));
+    expect(screen.queryByDisplayValue("35")).toBeNull();
+    fetcher.mockResolvedValueOnce(Response.json({ owner: other, record: { ...record, seen: later, history: [change] } }));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    expect(await screen.findByLabelText("Amount claimed")).toHaveValue("60.00");
+
+    view.rerender(panel(owner, false));
+    answer({ ...record, seen: later, history: [change], canEdit: false });
+    fireEvent.click(screen.getByText("Costs in this request"));
+    await screen.findByText("Cost history");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+
+    view.rerender(<InvoiceStatusAdvanceButton invoiceId={invoiceId} updatedAt={later} workspaceId="workspace"
+      viewerId={owner} currentStatus="internal_review" canWrite workspaceCalendar={null} />);
+    expect(screen.getByText("Mark submitted")).toBeDisabled();
+    view.rerender(reviewRow(later));
+    answer({ ...record, seen: later, history: [change, { ...change, at: later, amount: "-0.01" }] });
+    fireEvent.click(screen.getByText("Costs in this request"));
+    expect(await screen.findByLabelText("Amount claimed")).toHaveValue("35");
+    expect(screen.getByText("Save costs")).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Survey.*35/);
+    fireEvent.click(screen.getByText("Discard edits"));
+    expect(screen.getByLabelText("Amount claimed")).toHaveValue("59.99");
+    expect(screen.getByText("Move to internal review")).toBeEnabled();
+  });
+
+  it("warns when the browser cannot keep an unsent edit across navigation", async () => {
+    answer({ ...record, history: [change] });
+    render(reviewRow(seen));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    await screen.findByLabelText("Amount claimed");
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
+    try {
+      typeAmount("35");
+      expect(screen.getByRole("alert")).toHaveTextContent(/before leaving/);
+      expect(screen.getByText("Move to internal review")).toBeDisabled();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it.each([true, false])("settles a reopened release without reusing its reason as a cost edit (saved %s)", async saved => {
+    const rejected = { ...record, status: "rejected", canRelease: true, canEdit: false, history: [change] };
+    answer(rejected);
+    const view = render(reviewRow(seen, "rejected"));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    fireEvent.change(await screen.findByLabelText("Reason for release"), { target: { value: "Returned" } });
+    fireEvent.click(screen.getByText("Release costs"));
+    fetcher.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByText("Release costs"));
+    await screen.findByText("Retry save");
+    view.unmount();
+
+    const next = saved ? { ...rejected, seen: later, history: [change,
+      { id: cost.id, kind: "release" as const, reason: "Returned", at: later }] } : { ...record, seen: later, history: [change] };
+    answer(next);
+    render(reviewRow(later, next.status));
+    fireEvent.click(screen.getByText("Costs in this request"));
+    fetcher.mockResolvedValueOnce(saved ? Response.json({ updatedAt: later }) : Response.json({ error: "Request changed" }, { status: 409 }));
+    if (saved) answer(next);
+    fireEvent.click(await screen.findByText("Retry save"));
+    if (saved) {
+      await screen.findByText("Earlier save confirmed.");
+      expect(screen.queryByText("Discard edits")).toBeNull();
+    } else {
+      await screen.findByText(/Request changed/);
+      expect(screen.getByText(/Your reason was Returned/)).toBeVisible();
+      expect(screen.getByText("Save costs")).toBeDisabled();
+      fireEvent.click(screen.getByText("Discard edits"));
+      expect(screen.getByText("Save costs")).toBeEnabled();
+    }
   });
 
   it.each(["review", "delete"])("prevents new edits while a delayed %s could close the draft", async action => {
