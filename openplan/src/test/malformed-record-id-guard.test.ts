@@ -169,23 +169,19 @@ function pageRefusal(param: string): RegExp {
 /** The first database or loader touch in a page's default export. */
 const FIRST_READ = /\bcreate(?:ServiceRole)?Client\s*\(|\.from\(|\.rpc\(|\bawait\s+load[A-Z]\w*\(|\bcontractAccess\(/;
 
-type Target = { id: string; kind: "page" | "route"; params: string[]; source: string };
+type Target = Readonly<{ id: string; kind: "page" | "route"; params: readonly string[]; source: string }>;
 
-function inventory(): Target[] {
-  return walk(APP_DIR)
-    .sort()
-    .map((file) => {
-      const id = fileId(file);
-      const params = [...id.matchAll(/\[([A-Za-z][A-Za-z0-9]*)\]/g)].map((m) => m[1]);
-      return {
-        id,
-        kind: id.endsWith("/page.tsx") ? ("page" as const) : ("route" as const),
-        params,
-        source: stripSourceComments(readFileSync(file, "utf8")),
-      };
-    })
-    .filter((target) => target.params.length > 0);
-}
+const inventory: readonly Target[] = walk(APP_DIR).sort().flatMap<Target>((file) => {
+  const id = fileId(file);
+  const params = [...id.matchAll(/\[([A-Za-z][A-Za-z0-9]*)\]/g)].map((m) => m[1]);
+  if (!params.length) return [];
+  return {
+    id,
+    kind: id.endsWith("/page.tsx") ? "page" : "route",
+    params,
+    source: stripSourceComments(readFileSync(file, "utf8")),
+  };
+});
 
 function uuidParams(target: Target): string[] {
   return target.params.filter((param) => param.endsWith("Id"));
@@ -240,7 +236,7 @@ function recognized(target: Target, param: string): boolean {
 
 describe("a malformed record id is not found, not a failed read", () => {
   it("covers the dynamic pages and routes it claims to", () => {
-    const targets = inventory().filter((target) => uuidParams(target).length > 0);
+    const targets = inventory.filter((target) => uuidParams(target).length > 0);
     const ids = targets.map((target) => target.id);
     // A walk that silently found nothing would pass every assertion below.
     expect(targets.filter((target) => target.kind === "page").length).toBeGreaterThanOrEqual(24);
@@ -252,7 +248,7 @@ describe("a malformed record id is not found, not a failed read", () => {
   it("records what every non-Id segment is", () => {
     const unknown = [
       ...new Set(
-        inventory()
+        inventory
           .flatMap((target) => target.params)
           .filter((param) => !param.endsWith("Id") && !(param in NOT_UUID_SEGMENTS)),
       ),
@@ -261,7 +257,7 @@ describe("a malformed record id is not found, not a failed read", () => {
   });
 
   it("checks every uuid param before it can reach a query", () => {
-    const offenders = inventory()
+    const offenders = inventory
       .filter((target) => !(target.id in EXEMPT))
       .flatMap((target) => uuidParams(target).filter((param) => !recognized(target, param)).map((param) => `${target.id} [${param}]`));
     expect(offenders).toEqual([]);
@@ -269,7 +265,7 @@ describe("a malformed record id is not found, not a failed read", () => {
 
   it("answers notFound() on a page, before the page's first read", () => {
     const offenders: string[] = [];
-    for (const target of inventory().filter((candidate) => candidate.kind === "page")) {
+    for (const target of inventory.filter((candidate) => candidate.kind === "page")) {
       const start = target.source.search(/export\s+default\s+(?:async\s+)?function/);
       const body = start >= 0 ? target.source.slice(start) : target.source;
       for (const param of uuidParams(target)) {
@@ -296,7 +292,7 @@ describe("a malformed record id is not found, not a failed read", () => {
   });
 
   it("keeps the exemptions honest", () => {
-    const targets = new Map(inventory().map((target) => [target.id, target]));
+    const targets = new Map(inventory.map((target) => [target.id, target]));
     const stale = Object.keys(EXEMPT).filter((id) => {
       const target = targets.get(id);
       return !target || /\bparams\b/.test(target.source);

@@ -69,9 +69,7 @@ function sourceFiles(dir: string): string[] {
 const relative = (file: string) => path.relative(ROOT, file).split(path.sep).join("/");
 
 /** Every scanned file except the canonical module, which is allowed to be one. */
-function scannedFiles(): string[] {
-  return sourceFiles(SRC).filter((file) => file !== CANONICAL);
-}
+const files = sourceFiles(SRC).filter((file) => file !== CANONICAL);
 
 // ---------------------------------------------------------------------------
 // 1 — LOCAL-COPY RATCHET
@@ -90,17 +88,6 @@ const KNOWN_LOCAL_COPIES: ReadonlyArray<readonly [string, number]> = [];
 
 /** `function looksLikePendingSchema` — the definition, not a call and not the name in prose. */
 const LOCAL_COPY = /function\s+looksLikePendingSchema\b/g;
-
-function localCopyCounts(): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const file of scannedFiles()) {
-    // Comments are stripped so a file may still EXPLAIN why its copy diverged;
-    // several of the twenty do, and prose is not a second implementation.
-    const found = stripComments(readFileSync(file, "utf8")).match(LOCAL_COPY);
-    if (found?.length) counts.set(relative(file), found.length);
-  }
-  return counts;
-}
 
 // ---------------------------------------------------------------------------
 // 2 — NAMED-VARIANT ALLOWLIST
@@ -180,17 +167,6 @@ const ALLOWED_VARIANTS: ReadonlyArray<string> = [
   "looksLikePendingUniverseColumns@src/app/api/title-vi/service-equity/route.ts",
 ];
 
-function definedVariants(): string[] {
-  const found: string[] = [];
-  for (const file of scannedFiles()) {
-    const code = stripComments(readFileSync(file, "utf8"));
-    for (const match of code.matchAll(/function\s+(looksLikePending[A-Z]\w*)/g)) {
-      found.push(`${match[1]}@${relative(file)}`);
-    }
-  }
-  return found.sort();
-}
-
 // ---------------------------------------------------------------------------
 // 3 — INLINE-REGEX RATCHET
 // ---------------------------------------------------------------------------
@@ -247,8 +223,12 @@ const REGEX_LITERAL = /\/(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[gimsuy]*/g;
  * assertions, so it must be paired with `relation` or `column` to count.
  */
 function inlinePendingSchemaRegexes(source: string): number {
+  return countInlineRegexes(stripComments(source));
+}
+
+function countInlineRegexes(code: string): number {
   let count = 0;
-  for (const match of withoutDetectorBodies(stripComments(source)).matchAll(REGEX_LITERAL)) {
+  for (const match of withoutDetectorBodies(code).matchAll(REGEX_LITERAL)) {
     const body = match[0].toLowerCase();
     const namesSchemaCache = body.includes("schema cache");
     const namesMissingObject =
@@ -277,14 +257,23 @@ const KNOWN_INLINE_DETECTORS: ReadonlyArray<readonly [string, number]> = [
   ["src/lib/reports/api.ts", 1],
 ];
 
-function inlineCounts(): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const file of scannedFiles()) {
-    const found = inlinePendingSchemaRegexes(readFileSync(file, "utf8"));
-    if (found > 0) counts.set(relative(file), found);
+// Keep the detector results for the per-file checks, without retaining source text.
+const localCopyCounts = new Map<string, number>();
+const inlineCounts = new Map<string, number>();
+const definedVariants: string[] = [];
+const measurements: { copies: string[]; inline: number }[] = [];
+for (const file of files) {
+  const code = stripComments(readFileSync(file, "utf8"));
+  const copies = code.match(LOCAL_COPY) ?? [];
+  const inline = countInlineRegexes(code);
+  if (copies.length) localCopyCounts.set(relative(file), copies.length);
+  if (inline > 0) inlineCounts.set(relative(file), inline);
+  for (const match of code.matchAll(/function\s+(looksLikePending[A-Z]\w*)/g)) {
+    definedVariants.push(`${match[1]}@${relative(file)}`);
   }
-  return counts;
+  measurements.push({ copies, inline });
 }
+definedVariants.sort();
 
 // ---------------------------------------------------------------------------
 // The three ratchet directions, shared by (1) and (3).
@@ -293,14 +282,12 @@ function inlineCounts(): Map<string, number> {
 function ratchet(
   name: string,
   known: ReadonlyArray<readonly [string, number]>,
-  measure: () => Map<string, number>,
+  actual: ReadonlyMap<string, number>,
   fixHint: string
 ) {
   const listed = new Map(known.map(([file, count]) => [file, count]));
 
   describe(name, () => {
-    const actual = measure();
-
     it("adds no new file", () => {
       expect([...actual.keys()].filter((file) => !listed.has(file)), fixHint).toEqual([]);
     });
@@ -341,7 +328,7 @@ ratchet(
 describe("one pending-schema classifier — named variants", () => {
   it("invents no new looksLikePending* name", () => {
     expect(
-      definedVariants(),
+      definedVariants,
       "a new pending-schema detector name appeared. Use looksLikePendingSchema from " +
         "@/lib/supabase/pending-schema, or — if the narrower scope is genuinely load-bearing, " +
         "the way the finalizer-column and stage-gate-scope variants are — add it to " +
@@ -465,7 +452,6 @@ describe("the canonical classifier answers the five real PostgREST shapes", () =
 
 describe("guards the guard", () => {
   it("reaches a populated tree, excludes tests, and excludes the canonical module", () => {
-    const files = scannedFiles();
     expect(files.length).toBeGreaterThan(200);
     expect(files.every((file) => !file.includes(`${path.sep}test${path.sep}`))).toBe(true);
     expect(files.includes(CANONICAL)).toBe(false);
@@ -475,12 +461,10 @@ describe("guards the guard", () => {
   });
 
   it("runs every detector over every scanned file without throwing", () => {
-    const files = scannedFiles();
     let scanned = 0;
-    for (const file of files) {
-      const source = readFileSync(file, "utf8");
-      expect(typeof inlinePendingSchemaRegexes(source)).toBe("number");
-      expect(Array.isArray(stripComments(source).match(LOCAL_COPY) ?? [])).toBe(true);
+    for (const { copies, inline } of measurements) {
+      expect(typeof inline).toBe("number");
+      expect(Array.isArray(copies)).toBe(true);
       scanned += 1;
     }
     expect(scanned).toBe(files.length);
