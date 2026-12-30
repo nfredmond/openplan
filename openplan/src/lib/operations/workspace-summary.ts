@@ -1568,14 +1568,21 @@ export function buildWorkspaceOperationsSummary({
     ...row,
     awardRecorded: fundingAwardOpportunityIds.has(row.id),
   }));
-  const openFundingOpportunities = fundingOpportunities.filter((item) => !item.awardRecorded && ["open", "upcoming"].includes(item.opportunityStatus ?? "")).length;
-  const currentCalls = fundingOpportunities.filter((item) => isCurrentFundingCall(item, now, calendar));
+  // An award outside a partial read may have ended work on any visible call.
+  const fundingReads = moduleObservations?.fundingReads;
+  const awardsComplete = fundingReads?.awards !== false;
+  const assessedCalls = awardsComplete ? fundingOpportunities : [];
+  const openWindow = (item: WorkspaceOperationsFundingOpportunityRow) =>
+    !item.awardRecorded && (item.opportunityStatus === "open" || item.opportunityStatus === "upcoming");
+  const openFundingOpportunities = assessedCalls.filter(openWindow).length;
   // A closing date and a decision date are counted apart. A call under review
   // has usually closed, so decisions to come are read from every call.
-  const closingCalls = currentCalls.filter((item) => isFundingWindowClosingSoon(item, now, calendar));
-  const decisionSoonCalls = fundingOpportunities.filter((item) => isFundingDecisionDueSoon(item, now));
-  const closingSoonFundingOpportunities = closingCalls.length;
-  const { overdueCount, overdue, upcoming } = fundingDeadlineQueue(fundingOpportunities, (item) => item, now, calendar);
+  const closingCalls = new Set<WorkspaceOperationsFundingOpportunityRow>(assessedCalls.filter((item) =>
+    isCurrentFundingCall(item, now, calendar) && isFundingWindowClosingSoon(item, now, calendar)
+  ));
+  const decisionSoonCalls = assessedCalls.filter((item) => isFundingDecisionDueSoon(item, now));
+  const closingSoonFundingOpportunities = closingCalls.size;
+  const { overdueCount, overdue, upcoming } = fundingDeadlineQueue(assessedCalls, (item) => item, now, calendar);
 
   const fundingOpportunitiesByProjectId = new Map<string, WorkspaceOperationsFundingOpportunityRow[]>();
   fundingOpportunities.forEach((opportunity) => {
@@ -1671,7 +1678,6 @@ export function buildWorkspaceOperationsSummary({
     grantModelingOpportunityBreakdown
   );
   const profilesByProject = new Map(projectFundingProfiles.map((profile) => [profile.project_id, profile]));
-  const fundingReads = moduleObservations?.fundingReads;
   const projectsById = new Map<string, WorkspaceOperationsProjectRow>();
   for (const project of projects) {
     if (!projectsById.has(project.id)) projectsById.set(project.id, project);
@@ -1696,18 +1702,13 @@ export function buildWorkspaceOperationsSummary({
       if (fundingReads?.profiles === false || profilesByProject.has(projectId)) return null;
       const project = projectsById.get(projectId);
       if (!project) return null;
-      const closingSoonCount = opportunities.filter((opportunity) =>
-        isCurrentFundingCall(opportunity, now, calendar) && isFundingWindowClosingSoon(opportunity, now, calendar)
-      ).length;
-      const openCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && ["open", "upcoming"].includes(opportunity.opportunityStatus ?? "")).length;
       return {
         project,
-        opportunityCount: opportunities.length,
-        openCount,
-        closingSoonCount,
+        openCount: awardsComplete ? opportunities.filter(openWindow).length : 0,
+        closingSoonCount: opportunities.filter((call) => closingCalls.has(call)).length,
       };
     })
-    .filter((item): item is { project: WorkspaceOperationsProjectRow; opportunityCount: number; openCount: number; closingSoonCount: number } => Boolean(item))
+    .filter((item) => item !== null)
     .sort((left, right) => {
       if (right.closingSoonCount !== left.closingSoonCount) {
         return right.closingSoonCount - left.closingSoonCount;
@@ -1718,7 +1719,7 @@ export function buildWorkspaceOperationsSummary({
       return new Date(right.project.updatedAt ?? 0).getTime() - new Date(left.project.updatedAt ?? 0).getTime();
     });
   // Outstanding claims do not change an award's contribution to the funding target.
-  const fundingGapUnassessed = fundingReads?.awards === false || fundingReads?.profiles === false ||
+  const fundingGapUnassessed = !awardsComplete || fundingReads?.profiles === false ||
     fundingReads?.projects === false || fundingReads?.opportunities === false;
   const awardProfiles = fundingGapUnassessed ? [] : projectFundingProfiles;
   const fundingGapProjects = awardProfiles
@@ -1756,7 +1757,7 @@ export function buildWorkspaceOperationsSummary({
     .filter((item): item is { project: WorkspaceOperationsProjectRow; summary: ReturnType<typeof buildProjectFundingStackSummary> } => Boolean(item))
     .sort((left, right) => right.summary.fundingNeedAmount - left.summary.fundingNeedAmount);
   // The omitted part of the list could contain a decision to pursue.
-  const fundingDecisionProjects = (fundingReads?.opportunities === false ? [] : projectFundingProfiles)
+  const fundingDecisionProjects = (!awardsComplete || fundingReads?.opportunities === false ? [] : projectFundingProfiles)
     .map((profile) => {
       const project = projectsById.get(profile.project_id);
       if (!project) return null;
@@ -1872,7 +1873,7 @@ export function buildWorkspaceOperationsSummary({
     });
   // Billing advice depends on complete records. A skipped assessment still
   // needs a disclosure even if this workspace has no actionable commands.
-  const reimbursementReadsIncomplete = fundingReads?.awards === false ||
+  const reimbursementReadsIncomplete = !awardsComplete ||
     fundingReads?.invoices === false || fundingReads?.packets === false;
   let reimbursementUnassessed = false;
   // A funding target is optional. The award and its own requests determine
@@ -1919,7 +1920,7 @@ export function buildWorkspaceOperationsSummary({
   const reimbursementAdvanceProjects = fundingReimbursementProjects.filter(
     (item) => !(item.reimbursementPacketCount === 0 && item.summary.reimbursementStatus === "not_started")
   );
-  const invoiceAwardRelinkProjects = (fundingReads?.awards === false || fundingReads?.invoices === false ? [] : projects)
+  const invoiceAwardRelinkProjects = (!awardsComplete || fundingReads?.invoices === false ? [] : projects)
     .map((project) => {
       const awards = (fundingAwardsByProjectId.get(project.id) ?? []).map((award) => ({
         ...award,
@@ -2133,7 +2134,7 @@ export function buildWorkspaceOperationsSummary({
       priority: 3,
       badges: [
         { label: "No funding target", value: projectFundingNeedAnchorProjects.length },
-        { label: "Open windows", value: firstFundingNeedAnchorProject?.openCount ?? null },
+        { label: "Open windows", value: awardsComplete ? firstFundingNeedAnchorProject?.openCount ?? null : null },
       ],
     });
   }
