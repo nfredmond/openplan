@@ -274,7 +274,7 @@ export function InvoiceStatusAdvanceButton({
         </p>
       ) : null}
       {costsBlocked && !isSaving && <p className="text-xs text-muted-foreground">{retained
-        ? "Retry the cost save in Invoicing before continuing."
+        ? "Check your cost edits in Invoicing before continuing."
         : "Check the costs in this request before continuing."}</p>}
       {message ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{message}</p> : null}
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}

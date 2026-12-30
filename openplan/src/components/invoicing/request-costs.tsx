@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { z } from "zod";
 import { createContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -12,7 +13,7 @@ import { sendRecoverableSave } from "@/lib/http/recoverable-save";
 import { costMoney, costRecord, dollars, leftToClaim, listedCosts, type CostRecord } from "@/lib/invoicing/request-costs";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { readTypedDecimal } from "@/lib/money/typed-amount";
-import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { useKeptDraft } from "@/lib/ui/use-kept-draft";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
@@ -35,7 +36,19 @@ function typedCost(raw: string) {
     ? parsed.value : null;
 }
 
-type Edit = { description: string; before?: bigint; value: string | null };
+// Keep only changed boxes, including explicit removals. The original cents let
+// us distinguish a changed claim from an unrelated register update.
+const costDraft = z.object({
+  edits: z.record(z.string().uuid(), z.object({
+    description: z.string(), value: z.string().nullable(),
+    before: z.string().regex(/^\d+\.\d{2}$/).optional().nullable(),
+  })),
+  reason: z.string(),
+});
+type Edits = z.infer<typeof costDraft>["edits"];
+function originalAmount(cents?: bigint) {
+  return cents === undefined ? undefined : dollars(cents);
+}
 
 function matches(value: string | null, saved?: bigint) {
   if (value === null) return saved === undefined;
@@ -50,11 +63,13 @@ function subscribe(check: () => void) {
 }
 const skipSubscription = () => () => {};
 
-/** A saved retry also blocks a newly opened register or the Grants queue. */
-export function useRetainedCostSave(invoiceId: string, viewerId?: string) {
+/** Grants also checks this tab's unsent edits. The register tracks them directly. */
+export function useRetainedCostSave(invoiceId: string, viewerId?: string, includeDraft = true) {
   return useSyncExternalStore(viewerId ? subscribe : skipSubscription, () => {
-    try { return !!viewerId && !!localStorage.getItem(storage(viewerId, invoiceId)); }
-    catch { return false; }
+    if (!viewerId) return false;
+    const key = storage(viewerId, invoiceId);
+    try { if (localStorage.getItem(key)) return true; } catch { /* Check this tab separately. */ }
+    try { return includeDraft && !!sessionStorage.getItem(key); } catch { return false; }
   }, () => false);
 }
 
@@ -65,7 +80,7 @@ export const CostReview = createContext<{
   balancesChanged: () => void;
 } | null>(null);
 
-export function RequestCosts({ invoiceId, projectId, viewerId, updatedAt, canWrite, calendar, children }: {
+type RequestCostsProps = {
   invoiceId: string;
   projectId?: string | null;
   viewerId?: string;
@@ -73,14 +88,21 @@ export function RequestCosts({ invoiceId, projectId, viewerId, updatedAt, canWri
   canWrite: boolean;
   calendar: WorkspaceCalendar | null;
   children?: ReactNode;
-}) {
+};
+
+export function RequestCosts(props: RequestCostsProps) {
+  const scope = JSON.stringify([props.invoiceId, props.viewerId, props.canWrite]);
+  return <CostPanel key={scope} {...props} />;
+}
+
+function CostPanel({ invoiceId, projectId, viewerId, updatedAt, canWrite, calendar, children }: RequestCostsProps) {
   const url = `/api/invoicing/invoices/${invoiceId}/costs`;
   const router = useRouter();
   const refusal = useEntryRefusal();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [record, setRecord] = useState<CostRecord | null>(null);
   const [owner, setOwner] = useState("");
-  const [edits, setEdits] = useState<Record<string, Edit>>({});
+  const [edits, setEdits] = useState<Edits>({});
   const [moving, setMoving] = useState(false);
   const [reason, setReason] = useState("");
   const [open, setOpen] = useState(false);
@@ -93,7 +115,7 @@ export function RequestCosts({ invoiceId, projectId, viewerId, updatedAt, canWri
   const [done, setDone] = useState("");
   const notice = useFocusNotice();
   const registered = useRef(updatedAt);
-  const retained = useRetainedCostSave(invoiceId, viewerId ?? owner);
+  const retained = useRetainedCostSave(invoiceId, viewerId ?? owner, false);
   const ownSave = useRef("");
   const { listed, released, unlisted } = record ? listedCosts(record) : { listed: new Map() as ReturnType<typeof listedCosts>["listed"], released: null, unlisted: BigInt(0) };
 
@@ -108,11 +130,12 @@ export function RequestCosts({ invoiceId, projectId, viewerId, updatedAt, canWri
       const data = await response.json();
       const saved = costRecord.parse(data.record);
       if (saved.id !== invoiceId || !data.owner || (viewerId && data.owner !== viewerId)) throw new Error();
-      const fresh = listedCosts(saved).listed;
+      const { listed: fresh, released: savedRelease } = listedCosts(saved);
       // Rebase only actual edits. An unchanged box must never replace a concurrent correction.
-      setEdits(current => owner !== data.owner ? {} : Object.fromEntries(Object.entries(current).filter(([id, edit]) =>
-        !matches(edit.value, listed.get(id)?.claimed) && !matches(edit.value, fresh.get(id)?.claimed))));
-      if (owner !== data.owner) setReason("");
+      const switched = owner && owner !== data.owner;
+      setEdits(current => switched ? {} : Object.fromEntries(Object.entries(current).filter(([id, edit]) =>
+        (!record || !matches(edit.value, listed.get(id)?.claimed)) && !matches(edit.value, fresh.get(id)?.claimed))));
+      if (switched || savedRelease === reason.trim()) setReason("");
       setFailed(false);
       setRecord(saved);
       setOwner(data.owner);
@@ -153,6 +176,32 @@ export function RequestCosts({ invoiceId, projectId, viewerId, updatedAt, canWri
     reload();
   }, [open, pending, invalidated, updatedAt]);
 
+  // A new tab may have only the durable retry, without this tab's original
+  // edits. A replacement list from another version cannot tell us whether
+  // an omission was a removal or someone else's addition. Require review.
+  function recoverRefusal({ entry, seen }: Command) {
+    if (!record || dirty || !entry || typeof entry !== "object") return;
+    if ("release" in entry) {
+      if (!released && typeof entry.release === "string") setReason(entry.release);
+      return;
+    }
+    if (!Array.isArray(entry.lines) || entry.lines.some(line =>
+      typeof line?.spendEntryId !== "string" || typeof line.amount !== "string")) return;
+    const proposed = new Map(entry.lines.map(line => [line.spendEntryId, line.amount]));
+    const recovered: Edits = {};
+    for (const id of new Set([...listed.keys(), ...proposed.keys()])) {
+      const saved = listed.get(id);
+      const value = proposed.get(id) ?? null;
+      if (matches(value, saved?.claimed)) continue;
+      recovered[id] = {
+        description: saved?.description ?? record.costs.find(cost => cost.id === id)?.description ?? "Unavailable cost",
+        before: seen === record.seen ? originalAmount(saved?.claimed) : null,
+        value,
+      };
+    }
+    setEdits(recovered);
+  }
+
   async function save(command: Command) {
     setPending(true);
     setProblem("");
@@ -172,6 +221,7 @@ export function RequestCosts({ invoiceId, projectId, viewerId, updatedAt, canWri
       router.refresh();
     } else {
       if (result.outcome === "refused") {
+        if (retry && !result.kept) recoverRefusal(command);
         setRetry(result.kept ? command : null);
         if (result.conflict) router.refresh();
         if (!refusal.refuse(result.body) || retry) setProblem(result.body.error ?? "Check the costs and try again.");
@@ -188,15 +238,15 @@ export function RequestCosts({ invoiceId, projectId, viewerId, updatedAt, canWri
   const available = choices.filter(cost => !cost.unavailable);
   const unavailable = choices.filter(cost => cost.unavailable);
   const draft = Object.fromEntries([...listed].map(([id, row]) => [id, dollars(row.claimed)]));
-  const changes = Object.entries(edits).filter(([id, change]) => !matches(change.value, listed.get(id)?.claimed));
-  const conflicts = changes.filter(([id, change]) => !edit || change.before !== listed.get(id)?.claimed ||
+  const changes = Object.entries(edits).filter(([id, change]) => !record || !matches(change.value, listed.get(id)?.claimed));
+  const conflicts = changes.filter(([id, change]) => !edit || change.before !== originalAmount(listed.get(id)?.claimed) ||
     (change.value !== null && !available.some(cost => cost.id === id)));
   for (const [id, change] of Object.entries(edits)) {
     if (change.value === null) delete draft[id];
     else draft[id] = change.value;
   }
   function changeCost({ id, description }: { id: string; description: string }, value: string | null) {
-    setEdits({ ...edits, [id]: { description, value, before: listed.get(id)?.claimed } });
+    setEdits({ ...edits, [id]: { description, value, before: originalAmount(listed.get(id)?.claimed) } });
   }
   function discard(id?: string) {
     const remaining = { ...edits };
@@ -207,13 +257,25 @@ export function RequestCosts({ invoiceId, projectId, viewerId, updatedAt, canWri
     refusal.clear();
   }
   const dirty = changes.length > 0 || !!reason;
-  useLeaveWarning(dirty);
+  const draftOwner = viewerId ?? owner;
+  const kept = useKeptDraft(
+    canWrite && draftOwner ? storage(draftOwner, invoiceId) : null,
+    dirty ? { edits: Object.fromEntries(changes), reason } : null,
+    value => {
+      const restored = costDraft.safeParse(value);
+      if (restored.success) {
+        setEdits(restored.data.edits);
+        setReason(restored.data.reason);
+      }
+    }
+  );
+  const obsoleteRelease = !!reason && !release;
   const lines = Object.entries(draft).map(([spendEntryId, raw]) => ({ spendEntryId, amount: typedCost(raw) ?? "" }));
   const remaining = record && !conflicts.length && lines.every(line => line.amount)
     ? lines.reduce((balance, line) => balance - moneyCents(line.amount), moneyCents(record.gross)) : null;
 
   async function submit() {
-    if (!record || conflicts.length || pending || moving || stale || invalidated) return;
+    if (!record || obsoleteRelease || conflicts.length || pending || moving || stale || invalidated) return;
     if (release) {
       if (!reason.trim()) return refusal.refuse({ field: "release", error: "Give a reason for releasing these costs." });
       if (!await confirm({
@@ -267,8 +329,11 @@ export function RequestCosts({ invoiceId, projectId, viewerId, updatedAt, canWri
         <p>Check whether the previous save went through.</p>
         <Button disabled={pending || moving} onClick={() => save(retry)}>{pending ? "Checking…" : "Retry save"}</Button>
       </div> : canWrite && (edit || release || dirty) && <fieldset disabled={pending || moving} className="min-w-0 space-y-3">
+        {obsoleteRelease && <p role="alert">Costs can no longer be released. Your reason was {reason}.</p>}
         {conflicts.map(([id, change]) => <div key={id} role="alert">
-          <p>{change.description} changed or is unavailable. Your edit was {change.value === null ? "a removal" : change.value || "a blank amount"}.</p>
+          {change.before === null
+            ? <p>{change.description} differs from the earlier attempt. {change.value === null ? "Check whether you intended a removal." : `Earlier amount: ${change.value}.`} Check the saved list before editing.</p>
+            : <p>{change.description} changed or is unavailable. Your edit was {change.value === null ? "a removal" : change.value || "a blank amount"}.</p>}
           <Button type="button" variant="outline" aria-label={`Discard edit for ${change.description}`}
             onClick={() => discard(id)}>Discard edit</Button>
         </div>)}
@@ -307,11 +372,15 @@ export function RequestCosts({ invoiceId, projectId, viewerId, updatedAt, canWri
           {remaining !== null && <p>{remaining < BigInt(0) ? "Over request" : "Unlisted amount"}: {costMoney(remaining < BigInt(0) ? -remaining : remaining)}</p>}
         </>}
         {(release || (edit && (available.length > 0 || listed.size > 0))) &&
-          <Button type="button" disabled={!!conflicts.length || stale || invalidated} onClick={submit}>{pending ? "Saving…" : release ? "Release costs" : "Save costs"}</Button>}
+          <Button type="button" disabled={obsoleteRelease || !!conflicts.length || stale || invalidated} onClick={submit}>{pending ? "Saving…" : release ? "Release costs" : "Save costs"}</Button>}
         {dirty && <Button type="button" variant="outline" onClick={() => discard()}>Discard edits</Button>}
       </fieldset>}
     </>}
     {confirmDialog}
   </details>;
-  return <CostReview.Provider value={{ blocked, setMoving, balancesChanged }}>{panel}{children}</CostReview.Provider>;
+  return <CostReview.Provider value={{ blocked, setMoving, balancesChanged }}>
+    {panel}
+    {dirty && !kept && <p role="alert">This tab cannot keep your edits. Save them before leaving or changing the award link.</p>}
+    {children}
+  </CostReview.Provider>;
 }
