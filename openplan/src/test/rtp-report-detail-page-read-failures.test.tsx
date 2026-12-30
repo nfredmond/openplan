@@ -1,3 +1,4 @@
+import { exactCountResult } from "./helpers/exact-count-result";
 import { pagingFake } from "./helpers/paging-fake";
 import { act, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,6 +83,7 @@ const REPORT_ROW = {
  * against.
  */
 const ARTIFACT_ROW = {
+  report_delivery_identity: { digest: "a".repeat(64) },
   id: "artifact-1",
   artifact_kind: "html",
   storage_path: null,
@@ -187,8 +189,11 @@ const artifactsOrderMock = vi.fn();
 const artifactContentsMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
   data: (await artifactsOrderMock.mock.results.at(-1)?.value)?.data?.[0] ?? null, error: null,
 }));
-const orderFiles = vi.fn(() => ({ order: artifactsOrderMock }));
-const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: orderFiles, maybeSingle: artifactContentsMock }));
+const orderFiles = vi.fn(() => ({
+  order: (...args: unknown[]) => ({ range: async () => exactCountResult(await artifactsOrderMock(...args)) }),
+}));
+const previewId = vi.fn((..._filter: unknown[]) => ({ maybeSingle: artifactContentsMock }));
+const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ eq: previewId, order: orderFiles }));
 const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
 
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
@@ -306,7 +311,7 @@ vi.mock("@/components/reports/rtp-report-detail", async (importOriginal) => {
 });
 async function renderPage() {
   const page = await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) });
-  const deliveries = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ userId: "user-1", rows: [] }));
+  const deliveries = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ userId: "user-1", workspaceId: "workspace-1", rows: [] }));
   try {
     await act(async () => { render(page); });
   } finally {
@@ -699,7 +704,10 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
     expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining(["Still 42."]));
     expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent(/^Fiscal constraint, Project list$/i);
-    expect(artifactsSelectMock.mock.calls).toEqual([["id, artifact_kind, generated_at, storage_path"], ["metadata_json"]]);
+    expect(artifactsSelectMock.mock.calls).toEqual([
+      ["id, artifact_kind, generated_at, storage_path, report_delivery_identity", { count: "exact" }],
+      ["metadata_json, id, artifact_kind, generated_at, storage_path, report_delivery_identity"],
+    ]);
     expect(screen.getByTitle("Latest report preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
     expect(document.body).not.toHaveTextContent("private section diagnostic");
   });
@@ -738,12 +746,13 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       data: [ARTIFACT_ROW, earlier("artifact-0", "2026-04-01T12:00:00.000Z"), earlier("artifact-00", "2026-03-01T12:00:00.000Z")],
       error: null,
     });
-    artifactContentsMock.mockResolvedValueOnce({ data: { metadata_json: ARTIFACT_ROW.metadata_json }, error: null });
+    artifactContentsMock.mockResolvedValueOnce({ data: ARTIFACT_ROW, error: null });
 
     await renderPage();
 
     expect(artifactContentsMock).toHaveBeenCalledTimes(1);
-    expect(artifactsEqMock.mock.calls).toEqual([["report_id", REPORT_ROW.id], ["id", "artifact-1"]]);
+    expect(artifactsEqMock.mock.calls).toEqual([["report_id", REPORT_ROW.id], ["report_id", REPORT_ROW.id]]);
+    expect(previewId).toHaveBeenCalledExactlyOnceWith("id", "artifact-1");
     expect(screen.getByText("Files: 3")).toBeInTheDocument();
     expect(screen.getByTitle("Latest report preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
   });

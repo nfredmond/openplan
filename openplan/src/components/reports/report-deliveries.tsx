@@ -1,42 +1,61 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { Input } from "@/components/ui/input";
 import { RetrySave } from "@/components/ui/retry-save";
 import { Textarea } from "@/components/ui/textarea";
-import { sendRecoverableSave } from "@/lib/http/recoverable-save";
+import { expectedUserHeader } from "@/lib/http/expected-user";
+import { sendRecoverableSave, type SaveOutcome } from "@/lib/http/recoverable-save";
 import { formatWorkspaceRecordTime, formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
+type FileIdentity = { kind: string; generatedAt: string; digest: string };
 type Delivery = {
+  file_identity: FileIdentity;
   id: string; artifact_id: string; day: string; organization: string; note: string | null;
   corrects: string | null; reason: string | null; withdrawn: boolean; recorded_at: string;
 };
-type FileRef = { id: string; artifact_kind: string };
-type GeneratedFile = FileRef & { generated_at: string | null };
+type GeneratedFile = { id: string; artifact_kind: string; generated_at: string | null; deliveryDigest?: string };
 type Command = {
+  workspaceId: string; fileIdentity: FileIdentity;
   artifactId: string; requestId: string; organization?: string; day?: string; note?: string;
   corrects?: string; reason?: string; withdrawn?: true;
 };
-type History = { current: Delivery[]; past: Delivery[]; earlier: Set<string> };
+type History = { artifact: GeneratedFile; current: Delivery[]; past: Delivery[]; earlier: Set<string> };
+
+// Compare UTC PostgREST times without losing submillisecond precision. Z
+// and +00:00 are equivalent, and an absent fraction sorts before a fraction.
+function utcTime(value: string) {
+  return value.replace(/(?:Z|\+00:00)$/, "").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
+
+function matchesFile(file: GeneratedFile, identity: FileIdentity) {
+  return file.deliveryDigest && file.deliveryDigest === identity?.digest && identity.kind === file.artifact_kind &&
+    file.generated_at && utcTime(identity.generatedAt) === utcTime(file.generated_at);
+}
 
 // Files arrive newest first, deliveries by receipt day then entry time, newest
 // first. For two receipts on the same day prefer the newer edition.
-function histories(files: FileRef[], rows: Delivery[]) {
+function histories(files: GeneratedFile[], rows: Delivery[]) {
   const byFile = new Map<string, History>();
   const replaced = new Set(rows.map(row => row.corrects));
   const newest = new Set<string>();
   const latest = new Map<string, { row: Delivery; history: History; older: boolean }>();
-  for (const file of files) byFile.set(file.id, { current: [], past: [], earlier: new Set() });
+  for (const file of files) {
+    if (!file.deliveryDigest || !file.generated_at) throw new Error("The file could not be verified");
+    byFile.set(file.id, { artifact: file, current: [], past: [], earlier: new Set() });
+  }
   for (const row of rows) {
     const history = byFile.get(row.artifact_id);
-    if (!history) throw new Error("The list of files changed");
+    if (!history || !matchesFile(history.artifact, row.file_identity)) throw new Error("The list of files changed");
     (row.withdrawn || replaced.has(row.id) ? history.past : history.current).push(row);
   }
   for (const file of files) {
     const history = byFile.get(file.id)!;
+    // Receipt dates can move backwards. Display changes in recording order.
+    history.past.sort((a, b) => utcTime(a.recorded_at).localeCompare(utcTime(b.recorded_at)));
     const older = newest.has(file.artifact_kind);
     newest.add(file.artifact_kind);
     for (const row of history.current) {
@@ -49,93 +68,252 @@ function histories(files: FileRef[], rows: Delivery[]) {
   return byFile;
 }
 
+function accessDenied(status: unknown) {
+  return status === 401 || status === 403 || status === 404;
+}
+
 type Context = {
-  url: string; calendar: WorkspaceCalendar | null; reload: () => Promise<void>;
-  data?: { userId: string; byFile: Map<string, History> };
+  url: string; reportId: string; calendar: WorkspaceCalendar | null; reload: () => void;
+  ready: boolean; denyAccess: () => void;
+  data?: { files: GeneratedFile[]; userId: string; workspaceId: string; byFile: Map<string, History> };
 };
 const Deliveries = createContext<Context | null>(null);
 
-// One private read for all files in this report. Never send preview contents to the client here.
+// One private history read for all files. Verify an individual download only when starting an entry.
 export function DeliveryHistory({ reportId, files, calendar, children }: {
-  reportId: string; files: FileRef[]; calendar: WorkspaceCalendar | null; children: ReactNode;
+  reportId: string; files: GeneratedFile[]; calendar: WorkspaceCalendar | null; children: ReactNode;
 }) {
   const url = `/api/reports/${reportId}/deliveries`;
   const [data, setData] = useState<Context["data"]>();
-  const [failed, setFailed] = useState(false);
-  const read = useRef(0);
-  const reload = useCallback(async () => {
-    const attempt = ++read.current;
-    setFailed(false);
-    try {
-      const response = await fetch(url, { cache: "no-store" });
-      if (!response.ok) throw new Error();
-      const { userId, rows } = await response.json();
-      if (!userId || !Array.isArray(rows)) throw new Error();
-      if (attempt === read.current) setData({ userId, byFile: histories(files, rows) });
-    } catch {
-      if (attempt === read.current) { setData(undefined); setFailed(true); }
+  const [status, setStatus] = useState<"loading" | "ready" | "failed" | "denied">("loading");
+  // A save may finish after the report has refreshed. Request a read of the
+  // current files, without handing an old list back to the editor.
+  const [revision, refresh] = useState(0);
+  // A denial on any file invalidates the whole private view, including a read
+  // that started before the denial. Only a fresh history can reopen it.
+  const cancelRead = useRef<(() => void) | null>(null);
+  const denyAccess = useCallback(() => {
+    cancelRead.current?.();
+    setData(undefined);
+    setStatus("denied");
+  }, []);
+  const denied = status === "denied";
+  const reload = useCallback(() => {
+    setStatus("loading");
+    refresh(value => value + 1);
+  }, []);
+  // Check the draft owner before paging history, even if a later page fails.
+  const historyHeaders = useEffectEvent(() => expectedUserHeader(data?.userId));
+  useEffect(() => {
+    if (!files.length || denied) return;
+    let current = true;
+    cancelRead.current = () => { current = false; };
+    async function read() {
+      setStatus("loading");
+      try {
+        const response = await fetch(url, { cache: "no-store", headers: historyHeaders() });
+        if (!response.ok) {
+          if (current && accessDenied(response.status)) return denyAccess();
+          throw new Error();
+        }
+        const { userId, workspaceId, rows } = await response.json();
+        if (!current) return;
+        // A new editor must not inherit drafts even if the file list is stale.
+        setData(previous => previous?.userId === userId && previous?.workspaceId === workspaceId ? previous : undefined);
+        if (!userId || !workspaceId || !Array.isArray(rows)) throw new Error();
+        setData({ files, userId, workspaceId, byFile: histories(files, rows) });
+        setStatus("ready");
+      } catch {
+        // Keep unsent forms mounted through a failed refresh, but hide stale history.
+        if (current) setStatus("failed");
+      }
     }
-  }, [url, files]);
-  useEffect(() => { if (files.length) void reload(); }, [files, reload]);
+    void read();
+    return cancelRead.current;
+  }, [url, files, revision, denied, denyAccess]);
   if (!files.length) return children;
-  return <Deliveries.Provider value={{ url, data, calendar, reload }}>
-    {!data && !failed && <p role="status" className="text-sm print:hidden">Loading delivery history…</p>}
-    {failed && <p role="alert" className="text-sm print:hidden">Delivery history could not be loaded. Reload this page to try again.</p>}
+  const ready = status === "ready" && data?.files === files;
+  return <Deliveries.Provider value={{ url, reportId, data, calendar, reload, ready, denyAccess }}>
+    {status === "loading" && <p role="status" className="text-sm print:hidden">Loading delivery history…</p>}
+    {(denied || status === "failed") && <div role="alert" className="text-sm print:hidden">
+      <p>Delivery history could not be loaded. {denied ? "Check your sign-in and report access." : "Reload if the files changed."}</p>
+      <Button type="button" variant="outline" size="sm" onClick={reload}>Retry history</Button>
+    </div>}
     {children}
   </Deliveries.Provider>;
 }
 
-export function FileDeliveries({ artifact }: { artifact: GeneratedFile }) {
+export function FileDeliveries({ artifactId }: { artifactId: string }) {
   const context = useContext(Deliveries);
-  const history = context?.data?.byFile.get(artifact.id);
+  const history = context?.data?.byFile.get(artifactId);
   if (!history || !context?.data) return null;
-  return <DeliveryEditor key={context.data.userId} {...context} userId={context.data.userId} artifact={artifact} history={history} />;
+  const { userId, workspaceId } = context.data;
+  const { artifact } = history;
+  const edition = `${artifact.artifact_kind}:${utcTime(artifact.generated_at ?? "")}:${artifact.deliveryDigest}`;
+  const scope = `report-delivery:${userId}:${workspaceId}:${context.reportId}:${artifact.id}:${edition}`;
+  return <DeliveryEditor key={scope} storageKey={scope} {...context} userId={userId} workspaceId={workspaceId}
+    artifact={artifact} history={history} />;
 }
 
-function DeliveryEditor({ url, reload, calendar, history, artifact, userId }: Context & {
-  history: History; artifact: GeneratedFile; userId: string;
+function DeliveryEditor({ url, reload, denyAccess, ready, calendar, history, artifact, userId, workspaceId, storageKey: key }: Context & {
+  history: History; artifact: GeneratedFile; userId: string; workspaceId: string; storageKey: string;
 }) {
   const artifactId = artifact.id;
-  const key = `report-delivery:${userId}:${artifactId}`;
-  const [form, setForm] = useState<{ row?: Delivery; withdraw?: boolean } | null>(null);
-  const [pending, setPending] = useState<Command | null>(null);
+  const [form, setForm] = useState<{ fileIdentity: FileIdentity; row?: Delivery; withdraw?: boolean } | null>(null);
+  const [retries, setRetries] = useState<Command[]>([]);
+  const [pending = null, ...displaced] = retries;
   const [busy, setBusy] = useState(false);
-  const heldDraft = useRef(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const submitted = useRef<string | null>(null);
+  // Another tab can still retry a refused request. Reuse its ID whenever
+  // this draft submits the same values, even after an edit and a revert.
+  const draftRequests = useRef(new Map<string, string>());
   const [notice, setNotice] = useState("");
   const { confirm, confirmDialog } = useConfirmDialog();
   const refusal = useEntryRefusal();
-  useEffect(() => {
+  // The shared slot belongs to the latest save in any tab. Keep this tab's
+  // outstanding requests separately so replacing that slot cannot lose them.
+  const belongsHere = useCallback((item: Command) => (
+    item?.artifactId === artifactId && item.workspaceId === workspaceId && !!item.requestId && matchesFile(artifact, item.fileIdentity)
+  ), [artifactId, workspaceId, artifact]);
+  const recover = useCallback(() => {
+    const recovered = new Map<string, Command>();
+    let blocked = false;
+    let sharedId: string | undefined;
     try {
       const kept = JSON.parse(localStorage.getItem(key) ?? "null");
-      if (kept?.artifactId === artifactId) setPending(kept);
-    } catch { setNotice("Check the records below before trying your last save again."); }
-  }, [key, artifactId]);
+      if (kept !== null && !belongsHere(kept)) blocked = true;
+      else if (kept) {
+        sharedId = kept.requestId;
+        recovered.set(kept.requestId, kept);
+      }
+    } catch { blocked = true; }
+    try {
+      const saved: Command[] = JSON.parse(sessionStorage.getItem(key) ?? "[]");
+      for (const item of saved) {
+        if (belongsHere(item)) recovered.set(item.requestId, item);
+        else blocked = true;
+      }
+    } catch { blocked = true; }
+    return { recovered, sharedId, blocked };
+  }, [key, belongsHere]);
+  useEffect(() => {
+    const { recovered, blocked } = recover();
+    if (blocked) setNotice("Check the records below before trying your last save again.");
+    if (recovered.size) setRetries(current => current.length ? current : [...recovered.values()]);
+  }, [recover]);
+
+  function keepRetries(next: Command[]) {
+    setRetries(next);
+    try {
+      if (next.length) sessionStorage.setItem(key, JSON.stringify(next));
+      else sessionStorage.removeItem(key);
+    } catch {
+      setNotice("This browser could not update your saves. Keep this tab open and check the records.");
+    }
+  }
+
+  function closeForm() {
+    draftRequests.current.clear();
+    submitted.current = null;
+    refusal.clear();
+    setForm(null);
+  }
+
+  async function startEntry() {
+    setBusy(true);
+    setNotice("");
+    try {
+      const response = await fetch(`${url}?artifactId=${artifactId}`, {
+        cache: "no-store", headers: expectedUserHeader(userId),
+      });
+      if (!mounted.current) return;
+      if (accessDenied(response.status)) return denyAccess();
+      if (!response.ok) throw new Error();
+      const file = await response.json();
+      if (file.workspaceId !== workspaceId || !matchesFile(artifact, file.fileIdentity)) throw new Error();
+      setForm({ fileIdentity: file.fileIdentity });
+    } catch {
+      setNotice("The file could not be verified. Reload and try again.");
+    } finally { setBusy(false); }
+  }
 
   async function save(command: Command) {
     setBusy(true);
     setNotice("");
     refusal.clear();
     try {
-      const result = await sendRecoverableSave(url, key, command, pending, userId);
-      if (result.outcome === "unknown" && result.message) setNotice(result.message);
-      if (result.outcome === "unknown" || result.outcome === "held") {
-        if (result.outcome === "held") {
-          heldDraft.current = true;
-          setNotice("Retry the earlier save first. Your entry is still below.");
+      const { recovered, blocked } = recover();
+      if (blocked) {
+        setNotice("This browser could not check your saves. Keep this tab open and try again.");
+        return;
+      }
+      if ([...recovered.keys()].some(id => !retries.some(item => item.requestId === id))) {
+        for (const item of retries) recovered.set(item.requestId, item);
+        setNotice("Retry the other save first.");
+        keepRetries([...recovered.values()]);
+        return;
+      }
+      // Protect the request before posting, even if another tab takes the
+      // shared slot while this response is in flight.
+      sessionStorage.setItem(key, JSON.stringify(pending ? retries : [command]));
+      if (!pending) submitted.current = command.requestId;
+      // A file change may block receipt lookup. Only a correction whose target
+      // was already replaced can be settled on that refusal.
+      const result = await sendRecoverableSave(url, key, command, pending, userId, {
+        keepOnRetryConflict: !history.past.some(entry => entry.id === command.corrects),
+      }).catch((): SaveOutcome<Command> => ({ outcome: "unknown" }));
+      if (!mounted.current) return;
+      if (result.outcome === "refused" && result.kept) return denyAccess();
+      const denied = "status" in result && accessDenied(result.status);
+      if (denied) denyAccess();
+      if (result.outcome === "held") {
+        if (!belongsHere(result.command)) {
+          setNotice("The file could not be verified. Reload and try again.");
+          return;
         }
-        setPending(result.outcome === "held" ? result.command : command);
+        setNotice("Retry the other save first.");
+        keepRetries([result.command, ...retries.filter(item => item.requestId !== result.command.requestId)]);
         return;
       }
-      if (result.outcome === "saved" || !result.kept) setPending(null);
-      if (result.outcome === "refused") {
-        if (!result.kept) heldDraft.current = false;
+      if (result.outcome === "unknown") {
+        setRetries([command, ...displaced]);
+        if (result.status === 409) {
+          setNotice("Check the file and retry the original save.");
+          reload();
+        } else if (result.message) setNotice(result.message);
+        return;
+      }
+      // Settle only this request against current storage. A failed cleanup
+      // leaves the tab's exact copy in place.
+      const latest = recover();
+      if (latest.blocked || latest.sharedId === command.requestId) {
+        setRetries([command, ...displaced]);
+        return;
+      }
+      latest.recovered.delete(command.requestId);
+      const remaining = [...latest.recovered.values()];
+      keepRetries(remaining);
+      if (denied) return;
+      const own = submitted.current === command.requestId;
+      if (own) {
+        if (result.outcome === "saved") closeForm();
+        else submitted.current = null;
+      }
+      if (remaining.length) {
+        setNotice(result.outcome === "saved" ? "Other save confirmed. Retry your save below." : result.body.error ?? "Other save refused.");
+      } else if (result.outcome === "refused") {
         if (pending || !refusal.refuse(result.body)) setNotice(result.body.error ?? "Check the entry and try again.");
-        return;
+      } else {
+        setNotice(form && !own ? "Earlier save confirmed. Save your entry below." : "Saved.");
       }
-      if (!heldDraft.current) setForm(null);
-      setNotice(heldDraft.current ? "Earlier save confirmed. Save your entry below." : "Saved.");
-      heldDraft.current = false;
-      await reload();
+      if (result.outcome === "saved" || remaining.length) reload();
+    } catch {
+      setNotice("This browser could not keep a copy. Keep this tab open and try again.");
     } finally { setBusy(false); }
   }
 
@@ -153,42 +331,49 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId }: Co
       {entry.reason && <p>{entry.withdrawn ? "Withdrawn" : "Corrected"} · {entry.reason}</p>}
     </>;
   }
-  const canStart = !form && !busy && !pending;
+  const canStart = ready && !form && !busy && !pending;
   return <div className="min-w-0 space-y-2 border-t pt-2 text-sm [overflow-wrap:anywhere] print:hidden" {...refusal.pressed}>
-    {history.current.length === 0 ? <p className="text-muted-foreground">No delivery recorded</p> : <p className="font-medium">Received by</p>}
-    {history.current.map(entry => <div key={entry.id}>
-      {describe(entry)}
-      {history.earlier.has(entry.id) && <p className="font-medium text-amber-800 dark:text-amber-300">Has an earlier version</p>}
-      {canStart && <div className="flex flex-wrap gap-2">
-        <Button variant="link" size="sm" aria-label={label("Correct", entry)} onClick={() => { setNotice(""); setForm({ row: entry }); }}>Correct</Button>
-        <Button variant="link" size="sm" aria-label={label("Withdraw", entry)} onClick={() => { setNotice(""); setForm({ row: entry, withdraw: true }); }}>Withdraw</Button>
-      </div>}
-    </div>)}
-    {history.past.length > 0 && <details>
-      <summary className="cursor-pointer">Delivery history</summary>
-      {history.past.map(entry => <div key={entry.id} className="mt-2 text-muted-foreground">
+    {ready && <>
+      {history.current.length === 0 ? <p className="text-muted-foreground">No delivery recorded</p> : <p className="font-medium">Received by</p>}
+      {history.current.map(entry => <div key={entry.id}>
         {describe(entry)}
-        <p>Recorded {date(entry.recorded_at)}</p>
+        {history.earlier.has(entry.id) && <p className="font-medium text-amber-800 dark:text-amber-300">Has an earlier version</p>}
+        {canStart && <div className="flex flex-wrap gap-2">
+          <Button variant="link" size="sm" aria-label={label("Correct", entry)} onClick={() => { setNotice(""); setForm({ fileIdentity: entry.file_identity, row: entry }); }}>Correct</Button>
+          <Button variant="link" size="sm" aria-label={label("Withdraw", entry)} onClick={() => { setNotice(""); setForm({ fileIdentity: entry.file_identity, row: entry, withdraw: true }); }}>Withdraw</Button>
+        </div>}
       </div>)}
-    </details>}
+      {history.past.length > 0 && <details>
+        <summary className="cursor-pointer">Delivery history</summary>
+        {history.past.map(entry => <div key={entry.id} className="mt-2 text-muted-foreground">
+          {describe(entry)}
+          <p>Recorded {date(entry.recorded_at)}</p>
+        </div>)}
+      </details>}
+    </>}
     {notice && <p role="status">{notice}</p>}
-    {pending && <RetrySave what={pending.organization ?? pending.reason} busy={busy} onRetry={() => void save(pending)} />}
-    {canStart && <Button variant="outline" size="sm" aria-label={label("Record")} onClick={() => { setNotice(""); setForm({}); }}>Record delivery</Button>}
+    {ready && pending && <RetrySave what={pending.organization ?? pending.reason} busy={busy} onRetry={() => void save(pending)} />}
+    {canStart && <Button variant="outline" size="sm" aria-label={label("Record")} onClick={() => void startEntry()}>Record delivery</Button>}
     {form && <form onSubmit={async event => {
       event.preventDefault();
+      if (!ready || pending || busy) return;
       const values = new FormData(event.currentTarget);
       const value = (name: string) => String(values.get(name) ?? "").trim();
       if (form.withdraw && row && !await confirm({
         headline: "Withdraw delivery record?", prompt: `${row.organization} · ${date(row.day)}`,
         consequence: "The entry will stay in delivery history.", confirmLabel: "Withdraw record",
       })) return;
-      await save({
-        requestId: crypto.randomUUID(), artifactId,
+      const entry: Omit<Command, "requestId"> = {
+        artifactId, workspaceId, fileIdentity: form.fileIdentity,
         ...(row ? { corrects: row.id, reason: value("reason") } : {}),
         ...(form.withdraw ? { withdrawn: true } : { organization: value("organization"), day: value("day"), note: value("note") }),
-      });
+      };
+      const payload = JSON.stringify(entry);
+      const requestId = draftRequests.current.get(payload) ?? crypto.randomUUID();
+      draftRequests.current.set(payload, requestId);
+      await save({ requestId, ...entry });
     }}>
-      <fieldset disabled={busy || !!pending} aria-label={label(action, row)} className="grid min-w-0 gap-2">
+      <fieldset disabled={!ready || busy || !!pending} aria-label={label(action, row)} className="grid min-w-0 gap-2">
         <legend className="font-medium">{row ? title(action, row) : "Record delivery"}</legend>
         {!form.withdraw && <>
           <label>Organization<Input name="organization" defaultValue={row?.organization} required maxLength={200} /></label>
@@ -198,7 +383,7 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId }: Co
         {row && <label>Reason<Input name="reason" required maxLength={500} /></label>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit">{busy ? "Saving…" : form.withdraw ? "Withdraw record" : "Save record"}</Button>
-          <Button type="button" variant="outline" onClick={() => { setForm(null); refusal.clear(); }}>Cancel</Button>
+          <Button type="button" variant="outline" onClick={closeForm}>Cancel</Button>
         </div>
       </fieldset>
     </form>}

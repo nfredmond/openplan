@@ -107,6 +107,7 @@ export function RtpReportDetail({
     id: string;
     artifact_kind: string;
     generated_at: string;
+    deliveryDigest?: string;
     metadata_json?: Record<string, unknown> | null;
   }>;
   comparisonDigest: {
@@ -564,7 +565,7 @@ export function RtpReportDetail({
             ) : (
               <div className="space-y-2">
                 <DeliveryHistory key={report.id} reportId={report.id} calendar={calendar}
-                  files={canWrite ? artifacts.map(({ id, artifact_kind }) => ({ id, artifact_kind })) : []}>
+                  files={canWrite ? artifacts.map(({ id, artifact_kind, generated_at, deliveryDigest }) => ({ id, artifact_kind, generated_at, deliveryDigest })) : []}>
                   {artifacts.map((artifact, index) => (
                     <div key={artifact.id} id={`artifact-${artifact.id}`} className="module-row-card gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -578,7 +579,7 @@ export function RtpReportDetail({
                       >
                         Download {artifact.artifact_kind.toUpperCase()}
                       </a>
-                      {canWrite && <FileDeliveries artifact={artifact} />}
+                      {canWrite && <FileDeliveries artifactId={artifact.id} />}
                     </div>
                   ))}
                 </DeliveryHistory>

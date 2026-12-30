@@ -11,7 +11,13 @@ import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { createClient } from "@/lib/supabase/server";
 
 type Context = { params: Promise<{ reportId: string }> };
-const ids = { artifactId: z.string().uuid(), requestId: z.string().uuid() };
+const ids = {
+  workspaceId: z.string().uuid(),
+  fileIdentity: z.object({
+    kind: z.string(), generatedAt: z.string(), digest: z.string().regex(/^[a-f0-9]{64}$/),
+  }).strict(),
+  artifactId: z.string().uuid(), requestId: z.string().uuid(),
+};
 const details = {
   organization: z.string().trim().min(1).max(200),
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -42,17 +48,27 @@ async function authorize(request: NextRequest, context: Context) {
   if (!access.report || !access.membership || !canAccessWorkspaceAction("reports.write", access.membership.role)) {
     return { response: refuse("Report not found", 404) };
   }
-  return { client, reportId, userId: user.id, audit };
+  return { client, reportId, workspaceId: access.report.workspace_id, userId: user.id, audit };
 }
 
 export async function GET(request: NextRequest, context: Context) {
   const access = await authorize(request, context);
   if (access.response) return access.response;
-  const { client, reportId, userId, audit } = access;
+  const { client, reportId, workspaceId, userId, audit } = access;
+  const headers = { "Cache-Control": "private, no-store" };
+  const artifactId = request.nextUrl.searchParams.get("artifactId");
+  if (artifactId !== null) {
+    // Bind a new entry to the selected download without reading every preview.
+    if (!z.string().uuid().safeParse(artifactId).success) return refuse("Report file not found", 404);
+    const file = await client.from("report_artifacts").select("report_delivery_identity")
+      .eq("report_id", reportId).eq("id", artifactId).maybeSingle();
+    if (file.error || !file.data?.report_delivery_identity) return refuse("Report file could not be checked.", 503);
+    return NextResponse.json({ workspaceId, fileIdentity: file.data.report_delivery_identity }, { headers });
+  }
   const history = await readEveryPage(async (from, to) => {
     const result = await client.from("report_deliveries")
-      .select("id, artifact_id, organization, day, note, corrects, withdrawn, reason, recorded_at", { count: "exact" })
-      .eq("report_id", reportId)
+      .select("id, artifact_id, file_identity, organization, day, note, corrects, withdrawn, reason, recorded_at", { count: "exact" })
+      .eq("report_id", reportId).eq("workspace_id", workspaceId)
       .order("day", { ascending: false }).order("recorded_at", { ascending: false }).order("id")
       .range(from, to);
     if (!result.data && !result.error) throw new Error("Missing delivery records");
@@ -62,7 +78,7 @@ export async function GET(request: NextRequest, context: Context) {
     audit.warn("report_deliveries_unavailable", { pendingSchema: looksLikePendingSchema(history?.error?.message) });
     return refuse("Delivery records could not be loaded. Try again.", 503);
   }
-  return NextResponse.json({ userId, rows: history.rows }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ userId, workspaceId, rows: history.rows }, { headers });
 }
 
 export async function POST(request: NextRequest, context: Context) {
@@ -74,6 +90,7 @@ export async function POST(request: NextRequest, context: Context) {
   if (!parsed.success) return refuse("Check the organization, date and reason for any change.", 422);
   const { client, reportId, audit } = access;
   const { artifactId, requestId, ...entry } = parsed.data;
+  if (entry.workspaceId !== access.workspaceId) return refuse("The report moved. Reload and try again.", 409);
   const { data, error } = await client.rpc("record_report_delivery", {
     p_report: reportId, p_artifact: artifactId, p_request: requestId, p_entry: entry,
   });

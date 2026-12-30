@@ -3,7 +3,9 @@
 -- into another report or workspace. Account removal leaves authorship intact.
 CREATE TABLE public.report_deliveries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  artifact_id uuid NOT NULL REFERENCES public.report_artifacts(id) ON DELETE CASCADE,
+  -- Deleting a file must not erase the report's receipt history.
+  artifact_id uuid NOT NULL,
+  file_identity jsonb NOT NULL,
   report_id uuid NOT NULL,
   workspace_id uuid NOT NULL,
   organization text NOT NULL CHECK (length(organization) BETWEEN 1 AND 200),
@@ -22,6 +24,42 @@ CREATE TABLE public.report_deliveries (
 );
 CREATE INDEX report_deliveries_history ON public.report_deliveries(report_id, day, recorded_at, id);
 
+-- Receipts still belong to the original report after its last file is gone.
+CREATE TRIGGER report_deliveries_keep_report
+  BEFORE UPDATE OF id, workspace_id ON public.reports
+  FOR EACH ROW WHEN (NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.id IS DISTINCT FROM OLD.id)
+  EXECUTE FUNCTION public.refuse_linked_record_move('workspace_id', 'report_deliveries.report_id');
+
+-- A report foreign key would also lock the report during saves, conflicting
+-- with generation. Clean up after the parent's file cascade instead. The
+-- deleting user may not see all receipts, including those of moved files.
+CREATE FUNCTION public.remove_deleted_report_deliveries()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  DELETE FROM public.report_deliveries WHERE report_id = OLD.id;
+  RETURN OLD;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.remove_deleted_report_deliveries() FROM PUBLIC, anon, authenticated, service_role;
+CREATE TRIGGER remove_deleted_report_deliveries AFTER DELETE ON public.reports
+  FOR EACH ROW EXECUTE FUNCTION public.remove_deleted_report_deliveries();
+
+-- PostgREST computed field for file headers, previews and saves. Keep the
+-- generation instant and format, and fingerprint the download sources without
+-- copying a preview or letting unrelated metadata edits invalidate a receipt.
+CREATE FUNCTION public.report_delivery_identity(public.report_artifacts)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' SET timezone = 'UTC' AS $$
+  SELECT jsonb_build_object(
+    'kind', $1.artifact_kind, 'generatedAt', $1.generated_at,
+    'digest', encode(sha256(convert_to(jsonb_build_array(
+      $1.storage_path, $1.metadata_json->'htmlContent', $1.metadata_json->'sha256',
+      $1.metadata_json->'engagementReviewJobId'
+    )::text, 'UTF8')), 'hex')
+  );
+$$;
+REVOKE ALL ON FUNCTION public.report_delivery_identity(public.report_artifacts) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.report_delivery_identity(public.report_artifacts) TO authenticated;
+
 ALTER TABLE public.report_deliveries ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.report_deliveries FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.report_deliveries TO authenticated, service_role;
@@ -30,6 +68,7 @@ CREATE POLICY report_deliveries_read ON public.report_deliveries FOR SELECT TO a
     SELECT FROM public.report_artifacts a JOIN public.reports r ON r.id = a.report_id
     WHERE a.id = report_deliveries.artifact_id AND r.id = report_deliveries.report_id
       AND r.workspace_id = report_deliveries.workspace_id
+      AND public.report_delivery_identity(a) = report_deliveries.file_identity
   )
 );
 
@@ -44,19 +83,24 @@ DECLARE
   zone text;
   fingerprint text := encode(sha256(convert_to(p_entry::text, 'UTF8')), 'hex');
 BEGIN
-  -- Do not lock reports: generation and report edits can run alongside a save.
-  SELECT a.generated_at, r.workspace_id INTO file
+  -- Lock only the file against moves or replacement. A normal report edit
+  -- and generation of a different file can still proceed.
+  SELECT a.generated_at, r.workspace_id, public.report_delivery_identity(a) AS identity INTO file
     FROM public.report_artifacts a JOIN public.reports r ON r.id = a.report_id
-    WHERE a.id = p_artifact AND r.id = p_report;
+    WHERE a.id = p_artifact AND r.id = p_report FOR SHARE OF a;
   IF NOT FOUND OR NOT public.can_read_engagement_report(p_report) THEN
     RAISE EXCEPTION 'Record not found' USING ERRCODE = 'PT404';
   END IF;
   today := public.record_writer(file.workspace_id, false);
+  IF p_entry->>'workspaceId' IS DISTINCT FROM file.workspace_id::text
+     OR p_entry->'fileIdentity' IS DISTINCT FROM file.identity THEN
+    RAISE EXCEPTION 'The report file changed. Reload and try again' USING ERRCODE = 'PT409';
+  END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('report_deliveries:' || p_artifact, 0));
   SELECT * INTO saved FROM public.report_deliveries WHERE artifact_id = p_artifact AND request_id = p_request;
   IF FOUND THEN
     IF saved.report_id <> p_report OR saved.workspace_id <> file.workspace_id OR saved.recorded_by <> auth.uid()
-       OR saved.request_hash IS DISTINCT FROM fingerprint THEN
+       OR saved.file_identity <> file.identity OR saved.request_hash IS DISTINCT FROM fingerprint THEN
       RAISE EXCEPTION 'This save was already used for a different delivery' USING ERRCODE = 'PT409';
     END IF;
     RETURN saved.id;
@@ -70,7 +114,7 @@ BEGIN
   IF p_entry->>'corrects' IS NOT NULL THEN
     SELECT * INTO previous FROM public.report_deliveries
       WHERE id = (p_entry->>'corrects')::uuid AND artifact_id = p_artifact
-        AND report_id = p_report AND workspace_id = file.workspace_id;
+        AND report_id = p_report AND workspace_id = file.workspace_id AND file_identity = file.identity;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'That delivery is not on this file' USING ERRCODE = '22023';
     END IF;
@@ -111,9 +155,9 @@ BEGIN
     END IF;
   END IF;
   INSERT INTO public.report_deliveries
-    (artifact_id, report_id, workspace_id, organization, day, note, corrects, withdrawn, reason, request_id, request_hash, recorded_by)
+    (artifact_id, file_identity, report_id, workspace_id, organization, day, note, corrects, withdrawn, reason, request_id, request_hash, recorded_by)
   VALUES
-    (p_artifact, p_report, file.workspace_id, entry.organization, entry.day, entry.note, previous.id, entry.withdrawn,
+    (p_artifact, file.identity, p_report, file.workspace_id, entry.organization, entry.day, entry.note, previous.id, entry.withdrawn,
      entry.reason, p_request, fingerprint, auth.uid())
   RETURNING id INTO saved.id;
   RETURN saved.id;

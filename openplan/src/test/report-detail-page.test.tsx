@@ -14,7 +14,7 @@ vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.
 import { guidedReportSelectionFixture, reportId } from "@/test/fixtures/guided-report-evidence";
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
 import { readAgreementCorridorSelections } from "@/lib/reports/dual-demand-agreement";
-import { summarizeScenarioSources } from "@/app/(app)/reports/[reportId]/_components/_helpers";
+import { loadReportArtifacts, summarizeScenarioSources } from "@/app/(app)/reports/[reportId]/_components/_helpers";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 vi.mock("server-only", () => ({}));
 const guidedPageMocks = vi.hoisted(() => ({ verify: vi.fn(), bytes: vi.fn(), controls: vi.fn(), realControls: false }));
@@ -78,13 +78,16 @@ const reportRunsOrderMock = vi.fn();
 const reportRunsEqMock = vi.fn(() => ({ order: reportRunsOrderMock }));
 const reportRunsSelectMock = vi.fn(() => ({ eq: reportRunsEqMock }));
 
+const report_delivery_identity = { digest: "a".repeat(64) };
 const artifactsOrderMock = vi.fn();
 // The newest file's contents, read by the id the list gave. By default they are the ones the list row was seeded with.
 const artifactContentsMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
   data: (await artifactsOrderMock.mock.results.at(-1)?.value)?.data?.[0] ?? null, error: null,
 }));
-const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: () => ({ order: artifactsOrderMock }), maybeSingle: artifactContentsMock }));
-const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
+const artifactsPaging = pagingFake(() => artifactsOrderMock(), { serverCap: 7 });
+const previewId = vi.fn((..._filter: unknown[]) => ({ maybeSingle: artifactContentsMock }));
+const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ ...artifactsPaging.chain, eq: previewId }));
+const artifactsSelectMock = vi.fn((..._args: unknown[]) => ({ eq: artifactsEqMock }));
 
 const runsInMock = vi.fn();
 const runsSelectMock = vi.fn(() => ({ in: runsInMock }));
@@ -453,7 +456,7 @@ function selectGuidedPageFixture(fault?: string, sourceContext: Record<string, u
     metadata_json: { guidedComparisonSelectionV1: saved } }, error: null });
   const frozen = structuredClone(saved);
   if (fault === "stale artifact") frozen.bindingSha256 = "e".repeat(64);
-  artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", artifact_kind: "html", storage_path: null,
+  artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", storage_path: null,
     generated_at: "2026-03-28T18:00:00Z", metadata_json: { guidedComparisonSelectionV1: frozen,
       sourceContext: { jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload({ id: "project-1", jurisdiction_context: null }, jurisdictionReadinessRegistrySha256()), ...sourceContext, guidedComparisonSelectionV1: frozen } } }], error: null });
   return saved;
@@ -492,7 +495,7 @@ function selectReadinessSeamFixture(state: string) {
     title: "Synthetic source review packet", report_type: "project_status", status: "generated", summary: null,
     engagement_campaign_id: null, rtp_cycle_id: null, metadata_json: {}, latest_artifact_kind: "html", generated_at: at,
     updated_at: updatedAt, created_at: at }, error: null });
-  artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", artifact_kind: "html", generated_at: at,
+  artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", generated_at: at,
     metadata_json: { ...(state.includes("writeback") ? { generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: state === "complete-writeback" ? updatedAt : sourceAt } } : {}),
       sourceContext: { evidenceChainSummary: { linkedRunCount: 1 },
         ...(state.includes("untracked") ? {} : { jurisdictionReadiness: state.includes("unavailable") ? { ...jurisdiction, payloadSha256: "f".repeat(64) } : jurisdiction }),
@@ -566,6 +569,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // end of this file.
     vi.resetAllMocks();
     engagementItemsPaging.reset();
+    artifactsPaging.reset();
     vi.mocked(readActiveWorkspaceId).mockResolvedValue("workspace-a");
     guidedPageMocks.realControls = false;
     narrativeOrderMock.mockResolvedValue({ data: [], count: 0, error: null });
@@ -696,6 +700,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     artifactsOrderMock.mockResolvedValue({
       data: [
         {
+          report_delivery_identity,
           id: "artifact-1",
           artifact_kind: "html",
           generated_at: "2026-03-28T18:00:00.000Z",
@@ -1771,7 +1776,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         title: "Synthetic jurisdiction packet", report_type: "project_status", status: "generated", summary: null,
         latest_artifact_kind: "html", generated_at: at, updated_at: at, created_at: at }, error: null });
       artifactsOrderMock.mockResolvedValueOnce(state === "unreadable" ? { data: null, error: { message: "Artifact read unavailable" } }
-        : { data: [{ id: "artifact-1", artifact_kind: "html", generated_at: at,
+        : { data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", generated_at: at,
           metadata_json: { ...(state === "writeback" ? { generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: "2026-10-17T00:00:00Z" } } : {}),
             sourceContext: { evidenceChainSummary: { linkedRunCount: 1 },
               ...(state === "untracked" ? {} : { jurisdictionReadiness: retained }) } } }], error: null });
@@ -1779,7 +1784,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       await renderReport(tab);
       expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
       // A file list that could not be read names no newest file to open.
-      if (state !== "unreadable") expect(artifactsSelectMock).toHaveBeenCalledWith("metadata_json");
+      if (state !== "unreadable") expect(artifactsSelectMock).toHaveBeenCalledWith("metadata_json, id, artifact_kind, generated_at, storage_path, report_delivery_identity");
       const controls = document.getElementById("report-controls")!;
       if (state === "current") {
         expect(within(controls).getByText("Current / ready")).toBeInTheDocument();
@@ -1893,7 +1898,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         title: "What we heard", report_type: "analysis_summary", status: "generated", summary: null,
         engagement_campaign_id: "campaign-1", rtp_cycle_id: null, metadata_json: {}, latest_artifact_kind: "html", generated_at: at,
         updated_at: at, created_at: at }, error: null });
-      artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", artifact_kind: "html", generated_at: at,
+      artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", generated_at: at,
         metadata_json: { generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: at },
           sourceContext: { reportOrigin: "report_builder", engagementCampaignId: "campaign-1",
             ...(state === "older packet" ? {} : { engagementCampaignTitle: campaign.title, engagementCampaignStatus: campaign.status,
@@ -1940,7 +1945,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     const oldProject = { id: "project-1", jurisdiction_context: null, place_country_code: "US" };
     const snapshot = buildProjectJurisdictionReadinessExportPayload(oldProject, jurisdictionReadinessRegistrySha256());
     projectMaybeSingleMock.mockResolvedValueOnce({ data: { ...oldProject, workspace_id: "workspace-1", name: "Downtown Mobility Plan", status: "active", plan_type: "corridor", delivery_phase: "analysis", updated_at: "2026-03-28T18:01:00.000Z", place_country_code: "CA" }, error: null });
-    artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", artifact_kind: "html", generated_at: "2026-10-18T00:00:00Z", metadata_json: { sourceContext: { jurisdictionReadiness: snapshot } } }], error: null });
+    artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", generated_at: "2026-10-18T00:00:00Z", metadata_json: { sourceContext: { jurisdictionReadiness: snapshot } } }], error: null });
     render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
     expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
@@ -2080,7 +2085,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     const stageFailedCrashReadArtifact = () =>
       artifactsOrderMock.mockResolvedValueOnce({
         data: [{
-          id: "artifact-safety-failed",
+          id: "artifact-safety-failed", report_delivery_identity,
           artifact_kind: "html",
           generated_at: "2026-03-29T12:00:00.000Z",
           storage_path: "packet.html",
@@ -2615,6 +2620,65 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(stageGateSelectMock).not.toHaveBeenCalled();
   });
 
+  it("discards a preview replaced between the header and content reads", async () => {
+    const original = (await artifactsOrderMock()).data[0];
+    artifactsOrderMock.mockResolvedValueOnce({ data: [original], error: null });
+    artifactContentsMock.mockResolvedValueOnce({
+      data: { ...original, report_delivery_identity: { digest: "b".repeat(64) }, metadata_json: { htmlContent: "Replacement" } }, error: null,
+    });
+    const result = await loadReportArtifacts(await createClientMock(), "report-1");
+    expect(result.data).toBeNull();
+    expect(result.error).toBeTruthy();
+    expect(artifactsEqMock).toHaveBeenLastCalledWith("report_id", "report-1");
+    expect(previewId).toHaveBeenCalledExactlyOnceWith("id", original.id);
+  });
+
+  it("refuses a missing file revision unless the installation lacks the computed field", async () => {
+    artifactsOrderMock.mockResolvedValueOnce({ data: [{ ...(await artifactsOrderMock()).data[0], report_delivery_identity: null }], error: null });
+    const result = await loadReportArtifacts(await createClientMock(), "report-1");
+    expect(result.data).toBeNull();
+    expect(result.error).toBeTruthy();
+  });
+
+  it("keeps files and preview readable before the delivery migration", async () => {
+    artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", artifact_kind: "html", generated_at: "2025-01-01T00:00:00Z",
+      storage_path: null, metadata_json: { htmlContent: "<p>Prior file</p>" } }], error: null });
+    artifactsPaging.failPage(1, { message: "column report_artifacts.report_delivery_identity does not exist" });
+    const result = await loadReportArtifacts(await createClientMock(), "report-1");
+    expect(result.error).toBeNull();
+    expect(result.data?.[0].metadata_json).toBeTruthy();
+    expect(result.data?.[0].deliveryDigest).toBeUndefined();
+    expect(artifactsSelectMock.mock.calls[1]).toEqual(["id, artifact_kind, generated_at, storage_path", { count: "exact" }]);
+    expect(artifactsEqMock).toHaveBeenLastCalledWith("report_id", "report-1");
+    expect(previewId).toHaveBeenCalledExactlyOnceWith("id", "artifact-1");
+  });
+
+  it.each([false, true])("pages 1,001 file headers before reading one preview (later failure: %s)", async fail => {
+    const data = Array.from({ length: 1001 }, (_, index) => ({
+      report_delivery_identity, id: String(1001 - index), artifact_kind: "html", generated_at: "2026-03-01T12:00:00Z", storage_path: null,
+    }));
+    artifactsOrderMock.mockResolvedValueOnce({ data, error: null });
+    const metadata_json = { htmlContent: "<p>Newest only</p>" };
+    if (fail) artifactsPaging.failPage(2, { message: "Page failed" });
+    else artifactContentsMock.mockResolvedValueOnce({ data: { ...data[0], metadata_json }, error: null });
+    const result = await loadReportArtifacts(await createClientMock(), "report-1");
+    if (fail) {
+      expect(result).toEqual({ data: null, error: { message: "Page failed" } });
+      expect(artifactContentsMock).not.toHaveBeenCalled();
+      return;
+    }
+    expect(result.data).toHaveLength(1001);
+    const { report_delivery_identity: identity, ...first } = data[0];
+    const header = { ...first, deliveryDigest: identity.digest };
+    expect(result.data?.at(-1)).toEqual({ ...header, id: "1", metadata_json: null });
+    expect(result.data?.[0]).toEqual({ ...header, metadata_json });
+    expect(artifactsPaging.calls).toContainEqual(["range", 7, 506]);
+    expect(artifactsSelectMock.mock.calls.slice(0, -1).every(([columns]) => columns === "id, artifact_kind, generated_at, storage_path, report_delivery_identity")).toBe(true);
+    expect(artifactsEqMock).toHaveBeenLastCalledWith("report_id", "report-1");
+    expect(previewId).toHaveBeenCalledExactlyOnceWith("id", "1001");
+    expect(artifactContentsMock).toHaveBeenCalledTimes(1);
+  });
+
   /**
    * A READ THAT FAILED MAY NOT BE RENDERED AS AN ANSWER.
    *
@@ -2736,7 +2800,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
     it("does not call project records unchanged when one list could not be read and the rest match", async () => {
       artifactsOrderMock.mockResolvedValueOnce({
-        data: [{ id: "artifact-1", artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z", metadata_json: { sourceContext: {
+        data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z", metadata_json: { sourceContext: {
           projectRecordsSnapshot: { deliverables: { count: 2, latestTitle: null, latestAt: null }, risks: { count: 0, latestTitle: null, latestAt: null } } } } }],
         error: null,
       });
@@ -2783,6 +2847,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
      * to make at all.
      */
     const FUNDING_ARTIFACT = {
+      report_delivery_identity,
       id: "artifact-1",
       artifact_kind: "html",
       generated_at: "2026-03-28T18:00:00.000Z",
