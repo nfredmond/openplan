@@ -366,7 +366,7 @@ export function buildProjectFundingStackSummary(
       pipelineStatus: "unknown" as ProjectFundingPipelineStatus, pipelineLabel: "Expected funding not compared", pipelineReason: "Estimates for awards already issued are excluded. Document any additional funding separately.",
       reimbursementStatus: "unknown" as ProjectFundingReimbursementStatus, reimbursementLabel: "See each award's reimbursements", reimbursementReason: awards.some(a => a.latest_handoff_revision_id || a.current_handoff_revision_id)
         ? "These awards have conditions, so reimbursement is tracked on each award."
-        : "Check the award currency before comparing reimbursements.",
+        : options.reimbursementWithheldReason ?? "Check the award currency before comparing reimbursements.",
       pursuedWithoutAmountCount: 0, gapAtMost: false, committedReleasedAmount: 0,
       hasTargetNeed: false, coverageRatio:null, pipelineCoverageRatio:null, reimbursementCoverageRatio:null, paidReimbursementCoverageRatio:null,
     };

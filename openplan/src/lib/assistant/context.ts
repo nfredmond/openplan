@@ -1,4 +1,3 @@
-import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { loadProjectStageGateBoard, type StageGateDecisionQuerySupabaseLike } from "@/lib/stage-gates/decision-queries";
@@ -28,7 +27,7 @@ import { requestTotals } from "@/lib/grants/reimbursement-summary";
 import { groupByCurrency } from "@/lib/money/currency-mix";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { resolveExactBillingInvoiceAwardMatch, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
+import { isOrdinaryUsdRequest, REQUEST_RECEIPT_COLUMNS, resolveExactBillingInvoiceAwardMatch, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { amountsLeftOut, buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
 import {
   buildProgramReadiness,
@@ -1282,7 +1281,7 @@ function assistantReimbursement(
   };
 }
 
-// Only complete project reads can establish a candidate. Retained terms need their own review.
+// Require explicit nulls for absent terms. Only requests can record USD without terms.
 function resolveExactInvoiceAwardRelink(
   projectId: string,
   fundingAwards: Array<FundingAwardLike & { id: string; project_id: string | null }>,
@@ -1297,7 +1296,8 @@ function resolveExactInvoiceAwardRelink(
   const award = invoice ? resolveExactBillingInvoiceAwardMatch(invoice, fundingInvoices, fundingAwards) : null;
   if (!award || !invoice
     || award.latest_handoff_revision_id !== null || award.current_handoff_revision_id !== null
-    || invoice.award_handoff_revision_id !== null || invoice.handoff_applicable_revision_id !== null) {
+    || invoice.award_handoff_revision_id !== null || invoice.handoff_applicable_revision_id !== null
+    || award.currency_code !== null || invoice.currency_code === undefined || !isOrdinaryUsdRequest(invoice)) {
     return null;
   }
 
