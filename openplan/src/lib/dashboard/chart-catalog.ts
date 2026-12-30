@@ -69,7 +69,7 @@ export const DASHBOARD_CHARTS: readonly DashboardChartDescriptor[] = [
     id: "award-drawdown",
     title: "Invoiced amounts by award",
     summary: "Invoices compared with the award total",
-    caption: "Invoiced to the funder (submitted, approved or paid) against the amount awarded. Drafts are not counted.",
+    caption: "Submitted, approved or paid invoices, less disallowed amounts, compared with the award after any release at closeout.",
     form: "meter",
     valueLabel: "Drawn",
     fullWidth: true,

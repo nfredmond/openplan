@@ -32,9 +32,9 @@ import {
 } from "@/lib/dashboard/insights";
 import { addDays } from "@/lib/dashboard/coming-up";
 import {
-  awardIssuance, awardMoneyCurrency, awardReleasedCents, invoiceUsesAwardTerms, isRescindedAward, releasedAtCloseoutText, releasedByCurrency, type ComparableAward,
+  awardIssuance, awardMoneyCurrency, awardReleasedCents, invoiceUsesAwardTerms, isRescindedAward, releasedAtCloseoutText, releasedByCurrency, type ComparableAward, type ManagedInvoice,
 } from "@/lib/grants/award-handoff";
-import { isOrdinaryUsdRequest } from "@/lib/invoicing/invoice-records";
+import { currentReceipts, isOrdinaryUsdRequest } from "@/lib/invoicing/invoice-records";
 import { currencyMix, groupByCurrency } from "@/lib/money/currency-mix";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
@@ -66,14 +66,7 @@ export type FundingAwardRow = {
   closure_released_amount?: number | string | null;
 };
 
-export type AwardInvoiceRow = {
-  funding_award_id?: string | null;
-  award_handoff_revision_id?: string | null;
-  handoff_applicable_revision_id?: string | null;
-  amount?: number | string | null;
-  status?: string | null;
-  currency_code?: string | null;
-};
+export type AwardInvoiceRow = ManagedInvoice;
 
 /**
  * Invoice statuses that mean money has actually been ASKED FOR from the funder.
@@ -190,7 +183,7 @@ export function commentsReceivedOverTime(
   return series(points);
 }
 
-function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly AwardInvoiceRow[], withUnlinked = false) {
+function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly AwardInvoiceRow[], forChart = false) {
   // A rescinded award keeps its amount on the record, but no money stands behind it.
   const issued = awards.filter((award) => !isRescindedAward(award));
   const rescindedCount = awards.length - issued.length;
@@ -209,19 +202,32 @@ function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly A
   const missingTerms = codes.some((code) => !code);
   let unmatchedCount = 0;
   let unattributedCount = 0;
-  const drawn = invoices.filter((row) => {
-    if (!(DRAWN_INVOICE_STATUSES as readonly string[]).includes(row.status ?? "") || toAmount(row.amount) === null) return false;
+  const drawnByAward = new Map<string, bigint>();
+  let drawn = BigInt(0), unattributedDrawn = BigInt(0), disallowed = BigInt(0);
+  for (const row of invoices) {
+    if (!(DRAWN_INVOICE_STATUSES as readonly string[]).includes(row.status ?? "") || toAmount(row.amount) === null) continue;
     const award = byId.get(row.funding_award_id);
     if (!row.funding_award_id) {
       unattributedCount++;
-      if (!withUnlinked) return false;
-    } else if (!award) return false;
+      if (!forChart) continue;
+    } else if (!award) continue;
     const managed = !isOrdinaryUsdRequest(row);
     // An ordinary invoice is in dollars, unless its award says otherwise. Then its currency is unknown.
     codes.push(managed ? row.currency_code ?? null : !award || awardMoneyCurrency(award) === "USD" ? "USD" : null);
     if (award && (managed || award.current_handoff_revision_id) && !invoiceUsesAwardTerms(row, award)) unmatchedCount++;
-    return true;
-  });
+    // Retention is part of the original invoice. Paying it later adds no new draw.
+    let amount = moneyCents(row.amount);
+    if (row.request_receipts?.length) {
+      for (const receipt of currentReceipts(row.request_receipts)) {
+        const denied = moneyCents(receipt.disallowed);
+        disallowed += denied;
+        amount -= denied;
+      }
+    }
+    if (!forChart) drawn += amount;
+    else if (!row.funding_award_id) unattributedDrawn += amount;
+    else drawnByAward.set(row.funding_award_id, (drawnByAward.get(row.funding_award_id) ?? BigInt(0)) + amount);
+  }
   const currencies = currencyMix(codes);
   const problem: { kind: "mixed" | "terms"; reason: string } | null = missingTerms
     ? { kind: "terms", reason: "An award is missing its currency or current terms" }
@@ -230,7 +236,10 @@ function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly A
       : codes.some((code) => !code)
         ? { kind: "terms", reason: "An invoice does not state the currency of its award" }
         : null;
-  return { standing, rescindedCount, releases, releasedText, priced, drawn, currencies, problem, missingTerms, unmatchedCount, unattributedCount };
+  const adjustment = disallowed > BigInt(0) && !problem
+    ? `Draws exclude ${formatMoney(moneyFromCents(disallowed), { precision: "auto", currency: currencies.currency })} disallowed by the funder`
+    : null;
+  return { standing, rescindedCount, releases, releasedText, priced, drawn, drawnByAward, unattributedDrawn, adjustment, currencies, problem, missingTerms, unmatchedCount, unattributedCount };
 }
 
 function rescindedNote(count: number): string {
@@ -278,17 +287,8 @@ export function awardDrawdown(
 
   const inputs = drawdownInputs(awards.rows, invoices.rows, true);
   if (inputs.problem) return blocked(`${inputs.problem.reason}. Open Grants for each award's own figures.`, inputs.problem.kind);
-  const money = (value: number) => formatMoney(value, { precision: "auto", currency: inputs.currencies.currency });
-  const drawnByAward = new Map<string, number>();
-  let unattributedDrawn = 0;
-  const { unmatchedCount, unattributedCount } = inputs;
-  for (const invoice of inputs.drawn) {
-    const amount = toAmount(invoice.amount)!;
-    const id = invoice.funding_award_id;
-    if (!id) unattributedDrawn += amount;
-    else drawnByAward.set(id, (drawnByAward.get(id) ?? 0) + amount);
-  }
-
+  const money = (value: number | string) => formatMoney(value, { precision: "auto", currency: inputs.currencies.currency });
+  const { drawnByAward, unattributedDrawn, unmatchedCount, unattributedCount } = inputs;
   let unpricedAwards = 0;
   const priced = inputs.standing.flatMap((award): InsightPoint[] => {
     const authorised = toAmount(award.awarded_amount);
@@ -297,9 +297,10 @@ export function awardDrawdown(
       unpricedAwards += 1;
       return [];
     }
-    const drawn = drawnByAward.get(id) ?? 0;
+    const exactDraw = moneyFromCents(drawnByAward.get(id) ?? BigInt(0));
+    const drawn = Number(exactDraw);
     const percent = Math.round((drawn / authorised) * 100);
-    const drawnText = money(drawn);
+    const drawnText = money(exactDraw);
     const authorisedText = money(authorised);
     return [
       {
@@ -308,8 +309,8 @@ export function awardDrawdown(
         reference: authorised,
         formattedValue: drawnText,
         detail:
-          percent > 100
-            ? `${drawnText} drawn against ${authorisedText} authorized (${percent}%), which is MORE than the award. Check the invoices on it.`
+          drawn > authorised
+            ? `${drawnText} drawn against ${authorisedText} authorized (${percent > 100 ? `${percent}%` : "over 100%"}), which is MORE than the award. Check the invoices on it.`
             : `${drawnText} drawn against ${authorisedText} authorized (${percent}%)`,
       },
     ];
@@ -340,10 +341,11 @@ export function awardDrawdown(
   }
   if (inputs.rescindedCount > 0) caveats.push(`${rescindedNote(inputs.rescindedCount)}.`);
   if (inputs.releasedText) caveats.push(`${inputs.releasedText}.`);
+  if (inputs.adjustment) caveats.push(`${inputs.adjustment}.`);
   if (unmatchedCount > 0) caveats.push(`${unmatchedNote(unmatchedCount)}.`);
   if (unattributedCount > 0) {
     caveats.push(
-      `${money(unattributedDrawn)} across ${unattributedCount} invoice${unattributedCount === 1 ? "" : "s"} is not linked to an award, so it is not counted in any bar.`
+      `${money(moneyFromCents(unattributedDrawn))} across ${unattributedCount} invoice${unattributedCount === 1 ? "" : "s"} is not linked to an award, so it is not counted in any bar.`
     );
   }
 
@@ -384,6 +386,7 @@ export function awardDrawdownTotals(
   if (unpriced > 0) notes.push(`${unpriced} award${unpriced === 1 ? "" : "s"} with no amount left out`);
   if (inputs.rescindedCount > 0) notes.push(rescindedNote(inputs.rescindedCount));
   if (inputs.releasedText) notes.push(inputs.releasedText);
+  if (inputs.adjustment) notes.push(inputs.adjustment);
   if (unmatchedCount > 0) notes.push(unmatchedNote(unmatchedCount));
   if (unattributedCount > 0) notes.push(`${unattributedCount} invoice${unattributedCount === 1 ? "" : "s"} not linked to an award`);
   const disclosure = notes.length > 0 ? notes.join("; ") : null;
@@ -393,7 +396,7 @@ export function awardDrawdownTotals(
   const groups = groupByCurrency(inputs.priced, awardMoneyCurrency);
   const byCurrency = groups.map(({ currency, rows }) => ({
     currency: currency!,
-    authorised: rows.reduce((sum, award) => sum + toAmount(award.awarded_amount)!, 0),
+    authorised: Number(moneyFromCents(rows.reduce((sum, award) => sum + moneyCents(award.awarded_amount), BigInt(0)))),
   }));
   if (byCurrency.length > 1) return { ...withheld, byCurrency };
   const { authorised, currency } = byCurrency[0];
@@ -401,7 +404,7 @@ export function awardDrawdownTotals(
     const reason = currencies.addable ? problem.reason : "Share drawn not shown: its invoices are in another currency";
     return { ...withheld, authorised, currency, disclosure: [reason, disclosure].filter(Boolean).join(". ") };
   }
-  const drawn = inputs.drawn.reduce((sum, row) => sum + toAmount(row.amount)!, 0);
+  const drawn = Number(moneyFromCents(inputs.drawn));
   return { authorised, drawn, percent: Math.round((drawn / authorised) * 100), currency, disclosure };
 }
 
@@ -415,9 +418,13 @@ export function awardedFigure(totals: NonNullable<ReturnType<typeof awardDrawdow
       qualifier: [`${subtotals.join(" and ")}. Not added together`, totals.disclosure].filter(Boolean).join(". "),
     };
   }
+  const share = totals.percent === null ? null
+    : totals.percent === 100 && totals.drawn !== null && totals.authorised !== null && totals.drawn > totals.authorised
+      ? "Over 100% drawn"
+      : `${totals.percent}% drawn`;
   return {
     value: totals.authorised === null ? "Unavailable" : money(totals.authorised, totals.currency),
-    qualifier: [totals.percent === null ? null : `${totals.percent}% drawn`, totals.disclosure].filter(Boolean).join(". "),
+    qualifier: [share, totals.disclosure].filter(Boolean).join(". "),
   };
 }
 
