@@ -65,7 +65,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
     if(result.conflict&&command.kind==="settlement"){
      // A lost reply can lead to a second attempt. Only confirm the same transaction and contents.
      const fresh=await reload().catch(()=>null);
-     const latest=latestSettlement(fresh,command.content.eventId);
+     const latest=latestSettlement(fresh,command);
      if(latest&&latest.version>command.expectedVersion){
       if(sameContent(latest.content,command.content)){
        if(retry)tellAtTop("Saved.");else refusal.say("Saved.",tellAtTop);
@@ -86,7 +86,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
    const fresh=await reload().catch(()=>null);
    // A retry can return the original receipt even after someone corrected the settlement.
    if(retry&&command.kind==="settlement"){
-    const latest=latestSettlement(fresh,command.content.eventId);
+    const latest=latestSettlement(fresh,command);
     if(!latest||latest.version<=command.expectedVersion){
      tellAtTop("Your entry was saved. Reload to check the current settlement.");
     }else if(!sameContent(latest.content,command.content)){
@@ -166,7 +166,10 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  </div></LastSavedDraft.Provider></EntryOwner.Provider>;
 }
 
-function latestSettlement(state: ContractState | null, eventId: string) {
+function latestSettlement(state: ContractState | null, command: Extract<ContractCommand, {kind:"settlement"}>) {
+ // A retry kept by an older browser may have only the request ID. Its receipt cannot verify the current entry.
+ const eventId=command.content?.eventId;
+ if(!eventId||!Number.isInteger(command.expectedVersion))return;
  return state?.closeout?.settlements.filter(v=>v.content.eventId===eventId).sort((a,b)=>b.version-a.version)[0];
 }
 

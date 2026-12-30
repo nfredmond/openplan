@@ -85,7 +85,6 @@ live("permission integrity (20261017000006)", () => {
       INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES('@workspace','@owner','owner'),('@workspace','@admin','admin'),('@workspace','@member','member'),('@workspace','@viewer','viewer'),('@other','@outsider','owner');
       INSERT INTO public.projects(id,workspace_id,name) VALUES('@project','@workspace','Synthetic map project'),('@sibling','@workspace','Synthetic sibling project'),('@otherProject','@other','Synthetic other project');
       INSERT INTO public.funding_opportunities(id,workspace_id,project_id,title) VALUES('@ownOpportunity','@workspace','@project','Synthetic own application'),('@siblingOpportunity','@workspace','@sibling','Synthetic sibling application');
-      SELECT public.create_assistant_provider_connection_v2('@connection','@member','@workspace','@project','Synthetic computer',repeat('a',64),'claude_subscription','claude');
       CREATE FUNCTION pg_temp.brief(p_client text DEFAULT 'Synthetic Agency',p_practice boolean DEFAULT true) RETURNS text LANGUAGE sql AS $p$
         SELECT jsonb_build_object('version',1,'kind','openplan.map_package_brief','workspaceId','@workspace',
           'project',jsonb_build_object('id','@project','name','Synthetic map project','summary',NULL,'status',NULL,'planType',NULL,'deliveryPhase',NULL),
@@ -119,6 +118,7 @@ live("permission integrity (20261017000006)", () => {
     END $$;`));
 
   it("refuses a retry that changes the client name or the practice marking", () => workspace(`
+    SELECT public.create_assistant_provider_connection_v2('@connection','@member','@workspace','@project','Synthetic computer',repeat('a',64),'claude_subscription','claude');
     DO $$ DECLARE first jsonb; BEGIN
       first:=pg_temp.make();
       IF NOT (first->>'created')::boolean THEN RAISE EXCEPTION 'First request was not created'; END IF;

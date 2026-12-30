@@ -139,10 +139,10 @@
     "hono": "4.13.26",
     "typescript-eslint": "8.73.0",
     "@typescript-eslint/typescript-estree@8.73.0": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.31"
     },
     "@ts-morph/common@0.27.0": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.31"
     }
   },
   "pnpm": {

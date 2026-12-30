@@ -419,13 +419,19 @@ describe("a save sent after someone else signs in", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
-  it("names the owner of a save kept before this change, from the key it was kept under", async () => {
-    localStorage.setItem(PENDING, JSON.stringify({ kind: "settlement", requestId: id(7) }));
-    const { sent, headers, open } = page();
+  it.each([
+    [200, "Your entry was saved. Reload to check the current settlement."],
+    [409, "The retry was refused: Version changed. Check below whether the first try was saved."],
+  ] as const)("identifies the owner of a legacy retry without claiming its current settlement (%i)", async (status, message) => {
+    const command = { kind: "settlement", requestId: id(7) };
+    localStorage.setItem(PENDING, JSON.stringify(command));
+    const { sent, headers, open } = page(() => Response.json(status === 200 ? { version: 1 } : { error: "Version changed." }, { status }));
     open();
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-    await screen.findByText("Saved.");
-    expect(sent).toEqual([{ kind: "settlement", requestId: id(7) }]);
+    await screen.findByText(message);
+    expect(screen.queryByText("Saved.")).toBeNull();
+    expect(localStorage.getItem(PENDING)).toBeNull();
+    expect(sent).toEqual([command]);
     expect(headers[0].get("x-openplan-expected-user")).toBe("planner");
   });
 });
