@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { usePortalReady } from "./use-portal-ready";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   groupApprovedItems,
   type ApprovedItem,
@@ -209,8 +210,6 @@ function OperatorText({
   );
 }
 
-const subscribePortalReady = () => () => {};
-
 function PortalTabButton({
   active,
   icon,
@@ -229,7 +228,7 @@ function PortalTabButton({
   disabled: boolean;
   onClick: () => void;
 }) {
-  const ready=useSyncExternalStore(subscribePortalReady,()=>true,()=>false);
+  const ready = usePortalReady();
   return (
     <button
       type="button"

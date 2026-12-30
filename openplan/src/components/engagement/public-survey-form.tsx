@@ -1,5 +1,6 @@
 "use client";
 
+import { usePortalReady } from "./use-portal-ready";
 import { closedAnswer, PORTAL_PHOTO_BYTES, uploadPortalPhoto, type ClosedAnswer } from "@/lib/engagement/portal-photo";
 
 import { readTypedAmount } from "@/lib/money/typed-amount";
@@ -1754,12 +1755,12 @@ export function PublicSurveyForm({
   const [closed, setClosed] = useState(false);
   const readOnly = !acceptingSubmissions || closed || unavailable;
   const [rejectedQuestions, setRejectedQuestions] = useState<PortalSurveyQuestion[] | null>(null);
-  const held = isSubmitting || isSavingDraft || openingCleared || refreshing;
+  const sending = isSubmitting || isSavingDraft || openingCleared || refreshing;
   useEffect(() => {
-    if (!held) return;
+    if (!sending) return;
     onSendingChange?.(true);
     return () => onSendingChange?.(false);
-  }, [held, onSendingChange]);
+  }, [sending, onSendingChange]);
 
   /**
    * WHICH QUESTIONS APPLY TO THIS PARTICIPANT RIGHT NOW.
@@ -1796,6 +1797,9 @@ export function PublicSurveyForm({
   // Something was typed here that this browser does not have yet.
   const typedHere = useRef(false);
   const [localReady, setLocalReady] = useState(false);
+  // An edit made before React handles changes or before restoration can vanish on the first render.
+  const ready = usePortalReady() && (previewMode || localReady);
+  const held = !ready || sending;
   const [localProblem, setLocalProblem] = useState<string | null>(null);
   const [storageUnavailable, setStorageUnavailable] = useState(false);
   const [copyConflict, setCopyConflict] = useState(false);
@@ -1983,62 +1987,64 @@ export function PublicSurveyForm({
   function openKept(stopped: () => boolean = () => false, token = readKey(draftStorageKey)) {
     const raw = readKey(localAnswerKey);
     localCopy.current = { key: localAnswerKey, text: raw };
-    queueMicrotask(() => {
-      if (stopped()) return;
-      setSavedAt(undefined);
-      let unread = token !== null;
-      let keepSeparate = false;
-      if (raw) {
-        try {
-          const saved = JSON.parse(raw);
-          if (saved.version !== 1 || !asAnswerRecord(saved.answers) || typeof saved.submittedBy !== 'string' || (saved.receiptId && typeof saved.receiptId !== 'string') || (saved.requestId && typeof saved.requestId !== 'string')) throw new Error('Invalid saved answers');
-          const ids = Object.keys(saved.answers);
-          const priorReceipt = typeof saved.priorReceipt?.submissionId === "string" ? saved.priorReceipt as PriorReceipt : null;
-          const asideHere: SavedAnswer[] = Array.isArray(saved.aside) ? saved.aside.filter((entry: unknown) => typeof asAnswerRecord(entry)?.questionId === "string") : [];
-          const holdsSomething = ids.length > 0 || asideHere.length > 0 || Boolean(saved.submittedBy) || priorReceipt !== null;
-          // Older copies do not identify a site draft. Local answers alone cannot prove it was opened.
-          if (token) unread = saved.siteDraft !== portalSourceFingerprint(token);
-          if (token && !unread && typeof saved.savedAt === "string") setSavedAt(saved.savedAt);
-          // Opening a different draft under a read-only copy can hide its answers behind the same question.
-          keepSeparate = readOnly && holdsSomething;
-          requestId.current = saved.requestId || null;
-          setSubmittedBy(saved.submittedBy);
-          if (saved.receiptId) {
-            // A receipt is what was sent. Nothing here rewrites it, whatever the survey asks now.
-            setAnswers(saved.answers);
-            setReceiptWords(typeof saved.receiptWords === "string"
-              ? saved.receiptWords.includes(saved.receiptId)
-                ? saved.receiptWords
-                : translator.t("recovery.receipt") + " " + saved.receiptId + "\n\n" + saved.receiptWords
-              : surveyReceipt(saved.receiptId, null, saved.submittedBy, ids.map((id) => answerWords(id, saved.answers[id], undefined, translator))));
-            setReceiptId(saved.receiptId);
-            setSubmitted(true);
-            setResumeToken(token);
-            setSiteDraftUnread(unread);
-            return;
-          }
-          setPriorReceipt(priorReceipt);
-          const changed = (saved.configurationVersionId ?? null) !== (configurationVersionId ?? null);
-          const kept = keptAnswers([...asideHere, ...ids.map((id) => ({
-            questionId: id,
-            answer: saved.answers[id],
-            asked: saved.askedAs?.[id] ?? (changed ? "" : configurationVersionId ? fingerprints.get(id) : undefined),
-            words: saved.words?.[id],
-          }))]);
-          // Questions the resident cleared stay cleared.
-          kept.askedAs = { ...asAnswerRecord(saved.askedAs) as Record<string, string> | null, ...kept.askedAs };
-          if (holdsSomething) bringBack(kept, changed, null);
-          else {
-            latest.current = kept;
-            setAskedAs(kept.askedAs);
-          }
-        } catch { setLocalProblem('The saved survey on this computer could not be read. Download it before starting a new response.'); return; }
-      }
-      setResumeToken(token);
-      setSiteDraftUnread(unread);
-      setLocalReady(true);
-      if (unread && !keepSeparate) void openSiteDraft(token!);
-    });
+    setSavedAt(undefined);
+    let unread = token !== null;
+    let keepSeparate = false;
+    if (raw) {
+      try {
+        const saved = JSON.parse(raw);
+        if (saved.version !== 1 || !asAnswerRecord(saved.answers) || typeof saved.submittedBy !== 'string' || (saved.receiptId && typeof saved.receiptId !== 'string') || (saved.requestId && typeof saved.requestId !== 'string')) throw new Error('Invalid saved answers');
+        const ids = Object.keys(saved.answers);
+        const priorReceipt = typeof saved.priorReceipt?.submissionId === "string" ? saved.priorReceipt as PriorReceipt : null;
+        const asideHere: SavedAnswer[] = Array.isArray(saved.aside) ? saved.aside.filter((entry: unknown) => typeof asAnswerRecord(entry)?.questionId === "string") : [];
+        const holdsSomething = ids.length > 0 || asideHere.length > 0 || Boolean(saved.submittedBy) || priorReceipt !== null;
+        // Older copies do not identify a site draft. Local answers alone cannot prove it was opened.
+        if (token) unread = saved.siteDraft !== portalSourceFingerprint(token);
+        if (token && !unread && typeof saved.savedAt === "string") setSavedAt(saved.savedAt);
+        // Opening a different draft under a read-only copy can hide its answers behind the same question.
+        keepSeparate = readOnly && holdsSomething;
+        requestId.current = saved.requestId || null;
+        setSubmittedBy(saved.submittedBy);
+        if (saved.receiptId) {
+          // A receipt is what was sent. Nothing here rewrites it, whatever the survey asks now.
+          setAnswers(saved.answers);
+          setReceiptWords(typeof saved.receiptWords === "string"
+            ? saved.receiptWords.includes(saved.receiptId)
+              ? saved.receiptWords
+              : translator.t("recovery.receipt") + " " + saved.receiptId + "\n\n" + saved.receiptWords
+            : surveyReceipt(saved.receiptId, null, saved.submittedBy, ids.map((id) => answerWords(id, saved.answers[id], undefined, translator))));
+          setReceiptId(saved.receiptId);
+          setSubmitted(true);
+          setResumeToken(token);
+          setSiteDraftUnread(unread);
+          return;
+        }
+        setPriorReceipt(priorReceipt);
+        const changed = (saved.configurationVersionId ?? null) !== (configurationVersionId ?? null);
+        const kept = keptAnswers([...asideHere, ...ids.map((id) => ({
+          questionId: id,
+          answer: saved.answers[id],
+          asked: saved.askedAs?.[id] ?? (changed ? "" : configurationVersionId ? fingerprints.get(id) : undefined),
+          words: saved.words?.[id],
+        }))]);
+        // Questions the resident cleared stay cleared.
+        kept.askedAs = { ...asAnswerRecord(saved.askedAs) as Record<string, string> | null, ...kept.askedAs };
+        if (holdsSomething) bringBack(kept, changed, null);
+        else {
+          latest.current = kept;
+          setAskedAs(kept.askedAs);
+        }
+      } catch { setLocalProblem('The saved survey on this computer could not be read. Download it before starting a new response.'); return; }
+    }
+    setResumeToken(token);
+    setSiteDraftUnread(unread);
+    setLocalReady(true);
+    if (token && unread && !keepSeparate) {
+      // A mount that is cancelled before the next task must not start a site request.
+      queueMicrotask(() => {
+        if (!stopped()) void openSiteDraft(token);
+      });
+    }
   }
 
   useEffect(() => {
@@ -2646,7 +2652,7 @@ export function PublicSurveyForm({
   }
 
   return (
-    <form className="public-form-shell" onSubmit={handleSubmit} {...rootLanguage}>
+    <form className="public-form-shell" aria-busy={!ready && !localProblem} onSubmit={handleSubmit} {...rootLanguage}>
       <h2 ref={titleRef} tabIndex={-1} className="public-section-title mb-4 focus:outline-none"><Copy of={portalMessageView(translator, "survey.title")} /></h2>
       {unreadableCopy}
       {hasUntranslatedCopy ? (
@@ -2744,6 +2750,7 @@ export function PublicSurveyForm({
         <label htmlFor="survey-website">Website</label>
         <input
           id="survey-website"
+          disabled={!ready}
           name="website"
           type="text"
           tabIndex={-1}

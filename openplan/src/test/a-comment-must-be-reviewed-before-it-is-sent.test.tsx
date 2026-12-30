@@ -71,6 +71,7 @@ function walkToYouStep() {
 
 afterEach(() => {
   cleanup();
+  localStorage.removeItem("openplan-engagement-draft:share-token-12345:new");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });

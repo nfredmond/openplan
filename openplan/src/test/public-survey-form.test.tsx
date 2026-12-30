@@ -1,5 +1,6 @@
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refresh }) }));
+import { renderToString } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -292,6 +293,31 @@ describe("PublicSurveyForm", () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("waits for hydration before accepting survey answers or a native submit", async () => {
+    const map = SOURCE_QUESTIONS.filter((question) => question.questionType === "map_point");
+    const form = <PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />;
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(form);
+    const note = within(container).getByLabelText("Street or landmark");
+    const submit = within(container).getByRole("button", { name: "Submit survey" });
+    const save = within(container).getByRole("button", { name: /save.*later/i });
+    expect(note).toBeDisabled();
+    expect(note.closest("[inert]")).not.toBeNull();
+    expect(submit).toBeDisabled();
+    expect(save).toBeDisabled();
+
+    render(form, { container, hydrate: true });
+    await waitFor(() => expect(note).toBeEnabled());
+    expect(note.closest("[inert]")).toBeNull();
+    expect(submit).toBeEnabled();
+    expect(save).toBeEnabled();
+    fireEvent.change(note, { target: { value: "Near the school" } });
+    fireEvent.change(container.querySelector("#survey-submitted-by")!, { target: { value: "Resident" } });
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("openplan.survey.answers.token12345678")!)).toMatchObject({
+      answers: { "q-map": { note: "Near the school" } }, submittedBy: "Resident",
+    }));
   });
 
   it.each([true, false])("offers an honest photo retry and accepts the same file (required: %s)", async (required) => {

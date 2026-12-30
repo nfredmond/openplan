@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { usePortalReady } from "./use-portal-ready";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, MapPin, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -96,15 +97,6 @@ export type PortalFormPlace =
       /** The campaign's published GIS context, drawn under the resident's sketch. */
       contextLayers: ParticipantContextLayerSet | null;
     };
-
-/** The steps, in the order a person is walked through them. */
-/**
- * A store that never changes, used only to tell the server render apart from the
- * hydrated client. `useSyncExternalStore` is React's own hydration-safe way to
- * ask that question; setting state in an effect would do the same thing and is
- * forbidden by lint here, for good reasons that happen not to apply.
- */
-const subscribeToNothing = () => () => {};
 
 /**
  * Fetches the campaign as it is now, under words already typed. Mounted only
@@ -215,34 +207,6 @@ export function PortalSubmissionForm({
     remaining way to say where, from exactly the residents whose page was already
     degraded.
   */
-  /**
-   * WHETHER THIS FORM CAN ACTUALLY ANSWER A CLICK YET.
-   *
-   * The step machine is React state, so before hydration the buttons are
-   * server-rendered markup with no handler attached. A click that lands in that
-   * window does nothing at all, and the button gives no sign of it — which on a
-   * slow phone, or against a struggling server, reads exactly like a broken
-   * product.
-   *
-   * A tester hit precisely this on 2026-08-14 and filed it as a blocker: "Next"
-   * never advanced past step 1, by mouse, by forced click, and by keyboard, on
-   * desktop and on mobile. It did not reproduce afterwards on a healthy server,
-   * and the reason it looked total is that every one of those attempts landed
-   * before the page could respond. The sibling stage-gate regression script
-   * records the same mechanism on a different control and calls it "a real thing
-   * a fast planner can hit, not just a test problem".
-   *
-   * So the button says so instead of lying. It is disabled until this effect
-   * runs, which is the first moment a click can be heard. This form needs
-   * JavaScript regardless — the whole step machine is state — so a disabled
-   * moment is honest rather than a capability lost.
-   */
-  const canRespond = useSyncExternalStore(
-    subscribeToNothing,
-    () => true, // client, once hydrated
-    () => false // server render, and the hydration pass that must match it
-  );
-
   const [step, setStep] = useState<StepId>("where");
   const [body, setBody] = useState("");
   const [whereWords, setWhereWords] = useState("");
@@ -274,6 +238,7 @@ export function PortalSubmissionForm({
   // may be saved under the new one.
   const [restoredKey, setRestoredKey] = useState<string | null>(null);
   const draftReady = restoredKey === draftKey;
+  const canRespond = usePortalReady() && (previewMode || draftReady);
   // Counts reads of the same key again, after another tab wrote to it.
   const [rereads, setRereads] = useState(0);
   const heldDraft = useRef<HeldText>({ key: draftKey, text: null });
@@ -332,7 +297,7 @@ export function PortalSubmissionForm({
     if (previewMode || draftReady) return;
     // Browser storage is an external system. Restore once per campaign/thread,
     // before enabling writes, so an empty hydration state cannot erase a draft.
-    queueMicrotask(() => {
+    function restore() {
       try {
         let raw: string | null;
         try { raw = localStorage.getItem(draftKey); }
@@ -374,7 +339,8 @@ export function PortalSubmissionForm({
       } catch {
         setDraftWarning("recovery.unreadable");
       }
-    });
+    }
+    restore();
   }, [draftKey, draftReady, restoredKey, rereads, previewMode, configurationVersionId, shareToken]);
 
   useEffect(() => {
@@ -459,14 +425,14 @@ export function PortalSubmissionForm({
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const replyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (parentItemId) replyRef.current?.focus();
-  }, [parentItemId]);
+    if (parentItemId && canRespond) replyRef.current?.focus();
+  }, [parentItemId, canRespond]);
   const [focusStepHeading, setFocusStepHeading] = useState(false);
   useEffect(() => {
-    if (!focusStepHeading) return;
+    if (!focusStepHeading || !canRespond) return;
     stepHeadingRef.current?.focus();
     setFocusStepHeading(false);
-  }, [step, focusStepHeading]);
+  }, [step, focusStepHeading, canRespond]);
 
   /*
     The topic caveat, said ONCE under the control. A `<select>` cannot put a
@@ -593,7 +559,7 @@ export function PortalSubmissionForm({
     event.preventDefault();
     // Belt behind the disabled button: a preview must never write to the public
     // record, however the submit was triggered.
-    if (previewMode) return;
+    if (previewMode || !canRespond) return;
 
     /*
       A SUBMIT FROM ANYWHERE BUT THE REVIEW STEP IS NOT A DECISION TO SEND.
@@ -850,6 +816,7 @@ export function PortalSubmissionForm({
         </label>
         <Input
           id="portal-where-words"
+          disabled={!canRespond}
           value={whereWords}
           onChange={(event) => setWhereWords(event.target.value)}
           maxLength={200}
@@ -993,6 +960,8 @@ export function PortalSubmissionForm({
       className={cn("flex flex-col gap-4 p-5", className)}
       onSubmit={handleSubmit}
       data-testid="portal-guided-form"
+      inert={!canRespond}
+      aria-busy={!canRespond}
     >
       {refreshes > 0 ? <CampaignRefresh key={refreshes} /> : null}
       {/* Drafts save quietly. A draft that came back, or cannot be kept, is worth a sentence. */}
@@ -1528,6 +1497,7 @@ export function PortalSubmissionForm({
         <label htmlFor="portal-website">Website</label>
         <input
           id="portal-website"
+          disabled={!canRespond}
           name="website"
           type="text"
           tabIndex={-1}

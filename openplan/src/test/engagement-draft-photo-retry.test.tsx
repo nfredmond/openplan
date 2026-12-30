@@ -1,3 +1,4 @@
+import { renderToString } from "react-dom/server";
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {submitPortalInput} from '@/lib/engagement/submit-portal-input';
@@ -15,6 +16,24 @@ function setup(){render(<PublicMapSidebar campaignTitle="Main Street" shareToken
 const next=()=>fireEvent.click(screen.getByRole('button',{name:'Next'}));
 beforeEach(()=>{localStorage.clear();vi.stubGlobal("Image", class { async decode() {} });vi.stubGlobal('URL',Object.assign(URL,{createObjectURL:vi.fn(()=> 'blob:photo'),revokeObjectURL:vi.fn()}));});
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
+it("waits for hydration before accepting the place in a public comment", async () => {
+  const form = <PortalSubmissionForm campaignTitle="Main Street" shareToken="retry-photo-test" acceptingSubmissions categories={[]}
+    demographicsEnabled={false} translator={translator}
+    place={{ source: "stage", mapAvailable: false, geometry: null, drawMode: "point", onDrawModeChange: vi.fn(), onClearGeometry: vi.fn() }} />;
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(form);
+  const place = container.querySelector("#portal-where-words")!;
+  expect(place).toBeDisabled();
+  const view = render(form, { container, hydrate: true });
+  await waitFor(() => expect(place).toBeEnabled());
+  fireEvent.change(place, { target: { value: "At the library" } });
+  fireEvent.click(view.getByRole("button", { name: "Next" }));
+  expect(view.getByTestId("portal-step-what")).toBeTruthy();
+  await waitFor(() => expect(JSON.parse(localStorage.getItem("openplan-engagement-draft:retry-photo-test:new")!)).toMatchObject({
+    whereWords: "At the library",
+  }));
+});
+
 function mockPhotoCanvas() {
  const bitmap = { width: 3000, height: 4000, close: vi.fn() };
  const decode = vi.fn(async () => bitmap);
