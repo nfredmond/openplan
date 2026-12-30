@@ -3,9 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { describeReadFailure } from "@/lib/http/request-failure";
 import { Button } from "@/components/ui/button";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
-import { ActualEntry, type OpenSource, type ReportingData, type SaveEntry } from "./actual-entry";
+import { ActualEntry, newActual, type OpenSource, type ReportingData, type SaveEntry } from "./actual-entry";
+import { useEntryZone } from "./display";
 import { ReimbursementPanel } from "./reimbursement-panel";
 import { PeriodReporting } from "./period-reporting";
+import { ReportingDrafts, useConfirmRetriedEntry } from "./reporting-drafts";
 import { RetrySave } from "@/components/ui/retry-save";
 import { expectedUserHeader } from "@/lib/http/expected-user";
 import { EARLIER_SAVED, useWorkProgramSave } from "./use-work-program-save";
@@ -14,10 +16,14 @@ type Data = ReportingData & { periods: ReportingPeriod[]; reports: PeriodReport[
 type Props = { programId: string; workspaceId: string; userId: string };
 /** `canWrite` is the `programs.write` check the routes make. Without it there is nothing here to enter or read. */
 export function ReportingPanel({ canWrite, ...props }: Props & { canWrite: boolean }) {
- if (!canWrite) return <div className="space-y-1"><ReadOnlyAccessNote/><p className="text-sm">Time and costs are shown only to people who enter or manage them.</p></div>;
- return <ProgramReporting key={`${props.workspaceId}:${props.programId}:${props.userId}`} {...props}/>;
+ const owner = `${props.workspaceId}:${props.programId}:${props.userId}`;
+ return <ReportingDrafts owner={owner}>
+  {canWrite ? <ProgramReporting key={owner} {...props}/> :
+   <div className="space-y-1"><ReadOnlyAccessNote/><p className="text-sm">Time and costs are shown only to people who enter or manage them.</p></div>}
+ </ReportingDrafts>;
 }
 function ProgramReporting({ programId, workspaceId, userId }: Props) {
+ const confirmRetry = useConfirmRetriedEntry(), { timeZone } = useEntryZone();
  const openSource = useRef<OpenSource>(null);
  const [reading, setReading] = useState(false);
  const read = useRef(0);
@@ -29,11 +35,9 @@ function ProgramReporting({ programId, workspaceId, userId }: Props) {
   setReading(true);
   try {
    const response = await fetch(url, { cache: "no-store", headers: expectedUserHeader(userId) });
+   if (attempt === read.current && [401, 403, 404].includes(response.status)) setData(null);
    const result = await response.json();
-   if (!response.ok) {
-    if (attempt === read.current && [401, 403, 404].includes(response.status)) setData(null);
-    throw new Error(result.error);
-   }
+   if (!response.ok) throw new Error(result.error);
    if (attempt === read.current) setData(result);
   } catch (error) {
    if (attempt === read.current) {
@@ -48,8 +52,10 @@ function ProgramReporting({ programId, workspaceId, userId }: Props) {
   setBusy(true);
   try {
    if (!await submit(command, refused)) return false;
+   if (pending && !held && "entryId" in command) confirmRetry(command.requestId, manager => newActual(command.revisionId, manager, timeZone));
    const saved = held ? EARLIER_SAVED : "Saved.";
-   const text = await reload().then(() => saved, () => saved + " Press Reload entries to see it.");
+   const text = await reload().then(() => saved, error =>
+    `${saved} The entries could not be refreshed. ${describeReadFailure(error, "read the entries")} Press Reload entries to see them.`);
    // An import saves row by row and says by its own button how it went.
    if (refused) setMessage(text); else refusal.say(text, message => { setMessage(message); notice.focus(); });
    return true;

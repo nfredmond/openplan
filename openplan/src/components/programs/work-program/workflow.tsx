@@ -13,6 +13,7 @@ import { Field, SelectField } from "./fields";
 import { TechnicalDetails, useSavedTime, workProgramWord } from "./display";
 import { workProgramDifferenceLabel, workProgramDifferenceValue, workflowCommandSchema, workflowKinds, workflowLabels, type WorkflowCommand, type WorkflowData } from "@/lib/programs/work-program/workflow";
 import { mayHaveSaved } from "@/lib/http/recoverable-save";
+import { EARLIER_SAVED } from "./use-work-program-save";
 import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 
 const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({note:z.string().max(12000)});
@@ -40,7 +41,16 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
     try {
       setUnreadableDraft(sessionStorage.getItem(`${recoveryKey}:unreadable`));
       const saved = sessionStorage.getItem(recoveryKey);
-      if (saved) { const parsed = workflowCommandSchema.safeParse(JSON.parse(saved)); if (!parsed.success) { sessionStorage.setItem(`${recoveryKey}:unreadable`, saved); setUnreadableDraft(saved); throw new Error("Unreadable recovery"); } pending.current = parsed.data;  }
+      if (saved) {
+        const command: WorkflowCommand = JSON.parse(saved);
+        if (!workflowCommandSchema.safeParse(command).success) {
+          sessionStorage.setItem(`${recoveryKey}:unreadable`, saved);
+          setUnreadableDraft(saved);
+          throw new Error("Unreadable recovery");
+        }
+        // Validation trims text. Replay the original request, including its spacing.
+        pending.current = command;
+      }
       const form = sessionStorage.getItem(`${recoveryKey}:draft`);
       if (form) {
         let decoded: unknown;
@@ -82,9 +92,16 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
         if (refusal.refuse(result)) return;
         throw new Error(result.error ?? "This was not saved. Try again.");
       }
-      pending.current = null; sessionStorage.removeItem(recoveryKey); setNote(""); setGeneration(value => value + 1);
-      setMessage(`${workflowLabels[command.kind]} saved.`);
-      if (command.kind === "start_amendment") { await onAmendment(); setSelected(""); }
+      pending.current = null; sessionStorage.removeItem(recoveryKey);
+      const sameNote = note === command.note && kind === command.kind && revision.id === command.revisionId;
+      if (sameNote) setNote("");
+      setGeneration(value => value + 1);
+      setMessage(!sameNote && note ? EARLIER_SAVED : `${workflowLabels[command.kind]} saved.`);
+      if (command.kind === "start_amendment") {
+        if (!sameNote) setSelected(revision.id);
+        await onAmendment();
+        if (sameNote) setSelected("");
+      }
     } catch (error) { setMessage(pending.current ? "This may not have been saved. Retry it." : error instanceof Error ? error.message : "This was not saved. Try again."); }
     finally { setBusy(false); }
   }

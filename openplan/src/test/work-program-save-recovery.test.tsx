@@ -95,6 +95,51 @@ it("keeps changed-account instructions by Retry when a late history read fails",
   expect(retry()).toBeEnabled();
 });
 
+it("keeps the new packet review note when retry confirms the original", async () => {
+  const { draft } = packetFixture();
+  const claim = { id: randomUUID(), version: 1, state: "draft", draft };
+  const posts: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method !== "POST") return Response.json({ ...history, claims: [claim] });
+    posts.push(JSON.parse(String(init.body)));
+    return posts.length === 1 ? Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 })
+      : Response.json({ claimId: claim.id, version: 2, state: "reviewed", reportId: null });
+  }));
+  render(<ReimbursementPanel userId={userId} programId={programId} reports={[]}/>);
+  fireEvent.click(await screen.findByRole("button", { name: /Synthetic packet/ }));
+  const note = screen.getByLabelText("Review note, or the receipt from the funder");
+  fireEvent.change(note, { target: { value: "Original" } });
+  click("Freeze packet for review");
+  await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  fireEvent.change(note, { target: { value: "New" } });
+  click("Retry");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull());
+  expect(posts).toEqual([expect.objectContaining({ note: "Original" }), posts[0]]);
+  expect(note).toHaveValue("New");
+});
+
+it("keeps edits made while a period review and a rate are being saved", async () => {
+  const { snapshot } = fixture();
+  const data = { ...history, canManage: true, staff: [], revisions: [snapshot.baseline], periods: [{ ...snapshot.period, state: "draft" }] };
+  let receipt = Promise.withResolvers<Response>();
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (init.method === "POST") return receipt.promise;
+    return Response.json(url.endsWith("/reimbursement") ? history : data);
+  }));
+  render(<ReportingPanel userId={userId} programId={programId} workspaceId="team" canWrite/>);
+  fireEvent.click(await screen.findByRole("button", { name: /^Synthetic August/ }));
+  for (const [label, save] of [["Review, return, issue or correction note", "Freeze report for review"], ["Where the rate comes from", "Save rate"]]) {
+    const field = screen.getByLabelText(label);
+    receipt = Promise.withResolvers<Response>();
+    fireEvent.change(field, { target: { value: "Original" } });
+    click(save);
+    fireEvent.change(field, { target: { value: "New" } });
+    await act(async () => receipt.resolve(Response.json({})));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save entry" })).toBeEnabled());
+    expect.soft(field).toHaveValue("New");
+  }
+});
+
 it("binds the repeated source attachment to the original editor", async () => {
   const posts: RequestInit[] = [];
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
@@ -113,10 +158,14 @@ it("binds the repeated source attachment to the original editor", async () => {
   expect(posts[1].body).toBe(posts[0].body);
 });
 
-it("keeps the typed entry distinct from a held reporting save", async () => {
+it.each([200, 401, 403, 404, 503])("keeps the typed entry distinct from a held reporting save after a %s refresh", async status => {
   const { command, snapshot } = fixture(), posts: unknown[] = [];
   const data = { canManage: false, staff: [], revisions: [snapshot.baseline] };
+  let reads = 0;
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method !== "POST" && ++reads === 2 && status !== 200) {
+      return Response.json(status === 403 ? SIGNED_IN_AS_ANOTHER : { error: "Unavailable" }, { status });
+    }
     if (init.method !== "POST") return Response.json(data);
     posts.push(JSON.parse(String(init.body)));
     return Response.json({});
@@ -127,8 +176,102 @@ it("keeps the typed entry distinct from a held reporting save", async () => {
   localStorage.setItem(`owp-reporting-pending:${userId}:${programId}`, JSON.stringify(command));
   click("Save entry");
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-  await screen.findByText(/earlier.*saved.*still unsaved/i);
+  const warning = await screen.findByText(/earlier.*saved.*still unsaved/i);
   expect(posts).toEqual([command]);
-  expect(hours).toHaveValue("3");
-  expect(hours).toBeEnabled();
+  if (status === 403) expect(warning.textContent).toContain(SIGNED_IN_AS_ANOTHER.error);
+  if ([401, 403, 404].includes(status)) {
+    expect(screen.queryByLabelText("Hours")).toBeNull();
+    click("Reload entries");
+  }
+  expect(await screen.findByLabelText("Hours")).toHaveValue("3");
+  expect(screen.getByLabelText("Hours")).toBeEnabled();
+  click("Save entry");
+  await waitFor(() => expect(screen.getByLabelText("Hours")).toHaveValue(""));
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toMatchObject({ hours: "3", requestId: expect.any(String) });
+  expect(posts[1]).not.toMatchObject({ requestId: command.requestId });
+});
+
+it("retires the entry and its request ID when its own retry succeeds before access is lost", async () => {
+  const { snapshot } = fixture();
+  const posts: { requestId: string; hours: string }[] = [];
+  let reads = 0;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      posts.push(JSON.parse(String(init.body)));
+      return posts.length === 1 ? Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 }) : Response.json({});
+    }
+    if (++reads === 2) return Response.json({ error: "Unauthorized" }, { status: 401 });
+    return Response.json({ canManage: false, staff: [], revisions: [snapshot.baseline] });
+  }));
+  render(<ReportingPanel userId={userId} programId={programId} workspaceId="team" canWrite/>);
+  fireEvent.change(await screen.findByLabelText("Hours"), { target: { value: "4" } });
+  click("Save entry");
+  await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  click("Retry");
+  await screen.findByText(/Reporting unavailable/);
+  click("Reload entries");
+  expect(await screen.findByLabelText("Hours")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "2" } });
+  click("Save entry");
+  await waitFor(() => expect(screen.getByLabelText("Hours")).toHaveValue(""));
+  expect(posts[1]).toEqual(posts[0]);
+  expect(posts[2].hours).toBe("2");
+  expect(posts[2].requestId).not.toBe(posts[0].requestId);
+});
+
+it("withdraws entries even when an access refusal has no JSON and keeps a held packet separate across the reload", async () => {
+  const { draft, report } = packetFixture();
+  const other = { kind: "save", claimId: randomUUID(), requestId: randomUUID(), expectedVersion: 0, draft };
+  const posts: unknown[] = [];
+  let reads = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      posts.push(JSON.parse(String(init.body)));
+      return Response.json({ claimId: other.claimId, state: "draft", version: 1, reportId: null });
+    }
+    if (url.endsWith("/reimbursement")) return Response.json(history);
+    if (++reads === 2) return new Response(null, { status: 401 });
+    return Response.json({ ...history, canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [] });
+  }));
+  render(<ReportingPanel userId={userId} programId={programId} workspaceId="team" canWrite/>);
+  fireEvent.change(await screen.findByLabelText("Packet title"), { target: { value: "Unsent packet" } });
+  localStorage.setItem(`owp-reimbursement-pending:${userId}:${programId}`, JSON.stringify(other));
+  click("Save packet draft");
+  await screen.findByRole("button", { name: "Retry" });
+  click("Reload entries");
+  await screen.findByText(/Reporting unavailable/);
+  expect(screen.queryByLabelText("Packet title")).toBeNull();
+  click("Reload entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await screen.findByText(/earlier.*saved.*still unsaved/i);
+  expect(posts).toEqual([other]);
+  expect(screen.getByLabelText("Packet title")).toHaveValue("Unsent packet");
+  expect(screen.queryByText(/Saved version 1/)).toBeNull();
+});
+
+it("withdraws private entries on access loss and restores drafts only to their owner and role", async () => {
+  const { snapshot } = fixture();
+  let manager = true;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.endsWith("/reimbursement")) return Response.json(history);
+    return Response.json({ ...history, canManage: manager, staff: [], revisions: [snapshot.baseline], periods: [] });
+  }));
+  const panel = (owner: string, canWrite = true) => <ReportingPanel userId={owner} programId={programId} workspaceId="team" canWrite={canWrite}/>;
+  const view = render(panel(userId));
+  const fields = [["Hours", "3"], ["Reporting period name", "Private period"], ["Packet title", "Private packet"], ["Where the rate comes from", "Private rate"]];
+  for (const [label, value] of fields) fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+  view.rerender(panel(userId, false));
+  for (const [label] of fields) expect(screen.queryByLabelText(label)).toBeNull();
+  view.rerender(panel("someone-else"));
+  for (const [label] of fields) expect(await screen.findByLabelText(label)).toHaveValue("");
+  manager = false;
+  view.rerender(panel(userId));
+  expect(await screen.findByLabelText("Hours")).toHaveValue("");
+  expect(screen.queryByLabelText("Packet title")).toBeNull();
+  manager = true;
+  click("Reload entries");
+  await screen.findByLabelText("Packet title");
+  for (const [label, value] of fields) expect(screen.getByLabelText(label)).toHaveValue(value);
+  expect(localStorage.length).toBe(0);
 });

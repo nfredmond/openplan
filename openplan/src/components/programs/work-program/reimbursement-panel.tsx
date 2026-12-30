@@ -8,6 +8,7 @@ import { RetrySave } from "@/components/ui/retry-save";
 import { expectedUserHeader } from "@/lib/http/expected-user";
 import { EARLIER_SAVED, useWorkProgramSave } from "./use-work-program-save";
 import { Field, SelectField } from "./fields";
+import { useReportingDraft } from "./reporting-drafts";
 import { formatMoney } from "@/lib/money/format";
 import { entryName, reimbursementEventWord, TechnicalDetails, useSavedTime, workProgramWord } from "./display";
 import { downloadAuthenticatedArtifact } from "@/lib/export/download";
@@ -24,7 +25,7 @@ function ReimbursementPanelEditor({ programId, userId, reports }: Props) {
  const savedTime = useSavedTime();
  const [historyAvailable, setHistoryAvailable] = useState(false);
  const [data, setData] = useState<Data>({ claims: [], reports: [], events: [] });
- const [claim, setClaim] = useState<ReimbursementClaim>(blank), [note, setNote] = useState("");
+ const [claim, setClaim] = useReportingDraft("packet", blank), [note, setNote] = useReportingDraft("packetNote", "");
  const [busy, setBusy] = useState(false);
  const [files, setFiles] = useState<Record<string, { status: string; document?: { id: string; checksum: string | null }; error?: string }>>({});
  const url = `/api/programs/${programId}/work-program/reimbursement`, key = `owp-reimbursement-pending:${userId}:${programId}`;
@@ -43,7 +44,8 @@ function ReimbursementPanelEditor({ programId, userId, reports }: Props) {
    }
    const body = result.body as { claimId: string; version: number; state: ReimbursementClaim["state"]; reportId: string | null };
    setClaim(c => ({ ...c, id: body.claimId, version: body.version, state: body.state, current_report_id: body.reportId }));
-   setNote(""); let text = "Saved.";
+   if ("note" in command) setNote(current => current === command.note ? "" : current);
+   let text = "Saved.";
    try { const updated = await load(); const saved = updated.claims.find(c => c.id === body.claimId); if (saved) setClaim(saved); } catch { text = "Saved. Reload packet history to see it."; }
    refusal.say(text, message => { setMessage(message); notice.focus(); });
   } finally { setBusy(false); }

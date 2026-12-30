@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkProgramWorkflow } from '@/components/programs/work-program/workflow';
 import { emptyWorkflow } from '@/lib/programs/work-program/workflow';
+import { SIGNED_IN_AS_ANOTHER } from '@/lib/http/expected-user';
 import type { WorkProgramPreparation, WorkProgramRevision } from '@/lib/programs/work-program/types';
 const one={id:'11111111-1111-4111-8111-111111111111',revision:1,created_by:'33333333-3333-4333-8333-333333333333',content_sha256:'a'.repeat(64)} as WorkProgramRevision;
 const two={...one,id:'22222222-2222-4222-8222-222222222222',revision:2,content_sha256:'b'.repeat(64)};
@@ -13,6 +14,39 @@ const props=(latest=one)=>({programId:'program',workspaceId:'team 1',userId:'use
 beforeEach(()=>{sequence=0;sessionStorage.clear();vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>response()})));});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 describe('exact version review form',()=>{
+ it.each([false, true])('keeps a newer note when the original action is retried (remount %s)',async remount=>{
+  const posts:RequestInit[]=[];
+  vi.stubGlobal('fetch',vi.fn(async(_url:string,init:RequestInit)=>{
+   if(init.method!=='POST')return Response.json(response());
+   posts.push(init);
+   return posts.length===1?Response.json(SIGNED_IN_AS_ANOTHER,{status:403}):Response.json({});
+  }));
+  const open=()=>render(<WorkProgramWorkflow {...props()} />);
+  const note=()=>screen.getByLabelText('Review note or requested changes');
+  let view=open();
+  await screen.findByText(/Review status: Draft/);
+  fireEvent.change(screen.getByLabelText('Review action'),{target:{value:'comment'}});
+  fireEvent.change(note(),{target:{value:' Original note '}});
+  fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
+  await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  fireEvent.change(note(),{target:{value:'Newer note'}});
+  if(remount){view.unmount();view=open();await screen.findByText(/Review status: Draft/);}
+  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
+  await waitFor(()=>expect(screen.queryByRole('button',{name:'Retry'})).toBeNull());
+  expect(note()).toHaveValue('Newer note');
+  expect(screen.getByText(/still unsaved/i)).toBeInTheDocument();
+  expect(posts).toHaveLength(2);
+  expect(JSON.parse(String(posts[1].body))).toEqual(JSON.parse(String(posts[0].body)));
+  expect(posts.map(post=>new Headers(post.headers).get('x-openplan-expected-user'))).toEqual(['user','user']);
+  expect(sessionStorage.getItem('owp-review:user:program')).toBeNull();
+  view.unmount();open();await screen.findByText(/Review status: Draft/);
+  expect(note()).toHaveValue('Newer note');
+  fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
+  await waitFor(()=>expect(note()).toHaveValue(''));
+  expect(JSON.parse(String(posts[2].body)).note).toBe('Newer note');
+  expect(JSON.parse(String(posts[2].body)).requestId).not.toBe(JSON.parse(String(posts[0].body)).requestId);
+  expect(sessionStorage.getItem('owp-review:user:program:draft')).toBeNull();
+ });
  it('requires a new public disclosure acknowledgement after selecting another revision or history version',async()=>{
   render(<WorkProgramWorkflow {...props()} />);
   await screen.findByText(/Review status: Draft/);

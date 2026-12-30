@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type SetStateAction } from "react";
+import { useReportingDraft } from "./reporting-drafts";
 import { describeReadFailure } from "@/lib/http/request-failure";
 import { Button } from "@/components/ui/button";
 import { RetrySave } from "@/components/ui/retry-save";
@@ -19,27 +20,28 @@ export function CloseoutPanel(props: Props) {
 }
 function CloseoutPanelEditor({ programId, userId, reports }: Props) {
   const savedTime = useSavedTime();
-  const [reportId, setReportId] = useState(""), [data, setData] = useState<CloseoutData | null>(null);
-  const [assessment, setAssessment] = useState<CloseoutAssessment | null>(null), [note, setNote] = useState("");
+  const [reportId, setReportId] = useReportingDraft("closeoutReport", ""), [data, setData] = useState<CloseoutData | null>(null);
+  const [draft, setDraft] = useReportingDraft("reconciliation", null), [note, setNote] = useReportingDraft("closeoutNote", "");
+  const [initial, setInitial] = useState<CloseoutAssessment | null>(null);
   const [busy, setBusy] = useState(false);
   const url = `/api/programs/${programId}/work-program/closeout`, recoveryKey = `owp-closeout-pending:${userId}:${programId}`;
   const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave<CloseoutCommand>(url, recoveryKey, userId);
   const load = useCallback(async (selected: string) => {
     setData(null);
-    if (!selected) { setAssessment(null); return; }
+    if (!selected) { setInitial(null); return; }
     const response = await fetch(`${url}?reportId=${selected}`, { cache: "no-store", headers: expectedUserHeader(userId) });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error);
     const loaded = body as CloseoutData, latest = loaded.records.at(-1);
     setData(loaded);
-    setAssessment(latest?.report_id === selected ? latest.content.assessment : initialCloseoutAssessment(loaded.source));
+    setInitial(latest?.report_id === selected ? latest.content.assessment : initialCloseoutAssessment(loaded.source));
   }, [url, userId]);
   useEffect(() => {
     try {
       const raw = localStorage.getItem(recoveryKey);
-      if (raw) { const saved = closeoutCommandSchema.parse(JSON.parse(raw)); restore(saved); setReportId(saved.reportId); }
+      if (raw) { const saved = closeoutCommandSchema.parse(JSON.parse(raw)); restore(saved); setReportId(current => current || saved.reportId); }
     } catch { setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again."); }
-  }, [recoveryKey, restore, setMessage]);
+  }, [recoveryKey, restore, setMessage, setReportId]);
   useEffect(() => { let active = true; setBusy(true); void load(reportId).catch(error => { if (active) setMessage(describeReadFailure(error, "read the closeout")); }).finally(() => { if (active) setBusy(false); }); return () => { active = false; }; }, [load, reportId, setMessage]);
   async function send(command: CloseoutCommand) {
     setBusy(true);
@@ -51,7 +53,8 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
         notice.focus();
         return;
       }
-      setNote("");
+      if ("note" in command) setNote(current => current === command.note ? "" : current);
+      if (command.kind === "save") setDraft(null);
       const done = command.kind === "close_period" ? "Accounting period closed. Earlier approvals and open balances are kept." : command.kind === "reopen_period" ? "Accounting period reopened. Make corrections and get a new approval before closing it again." : `Saved reconciliation version ${result.body.version}. Earlier versions are kept.`;
       const text = await load(command.reportId).then(() => done, () => "Saved. Press Reload reconciliation to see it.");
       refusal.say(text, message => { setMessage(message); notice.focus(); });
@@ -59,6 +62,13 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
   }
   const money = (amount: string | null) => formatMoney(amount, { precision: "cents", currency: data?.source.report.snapshot.baseline.content_json.currency, absent: "not known" });
   const latest = data?.records.at(-1), approved = latest?.state === "approved" && latest.report_id === reportId;
+  // Do not silently apply a draft to a new reconciliation or a changed source.
+  const version = latest?.version ?? 0;
+  const assessment = draft && draft.reportId === reportId && draft.sourceHash === data?.sourceHash && draft.version === version ? draft.assessment : initial;
+  function setAssessment(change: SetStateAction<CloseoutAssessment>) {
+    if (!data || !assessment) return;
+    setDraft({ reportId, sourceHash: data.sourceHash, version, assessment: typeof change === "function" ? change(assessment) : change });
+  }
   const closure = data?.closures?.filter(row => row.period_id === data.source.report.period_id).at(-1), closed = closure?.kind === "close_period";
   const dirty = JSON.stringify(assessment) !== JSON.stringify(latest?.content.assessment);
   const base = () => ({ requestId: crypto.randomUUID(), reportId, expectedVersion: latest?.version ?? 0, sourceHash: data!.sourceHash });

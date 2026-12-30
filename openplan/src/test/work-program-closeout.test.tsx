@@ -6,6 +6,7 @@ import { carryoverAllocations, closeoutRefundBalance, closeoutClaimBalance, clos
 import { refusedForm } from "@/lib/programs/work-program/refusals";
 import { SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { CloseoutPanel } from "@/components/programs/work-program/closeout-panel";
+import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
 
 function example(): CloseoutData {
   const { report, actual, draft } = packetFixture();
@@ -15,6 +16,34 @@ function example(): CloseoutData {
 }
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 describe("saved closeout evidence and recovery", () => {
+  it("restores unsent reconciliation after losing reporting access and keeps the note out of a draft save", async () => {
+    const data = example(), report = data.source.report;
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      if (init.method === "POST") return Response.json({ version: 1 });
+      if (url.includes("/closeout")) return Response.json(data);
+      if (url.endsWith("/reimbursement")) return Response.json(data.source.reimbursement);
+      if (++reads === 2) return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+      return Response.json({ canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [], events: [], reports: [report] });
+    }));
+    render(<ReportingPanel programId={randomUUID()} workspaceId="team" userId={randomUUID()} canWrite/>);
+    const selector = await screen.findByLabelText("Reconciliation source report");
+    await waitFor(() => expect(selector).toBeEnabled());
+    fireEvent.change(selector, { target: { value: report.id } });
+    const field = "Register completeness and reconciliation evidence", note = "Reconciliation approval or reopening evidence";
+    fireEvent.change(await screen.findByLabelText(field), { target: { value: "Evidence" } });
+    fireEvent.change(screen.getByLabelText(note), { target: { value: "Unsent note" } });
+    const reload = () => fireEvent.click(screen.getByRole("button", { name: "Reload entries" }));
+    reload();
+    await screen.findByText(/Reporting unavailable/);
+    expect(screen.queryByLabelText(field)).toBeNull();
+    reload();
+    expect(await screen.findByLabelText(field)).toHaveValue("Evidence");
+    expect(screen.getByLabelText(note)).toHaveValue("Unsent note");
+    fireEvent.click(screen.getByRole("button", { name: "Save reconciliation draft" }));
+    await screen.findByText(/Saved reconciliation version 1/);
+    expect(screen.getByLabelText(note)).toHaveValue("Unsent note");
+  });
   it("starts amounts and work unassessed and never converts accepted claims to cash", () => {
     const { source } = example(); source.reimbursement.claims[0].state = "accepted";
     const assessment = initialCloseoutAssessment(source);
@@ -239,6 +268,12 @@ describe("saved closeout evidence and recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reload reconciliation" }));
     await screen.findByRole("button", { name: "Save reconciliation version 1 JSON" });
     expect(screen.queryByText("Synthetic history unavailable")).not.toBeInTheDocument();
+    const evidence = "Register completeness and reconciliation evidence";
+    expect(screen.getByLabelText(evidence)).toHaveValue("Unsaved edits");
+    data.sourceHash = "f".repeat(64);
+    fireEvent.click(screen.getByRole("button", { name: "Reload reconciliation" }));
+    expect(await screen.findByLabelText(evidence)).not.toHaveValue("Unsaved edits");
+    expect(screen.getByRole("button", { name: "Save reconciliation approval" })).toBeDisabled();
   });
   it("closes separately from approval, retains uncertain decisions and requires period reopening before correction", async () => {
     const data = example(), programId = randomUUID(), userId = randomUUID(), bodies: Record<string, unknown>[] = [];

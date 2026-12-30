@@ -4,6 +4,7 @@ import { describeReadFailure } from "@/lib/http/request-failure";
 import { Button } from "@/components/ui/button";
 import type { Refusal } from "@/components/ui/entry-refusal";
 import { Field, SelectField } from "./fields";
+import { useReportingDraft } from "./reporting-drafts";
 import { formatMoney } from "@/lib/money/format";
 import { entryName, TechnicalDetails, useEntryZone, workProgramWord } from "./display";
 import { latestActuals, type ActualCommand, type ActualVersion } from "@/lib/programs/work-program/reporting";
@@ -41,7 +42,7 @@ export type SaveEntry<T = ActualCommand> = (command: T, refused?: (why: Refusal)
 const focusWhenShown = (node: HTMLElement | null) => node?.focus();
 export function ActualEntry({ programId, data, save, disabled, ref }: { ref?: Ref<OpenSource>; programId: string; data: ReportingData; save: SaveEntry; disabled: boolean }) {
  const { timeZone } = useEntryZone();
- const [command, setCommand] = useState<ActualCommand>(() => newActual(data.revisions.at(-1)?.id ?? "", data.canManage, timeZone));
+ const [command, setCommand] = useReportingDraft(data.canManage ? "managerEntry" : "staffEntry", () => newActual(data.revisions.at(-1)?.id ?? "", data.canManage, timeZone));
  const [csv, setCsv] = useState(""), [filename, setFilename] = useState("");
  const [mapping, setMapping] = useState<Record<string, string>>({ sourceKey: "source_key", entryDate: "date", description: "description", hours: "hours", amount: "amount" });
  const [preview, setPreview] = useState<{ row: number; duplicate: boolean; errors: string[]; command: ActualCommand | null }[]>([]), [message, setMessage] = useState(""), [refusedRow, setRefusedRow] = useState("");
@@ -57,7 +58,7 @@ export function ActualEntry({ programId, data, save, disabled, ref }: { ref?: Re
    ...newActual(revisionId, true, timeZone), projectId, kind: "staff_id" in source ? "labor" : "expense", ...sourceFields(source),
   });
   document.getElementById("actual-work")?.focus();
- }, [disabled, data.canManage, timeZone]);
+ }, [disabled, data.canManage, timeZone, setCommand]);
  async function importRows() {
   setMessage(""); setRefusedRow("");
   for (const { row, command: entry } of preview) {
@@ -79,7 +80,13 @@ export function ActualEntry({ programId, data, save, disabled, ref }: { ref?: Re
  }
  return <section tabIndex={-1} id="actual-work" className="space-y-5 rounded-xl border p-4 min-w-0">
   <h3 className="text-xl font-semibold">Actual work</h3><p className="text-sm text-muted-foreground">Enter time and costs for this work program. An owner or administrator approves each cost. Billing, commitments and payments never add to costs.</p>
-  <form className="space-y-4" onSubmit={async e => { e.preventDefault(); if (await save(command)) setCommand(newActual(command.revisionId, data.canManage, timeZone)); }}>
+  <form className="space-y-4" onSubmit={async e => {
+   e.preventDefault();
+   if (await save(command)) {
+    const blank = newActual(command.revisionId, data.canManage, timeZone);
+    setCommand(current => current === command ? blank : current);
+   }
+  }}>
    <fieldset disabled={disabled} className="space-y-4 min-w-0">
    <div className="grid gap-4 md:grid-cols-2">
     <SelectField label="Work program version" name="revisionId" value={command.revisionId} onChange={v => patch({ revisionId: v, allocations: [] })}>{data.revisions.map(r => <option key={r.id} value={r.id}>Version {r.revision}</option>)}</SelectField>

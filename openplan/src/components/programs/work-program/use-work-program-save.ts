@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useEntryRefusal, type Refusal } from "@/components/ui/entry-refusal";
 import { useFocusNotice } from "@/components/ui/retry-save";
 import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
+import { useReportingDraft } from "./reporting-drafts";
 
 export const EARLIER_SAVED = "The earlier request was saved. Your changes here are still unsaved.";
 
@@ -11,7 +12,8 @@ export function useWorkProgramSave<T extends { requestId: string }>(url: string,
   const refusal = useEntryRefusal(), notice = useFocusNotice();
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<T | null>(null);
-  const [held, setHeld] = useState(false);
+  const [heldId, setHeldId] = useReportingDraft(`held:${key}`, null);
+  const held = heldId !== null && heldId === pending?.requestId;
   const [guidance, setGuidance] = useState<string>();
 
   async function submit(command: T, refusedRow?: (why: Refusal) => unknown) {
@@ -21,12 +23,12 @@ export function useWorkProgramSave<T extends { requestId: string }>(url: string,
     setGuidance(result.outcome === "refused" && result.kept ? result.body.error : undefined);
     if (result.outcome === "held") {
       setPending(result.command);
-      setHeld(true);
+      setHeldId(result.command.requestId);
     } else if (result.outcome === "unknown" || (result.outcome === "refused" && result.kept)) {
       setPending(command);
     } else {
       setPending(null);
-      setHeld(false);
+      setHeldId(null);
     }
 
     if (result.outcome === "saved") return result;
