@@ -101,6 +101,29 @@ function probe(upgrade = "") {
 }
 
 (LIVE_RLS ? describe : describe.skip)("measure retention", () => {
+  const otherFund = randomUUID();
+  it.each([
+    ["recipient fund", `measure_recipients SET measure_fund_id='${otherFund}' WHERE id='${recipient}'`],
+    ["period fund", `measure_fund_periods SET measure_fund_id='${otherFund}' WHERE id='${period}'`],
+    ["period year", `measure_fund_periods SET fiscal_year_label='FY26' WHERE id='${period}'`],
+  ])("refuses a historical %s mismatch but still acknowledges the exact retry", (label, mismatch) => {
+    sql(`BEGIN; ${fixture}
+      INSERT INTO public.programs(id,workspace_id,title,program_type,cycle_name)
+        VALUES('${otherFund}','${workspace}','Other measure','local_measure','FY25');
+      INSERT INTO public.measure_funds(id,workspace_id,program_id,receipt_cadence,currency_code)
+        VALUES('${otherFund}','${workspace}','${otherFund}','quarterly','USD');
+      ${role(owner)} SELECT ${save};
+      -- Seed a mismatch retained from before composite foreign keys were enforced.
+      RESET ROLE; SET LOCAL session_replication_role=replica;
+      UPDATE public.${mismatch};
+      SET LOCAL session_replication_role=origin;
+      ${role(owner)}
+      ${check(`${save} = ${first}`, "lost retry")}
+      ${fail(entry(0, "35", "", other), "23514", `accepted ${label} mismatch`)}
+      ${fail(entry(1, "35", `,'corrects',${first},'reason','fix'`), "23514", "accepted correction")}
+      ROLLBACK;`);
+  });
+
   it("keeps claim custody, exact balances, retries, history and member reads", () => {
     expect(probe()).toBeTruthy();
   });
