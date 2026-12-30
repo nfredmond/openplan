@@ -58,19 +58,43 @@ export async function sendRecoverableSave<T extends Command>(url: string, key: s
   }
   const kept = stored ?? retry;
   if (kept && kept.requestId !== command.requestId) return { outcome: "held", command: kept };
-  // An exact retry can still be sent from memory. Do not overwrite a slot we could not read.
-  try { if (stored === null) localStorage.setItem(key, JSON.stringify(command)); } catch {
-    if (!again) return { outcome: "refused", body: { error: "This browser has no room to keep a copy of this save, so nothing was sent. Clear some site data, then try again." } };
+  // A retry in another tab cancels the first attempt's right to forget the command
+  // after an access refusal. Keep this marker separate from the exact request body.
+  const initial = `openplan:first-save:${key}:${command.requestId}`;
+  const retrying = again || stored != null;
+  if (retrying) {
+    try { localStorage.removeItem(initial); } catch { return { outcome: "unknown" }; }
   }
-  let response: Response;
   try {
-    response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(owner) }, body: JSON.stringify(command) });
-  } catch { return { outcome: "unknown" }; }
-  const body = await response.json().catch(() => null);
-  const access = accessDenied(response.status) ? { status: response.status } : {};
-  if (response.ok ? body === null : mayHaveSaved(response.status, again)) return { outcome: "unknown", ...access };
-  if (body?.code === SIGNED_IN_AS_ANOTHER.code) return { outcome: "refused", ...access, body, kept: true };
-  dropKeptSave(key, command);
-  return response.ok ? { outcome: "saved", body } : { outcome: "refused", ...access, ...(response.status === 409 ? { conflict: true as const } : {}), body: again ? { error: `The retry was refused: ${body?.error ?? "no reason was given."} Check below whether the first try was saved.` } : body ?? {} };
+    try {
+      if (!retrying) localStorage.setItem(initial, "1");
+      if (stored === null) localStorage.setItem(key, JSON.stringify(command));
+    } catch {
+      // An exact retry can still be sent from memory. Never overwrite an unreadable copy.
+      if (!retrying) return { outcome: "refused", body: { error: "This browser has no room to keep a copy of this save, so nothing was sent. Clear some site data, then try again." } };
+    }
+    let response: Response;
+    try {
+      response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(owner) }, body: JSON.stringify(command) });
+    } catch { return { outcome: "unknown" }; }
+    const body = await response.json().catch(() => null);
+    const access = accessDenied(response.status) ? { status: response.status } : {};
+    if (body?.code === SIGNED_IN_AS_ANOTHER.code) return { outcome: "refused", ...access, body, kept: true };
+    if (response.ok ? body === null : mayHaveSaved(response.status, retrying)) return { outcome: "unknown", ...access };
+    if (access.status || response.status === 429) {
+      try { if (!localStorage.getItem(initial)) return { outcome: "unknown", ...access }; }
+      catch { return { outcome: "unknown", ...access }; }
+    }
+    dropKeptSave(key, command);
+    if (response.ok) return { outcome: "saved", body };
+    return {
+      outcome: "refused", ...access, ...(response.status === 409 ? { conflict: true } : {}),
+      body: retrying ? { error: `The retry was refused: ${body?.error ?? "no reason was given."} Check below whether the first try was saved.` } : body ?? {},
+    };
+  } finally {
+    if (!retrying) {
+      try { localStorage.removeItem(initial); } catch { /* The command itself controls recovery. */ }
+    }
+  }
 }
 export const HELD_SAVE = "An earlier save may have gone through. Retry it at the top of the page first.";

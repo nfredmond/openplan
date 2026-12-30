@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { dropKeptSave, sendRecoverableSave } from "@/lib/http/recoverable-save";
 
 /** Two tabs share one browser's storage. Each knows only the save it was told about. */
@@ -68,6 +69,71 @@ describe("a save kept in a browser with two tabs open", () => {
     expect(await send(X, X)).toMatchObject({ outcome: "unknown", status });
     expect(stored()).toEqual(X);
     expect((await send(Y, null)).outcome).toBe("held");
+  });
+
+  it.each([401, 403, 404, 429])("keeps another tab's uncertain retry when the original request gets a late %i", async (status) => {
+    let refuse!: (response: Response) => void;
+    const first = new Promise<Response>(resolve => { refuse = resolve; });
+    const fetch = vi.fn().mockReturnValueOnce(first).mockImplementationOnce(lost);
+    vi.stubGlobal("fetch", fetch);
+    const original = send(X, null);
+    const recovered = stored();
+    expect(await send(recovered, recovered)).toEqual({ outcome: "unknown" });
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([X, X]);
+    refuse(Response.json({ error: "Unavailable" }, { status }));
+    expect((await original).outcome).toBe("unknown");
+    expect(stored()).toEqual(X);
+    expect((await send(Y, null)).outcome).toBe("held");
+    server(saved);
+    expect((await send(X, X)).outcome).toBe("saved");
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("leaves no partial copy if storage fills up while keeping a save", async () => {
+    const write = Storage.prototype.setItem;
+    const fail = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === KEY) throw new Error("No room");
+      write.call(this, key, value);
+    });
+    try {
+      const fetched = server(saved);
+      expect((await send(X, null)).outcome).toBe("refused");
+      expect(fetched).not.toHaveBeenCalled();
+      expect(localStorage.length).toBe(0);
+    } finally { fail.mockRestore(); }
+  });
+
+  it("does not send an overlapping retry if it cannot mark the first attempt", async () => {
+    let refuse!: (response: Response) => void;
+    const fetched = vi.fn().mockReturnValueOnce(new Promise<Response>(resolve => { refuse = resolve; })).mockImplementationOnce(lost);
+    vi.stubGlobal("fetch", fetched);
+    const original = send(X, null);
+    const fail = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("Busy"); });
+    try {
+      expect((await send(X, X)).outcome).toBe("unknown");
+      expect(fetched).toHaveBeenCalledOnce();
+    } finally { fail.mockRestore(); }
+    refuse(Response.json({}, { status: 401 }));
+    expect((await original).outcome).toBe("refused");
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("keeps the original sign-in guidance on retry", async () => {
+    server(() => Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 }));
+    const refused = { outcome: "refused", status: 403, kept: true, body: SIGNED_IN_AS_ANOTHER };
+    expect(await send(X, null)).toEqual(refused);
+    expect(await send(X, X)).toEqual(refused);
+    expect(stored()).toEqual(X);
+  });
+
+  it.each(["{", "null", "false", "{}", '{"requestId":42}', '{"requestId":""}'])("leaves an unreadable copy untouched (%s)", async raw => {
+    localStorage.setItem(KEY, raw);
+    const fetched = server(saved);
+    expect((await send(Y, null)).outcome).toBe("refused");
+    expect(fetched).not.toHaveBeenCalled();
+    expect(dropKeptSave(KEY, X)).toEqual(X);
+    expect((await send(X, X)).outcome).toBe("saved");
+    expect(localStorage.getItem(KEY)).toBe(raw);
   });
 
   it("dismisses only the save it was offered", () => {
