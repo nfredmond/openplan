@@ -1,15 +1,16 @@
 import * as deliveryControls from "@/components/reports/report-deliveries";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReportCompositionAudit } from "@/app/(app)/reports/[reportId]/_components/report-composition-audit";
 
 const files = ["new", "html", "old"].map(id => ({
   id, deliveryDigest: "a".repeat(64), artifact_kind: id === "html" ? "html" : "pdf", generated_at: `2025-01-01T${id === "old" ? 13 : 14}:00:00Z`, storage_path: null, metadata_json: null,
 }));
-function panel(canWrite = true, all = false, reportId = "report", deliveryDigest = files[0].deliveryDigest) {
-  return render(<ReportCompositionAudit reportId={reportId} calendar={null} canWrite={canWrite}
-    sectionList={[]} enabledSectionsCount={0} runs={[]} artifactList={all ? files : [{ ...files[0], deliveryDigest }]} />);
+function audit(canWrite = true, all = false, reportId = "report", deliveryDigest = files[0].deliveryDigest) {
+  return <ReportCompositionAudit reportId={reportId} calendar={null} canWrite={canWrite}
+    sectionList={[]} enabledSectionsCount={0} runs={[]} artifactList={all ? files : [{ ...files[0], deliveryDigest }]} />;
 }
+const panel = (...args: Parameters<typeof audit>) => render(audit(...args));
 const fileIdentity = { kind: "pdf", generatedAt: "2025-01-01T14:00:00.000+00:00", digest: "a".repeat(64) };
 const storageKey = `report-delivery:editor:workspace:report:new:pdf:2025-01-01T14:00:00:${fileIdentity.digest}`;
 const verified = () => Response.json({ workspaceId: "workspace", fileIdentity });
@@ -22,8 +23,10 @@ const loaded = (...rows: object[]) => Response.json({ userId: "editor", workspac
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 describe("delivery records in Generated files", () => {
@@ -172,11 +175,13 @@ describe("delivery records in Generated files", () => {
     expect(localStorage.getItem(storageKey)).toBeNull();
   });
 
-  it("keeps this draft when another tab has a pending save", async () => {
-    const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified()).mockResolvedValueOnce(Response.json({ id: "one" }))
+  it.each(["submit", "refresh"])("keeps this draft when another tab has a pending save on %s", async via => {
+    const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified());
+    if (via === "refresh") fetch.mockResolvedValueOnce(loaded());
+    fetch.mockResolvedValueOnce(Response.json({ id: "one" }))
       .mockResolvedValueOnce(loaded(board));
     vi.stubGlobal("fetch", fetch);
-    panel();
+    const page = panel();
     fireEvent.click(await screen.findByText("Record delivery"));
     await screen.findByLabelText("Organization");
     type("Organization", "New entry");
@@ -184,22 +189,66 @@ describe("delivery records in Generated files", () => {
     localStorage.setItem(storageKey, JSON.stringify({
       artifactId: "new", workspaceId: "workspace", fileIdentity, requestId: "earlier", organization: board.organization, day: board.day,
     }));
-    press("Save record");
+    if (via === "refresh") page.rerender(audit());
+    else press("Save record");
     fireEvent.click(await screen.findByText("Retry"));
-    await screen.findByText("Earlier save confirmed. Save your entry below.");
+    await screen.findByText(board.organization, { selector: "strong" });
     expect(screen.getByLabelText("Organization")).toHaveValue("New entry");
-    expect(JSON.parse(fetch.mock.calls[2][1].body).requestId).toBe("earlier");
+    expect(screen.getByText("Earlier save confirmed. Save your entry below.")).toBeInTheDocument();
+    expect(screen.getByText("Save record")).toBeEnabled();
+    const posts = fetch.mock.calls.filter(([, init]) => init.method === "POST");
+    expect(posts.map(([, init]) => JSON.parse(init.body).requestId)).toEqual(["earlier"]);
   });
 
-  it.each(["response lost", "signed in as another"])("keeps a displaced retry's original request id (%s)", async outcome => {
+  it("refreshes the latest file list after a late save and ignores the superseded read", async () => {
+    let finish!: (response: Response) => void;
+    let stale!: (response: Response) => void;
+    const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified())
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+      .mockReturnValueOnce(new Promise(resolve => { stale = resolve; }))
+      .mockResolvedValueOnce(loaded()).mockResolvedValueOnce(loaded(board));
+    vi.stubGlobal("fetch", fetch);
+    const page = panel();
+    fireEvent.click(await screen.findByText("Record delivery"));
+    await screen.findByLabelText("Organization");
+    type("Organization", board.organization);
+    type("Date received", board.day);
+    press("Save record");
+    page.rerender(audit());
+    page.rerender(audit(true, true));
+    await waitFor(() => expect(screen.getAllByText("No delivery recorded")).toHaveLength(3));
+    await act(async () => finish(Response.json({ id: "one" })));
+    await act(async () => stale(Response.json({}, { status: 403 })));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Record delivery/ })).toHaveLength(3);
+    expect(screen.getByText(board.organization)).toBeInTheDocument();
+  });
+
+  it("does not refresh private records for a viewer when an earlier save completes", async () => {
+    let finish!: (response: Response) => void;
+    const fetch = vi.fn().mockResolvedValueOnce(loaded(board)).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    vi.stubGlobal("fetch", fetch);
+    const page = panel();
+    fireEvent.click(await screen.findByText("Correct"));
+    type("Reason", "Spelling");
+    press("Save record");
+    page.rerender(audit(false));
+    await act(async () => finish(Response.json({ id: "two" })));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/delivery/i)).toBeNull();
+  });
+
+  it.each(["response lost", "signed in as another", "failed refresh and reload", "reload before retry"])("keeps a displaced retry's original request id (%s)", async outcome => {
     const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified());
-    if (outcome === "response lost") fetch.mockRejectedValueOnce(new Error("response lost"));
-    else fetch.mockResolvedValueOnce(Response.json({ code: "signed_in_as_another", error: "Sign back in" }, { status: 403 }));
-    fetch.mockResolvedValueOnce(Response.json({ id: "two" }))
-      .mockResolvedValueOnce(loaded(board)).mockResolvedValueOnce(Response.json({ id: "one" }))
+    if (outcome === "signed in as another") fetch.mockResolvedValueOnce(Response.json({ code: "signed_in_as_another", error: "Sign back in" }, { status: 403 }));
+    else fetch.mockRejectedValueOnce(new Error("response lost"));
+    if (outcome === "reload before retry") fetch.mockResolvedValueOnce(loaded());
+    fetch.mockResolvedValueOnce(Response.json({ id: "two" }));
+    if (outcome === "failed refresh and reload") fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    fetch.mockResolvedValueOnce(loaded(board)).mockResolvedValueOnce(Response.json({ id: "one" }))
       .mockResolvedValueOnce(loaded(board));
     vi.stubGlobal("fetch", fetch);
-    panel();
+    const page = panel();
     fireEvent.click(await screen.findByText("Record delivery"));
     await screen.findByLabelText("Organization");
     type("Organization", board.organization);
@@ -209,17 +258,87 @@ describe("delivery records in Generated files", () => {
     const first = fetch.mock.calls[2][1];
     // The second tab already retried the first request and is now waiting on its own.
     localStorage.setItem(storageKey, JSON.stringify({ ...JSON.parse(first.body), requestId: "second", organization: "Other" }));
-    press("Retry");
+    if (outcome === "reload before retry") {
+      page.unmount();
+      panel();
+    } else press("Retry");
     await screen.findByText("Other");
     press("Retry");
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(5));
-    expect(JSON.parse(fetch.mock.calls[3][1].body).requestId).toBe("second");
-    expect(screen.getByText("Save record")).toBeDisabled();
+    if (outcome === "failed refresh and reload") {
+      await screen.findByText("Retry history");
+      page.unmount();
+      panel();
+    }
+    await screen.findByText(board.organization, { selector: "strong" });
+    if (!outcome.includes("reload")) expect(screen.getByText("Save record")).toBeDisabled();
     fireEvent.click(await screen.findByText("Retry"));
     await screen.findByText("Saved.");
-    expect(fetch.mock.calls[5][1]).toEqual(first);
+    const posts = fetch.mock.calls.filter(([, init]) => init.method === "POST");
+    expect(JSON.parse(posts[1][1].body).requestId).toBe("second");
+    expect(posts[2][1]).toEqual(first);
     expect(screen.queryByText("Save record")).toBeNull();
     expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it.each(["shared", "tab"])("keeps both requests when %s storage cannot be read during a retry", async store => {
+    const fetch = vi.fn().mockResolvedValueOnce(loaded(board)).mockRejectedValueOnce(new Error("lost"))
+      .mockResolvedValueOnce(loaded(board)).mockResolvedValueOnce(Response.json({ id: "two" }))
+      .mockResolvedValueOnce(loaded(board)).mockResolvedValueOnce(Response.json({ id: "three" })).mockResolvedValueOnce(loaded(board));
+    vi.stubGlobal("fetch", fetch);
+    const page = panel();
+    fireEvent.click(await screen.findByText("Correct"));
+    type("Reason", "Spelling");
+    press("Save record");
+    await screen.findByText("Retry");
+    const original = fetch.mock.calls[1][1];
+    const other = JSON.stringify({ ...JSON.parse(original.body), requestId: "second", organization: "Other" });
+    localStorage.setItem(storageKey, other);
+    const read = Storage.prototype.getItem;
+    const blocked = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
+      if (this === (store === "shared" ? localStorage : sessionStorage) && key === storageKey) throw new Error("unavailable");
+      return read.call(this, key);
+    });
+    await act(async () => { press("Retry"); });
+    blocked.mockRestore();
+    expect(screen.getByText(/could not check your saves/i)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem(storageKey)).toBe(other);
+    expect(screen.getByText("Save record")).toBeDisabled();
+    page.unmount();
+    panel();
+    await screen.findByText("Other");
+    press("Retry");
+    await screen.findByText("Other save confirmed. Retry your save below.");
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Saved.");
+    expect(fetch.mock.calls[3][1].body).toEqual(other);
+    expect(fetch.mock.calls[5][1]).toEqual(original);
+  });
+
+  it("keeps the draft unsent if the tab cannot retain its request, then safely retries failed cleanup", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(loaded(board)).mockResolvedValueOnce(Response.json({ id: "two" }))
+      .mockResolvedValueOnce(Response.json({ id: "two" })).mockResolvedValueOnce(loaded(board));
+    vi.stubGlobal("fetch", fetch);
+    panel();
+    fireEvent.click(await screen.findByText("Correct"));
+    type("Reason", "Spelling");
+    const write = Storage.prototype.setItem;
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (this === sessionStorage) throw new DOMException("full", "QuotaExceededError");
+      write.call(this, key, value);
+    });
+    await act(async () => { press("Save record"); });
+    full.mockRestore();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Reason")).toHaveValue("Spelling");
+    expect(screen.getByText("Save record")).toBeEnabled();
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementationOnce(() => { throw new Error("blocked"); });
+    press("Save record");
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Saved.");
+    expect(fetch.mock.calls[2][1]).toEqual(fetch.mock.calls[1][1]);
+    expect(screen.queryByLabelText("Reason")).toBeNull();
   });
 
   it("keeps a separate draft disabled through a failed refresh and restores it on retry", async () => {

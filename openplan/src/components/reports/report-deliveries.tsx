@@ -69,7 +69,7 @@ function histories(files: GeneratedFile[], rows: Delivery[]) {
 }
 
 type Context = {
-  url: string; reportId: string; calendar: WorkspaceCalendar | null; reload: () => Promise<void>;
+  url: string; reportId: string; calendar: WorkspaceCalendar | null; reload: () => void;
   ready: boolean;
   data?: { files: GeneratedFile[]; userId: string; workspaceId: string; byFile: Map<string, History> };
 };
@@ -82,34 +82,44 @@ export function DeliveryHistory({ reportId, files, calendar, children }: {
   const url = `/api/reports/${reportId}/deliveries`;
   const [data, setData] = useState<Context["data"]>();
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
-  const read = useRef(0);
-  const reload = useCallback(async () => {
-    const attempt = ++read.current;
+  // A save may finish after the report has refreshed. Request a read of the
+  // current files, without handing an old list back to the editor.
+  const [revision, refresh] = useState(0);
+  const reload = useCallback(() => {
     setStatus("loading");
-    try {
-      const response = await fetch(url, { cache: "no-store" });
-      if (!response.ok) {
-        if (attempt === read.current && [401, 403, 404].includes(response.status)) setData(undefined);
-        throw new Error();
+    refresh(value => value + 1);
+  }, []);
+  useEffect(() => {
+    if (!files.length) return;
+    let current = true;
+    async function read() {
+      setStatus("loading");
+      try {
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) {
+          if (current && [401, 403, 404].includes(response.status)) setData(undefined);
+          throw new Error();
+        }
+        const { userId, workspaceId, rows } = await response.json();
+        if (!current) return;
+        if (!userId || !workspaceId || !Array.isArray(rows)) throw new Error();
+        setData({ files, userId, workspaceId, byFile: histories(files, rows) });
+        setStatus("ready");
+      } catch {
+        // Keep unsent forms mounted through a failed refresh, but hide stale history.
+        if (current) setStatus("failed");
       }
-      const { userId, workspaceId, rows } = await response.json();
-      if (!userId || !workspaceId || !Array.isArray(rows)) throw new Error();
-      if (attempt !== read.current) return;
-      setData({ files, userId, workspaceId, byFile: histories(files, rows) });
-      setStatus("ready");
-    } catch {
-      // Keep unsent forms mounted through a failed refresh, but hide stale history.
-      if (attempt === read.current) setStatus("failed");
     }
-  }, [url, files]);
-  useEffect(() => { if (files.length) void reload(); }, [files, reload]);
+    void read();
+    return () => { current = false; };
+  }, [url, files, revision]);
   if (!files.length) return children;
   const ready = status === "ready" && data?.files === files;
   return <Deliveries.Provider value={{ url, reportId, data, calendar, reload, ready }}>
     {status === "loading" && <p role="status" className="text-sm print:hidden">Loading delivery records…</p>}
     {status === "failed" && <div role="alert" className="text-sm print:hidden">
       <p>Delivery records could not be loaded. Reload if the files changed.</p>
-      <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>Retry history</Button>
+      <Button type="button" variant="outline" size="sm" onClick={reload}>Retry history</Button>
     </div>}
     {children}
   </Deliveries.Provider>;
@@ -135,18 +145,47 @@ function DeliveryEditor({ url, reload, ready, calendar, history, artifact, userI
   const [retries, setRetries] = useState<Command[]>([]);
   const [pending = null, ...displaced] = retries;
   const [busy, setBusy] = useState(false);
-  const heldDraft = useRef(false);
+  const submitted = useRef<string | null>(null);
   const [notice, setNotice] = useState("");
   const { confirm, confirmDialog } = useConfirmDialog();
   const refusal = useEntryRefusal();
-  useEffect(() => {
+  // The shared slot belongs to the latest save in any tab. Keep this tab's
+  // outstanding requests separately so replacing that slot cannot lose them.
+  const belongsHere = useCallback((item: Command) => (
+    item?.artifactId === artifactId && item.workspaceId === workspaceId && !!item.requestId && matchesFile(artifact, item.fileIdentity)
+  ), [artifactId, workspaceId, artifact]);
+  const recover = useCallback(() => {
+    const recovered = new Map<string, Command>();
+    let blocked = false;
     try {
       const kept = JSON.parse(localStorage.getItem(key) ?? "null");
-      if (kept?.artifactId === artifactId && kept.workspaceId === workspaceId && matchesFile(artifact, kept.fileIdentity)) {
-        setRetries(current => current.length ? current : [kept]);
+      if (kept !== null && !belongsHere(kept)) blocked = true;
+      else if (kept) recovered.set(kept.requestId, kept);
+    } catch { blocked = true; }
+    try {
+      const saved: Command[] = JSON.parse(sessionStorage.getItem(key) ?? "[]");
+      for (const item of saved) {
+        if (belongsHere(item)) recovered.set(item.requestId, item);
+        else blocked = true;
       }
-    } catch { setNotice("Check the records below before trying your last save again."); }
-  }, [key, artifact, artifactId, workspaceId]);
+    } catch { blocked = true; }
+    return { recovered, blocked };
+  }, [key, belongsHere]);
+  useEffect(() => {
+    const { recovered, blocked } = recover();
+    if (blocked) setNotice("Check the records below before trying your last save again.");
+    if (recovered.size) setRetries(current => current.length ? current : [...recovered.values()]);
+  }, [recover]);
+
+  function keepRetries(next: Command[]) {
+    setRetries(next);
+    try {
+      if (next.length) sessionStorage.setItem(key, JSON.stringify(next));
+      else sessionStorage.removeItem(key);
+    } catch {
+      setNotice("This browser could not update your saves. Keep this tab open and check the records.");
+    }
+  }
 
   async function startEntry() {
     setBusy(true);
@@ -169,42 +208,52 @@ function DeliveryEditor({ url, reload, ready, calendar, history, artifact, userI
     setNotice("");
     refusal.clear();
     try {
-      const result = await sendRecoverableSave(url, key, command, pending, userId);
+      const { recovered, blocked } = recover();
+      if (blocked) {
+        setNotice("This browser could not check your saves. Keep this tab open and try again.");
+        return;
+      }
+      if ([...recovered.keys()].some(id => !retries.some(item => item.requestId === id))) {
+        for (const item of retries) recovered.set(item.requestId, item);
+        setNotice("Retry the other save first.");
+        keepRetries([...recovered.values()]);
+        return;
+      }
+      // Protect the request before posting, even if another tab takes the
+      // shared slot while this response is in flight.
+      sessionStorage.setItem(key, JSON.stringify(pending ? retries : [command]));
+      if (!pending) submitted.current = command.requestId;
+      const result = await sendRecoverableSave(url, key, command, pending, userId).catch(() => ({ outcome: "unknown" as const }));
       if (result.outcome === "held") {
-        // Only a fresh form was never sent. A displaced retry must keep its own
-        // request id even if another tab has already confirmed that save.
-        if (result.command.artifactId !== artifactId || result.command.workspaceId !== workspaceId ||
-            !matchesFile(artifact, result.command.fileIdentity)) {
+        if (!belongsHere(result.command)) {
           setNotice("The file could not be verified. Reload and try again.");
           return;
         }
-        if (!pending) heldDraft.current = true;
-        setRetries([result.command, ...retries.filter(item => item.requestId !== result.command.requestId)]);
         setNotice("Retry the other save first.");
+        keepRetries([result.command, ...retries.filter(item => item.requestId !== result.command.requestId)]);
         return;
       }
-      if (result.outcome === "unknown") {
-        if (!pending) setRetries([command]);
+      if (result.outcome === "unknown" || (result.outcome === "refused" && result.kept)) {
+        if (result.outcome === "refused") setNotice(result.body.error ?? "Check the entry and try again.");
+        keepRetries([command, ...displaced]);
         return;
       }
-      if (result.outcome === "saved" || !result.kept) {
-        setRetries(displaced);
-        if (displaced.length) {
-          setNotice(result.outcome === "saved" ? "Other save confirmed. Retry your save below." : result.body.error ?? "Other save refused.");
-          await reload();
-          return;
-        }
+      const own = submitted.current === command.requestId;
+      if (own) {
+        submitted.current = null;
+        if (result.outcome === "saved") setForm(null);
       }
-      if (result.outcome === "refused") {
-        if (result.kept && !pending) setRetries([command]);
-        if (!result.kept) heldDraft.current = false;
+      if (displaced.length) {
+        setNotice(result.outcome === "saved" ? "Other save confirmed. Retry your save below." : result.body.error ?? "Other save refused.");
+      } else if (result.outcome === "refused") {
         if (pending || !refusal.refuse(result.body)) setNotice(result.body.error ?? "Check the entry and try again.");
-        return;
+      } else {
+        setNotice(form && !own ? "Earlier save confirmed. Save your entry below." : "Saved.");
       }
-      if (!heldDraft.current) setForm(null);
-      setNotice(heldDraft.current ? "Earlier save confirmed. Save your entry below." : "Saved.");
-      heldDraft.current = false;
-      await reload();
+      keepRetries(displaced);
+      if (result.outcome === "saved" || displaced.length) reload();
+    } catch {
+      setNotice("This browser could not keep a copy. Keep this tab open and try again.");
     } finally { setBusy(false); }
   }
 
