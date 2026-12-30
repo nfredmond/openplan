@@ -62,8 +62,10 @@ describe("FundingAwardCloseoutPanel", () => {
     vi.restoreAllMocks();
   });
 
-  it("requires a new decision on exact deposit amounts and preserves the editable note after a correction", async () => {
-    const updated = { ...review, paid: "850.02" };
+  it.each([
+    { paid: "850.02" }, { ceiling: "999.99" },
+  ])("requires a new decision on exact deposit amounts and preserves the editable note after a correction %j", async change => {
+    const updated = { ...review, ...change };
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(reviewResponse(review))
       .mockResolvedValueOnce(reviewResponse(updated))

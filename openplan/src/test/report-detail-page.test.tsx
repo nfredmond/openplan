@@ -7,7 +7,7 @@ import { pagingFake } from "./helpers/paging-fake";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { PROJECT_JURISDICTION_COLUMNS } from "@/lib/projects/project-jurisdiction";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
 vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn(), readPageWorkspaceId: async () => null }));
@@ -41,6 +41,7 @@ const redirectMock = vi.fn((..._args: unknown[]) => {
   throw new Error("redirect");
 });
 const routerRefreshMock = vi.fn();
+const routerPushMock = vi.fn();
 
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
 const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
@@ -365,6 +366,7 @@ vi.mock("next/navigation", () => ({
   notFound: () => notFoundMock(),
   redirect: (...args: unknown[]) => redirectMock(...args),
   useRouter: () => ({
+    push: routerPushMock,
     refresh: routerRefreshMock,
   }),
 }));
@@ -1211,6 +1213,20 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.getByLabelText("Edit Status snapshot draft")).toBeInTheDocument();
     expect(screen.getByTestId("report-narrative-draft-panel")).toBeInTheDocument();
     expect(screen.queryByText("This report is read-only for your account.")).not.toBeInTheDocument();
+  });
+
+  it.each(["packet", "history"] as const)("opens generated files in Evidence from %s without losing the return link", async tab => {
+    guidedPageMocks.realControls = true;
+    const previous = window.location.href;
+    const path = "/reports/72000000-0000-4000-8000-000000000001?backTo=%2Fprojects&tab=";
+    try {
+      window.history.replaceState(null, "", path + tab);
+      await renderReport(tab);
+      fireEvent.click(screen.getByRole("link", { name: "View files and deliveries" }));
+      expect(routerPushMock).toHaveBeenCalledExactlyOnceWith(path + "evidence#artifact-files");
+    } finally {
+      window.history.replaceState(null, "", previous);
+    }
   });
 
   it.each(["packet", "evidence", "history"] as const)("keeps standard report records read-only for a viewer on %s", async (tab) => {
