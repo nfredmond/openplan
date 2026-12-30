@@ -891,7 +891,10 @@ export default async function GrantsPage({
         operationsSummary={operationsSummary}
         workspaceCommandCallout={
           leadGrantsCommand ? (
-            <GrantsQueueCallout canAct={canWritePrograms} kind="workspace" command={leadGrantsCommand} className="" />
+            <GrantsQueueCallout
+              canAct={isGrantsReimbursementCommand(leadGrantsCommand) ? canWriteInvoices : canWritePrograms}
+              kind="workspace" command={leadGrantsCommand} className=""
+            />
           ) : null
         }
       />
@@ -1099,7 +1102,7 @@ export default async function GrantsPage({
                 canWriteInvoices={canWriteInvoices}
                 reimbursementCommandCallout={
                   leadReimbursementCommand ? (
-                    <GrantsQueueCallout canAct={canWritePrograms} kind="reimbursement" command={leadReimbursementCommand} />
+                    <GrantsQueueCallout canAct={canWriteInvoices} kind="reimbursement" command={leadReimbursementCommand} />
                   ) : null
                 }
               />

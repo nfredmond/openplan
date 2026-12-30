@@ -1089,6 +1089,31 @@ describe("GrantsPage", () => {
     expect(screen.queryAllByRole("link", { name: "Record the award" })).toHaveLength(offered ? 1 : 0);
   });
 
+  it.each([
+    ["owner", true, true], ["admin", false, true],
+    ["member", true, false], ["member", false, false],
+    ["viewer", true, false], ["viewer", false, false],
+  ] as const)("checks invoice access for a %s when reimbursement leads=%s", async (role, first, canInvoice) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    seedComposerStackAward();
+    const invoice = { key: "start-project-reimbursement-packets", moduleKey: "grants", detail: "Prepare a reimbursement.",
+      href: "/grants", targetProjectId: "project-1", tone: "warning", badges: [] };
+    const grant = { ...invoice, key: "anchor-project-funding-needs", detail: "Set a funding need." };
+    loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValue({
+      ...await loadWorkspaceOperationsSummaryForWorkspaceMock(),
+      fullCommandQueue: first ? [invoice] : [grant, invoice],
+    });
+    await renderPage({ tab: "awards" });
+    expect(screen.getByText(invoice.detail)).toBeInTheDocument();
+    const link = screen.queryByRole("link", { name: first ? "Open the next step" : "Open reimbursements" });
+    if (canInvoice) expect(link).toHaveAttribute("href", expect.stringContaining("#grants-reimbursement-composer"));
+    else expect(link).toBeNull();
+    if (!first) expect(Boolean(screen.queryByRole("link", { name: "Open the next step" }))).toBe(role !== "viewer");
+  });
+
   it.each([["member", 1], ["viewer", 0]] as const)("offers a %s the funding need form: %s", async (role, forms) => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
       membership: { workspace_id: "workspace-1", role },

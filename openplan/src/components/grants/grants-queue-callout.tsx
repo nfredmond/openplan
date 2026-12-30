@@ -15,7 +15,7 @@ export function GrantsQueueCallout({
 }: {
   kind: GrantsQueueCalloutKind;
   command: Pick<WorkspaceCommandQueueItem, "detail" | "href" | "tone" | "key" | "targetOpportunityTitle">;
-  /** programs.write. False keeps the text and leaves out the link, which opens a form this member does not have. */
+  /** Keep the guidance, but only link to a form the member can use. */
   canAct: boolean;
   className?: string;
 }) {
