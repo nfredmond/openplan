@@ -299,8 +299,13 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
         { status: 502 }
       );
     }
-    if (!claimResult.ok) {
-      audit.error("claim_ledger_failed", { measureId: fund.id, message: claimResult.message });
+    // The interactive page can show the annual net alone. A statement also
+    // needs a complete history of payments against the year's retained amounts.
+    if (!claimResult.ok || claimResult.ledger.retentionPaid === null) {
+      audit.error("claim_ledger_failed", {
+        measureId: fund.id,
+        message: claimResult.ok ? "Retention payments could not be reconciled." : claimResult.message,
+      });
       return NextResponse.json(
         { error: "This year's claims could not be read, so no statement was produced." },
         { status: 502 }

@@ -574,6 +574,23 @@ describe("the annual statement route", () => {
     expect((await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext())).ok).toBe(true);
   });
 
+  it.each(["other claim", "previous year", "cycle"])("refuses a statement with a broken retention correction (%s)", async kind => {
+    amendYear();
+    const claims = retainedYearClaims();
+    scenario.claims = [claims[0], { ...claims[0], id: "other" }, claims.at(-1)!];
+    const payment = { claim_id: "paid", day: "2026-07-01", amount: "0.50", withdrawn: false };
+    scenario.payments = [
+      { ...payment, id: "first", claim_id: kind === "cycle" ? "paid" : kind === "previous year" ? "prior-year" : "other",
+        corrects: kind === "cycle" ? "revision" : null },
+      { ...payment, id: "revision", corrects: "first" },
+    ];
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(502);
+    expect(response.headers.has("Content-Disposition")).toBe(false);
+    expect(await response.json()).toEqual({ error: "This year's claims could not be read, so no statement was produced." });
+    expect(mockAudit.error).toHaveBeenCalledWith("claim_ledger_failed", expect.objectContaining({ measureId: MEASURE_ID }));
+  });
+
   it("reconciles annual paid retention and unpaid decisions without importing another year", async () => {
     amendYear();
     scenario.claims = retainedYearClaims();
