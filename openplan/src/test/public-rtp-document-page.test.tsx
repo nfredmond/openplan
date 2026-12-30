@@ -1523,6 +1523,37 @@ describe("public RTP document page — a failed read is disclosed, never rendere
   });
 });
 
+it("keeps the share gate and fiscal columns when only the adoption snapshot is uninstalled", async () => {
+  tableErrors.rtp_cycles = { message: "column rtp_cycles.performance_snapshot does not exist", whenSelectIncludes: "performance_snapshot" };
+  await renderPage();
+  const [, fallback] = readsOf("rtp_cycles");
+  expect(filterValue(fallback, "public_share_token")).toBe(SHARE_TOKEN);
+  expect(filterValue(fallback, "public_share_enabled")).toBe(true);
+  expect(fallback.columns).toContain("annual_inflation_rate");
+  expect(fallback.columns).not.toContain("performance_snapshot");
+});
+
+it("uses the adoption copy even after the measure and target have been deleted", async () => {
+  Object.assign(tableData.rtp_cycles as object, { status: "adopted", performance_snapshot: [
+    { id: "historic", label: "Original", unit: "days", targetValue: "99999999999999.9999" },
+  ] });
+  tableData.rtp_performance_measures = [];
+  tableData.rtp_measure_results = [{ id: "first", measure_id: "historic", own_plan: true, yr: 2020, value: "99999999999999.9998",
+    unit: "days", source: "Original survey", target_value: "99999999999999.9999", difference: "-0.0001" }];
+  const { container } = await renderPage();
+  expect(container.textContent).toContain("Target: 99,999,999,999,999.9999 days");
+  expect(screen.getByRole("region", { name: "Performance results" })).toHaveTextContent("-0.0001");
+  expect(readsOf("rtp_cycles")[0].columns).toContain("performance_snapshot");
+});
+
+it("reads both measure values as exact text and keeps the last target digit", async () => {
+  (tableData.rtp_performance_measures as Array<{ target_value: string }>)[0].target_value = "90000000000000.0001";
+  const { container } = await renderPage();
+  expect(container.textContent).toContain("Target: 90,000,000,000,000.0001");
+  expect(RTP_PERFORMANCE_MEASURE_COLUMNS).toContain("target_value::text");
+  expect(RTP_PERFORMANCE_MEASURE_COLUMNS).toContain("baseline_value::text");
+});
+
 it("publishes results only for this plan and a displayed target, with no private fields", async () => {
   (tableData.rtp_performance_measures as Array<{ target_value: string | null }>)[1].target_value = null;
   (tableData.rtp_performance_measures as Array<{ target_value: string | null }>)[0].target_value = "0.0125";

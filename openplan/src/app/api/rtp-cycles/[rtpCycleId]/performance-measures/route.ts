@@ -20,6 +20,7 @@ import {
   isOnlyExtractionProvenance,
   resolveExtractionCandidate,
 } from "@/lib/rtp/extraction/acceptance";
+import { measureDecimal } from "@/lib/rtp/performance-results";
 import { TARGET_BEFORE_BASELINE_MESSAGE, targetBeforeBaseline } from "@/lib/rtp/performance-measure-years";
 
 /**
@@ -36,8 +37,8 @@ import { TARGET_BEFORE_BASELINE_MESSAGE, targetBeforeBaseline } from "@/lib/rtp/
  * federal PM1/PM2/PM3 reporting an MPO does off these numbers makes that a
  * falsified figure rather than a cosmetic bug.
  *
- * So every numeric field here goes through `nullableNumberField`, which reads a
- * blank string as NULL and a literal `0` as zero, and the update path branches
+ * Each numeric field reads a blank string as NULL and a literal `0` as zero.
+ * The update path branches
  * on `!== undefined` rather than on truthiness — `if (value)` would drop a zero
  * on the floor in exactly the same way.
  *
@@ -58,18 +59,12 @@ import { TARGET_BEFORE_BASELINE_MESSAGE, targetBeforeBaseline } from "@/lib/rtp/
  * to null, which is right for a cost and wrong here.
  */
 
-/**
- * `NUMERIC(18, 4)` holds fourteen integer digits. Stated as the largest whole
- * value rather than as `1e14` so the failure message can quote a real number.
- */
-const MEASURE_VALUE_LIMIT = 99_999_999_999_999;
-
 /** Matches the CHECK on baseline_year / target_year in 20260805000003. */
 const MIN_YEAR = 1900;
 const MAX_YEAR = 2200;
 
 const MEASURE_SELECT =
-  "id, workspace_id, rtp_cycle_id, measure_key, label, unit, baseline_value, baseline_year, target_value, target_year, data_source, notes, sort_order, created_at, updated_at";
+  "id, workspace_id, rtp_cycle_id, measure_key, label, unit, baseline_value::text, baseline_year, target_value::text, target_year, data_source, notes, sort_order, created_at, updated_at";
 
 const paramsSchema = z.object({ rtpCycleId: z.string().uuid() });
 
@@ -147,7 +142,17 @@ function nullableTextField(maxLength: number) {
 }
 
 const measureValueField = (label: string) =>
-  nullableNumberField({ label, min: -MEASURE_VALUE_LIMIT, max: MEASURE_VALUE_LIMIT });
+  z.union([z.string().trim(), z.number(), z.null()]).transform((value, ctx) => {
+    if (value === null || value === "") return null;
+    // Keep older numeric clients where adjacent four-place values are distinct.
+    // At 2^39 the spacing of JSON numbers parsed as doubles exceeds 0.0001.
+    const decimal = measureDecimal(value);
+    if (decimal === null || (typeof value === "number" && Math.abs(value) >= 2 ** 39)) {
+      ctx.addIssue({ code: "custom", message: label + " needs decimal text with up to 14 whole digits and four decimal places." });
+      return z.NEVER;
+    }
+    return typeof value === "number" ? value : decimal;
+  }).optional();
 
 const measureYearField = (label: string) =>
   nullableNumberField({ label, integer: true, min: MIN_YEAR, max: MAX_YEAR });
@@ -433,7 +438,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: "Choose the earlier measure yourself.", reason: "agent_action_not_registered" }, { status: 403 });
       }
       const prior = await supabase.from("rtp_measure_results").select("measure_key")
-        .eq("workspace_id", workspaceId).eq("rtp_cycle_id", cycleId).eq("id", payload.data.continueResultId).maybeSingle();
+        .eq("workspace_id", workspaceId).eq("rtp_cycle_id", cycleId).eq("in_editor", true).eq("id", payload.data.continueResultId).maybeSingle();
       const failure = classifyRouteReadFailure("the earlier measure", prior);
       if (failure) return NextResponse.json(failure.body, { status: failure.status });
       if (!prior.data) return NextResponse.json({ error: "Earlier measure not found. Reload and try again." }, { status: 404 });

@@ -45,14 +45,14 @@
  * second arithmetic over the same rows that could quietly disagree with it.
  */
 import { PerformanceResultTable } from "@/components/rtp/performance-result-table";
-import { resultTables } from "@/lib/rtp/performance-results";
+import { measureDecimal, resultNumber, resultTables } from "@/lib/rtp/performance-results";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
-import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+import { looksLikePendingSchema, readPendingSchemaMissingColumn } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
@@ -70,7 +70,7 @@ import {
 } from "@/lib/rtp/fiscal-constraint";
 import {
   loadRtpFinancialElement, readPerformanceResults,
-  type RtpFinancialElementSupabaseLike,
+  type RtpFinancialElementSupabaseLike, type RtpPerformanceMeasureView,
 } from "@/lib/rtp/financial-element-queries";
 import {
   indexTranscriptions,
@@ -156,6 +156,7 @@ type CycleRow = {
   summary: string | null;
   public_review_open_at: string | null;
   public_review_close_at: string | null;
+  performance_snapshot?: RtpPerformanceMeasureView[] | null;
   financial_basis_year: number | null;
   annual_inflation_rate: number | string | null;
 };
@@ -449,10 +450,9 @@ function Notice({
  * Zero is a real measurement here, not an absence.
  */
 function formatMeasureValue(value: number | string | null, unit: string | null): string {
-  if (value === null || value === undefined) return "Not recorded";
-  const parsed = typeof value === "number" ? value : Number.parseFloat(value);
-  if (!Number.isFinite(parsed)) return "Not recorded";
-  const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 }).format(parsed);
+  const decimal = measureDecimal(value);
+  if (decimal === null) return "Not recorded";
+  const formatted = resultNumber(decimal);
   return unit?.trim() ? `${formatted} ${unit.trim()}` : formatted;
 }
 
@@ -530,7 +530,7 @@ export default async function PublicRtpDocumentPage({
   // on and no render assertion can see a filter go missing.
   const wideCycleResult = await supabase
     .from("rtp_cycles")
-    .select(CYCLE_COLUMNS)
+    .select(CYCLE_COLUMNS + ", performance_snapshot")
     .eq("public_share_token", shareToken)
     .eq("public_share_enabled", true)
     .maybeSingle();
@@ -538,11 +538,12 @@ export default async function PublicRtpDocumentPage({
   // A RETRY, NOT A SWALLOW. The narrower read runs only when the failure is a
   // migration this deployment has not applied; every other failure keeps the
   // ORIGINAL result — error and all — which is what gets checked below.
+  const missing = readPendingSchemaMissingColumn(wideCycleResult.error?.message, "rtp_cycles");
   const cycleSchemaPending = looksLikePendingSchema(wideCycleResult.error?.message);
   const cycleResult = cycleSchemaPending
     ? await supabase
         .from("rtp_cycles")
-        .select(CYCLE_COLUMNS_BEFORE_FINANCIAL_ELEMENT)
+        .select(missing === "performance_snapshot" ? CYCLE_COLUMNS : CYCLE_COLUMNS_BEFORE_FINANCIAL_ELEMENT)
         .eq("public_share_token", shareToken)
         .eq("public_share_enabled", true)
         .maybeSingle()
@@ -625,7 +626,8 @@ export default async function PublicRtpDocumentPage({
   // that PostgREST returns as a string, or in treating an absent cost as absent.
   const financial = await loadRtpFinancialElement(
     supabase as unknown as RtpFinancialElementSupabaseLike,
-    cycle.id
+    cycle.id,
+    cycle.performance_snapshot
   );
   const published = financial.measures.some((m) => m.targetValue != null)
     ? await readPerformanceResults(supabase, cycle.workspace_id, [cycle.id], "public") : null;

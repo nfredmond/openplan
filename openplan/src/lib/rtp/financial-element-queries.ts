@@ -39,7 +39,7 @@ export const RTP_FINANCIAL_ASSUMPTION_COLUMNS =
 
 /** The projection every surface must select before rendering a measure. */
 export const RTP_PERFORMANCE_MEASURE_COLUMNS =
-  "id, measure_key, label, unit, baseline_value, baseline_year, target_value, target_year, data_source, notes, sort_order, updated_at";
+  "id, measure_key, label, unit, baseline_value::text, baseline_year, target_value::text, target_year, data_source, notes, sort_order, updated_at";
 
 export interface RtpPerformanceMeasureView {
   id: string;
@@ -137,7 +137,8 @@ export function toRtpFinancialLine(line: RtpFinancialAssumptionRow): RtpFinancia
 
 export async function loadRtpFinancialElement(
   supabase: RtpFinancialElementSupabaseLike,
-  rtpCycleId: string
+  rtpCycleId: string,
+  snapshot?: RtpPerformanceMeasureView[] | null
 ): Promise<RtpFinancialElement> {
   const [bandsResult, linesResult, measuresResult] = await Promise.all([
     readEveryPageAsResult<RtpHorizonBandRow>(
@@ -163,7 +164,7 @@ export async function loadRtpFinancialElement(
           .range(from, to),
       "this plan has more revenue and cost lines than could be read"
     ),
-    readEveryPageAsResult<MeasureRow>(
+    snapshot ? { data: [], error: null } : readEveryPageAsResult<MeasureRow>(
       (from, to) =>
         supabase
           .from("rtp_performance_measures")
@@ -180,7 +181,7 @@ export async function loadRtpFinancialElement(
 
   const lines = (linesResult.data ?? []).map(toRtpFinancialLine);
 
-  const measures = (measuresResult.data ?? []).map((measure) => ({
+  const measures = snapshot ?? (measuresResult.data ?? []).map((measure) => ({
     id: measure.id,
     measureKey: measure.measure_key,
     updatedAt: measure.updated_at,
@@ -272,15 +273,21 @@ export function readPerformanceResults<Mode extends "editor" | "document" | "pub
 ) {
   const columns = "id, rtp_cycle_id, measure_id, label, plan_title, own_plan, yr, value, unit, source, target_value, target_year, unit_differs, difference, corrects, withdrawn";
   const failure = "Performance results could not be loaded.";
+  // Batches run concurrently. A pre-installation answer is credible only if
+  // every batch failed on its first page with that exact missing relation.
+  let onlyMissing = true;
   return readEveryPageByIds<Mode extends "editor" ? ResultEntry : PerformanceResult>(
     cycles, async (ids, from, to) => {
       let query = client.from("rtp_measure_results")
         .select(mode === "editor" ? columns + ", measure_key, measure_label, note, reason, recorded_at" : columns, { count: "exact" })
         .eq("workspace_id", workspaceId).in("rtp_cycle_id", ids);
-      if (mode !== "editor") query = query.eq("in_document", true);
+      query = query.eq(mode === "editor" ? "in_editor" : "in_document", true);
       if (mode === "public") query = query.eq("own_plan", true);
       const page = await query.order("rtp_cycle_id").order("sort_order").order("measure_id").order("yr").order("id").range(from, to);
+      if (from || page?.data != null || !resultsNotInstalled(page?.error)) onlyMissing = false;
       return page?.error || Array.isArray(page?.data) ? page : { error: { message: failure }, data: null };
     }, failure, { exactCount: true }
+  ).then((read) => !onlyMissing && resultsNotInstalled(read.error)
+    ? { data: null, error: { message: failure } } : read
   ).catch(() => ({ data: null, error: { message: failure } }));
 }

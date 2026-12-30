@@ -29,7 +29,7 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   const refusal = useEntryRefusal();
-  const [draft, setDraft] = useState<{ row?: ResultEntry; withdraw: boolean; updatedAt: string; planUpdatedAt: string } | null>(null);
+  const [draft, setDraft] = useState<{ requestId?: string; row?: ResultEntry; withdraw: boolean; updatedAt: string; planUpdatedAt: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<Command | null>(null);
@@ -43,7 +43,12 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
     } catch { setMessage("Check the saved results before entering this one again."); }
   }, [key, writable]);
   const focus = useInlineFormFocus<HTMLButtonElement>(!!draft);
-  useLeaveWarning(!!draft && !pending);
+  useLeaveWarning(!!draft && (!pending || pending.requestId !== draft.requestId));
+
+  function retryLabel(command: Command) {
+    const year = command.result?.year ?? rows.find((entry) => entry.id === command.result?.corrects)?.yr;
+    return (command.result?.withdrawn ? "Withdrawal" : "Result") + (year ? " for " + year : "");
+  }
 
   function open(row?: ResultEntry, withdraw = false) {
     setMessage("");
@@ -67,8 +72,12 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
         return;
       }
       setPending(null);
-      setDraft(null);
-      setMessage("Result saved.");
+      if (pending && draft && command.requestId !== draft.requestId) {
+        setMessage(retryLabel(command) + " saved. Your entry below is still unsent.");
+      } else {
+        setDraft(null);
+        setMessage("Result saved.");
+      }
       router.refresh();
     } finally { setBusy(false); }
   }
@@ -83,7 +92,9 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
       headline: "Withdraw result", prompt: "Withdraw the result for " + row?.yr + "?",
       consequence: "It stays in the history.", confirmLabel: "Withdraw result",
     }))) return;
-    await save({ requestId: crypto.randomUUID(), measureId: measure.id, result: {
+    const requestId = crypto.randomUUID();
+    setDraft({ ...draft, requestId });
+    await save({ requestId, measureId: measure.id, result: {
       updatedAt, planUpdatedAt,
       ...(row ? { corrects: row.id, reason: field("reason") } : {}),
       ...(withdraw ? { withdrawn: true } : { year: field("year"), value: field("value"), source: field("source"), note: field("note") }),
@@ -113,7 +124,7 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
         </li>)}</ol>
     </details>}
     {message && <p role="status">{message}</p>}
-    {writable && pending && <RetrySave busy={busy} onRetry={() => void save(pending)} />}
+    {writable && pending && <RetrySave what={retryLabel(pending)} busy={busy} onRetry={() => void save(pending)} />}
     {writable && !pending && !draft && <Button ref={focus.triggerRef} type="button" size="sm" variant="outline" onClick={() => open()}>Add result</Button>}
     {writable && draft && <form ref={focus.formRef} onSubmit={submit}>
       <fieldset className="grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-2" disabled={busy || !!pending}>

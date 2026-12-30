@@ -34,41 +34,78 @@ GRANT SELECT ON public.measure_observations TO authenticated, service_role;
 CREATE POLICY measure_observations_read ON public.measure_observations FOR SELECT TO authenticated
   USING (workspace_id IN (SELECT m.workspace_id FROM public.workspace_members m WHERE m.user_id = (SELECT auth.uid())));
 
--- Monitoring continues after adoption. Published and printed copies stop at adoption.
--- A previously finished plan has no cutoff and therefore no newly printed results.
-ALTER TABLE public.rtp_cycles ADD COLUMN performance_closed_at timestamptz;
+-- Freeze definitions and membership in one statement snapshot. A timestamp alone
+-- admits an earlier, still uncommitted entry made through another matching plan.
+ALTER TABLE public.rtp_cycles ADD COLUMN performance_closed_at timestamptz,
+  ADD COLUMN performance_snapshot jsonb;
 CREATE FUNCTION public.close_plan_performance() RETURNS trigger
 LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
-  IF NEW.status NOT IN ('adopted','archived') THEN
-    NEW.performance_closed_at := NULL;
-  ELSIF TG_OP = 'INSERT' OR OLD.status NOT IN ('adopted','archived') THEN
+  NEW.performance_closed_at := NULL;
+  NEW.performance_snapshot := NULL;
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.workspace_id IS DISTINCT FROM NEW.workspace_id OR OLD.id IS DISTINCT FROM NEW.id THEN
+      -- Never move another workspace's evidence with a reassigned row.
+      RETURN NEW;
+    END IF;
+    IF OLD.performance_snapshot IS NOT NULL OR OLD.status IN ('adopted','archived') THEN
+      NEW.performance_closed_at := OLD.performance_closed_at;
+      NEW.performance_snapshot := OLD.performance_snapshot;
+      -- Reopening a pre-installation plan cannot establish what it contained.
+      IF OLD.performance_snapshot IS NULL AND NEW.status NOT IN ('adopted','archived') THEN
+        NEW.performance_snapshot := 'null'::jsonb;
+      END IF;
+      RETURN NEW;
+    END IF;
+  END IF;
+  IF NEW.status IN ('adopted','archived') THEN
     NEW.performance_closed_at := clock_timestamp();
-  ELSE
-    NEW.performance_closed_at := OLD.performance_closed_at;
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+      'id', m.id, 'measureKey', m.measure_key, 'label', m.label, 'unit', m.unit,
+      'sortOrder', m.sort_order, 'updatedAt', m.updated_at,
+      'baselineValue', trim_scale(m.baseline_value)::text, 'baselineYear', m.baseline_year,
+      'targetValue', trim_scale(m.target_value)::text, 'targetYear', m.target_year,
+      'dataSource', m.data_source, 'notes', m.notes,
+      'results', ARRAY(SELECT o.id FROM public.measure_observations o
+        WHERE o.workspace_id = NEW.workspace_id AND o.measure_key = m.measure_key
+          AND (o.rtp_cycle_id = NEW.id OR
+            nullif(lower(btrim(o.geography)), '') = nullif(lower(btrim(NEW.geography_label)), '')))
+    ) ORDER BY m.sort_order, m.id), '[]'::jsonb) INTO NEW.performance_snapshot
+    FROM public.rtp_performance_measures m
+    WHERE m.workspace_id = NEW.workspace_id AND m.rtp_cycle_id = NEW.id;
   END IF;
   RETURN NEW;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.close_plan_performance() FROM PUBLIC, anon, authenticated, service_role;
-CREATE TRIGGER close_plan_performance BEFORE INSERT OR UPDATE OF status, performance_closed_at ON public.rtp_cycles
+CREATE TRIGGER close_plan_performance BEFORE INSERT OR UPDATE OF status, id, workspace_id, performance_closed_at, performance_snapshot ON public.rtp_cycles
   FOR EACH ROW EXECUTE FUNCTION public.close_plan_performance();
 
--- A left join also supplies the choices for continuing a series in a new plan.
--- Use decimal text across the JSON boundary, including for the signed difference.
+-- Monitoring follows current geography and measures, including choices for a new
+-- series. A closed document reads only its pinned revisions and comparison unit.
 CREATE VIEW public.rtp_measure_results WITH (security_invoker = true) AS
-SELECT c.workspace_id, c.id AS rtp_cycle_id, m.id AS measure_id, m.label, m.sort_order,
-  o.id, o.measure_key, o.measure_label, o.plan_title, o.rtp_cycle_id = c.id AS own_plan,
+SELECT d.workspace_id, d.rtp_cycle_id, d.measure_id, d.label, d.sort_order,
+  o.id, o.measure_key, o.measure_label, o.plan_title, o.rtp_cycle_id = d.rtp_cycle_id AS own_plan,
   o.yr, o.unit, trim_scale(o.value)::text AS value, o.source, o.note,
   trim_scale(o.target_value)::text AS target_value, o.target_year,
-  m.unit IS DISTINCT FROM o.unit AS unit_differs,
-  CASE WHEN m.unit IS NOT DISTINCT FROM o.unit THEN trim_scale(o.value - o.target_value)::text END AS difference,
-  o.recorded_at, o.corrects, o.withdrawn, o.reason,
-  (c.status NOT IN ('adopted','archived') OR o.recorded_at <= c.performance_closed_at) AS in_document
-FROM public.rtp_cycles c
-JOIN public.measure_observations o ON o.workspace_id = c.workspace_id AND
-  (o.rtp_cycle_id = c.id OR nullif(lower(btrim(o.geography)), '') = nullif(lower(btrim(c.geography_label)), ''))
-LEFT JOIN public.rtp_performance_measures m ON m.rtp_cycle_id = c.id AND m.workspace_id = c.workspace_id AND m.measure_key = o.measure_key;
+  d.unit IS DISTINCT FROM o.unit AS unit_differs,
+  CASE WHEN d.unit IS NOT DISTINCT FROM o.unit THEN trim_scale(o.value - o.target_value)::text END AS difference,
+  o.recorded_at, o.corrects, o.withdrawn, o.reason, d.in_document, d.in_editor
+FROM (
+  SELECT c.workspace_id, c.id AS rtp_cycle_id, m.id AS measure_id, m.label, m.sort_order, m.unit, r.id AS result_id,
+    c.status NOT IN ('adopted','archived') AND c.performance_snapshot IS NULL AS in_document, true AS in_editor
+  FROM public.rtp_cycles c
+  JOIN public.measure_observations r ON r.workspace_id = c.workspace_id AND
+    (r.rtp_cycle_id = c.id OR nullif(lower(btrim(r.geography)), '') = nullif(lower(btrim(c.geography_label)), ''))
+  LEFT JOIN public.rtp_performance_measures m ON m.rtp_cycle_id = c.id AND m.workspace_id = c.workspace_id AND m.measure_key = r.measure_key
+  UNION ALL
+  SELECT c.workspace_id, c.id, m.id, m.label, m."sortOrder", m.unit, unnest(m.results), true, false
+  FROM public.rtp_cycles c
+  CROSS JOIN LATERAL jsonb_to_recordset(nullif(c.performance_snapshot, 'null'::jsonb))
+    AS m(id uuid, label text, "sortOrder" integer, unit text, results uuid[])
+  WHERE c.performance_closed_at IS NOT NULL
+) d
+JOIN public.measure_observations o ON o.workspace_id = d.workspace_id AND o.id = d.result_id;
 REVOKE ALL ON public.rtp_measure_results FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.rtp_measure_results TO authenticated, service_role;
 

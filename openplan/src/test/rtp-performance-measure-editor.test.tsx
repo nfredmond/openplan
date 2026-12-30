@@ -203,7 +203,7 @@ describe("authoring a measure", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Add measure$/i }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(sentBody().baselineValue).toBe(0);
+    expect(sentBody().baselineValue).toBe("0");
   });
 
   it("asks for no key", async () => {
@@ -457,6 +457,41 @@ describe("performance results", () => {
     expect(table.getByRole("table")).toHaveClass("[overflow-wrap:normal]");
     expect(table.getAllByRole("cell").map((cell) => cell.className.includes("overflow-wrap:anywhere")))
       .toEqual([false, false, false, true, false, false, false, true]);
+  });
+
+  it("keeps the unsent draft when retrying a different tab's result", async () => {
+    render(<RtpPerformanceMeasureEditor {...props} />);
+    click("Add result");
+    change("Year", "2024"); change(/^Result per year/, "0.0001"); change("Source", "Log"); change("Note", "Keep this");
+    const earlier = { measureId: "measure-1", requestId: "other", result: { year: "2023", value: "8", source: "Survey" } };
+    localStorage.setItem("plan-result:member:" + CYCLE_ID + ":measure-1", JSON.stringify(earlier));
+    click("Save result");
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect.soft(screen.getByRole("alert")).toHaveTextContent("2023");
+    fireEvent.click(retry);
+    await waitFor(() => expect(REFRESH).toHaveBeenCalled());
+    expect(sentBody()).toEqual(earlier);
+    expect(screen.getByLabelText("Year")).toHaveValue("2024");
+    expect(screen.getByLabelText(/^Result per year/)).toHaveValue("0.0001");
+    expect(screen.getByLabelText("Source")).toHaveValue("Log");
+    expect(screen.getByLabelText("Note")).toHaveValue("Keep this");
+    click("Save result");
+    await screen.findByText("Result saved.");
+    expect(screen.queryByLabelText("Year")).toBeNull();
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).result).toMatchObject({ year: "2024", value: "0.0001", source: "Log", note: "Keep this" });
+  });
+
+  it("keeps four decimal places in the target, direction, edit box and save", async () => {
+    render(<RtpPerformanceMeasureEditor {...props} measures={[measure({ baselineValue: "90000000000000", targetValue: "90000000000000.0001" })]} />);
+    expect(screen.getByText(/90,000,000,000,000\.0001/)).toBeVisible();
+    expect(screen.getByText(/0\.0001 per year above/)).toBeVisible();
+    click("Edit Traffic fatalities");
+    expect(screen.getByLabelText(/^Target value/)).toHaveValue("90000000000000.0001");
+    change(/^Target value/, "99999999999999.9999");
+    click("Save measure");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(sentBody()).toEqual({ measureId: "measure-1", targetValue: "99999999999999.9999" });
   });
 
   it("keeps a refused entry and retries the same exact decimal and request after a lost answer", async () => {
