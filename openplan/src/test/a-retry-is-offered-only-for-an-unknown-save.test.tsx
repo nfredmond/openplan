@@ -85,13 +85,21 @@ describe("a contract save", () => {
     expect(localStorage.getItem(KEY)).toBeNull();
   });
 
-  it("distinguishes a successful retry from a verified current settlement when the read fails", async () => {
+  it.each(["the read fails", "the kept version is missing"])("distinguishes a successful retry from a verified current settlement when %s", async reason => {
     const { state, read, saved } = page(() => { throw new TypeError("Failed to fetch"); });
-    render(<ContractManagement userId="planner" initial={state} />);
+    const view = render(<ContractManagement userId="planner" initial={state} />);
     pay();
-    const button = await screen.findByRole("button", { name: "Retry" });
-    read.fails = true;
-    fireEvent.click(button);
+    await screen.findByRole("button", { name: "Retry" });
+    if (reason === "the kept version is missing") {
+      view.unmount();
+      const kept = JSON.parse(localStorage.getItem(KEY)!);
+      expect(kept.content.eventId).toBeTruthy();
+      expect(kept.expectedVersion).toBe(0);
+      delete kept.expectedVersion;
+      localStorage.setItem(KEY, JSON.stringify(kept));
+      render(<ContractManagement userId="planner" initial={state} />);
+    } else read.fails = true;
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
     await waitFor(() => expect(retry()).toBeNull());
     expect(saved.size).toBe(1);
     expect(screen.getByText("Your entry was saved. Reload to check the current settlement.")).toBeInTheDocument();
