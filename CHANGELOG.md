@@ -50,7 +50,9 @@ An older build still running after that change shows errors until this release r
 - `20261229040000_application_closing_reminders.sql`
 - `20261229050000_confirm_contract_billing.sql`
 
-Before you install, run the check in `docs/ops/hosted-install-windows/20261229-same-workspace-links`. It lists saved links between workspaces that the new rules would refuse.
+The engagement portal builds photo links in one pass. Several test suites now share file lists and PDF renders. The [cleanup notes](openplan/docs/DEAD_CODE.md) describe what was removed and how to check the remaining warnings.
+
+Before you install, run the check in `docs/ops/hosted-install-windows/20261229-same-workspace-links`. It lists saved links between workspaces that the new rules would refuse. Check the [existing billing function](docs/ops/hosted-install-windows/20261229-confirm-contract-billing/README.md) before replacing it.
 
 **Safety**
 
@@ -88,6 +90,7 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - The code that finds repeat comments is no longer readable by staff accounts. Repeat checks still work.
 - If staff change or close a survey while someone is answering, the typed answers stay on the page. A changed question can be answered again without retyping the rest.
 - A survey says saved answers are back only when they are in the form, and restored budget amounts keep their cents.
+- A stale survey tab warns when another tab has saved a newer answer. Submitting the older answer leaves the newer draft available.
 - A resident's receipt lists the questions, the answers and any name they gave, in survey order.
 - Sending an empty survey goes to the first required question, and Reply and Cancel reply keep the keyboard's place.
 - Text that has no translation is marked once and shown in its original language.
