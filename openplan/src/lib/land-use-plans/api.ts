@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
@@ -25,12 +26,19 @@ export type LandUsePlanAccess = {
   canWrite: boolean;
 };
 
+// Supabase reports an absent session as an error. Keep service failures
+// distinct so an uncertain write never looks like a sign-in prompt.
+export async function getPlanUser(supabase: LandUsePlanAccess["supabase"]) {
+  const result = await supabase.auth.getUser();
+  return isAuthSessionMissingError(result.error) ? { data: { user: null }, error: null } : result;
+}
+
 export async function loadLandUsePlanAccess(
   planId: string,
   options: { write?: boolean } = {}
 ): Promise<{ ok: true; access: LandUsePlanAccess } | { ok: false; response: NextResponse }> {
   const supabase = await createClient();
-  const authResult = await supabase.auth.getUser();
+  const authResult = await getPlanUser(supabase);
   if (authResult.error) {
     return { ok: false, response: NextResponse.json({ error: "Failed to authenticate" }, { status: 500 }) };
   }
