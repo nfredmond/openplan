@@ -14,7 +14,7 @@ vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.
 import { guidedReportSelectionFixture, reportId } from "@/test/fixtures/guided-report-evidence";
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
 import { readAgreementCorridorSelections } from "@/lib/reports/dual-demand-agreement";
-import { summarizeScenarioSources } from "@/app/(app)/reports/[reportId]/_components/_helpers";
+import { loadReportArtifacts, summarizeScenarioSources } from "@/app/(app)/reports/[reportId]/_components/_helpers";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 vi.mock("server-only", () => ({}));
 const guidedPageMocks = vi.hoisted(() => ({ verify: vi.fn(), bytes: vi.fn(), controls: vi.fn(), realControls: false }));
@@ -83,8 +83,9 @@ const artifactsOrderMock = vi.fn();
 const artifactContentsMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
   data: (await artifactsOrderMock.mock.results.at(-1)?.value)?.data?.[0] ?? null, error: null,
 }));
-const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: () => ({ order: artifactsOrderMock }), maybeSingle: artifactContentsMock }));
-const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
+const artifactsPaging = pagingFake(() => artifactsOrderMock(), { serverCap: 7 });
+const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ ...artifactsPaging.chain, maybeSingle: artifactContentsMock }));
+const artifactsSelectMock = vi.fn((..._args: unknown[]) => ({ eq: artifactsEqMock }));
 
 const runsInMock = vi.fn();
 const runsSelectMock = vi.fn(() => ({ in: runsInMock }));
@@ -565,6 +566,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // end of this file.
     vi.resetAllMocks();
     engagementItemsPaging.reset();
+    artifactsPaging.reset();
     vi.mocked(readActiveWorkspaceId).mockResolvedValue("workspace-a");
     guidedPageMocks.realControls = false;
     narrativeOrderMock.mockResolvedValue({ data: [], count: 0, error: null });
@@ -2578,6 +2580,29 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.getAllByText(/workspace uses a review template that is unavailable here/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/not_a_registered_template_v9/)).not.toBeInTheDocument();
     expect(stageGateSelectMock).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("pages 1,001 file headers before reading one preview (later failure: %s)", async fail => {
+    const data = Array.from({ length: 1001 }, (_, index) => ({
+      id: String(1001 - index), artifact_kind: "html", generated_at: "2026-03-01T12:00:00Z", storage_path: null,
+    }));
+    artifactsOrderMock.mockResolvedValueOnce({ data, error: null });
+    const metadata_json = { htmlContent: "<p>Newest only</p>" };
+    if (fail) artifactsPaging.failPage(2, { message: "Page failed" });
+    else artifactContentsMock.mockResolvedValueOnce({ data: { metadata_json }, error: null });
+    const result = await loadReportArtifacts(await createClientMock(), "report-1");
+    if (fail) {
+      expect(result).toEqual({ data: null, error: { message: "Page failed" } });
+      expect(artifactContentsMock).not.toHaveBeenCalled();
+      return;
+    }
+    expect(result.data).toHaveLength(1001);
+    expect(result.data?.at(-1)).toEqual({ ...data[1000], metadata_json: null });
+    expect(result.data?.[0]).toEqual({ ...data[0], metadata_json });
+    expect(artifactsPaging.calls).toContainEqual(["range", 7, 506]);
+    expect(artifactsSelectMock.mock.calls.slice(0, -1).every(([columns]) => columns === "id, artifact_kind, generated_at, storage_path")).toBe(true);
+    expect(artifactsEqMock).toHaveBeenLastCalledWith("id", "1001");
+    expect(artifactContentsMock).toHaveBeenCalledTimes(1);
   });
 
   /**

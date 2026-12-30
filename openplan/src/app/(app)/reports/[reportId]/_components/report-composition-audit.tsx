@@ -229,7 +229,9 @@ export function ReportCompositionAudit({
                       </a>
                     </div>
                   </div>
-                  {canWrite && <FileDeliveries artifact={artifact} />}
+                  {canWrite && <FileDeliveries artifact={{
+                    id: artifact.id, artifact_kind: artifact.artifact_kind, generated_at: artifact.generated_at,
+                  }} />}
                 </div>
               ))}
             </DeliveryHistory>

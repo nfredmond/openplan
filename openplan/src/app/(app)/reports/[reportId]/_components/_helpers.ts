@@ -20,6 +20,7 @@ import type {
   ScenarioSpineRow,
   StageGateSnapshotControlHealth,
 } from "./_types";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { formatMoney } from "@/lib/money/format";
 
 export function driftTone(
@@ -555,14 +556,19 @@ export async function loadReportArtifacts(
   supabase: Awaited<ReturnType<typeof createClient>>,
   reportId: string
 ): Promise<{ data: ReportArtifact[] | null; error: { message: string } | null }> {
-  const list = await supabase
-    .from("report_artifacts")
-    .select("id, artifact_kind, generated_at, storage_path")
-    .eq("report_id", reportId)
-    .order("generated_at", { ascending: false })
-    .order("id", { ascending: false });
-  if (list.error) return { data: null, error: list.error };
-  const newest = list.data?.[0];
+  const list = await readEveryPageAsResult<Omit<ReportArtifact, "metadata_json">>(async (from, to) => {
+    const page = await supabase
+      .from("report_artifacts")
+      .select("id, artifact_kind, generated_at, storage_path", { count: "exact" })
+      .eq("report_id", reportId)
+      .order("generated_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
+    if (!page.data && !page.error) return { data: null, error: { message: "Missing report files." } };
+    return page;
+  }, "Report files could not all be read.", { exactCount: true });
+  if (!list.data) return { data: null, error: list.error ?? { message: "Missing report files." } };
+  const newest = list.data[0];
   if (!newest) return { data: [], error: null };
 
   const contents = await supabase.from("report_artifacts").select("metadata_json").eq("id", newest.id).maybeSingle();

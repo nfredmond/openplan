@@ -1,3 +1,4 @@
+import * as deliveryControls from "@/components/reports/report-deliveries";
 import { render, screen, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -128,7 +129,8 @@ describe("RtpReportDetail", () => {
 
   it.each([{}, { canWrite: false }, { canWrite: true }, { canWrite: false, permissionsUnavailable: true }])(
     "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions %j", async (permissions) => {
-    const deliveries = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ userId: "editor", rows: [] }));
+    const editor = vi.spyOn(deliveryControls, "FileDeliveries");
+    const deliveries = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ userId: "editor", workspaceId: "workspace-1", rows: [] }));
     const html = "<style>.grid { grid-template-columns: repeat(2, 1fr); }</style><p>Synthetic packet preview</p><script>window.packetScriptRan = true</script>";
     render(
       <RtpReportDetail
@@ -172,7 +174,7 @@ describe("RtpReportDetail", () => {
         ]}
         artifacts={[
           {
-            id: "artifact-1",
+            id: "artifact-1", metadata_json: { htmlContent: html },
             artifact_kind: "html",
             generated_at: "2026-03-28T18:00:00.000Z",
           },
@@ -222,6 +224,7 @@ describe("RtpReportDetail", () => {
     );
     if ("canWrite" in permissions && permissions.canWrite) {
       expect(await screen.findAllByText("Record delivery")).toHaveLength(2);
+      expect(editor.mock.calls[0][0].artifact).not.toHaveProperty("metadata_json");
       expect(deliveries).toHaveBeenCalledWith("/api/reports/report-1/deliveries", { cache: "no-store" });
       // A regional plan packet keeps no project evidence chain to regenerate.
       expect(screen.getByTestId("report-detail-controls")).toHaveAttribute("data-evidence-chain-applies", "false");
@@ -238,6 +241,7 @@ describe("RtpReportDetail", () => {
       expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent(/^Appendix · Excluded$/);
       expect(screen.queryByText("Saved appendix")).toBeNull();
     }
+    editor.mockRestore();
     deliveries.mockRestore();
     expect(screen.getByText("2027–2050")).toBeInTheDocument();
     const frame = screen.getByTitle("Latest report preview");

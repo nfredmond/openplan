@@ -7,20 +7,30 @@ import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { Input } from "@/components/ui/input";
 import { RetrySave } from "@/components/ui/retry-save";
 import { Textarea } from "@/components/ui/textarea";
+import { expectedUserHeader } from "@/lib/http/expected-user";
 import { sendRecoverableSave } from "@/lib/http/recoverable-save";
 import { formatWorkspaceRecordTime, formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
+type FileIdentity = { kind: string; generatedAt: string; digest: string };
 type Delivery = {
+  file_identity: FileIdentity;
   id: string; artifact_id: string; day: string; organization: string; note: string | null;
   corrects: string | null; reason: string | null; withdrawn: boolean; recorded_at: string;
 };
 type FileRef = { id: string; artifact_kind: string };
 type GeneratedFile = FileRef & { generated_at: string | null };
 type Command = {
+  workspaceId: string; fileIdentity: FileIdentity;
   artifactId: string; requestId: string; organization?: string; day?: string; note?: string;
   corrects?: string; reason?: string; withdrawn?: true;
 };
 type History = { current: Delivery[]; past: Delivery[]; earlier: Set<string> };
+
+// Compare UTC PostgREST times without losing submillisecond precision. Z
+// and +00:00 are equivalent, and an absent fraction sorts before a fraction.
+function utcTime(value: string) {
+  return value.replace(/(?:Z|\+00:00)$/, "").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
 
 // Files arrive newest first, deliveries by receipt day then entry time, newest
 // first. For two receipts on the same day prefer the newer edition.
@@ -37,6 +47,8 @@ function histories(files: FileRef[], rows: Delivery[]) {
   }
   for (const file of files) {
     const history = byFile.get(file.id)!;
+    // Receipt dates can move backwards. Display changes in recording order.
+    history.past.sort((a, b) => utcTime(a.recorded_at).localeCompare(utcTime(b.recorded_at)));
     const older = newest.has(file.artifact_kind);
     newest.add(file.artifact_kind);
     for (const row of history.current) {
@@ -50,12 +62,12 @@ function histories(files: FileRef[], rows: Delivery[]) {
 }
 
 type Context = {
-  url: string; calendar: WorkspaceCalendar | null; reload: () => Promise<void>;
-  data?: { userId: string; byFile: Map<string, History> };
+  url: string; reportId: string; calendar: WorkspaceCalendar | null; reload: () => Promise<void>;
+  data?: { userId: string; workspaceId: string; byFile: Map<string, History> };
 };
 const Deliveries = createContext<Context | null>(null);
 
-// One private read for all files in this report. Never send preview contents to the client here.
+// One private history read for all files. Verify an individual download only when starting an entry.
 export function DeliveryHistory({ reportId, files, calendar, children }: {
   reportId: string; files: FileRef[]; calendar: WorkspaceCalendar | null; children: ReactNode;
 }) {
@@ -69,16 +81,16 @@ export function DeliveryHistory({ reportId, files, calendar, children }: {
     try {
       const response = await fetch(url, { cache: "no-store" });
       if (!response.ok) throw new Error();
-      const { userId, rows } = await response.json();
-      if (!userId || !Array.isArray(rows)) throw new Error();
-      if (attempt === read.current) setData({ userId, byFile: histories(files, rows) });
+      const { userId, workspaceId, rows } = await response.json();
+      if (!userId || !workspaceId || !Array.isArray(rows)) throw new Error();
+      if (attempt === read.current) setData({ userId, workspaceId, byFile: histories(files, rows) });
     } catch {
       if (attempt === read.current) { setData(undefined); setFailed(true); }
     }
   }, [url, files]);
   useEffect(() => { if (files.length) void reload(); }, [files, reload]);
   if (!files.length) return children;
-  return <Deliveries.Provider value={{ url, data, calendar, reload }}>
+  return <Deliveries.Provider value={{ url, reportId, data, calendar, reload }}>
     {!data && !failed && <p role="status" className="text-sm print:hidden">Loading delivery records…</p>}
     {failed && <p role="alert" className="text-sm print:hidden">Delivery records could not be loaded. Reload this page to try again.</p>}
     {children}
@@ -89,15 +101,17 @@ export function FileDeliveries({ artifact }: { artifact: GeneratedFile }) {
   const context = useContext(Deliveries);
   const history = context?.data?.byFile.get(artifact.id);
   if (!history || !context?.data) return null;
-  return <DeliveryEditor key={context.data.userId} {...context} userId={context.data.userId} artifact={artifact} history={history} />;
+  const { userId, workspaceId } = context.data;
+  const scope = `report-delivery:${userId}:${workspaceId}:${context.reportId}:${artifact.id}`;
+  return <DeliveryEditor key={scope} storageKey={scope} {...context} userId={userId} workspaceId={workspaceId}
+    artifact={artifact} history={history} />;
 }
 
-function DeliveryEditor({ url, reload, calendar, history, artifact, userId }: Context & {
-  history: History; artifact: GeneratedFile; userId: string;
+function DeliveryEditor({ url, reload, calendar, history, artifact, userId, workspaceId, storageKey: key }: Context & {
+  history: History; artifact: GeneratedFile; userId: string; workspaceId: string; storageKey: string;
 }) {
   const artifactId = artifact.id;
-  const key = `report-delivery:${userId}:${artifactId}`;
-  const [form, setForm] = useState<{ row?: Delivery; withdraw?: boolean } | null>(null);
+  const [form, setForm] = useState<{ fileIdentity: FileIdentity; row?: Delivery; withdraw?: boolean } | null>(null);
   const [pending, setPending] = useState<Command | null>(null);
   const [busy, setBusy] = useState(false);
   const heldDraft = useRef(false);
@@ -107,9 +121,26 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId }: Co
   useEffect(() => {
     try {
       const kept = JSON.parse(localStorage.getItem(key) ?? "null");
-      if (kept?.artifactId === artifactId) setPending(kept);
+      if (kept?.artifactId === artifactId && kept.workspaceId === workspaceId) setPending(kept);
     } catch { setNotice("Check the records below before trying your last save again."); }
-  }, [key, artifactId]);
+  }, [key, artifactId, workspaceId]);
+
+  async function startEntry() {
+    setBusy(true);
+    setNotice("");
+    try {
+      const response = await fetch(`${url}?artifactId=${artifactId}`, {
+        cache: "no-store", headers: expectedUserHeader(userId),
+      });
+      if (!response.ok) throw new Error();
+      const file = await response.json();
+      if (file.workspaceId !== workspaceId || file.fileIdentity?.kind !== artifact.artifact_kind ||
+          !artifact.generated_at || utcTime(file.fileIdentity.generatedAt) !== utcTime(artifact.generated_at)) throw new Error();
+      setForm({ fileIdentity: file.fileIdentity });
+    } catch {
+      setNotice("The file could not be verified. Reload and try again.");
+    } finally { setBusy(false); }
+  }
 
   async function save(command: Command) {
     setBusy(true);
@@ -159,8 +190,8 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId }: Co
       {describe(entry)}
       {history.earlier.has(entry.id) && <p className="font-medium text-amber-800 dark:text-amber-300">Has an earlier version</p>}
       {canStart && <div className="flex flex-wrap gap-2">
-        <Button variant="link" size="sm" aria-label={label("Correct", entry)} onClick={() => { setNotice(""); setForm({ row: entry }); }}>Correct</Button>
-        <Button variant="link" size="sm" aria-label={label("Withdraw", entry)} onClick={() => { setNotice(""); setForm({ row: entry, withdraw: true }); }}>Withdraw</Button>
+        <Button variant="link" size="sm" aria-label={label("Correct", entry)} onClick={() => { setNotice(""); setForm({ fileIdentity: entry.file_identity, row: entry }); }}>Correct</Button>
+        <Button variant="link" size="sm" aria-label={label("Withdraw", entry)} onClick={() => { setNotice(""); setForm({ fileIdentity: entry.file_identity, row: entry, withdraw: true }); }}>Withdraw</Button>
       </div>}
     </div>)}
     {history.past.length > 0 && <details>
@@ -172,7 +203,7 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId }: Co
     </details>}
     {notice && <p role="status">{notice}</p>}
     {pending && <RetrySave what={pending.organization ?? pending.reason} busy={busy} onRetry={() => void save(pending)} />}
-    {canStart && <Button variant="outline" size="sm" aria-label={label("Record")} onClick={() => { setNotice(""); setForm({}); }}>Record delivery</Button>}
+    {canStart && <Button variant="outline" size="sm" aria-label={label("Record")} onClick={() => void startEntry()}>Record delivery</Button>}
     {form && <form onSubmit={async event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
@@ -182,7 +213,7 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId }: Co
         consequence: "The entry will stay in delivery history.", confirmLabel: "Withdraw record",
       })) return;
       await save({
-        requestId: crypto.randomUUID(), artifactId,
+        requestId: crypto.randomUUID(), artifactId, workspaceId, fileIdentity: form.fileIdentity,
         ...(row ? { corrects: row.id, reason: value("reason") } : {}),
         ...(form.withdraw ? { withdrawn: true } : { organization: value("organization"), day: value("day"), note: value("note") }),
       });
