@@ -19,6 +19,7 @@ type FundingAwardRow = {
 };
 
 type FundingOpportunityRow = {
+  id: string;
   expected_award_amount: number | string | null;
   decision_state: string;
   opportunity_status: string;
@@ -28,6 +29,7 @@ type FundingOpportunityRow = {
 };
 
 type BillingInvoiceRow = {
+  id: string;
   status: string;
   amount: number | string | null;
   retention_percent: number | string | null;
@@ -186,6 +188,9 @@ describe("rebuildProjectRtpPosture", () => {
 
     expect(result.error).toBeNull();
     expect(projections.project_funding_profiles.split(", ")).toContain("local_match_need_amount");
+    for (const table of ["funding_awards", "funding_opportunities", "billing_invoice_records"]) {
+      expect(projections[table].split(", ")).toContain("id");
+    }
     expect(result.posture?.localMatchNeedAmount).toBe(100_000);
     expect(result.posture?.status).toBe("funded");
     expect(result.posture?.pipelineStatus).toBe("funded");
@@ -277,7 +282,7 @@ describe("rebuildProjectRtpPosture", () => {
       awards: [],
       opportunities: [
         {
-          expected_award_amount: 1_200_000,
+          id: "call", expected_award_amount: 1_200_000,
           decision_state: "pursue",
           opportunity_status: "open",
           closes_at: "2026-06-01T00:00:00Z",
@@ -332,10 +337,16 @@ describe("rebuildProjectRtpPosture", () => {
     expect(result.updatedAt).toBeNull();
   });
 
-  it.each(["missing profile response", "duplicate awards"])("keeps the posture invalidated after %s", async fault => {
+  it.each(["missing profile response", "duplicate awards", "duplicate opportunities", "duplicate invoices"])("keeps the posture invalidated after %s", async fault => {
     const award = { id: "a", awarded_amount: 200000, match_amount: 50000, risk_flag: "none",
       obligation_due_at: null, updated_at: null, created_at: null };
+    const opportunity = { id: "call", expected_award_amount: 50000, decision_state: "pursue", opportunity_status: "open",
+      closes_at: null, created_at: null, updated_at: null };
+    const invoice = { id: "invoice", status: "paid", amount: 100, retention_percent: 0, retention_amount: 0,
+      net_amount: 100, due_date: null, invoice_date: null, created_at: null };
     const { supabase, persisted, capturedUpdate } = buildSupabase({
+      opportunities: fault === "duplicate opportunities" ? [opportunity, opportunity] : [],
+      invoices: fault === "duplicate invoices" ? [invoice, invoice] : [],
       profile: null, missingProfileBody: fault === "missing profile response",
       awards: fault === "duplicate awards" ? [award, award] : [award],
     });

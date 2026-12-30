@@ -135,7 +135,7 @@ async function packetRow() {
       ...Object.fromEntries(Object.entries(metadata).map(([key, value]) => [key, JSON.stringify(value)])) }] : [],
   }], error: null };
 }
-const packetRowsSelectMock = vi.fn((_columns: string) => pagingFake(packetRow).chain);
+const packetRowsSelectMock = vi.fn((_columns: string) => pagingFake(packetRow, { exactCount: true }).chain);
 const reportSelectMock = vi.fn((columns: string) =>
   columns.includes("report_artifacts!report_id") ? packetRowsSelectMock(columns) : { eq: reportEqMock });
 
@@ -227,10 +227,10 @@ const rtpFundingAwardsInMock = vi.fn();
 const rtpFundingAwardsSelectMock = vi.fn(() => ({ in: paged(rtpFundingAwardsInMock, true) }));
 
 const rtpFundingOpportunitiesInMock = vi.fn();
-const rtpFundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(rtpFundingOpportunitiesInMock) }));
+const rtpFundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(rtpFundingOpportunitiesInMock, true) }));
 
 const rtpBillingInvoicesInMock = vi.fn();
-const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: paged(rtpBillingInvoicesInMock) }));
+const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: paged(rtpBillingInvoicesInMock, true) }));
 
 const fromMock = vi.fn((table: string) => {
   if (table === "workspace_members") return { select: membershipSelectMock };

@@ -182,7 +182,7 @@ const fundingOpportunitiesSelectMock = vi.fn((_columns: string, options?: Fundin
     const query = fundingOpportunitiesEqMock(...args);
     return { order: (...orderArgs: unknown[]) => countedFundingRead(query.order(...orderArgs), options) };
   },
-  in: paged(fundingOpportunitiesInMock),
+  in: paged(fundingOpportunitiesInMock, true),
 }));
 
 const billingInvoicesOrderMock = vi.fn();
@@ -193,7 +193,7 @@ const billingInvoicesSelectMock = vi.fn((_columns: string, options?: FundingSele
     const query = billingInvoicesEqMock(...args);
     return { order: (...orderArgs: unknown[]) => countedFundingRead(query.order(...orderArgs), options) };
   },
-  in: paged(billingInvoicesInMock),
+  in: paged(billingInvoicesInMock, true),
 }));
 
 // Aerial provenance for the packet. Loaded through the aerial module's own
@@ -2598,9 +2598,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(artifactsInsertMock).not.toHaveBeenCalled();
   });
 
-  it("refuses to save a project packet with duplicate awards", async () => {
-    const award = { id: "a", awarded_amount: 200000, match_amount: 50000 };
-    fundingAwardsOrderMock.mockResolvedValueOnce({ data: [award, award], count: 2, error: null });
+  it.each([
+    ["awards", fundingAwardsOrderMock], ["opportunities", fundingOpportunitiesOrderMock], ["invoices", billingInvoicesOrderMock],
+  ] as const)("refuses to save a project packet with duplicate %s", async (_, order) => {
+    const row = { id: "a", awarded_amount: 200000, match_amount: 50000 };
+    order.mockResolvedValueOnce({ data: [row, row], count: 2, error: null });
     const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST",
       headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }) }),
       { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
@@ -3546,7 +3548,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       data: [
         {
           project_id: "44444444-4444-4444-8444-444444444444",
-          funding_award_id: "plan-award", status: "paid",
+          id: "plan-invoice", funding_award_id: "plan-award", status: "paid",
           amount: 1_000_000,
           retention_percent: 0,
           retention_amount: 0,

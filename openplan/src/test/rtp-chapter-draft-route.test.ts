@@ -242,7 +242,7 @@ function installClient(overrides?: {
 const FINANCIAL_PROJECTIONS: Record<FinancialTable, string> = {
   funding_awards: "project_id, awarded_amount, match_amount, match_posture, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, funding_opportunity_id",
   funding_opportunities: "id, project_id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance",
-  billing_invoice_records: "project_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
+  billing_invoice_records: "id, project_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
 };
 const FINANCIAL_TABLES = Object.keys(FINANCIAL_PROJECTIONS) as FinancialTable[];
 
@@ -252,8 +252,8 @@ function financialReads(): Record<FinancialTable, ReadFixture> {
   const awardId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   return {
     funding_awards: { data: [{ project_id: projectId, id: awardId, awarded_amount: "100.01", match_amount: "0.00", risk_flag: "none", obligation_due_at: null, updated_at: null, created_at: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }], error: null },
-    funding_opportunities: { data: [{ project_id: projectId, expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: null, created_at: null, has_source_backed_issuance: false }], error: null },
-    billing_invoice_records: { data: [{ project_id: projectId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: null, funding_award_id: awardId, award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], error: null },
+    funding_opportunities: { data: [{ id: "call", project_id: projectId, expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: null, created_at: null, has_source_backed_issuance: false }], error: null },
+    billing_invoice_records: { data: [{ id: "invoice", project_id: projectId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: null, funding_award_id: awardId, award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], error: null },
   };
 }
 

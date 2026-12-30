@@ -408,6 +408,54 @@ describe("the packet and the rendered facts agree", () => {
     await expect(renderPacket(["portfolio_posture"])).rejects.toThrow("Failed to load RTP packet source records");
   });
 
+  it("requires one matching project per embedded link before totaling funding", async () => {
+    const keys = ["portfolio_posture"];
+    paidAward();
+    await makePacket(keys);
+    const project = { ...db.projects.find(row => row.id === FRESH_P1), project_funding_profiles: null };
+    const linked = (projects: unknown, rtp_cycle_id = CYCLE) => withTransport("project_rtp_cycle_links", () =>
+      Response.json([{ ...db.project_rtp_cycle_links[0], rtp_cycle_id, projects }], { headers: { "Content-Range": "0-0/1" } }));
+    for (const value of [project, [project]]) {
+      expect((await renderPacket(keys, 0, linked(value))).scans).toHaveLength(1);
+      expect((await judge({}, undefined, linked(value))).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    }
+    await expect(renderPacket(keys, 0, linked(project, "other"))).rejects.toThrow("Failed to load RTP packet source records");
+    for (const value of [null, [], [project, project], { ...project, id: "other" }]) {
+      await expect(renderPacket(keys, 0, linked(value))).rejects.toThrow("Failed to load RTP packet source records");
+      expect((await judge({}, undefined, linked(value))).failures).toEqual(["the projects linked to this RTP cycle"]);
+    }
+  });
+
+  it.each(["billing_invoice_records", "funding_opportunities"])("requires complete, distinct %s for a portfolio", async table => {
+    const keys = ["portfolio_posture"];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: null, updated_at: EARLIER }];
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    const row = { id: "one", project_id: FRESH_P1, created_at: LATER, ...(table === "billing_invoice_records"
+      ? { status: "paid", amount: 175000, net_amount: 175000 }
+      : { expected_award_amount: 99000, decision_state: "pursue", opportunity_status: "open" }) };
+    db[table] = [row];
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
+    for (const fault of [200, 204, 404, [row, row], [{ ...row, project_id: "other" }]]) {
+      const requests: Request[] = [];
+      const read = withTransport(table, request => {
+        requests.push(request);
+        return typeof fault === "number" ? new Response(null, { status: fault }) :
+          Response.json(fault, { headers: { "Content-Range": `0-${fault.length - 1}/${fault.length}` } });
+      });
+      expect((await judge({}, undefined, read)).label).toBe("Source evidence unassessed");
+      await expect(renderPacket(keys, 0, read)).rejects.toThrow("Failed to load RTP packet funding records");
+      expect(requests).toHaveLength(2);
+      for (const request of requests) {
+        const params = new URL(request.url).searchParams;
+        expect(request.headers.get("Prefer")).toBe("count=exact");
+        expect(params.get("select")?.split(",")).toEqual(expect.arrayContaining(["id", "project_id"]));
+        expect(params.get("project_id")).toBe("in.(" + FRESH_P1 + ")");
+      }
+    }
+  });
+
   it("refuses repeated award pages before totaling match", async () => {
     const awards = [
       { id: "a", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 50000 },

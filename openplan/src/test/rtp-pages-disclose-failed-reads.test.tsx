@@ -1166,12 +1166,13 @@ describe("the compiled RTP document page separates a failed read from an absence
 
   it("heads the project list with words that fit every role, and says where the money is", async () => {
     tableResults.project_rtp_cycle_links = {
-      data: [{ id: "link-1", portfolio_role: "illustrative", priority_rationale: null,
+      data: [{ id: "link-1", project_id: "project-1", portfolio_role: "illustrative", priority_rationale: null,
         projects: { id: "project-1", name: "Trail", status: null, delivery_phase: null, summary: null } }],
       error: null,
     };
     await renderDocument();
 
+    expect(selectCalls.project_rtp_cycle_links[0].split(", ")).toContain("project_id");
     expect(screen.getByText("Illustrative")).toBeInTheDocument();
     expect(screen.getByText("The projects linked to this plan, each with its role and the reason it is listed.")).toBeInTheDocument();
     expect(screen.getByText(/The financial element is on the plan's working page/)).toBeInTheDocument();
@@ -1301,12 +1302,12 @@ function seedLinkedFunding(reader: typeof FUNDING_READERS[number]["name"], popul
     error: null, count: populated ? 1 : 0,
   };
   tableResults.funding_opportunities = {
-    data: populated ? [{ project_id: "project-1", decision_state: "pursue", opportunity_status: "open",
+    data: populated ? [{ id: "call", project_id: "project-1", decision_state: "pursue", opportunity_status: "open",
       expected_award_amount: 5, has_source_backed_issuance: false }] : [],
     error: null, count: populated ? 1 : 0,
   };
   tableResults.billing_invoice_records = {
-    data: populated ? [{ project_id: "project-1", funding_award_id: "award-1", status: "submitted",
+    data: populated ? [{ id: "invoice", project_id: "project-1", funding_award_id: "award-1", status: "submitted",
       amount: 2, retention_percent: 0, retention_amount: 0, net_amount: 2, due_date: null,
       award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }] : [],
     error: null, count: populated ? 1 : 0,
@@ -1370,7 +1371,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     const projections = {
       funding_awards: "project_id, awarded_amount, match_amount, match_posture, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",
       funding_opportunities: "id, project_id, decision_state, opportunity_status, expected_award_amount, has_source_backed_issuance",
-      billing_invoice_records: "project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
+      billing_invoice_records: "id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
     };
     for (const { table } of FUNDING_READS) {
       for (const columns of selectCalls[table]) {
@@ -1584,7 +1585,7 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     perProject("project_rtp_cycle_links", (row, id) => ({ ...row, id: `link-${id}`, project_id: id, projects: { ...(row.projects as object), id } }));
     perProject("project_funding_profiles", (row, project_id) => ({ ...row, project_id }));
     perProject("funding_awards", (row, project_id, awarded_amount) => ({ ...row, id: `award-${project_id}`, project_id, awarded_amount }));
-    perProject("billing_invoice_records", (row, project_id, amount) => ({ ...row, project_id, funding_award_id: `award-${project_id}`, amount, net_amount: amount }));
+    perProject("billing_invoice_records", (row, project_id, amount) => ({ ...row, id: "invoice-" + project_id, project_id, funding_award_id: `award-${project_id}`, amount, net_amount: amount }));
 
     await renderDetail("projects");
 

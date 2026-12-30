@@ -1749,7 +1749,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(fundingReadFailure.body, { status: fundingReadFailure.status });
     }
 
-    assertCompleteFundingRead(checkedFundingRead(fundingAwardsResult, "id"), fundingOpportunitiesResult, billingInvoicesResult);
+    for (const read of [fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult]) {
+      assertCompleteFundingRead(checkedFundingRead(read, "id"));
+    }
 
     const workspaceMatches = (workspaceResult.data as { id?: unknown } | null)?.id === report.workspace_id;
     if (loadErrors.length > 0 || !projectResultForPacket.data || !workspaceMatches || !stageGateDecisionsResult.data) {

@@ -94,6 +94,7 @@ type ChapterRow = {
 
 type LinkedProjectRow = {
   id: string;
+  project_id: string;
   portfolio_role: string;
   priority_rationale: string | null;
   projects:
@@ -224,7 +225,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
     readPlanProjectLinks<LinkedProjectRow>(
       supabase,
       [cycle.id],
-      "id, portfolio_role, priority_rationale, projects(id, name, status, delivery_phase, summary)"
+      "id, project_id, portfolio_role, priority_rationale, projects(id, name, status, delivery_phase, summary)"
     ),
     readPlanCampaigns<CampaignRow>(
       supabase,

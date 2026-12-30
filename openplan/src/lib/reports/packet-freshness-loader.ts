@@ -360,12 +360,16 @@ function failure(label: string, error: ReadError): PacketFreshnessReadFailure {
 async function readPaged(
   label: string,
   build: (from: number, toInclusive: number) => PromiseLike<PageResult>,
-  options: PagedReadOptions = {},
+  { inScope, ...options }: PagedReadOptions & { inScope?: (row: Record<string, unknown>) => boolean } = {},
 ): Promise<{ rows: Array<Record<string, unknown>>; failure: PacketFreshnessReadFailure | null }> {
   try {
     const result = await readEveryPageAsResult<unknown, ReadError>(build, `The ${label} read stopped before its last page.`, { exactCount: true, ...options });
     if (result.error) return { rows: [], failure: failure(label, result.error) };
-    return { rows: (result.data ?? []) as Array<Record<string, unknown>>, failure: null };
+    const rows = (result.data ?? []) as Array<Record<string, unknown>>;
+    if (inScope && rows.some(row => !row || !inScope(row))) {
+      return { rows: [], failure: failure(label, { message: "The returned records did not match the request." }) };
+    }
+    return { rows, failure: null };
   } catch (error) {
     return { rows: [], failure: failure(label, { message: error instanceof Error ? error.message : "read threw" }) };
   }
@@ -391,7 +395,7 @@ function completeRead(batches: PacketRead[], identity?: { key: string; label: st
   if (failed) return failed;
   const rows = batches.flatMap((batch) => batch.rows);
   if (identity && !hasUniqueKeys(rows, identity.key)) {
-    return { rows: [], failure: failure(identity.label, { message: "The funding records could not be verified." }) };
+    return { rows: [], failure: failure(identity.label, { message: "The records could not be verified." }) };
   }
   return { rows, failure: null };
 }
@@ -441,8 +445,12 @@ async function readReportPacketFreshness(
         .order("id", { ascending: false, referencedTable: "report_artifacts" })
         .limit(1, { referencedTable: "report_artifacts" })
         .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to);
-    }, { pageSize: REPORT_PAGE_SIZE })
-  )));
+    }, {
+      pageSize: REPORT_PAGE_SIZE, exactCount: "required",
+      inScope: row => row.workspace_id === options.workspaceId && (!projectId || row.project_id === projectId)
+        && (!ids || ids.includes(row.id as string)),
+    })
+  )), { key: "id", label: "report packets" });
   const verifiedCycle = (row: Record<string, unknown>) => {
     const cycle = asRecord(row.rtp_cycles);
     return cycle && cycle.workspace_id === row.workspace_id && cycle.id === row.rtp_cycle_id ? cycle : null;
@@ -504,11 +512,13 @@ async function readReportPacketFreshness(
   const profileReads = inBatches([...profiles]).map(ids => () =>
     readPaged("project match targets", (from, to) => client.from("project_funding_profiles")
       .select("project_id, local_match_need_amount", COUNTED).eq("workspace_id", options.workspaceId)
-      .in("project_id", ids).order("id", { ascending: true }).range(from, to), { exactCount: "required" }));
+      .in("project_id", ids).order("id", { ascending: true }).range(from, to),
+      { exactCount: "required", inScope: row => ids.includes(row.project_id as string) }));
   const awardReads = inBatches([...awards]).map(ids => () =>
     readPaged("award match requirements", (from, to) => client.from("funding_awards")
       .select("id, project_id, match_amount, match_posture, currency_code, latest_handoff_revision_id, current_handoff_revision_id", COUNTED)
-      .eq("workspace_id", options.workspaceId).in("project_id", ids).order("id", { ascending: true }).range(from, to), { exactCount: "required" }));
+      .eq("workspace_id", options.workspaceId).in("project_id", ids).order("id", { ascending: true }).range(from, to),
+      { exactCount: "required", inScope: row => ids.includes(row.project_id as string) }));
   const batches = await readPacketBatches([...metadataReads, ...safetyReads, ...profileReads, ...awardReads]);
   const { rows: metadataRows, failure: metadataFailure } = completeRead(batches.splice(0, metadataReads.length));
   const { rows: safetyRows, failure: safetyFailure } = completeRead(batches.splice(0, safetyReads.length));

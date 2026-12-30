@@ -377,8 +377,9 @@ export async function loadProjectFundingSourceRows(
   ]);
 
   // Failed reads keep their named disclosure below; successful partial sets still refuse.
-  if (!awardsResult.error) assertCompleteFundingRead(checkedFundingRead(awardsResult, "id"));
-  assertCompleteFundingRead(...[opportunitiesResult, invoicesResult].filter((result) => !result.error));
+  for (const read of [awardsResult, opportunitiesResult, invoicesResult]) {
+    if (!read.error) assertCompleteFundingRead(checkedFundingRead(read, "id"));
+  }
   return {
     profile: (profileResult.data ?? null) as Awaited<
       ReturnType<typeof loadProjectFundingSourceRows>

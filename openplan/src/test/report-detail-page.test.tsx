@@ -2961,10 +2961,14 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(screen.queryByText(/Report loading error/i)).not.toBeInTheDocument();
     });
   });
-  it.each([{ data: [], count: 1 }, { data: [{ id: "a" }, { id: "a" }], count: 2 }])(
-    "refuses incomplete or repeated awards while retaining the version projections %j",
-    async read => {
-      fundingAwardsOrderMock.mockResolvedValueOnce({ ...read, error: null });
+  it.each([
+    ["incomplete awards", fundingAwardsOrderMock, []],
+    ["repeated awards", fundingAwardsOrderMock, [{ id: "a" }, { id: "a" }]],
+    ["repeated opportunities", fundingOpportunitiesOrderMock, [{ id: "a" }, { id: "a" }]],
+    ["repeated invoices", billingInvoicesOrderMock, [{ id: "a" }, { id: "a" }]],
+  ] as const)(
+    "refuses %s while retaining the version projections", async (_, read, data) => {
+      read.mockResolvedValueOnce({ data, count: data.length || 1, error: null });
       await expect(ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }), searchParams: Promise.resolve({}) })).rejects.toThrow("No partial financial snapshot is accepted");
       for (const select of [fundingAwardsSelectMock, fundingOpportunitiesSelectMock, billingInvoicesSelectMock]) expect(select).toHaveBeenCalledWith(expect.any(String), { count: "exact" });
       const columns = fundingAwardsSelectMock.mock.calls[0][0];

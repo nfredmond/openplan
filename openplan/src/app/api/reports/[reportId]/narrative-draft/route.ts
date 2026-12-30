@@ -317,7 +317,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: "Failed to load report source records" }, { status: 500 });
       }
 
-      assertCompleteFundingRead(checkedFundingRead(fundingAwardsResult, "id"), fundingOpportunitiesResult, billingInvoicesResult);
+      for (const read of [fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult]) {
+        assertCompleteFundingRead(checkedFundingRead(read, "id"));
+      }
       const reportRunLinkRows = (reportRunLinksResult.data ?? []) as Array<{
         run_id?: string | null;
         model_run_id?: string | null;

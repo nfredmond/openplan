@@ -18,7 +18,9 @@ type PlanRead<Row> = { data: Row[] | null; error: PlanReadError | null };
 type PlanPage<Row> = PromiseLike<PagedReadPage<Row, PlanReadError>>;
 
 /** Every project link, newest first. A repeated link cannot establish a complete portfolio. */
-export async function readPlanProjectLinks<Row extends { id: string; project_id?: string; rtp_cycle_id?: string }>(
+export async function readPlanProjectLinks<Row extends {
+  id: string; project_id?: string; rtp_cycle_id?: string; projects?: { id: string } | { id: string }[] | null;
+}>(
   supabase: PlanReadClient,
   rtpCycleIds: readonly string[],
   columns: string
@@ -36,14 +38,19 @@ export async function readPlanProjectLinks<Row extends { id: string; project_id?
     "The plan's project list could not be read in full.", { exactCount: "required", uniqueBy: "id" }
   );
   // A project may belong to several plans, but only once in each plan.
-  if (!columns.includes("project_id")) return links;
-  const grouped = columns.includes("rtp_cycle_id");
+  const embedded = /\bprojects\s*\(/.test(columns);
+  if (!embedded && !columns.includes("project_id")) return links;
+  const singlePlan = !columns.includes("rtp_cycle_id") && rtpCycleIds.length === 1 ? rtpCycleIds[0] : undefined;
   const plans = new Set(rtpCycleIds);
   const projects = new Set<string>();
   for (const link of links.data ?? []) {
-    const planId = grouped ? link.rtp_cycle_id : rtpCycleIds[0];
+    const planId = link.rtp_cycle_id ?? singlePlan;
     const key = JSON.stringify([planId, link.project_id]);
-    if (!planId || !plans.has(planId) || !link.project_id || projects.has(key)) {
+    const matches = Array.isArray(link.projects)
+      ? link.projects.length === 1 && link.projects[0]?.id === link.project_id
+      : link.projects?.id === link.project_id;
+    if (!planId || !plans.has(planId) || typeof link.project_id !== "string" || !link.project_id.trim()
+      || projects.has(key) || (embedded && !matches)) {
       return { data: null, error: { message: "The plan's project links could not be verified." } };
     }
     projects.add(key);
@@ -122,7 +129,13 @@ export async function readPlanFunding(
   projectIds: readonly string[],
   joinedProfiles?: PlanRead<PlanFundingProfileRow>
 ): Promise<PlanFundingReads> {
-  const incomplete = "the funding records have more rows than could be read";
+  const incomplete = "The funding records could not be verified.";
+  const requested = new Set(projectIds);
+  // An unrelated row would be silently dropped when the caller groups by project.
+  function scoped<Row extends { project_id: string }>(read: PlanRead<Row>): PlanRead<Row> {
+    return read.data?.some(row => !requested.has(row.project_id))
+      ? { data: null, error: { message: incomplete } } : read;
+  }
   const [profiles, awards, opportunities, invoices] = await Promise.all([
     joinedProfiles ?? readEveryPageByIds<PlanFundingProfileRow, PlanReadError>(
       projectIds,
@@ -155,21 +168,21 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete, { exactCount: true }
+      incomplete, { exactCount: "required", uniqueBy: "id" }
     ),
     readEveryPageByIds<PlanFundingInvoiceRow, PlanReadError>(
       projectIds,
       (ids, from, to) =>
         supabase
           .from("billing_invoice_records")
-          .select(`project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
+          .select(`id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete, { exactCount: true }
+      incomplete, { exactCount: "required", uniqueBy: "id" }
     ),
   ]);
-  return { profiles, awards, opportunities, invoices };
+  return { profiles: scoped(profiles), awards: scoped(awards), opportunities: scoped(opportunities), invoices: scoped(invoices) };
 }
 
 /** Rows keyed by the project they belong to. A failed read groups to nothing. */

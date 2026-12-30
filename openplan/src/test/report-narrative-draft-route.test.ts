@@ -472,9 +472,9 @@ describe("/api/reports/[reportId]/narrative-draft", () => {
     }
   );
 
-  it("refuses to draft from repeated awards", async () => {
+  it.each(FINANCIAL_TABLES)("refuses to draft from repeated %s", async table => {
     const reads = financialReads();
-    reads.funding_awards = { data: [{ id: "a" }, { id: "a" }], count: 2, error: null };
+    reads[table] = { data: [{ id: "a" }, { id: "a" }], count: 2, error: null };
     installClient({ financialReads: reads });
     const response = await postNarrativeDraft(jsonRequest(), routeContext());
     expect(response.status).toBe(500);

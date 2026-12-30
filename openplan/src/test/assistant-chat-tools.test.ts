@@ -400,7 +400,7 @@ describe("buildAssistantChatTools", () => {
     const supabase = createSupabaseMock({
       reports: [
         {
-          id: "r1",
+          id: "r1", workspace_id: WORKSPACE_ID,
           title: "Board Packet",
           status: "final",
           report_type: "board_packet",
@@ -409,7 +409,7 @@ describe("buildAssistantChatTools", () => {
           updated_at: "2026-07-01T00:00:00Z",
         },
         {
-          id: "r2",
+          id: "r2", workspace_id: WORKSPACE_ID,
           title: "Missing receipt",
           status: "final",
           report_type: "board_packet",

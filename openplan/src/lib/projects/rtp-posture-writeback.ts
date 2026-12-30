@@ -119,7 +119,7 @@ export async function rebuildProjectRtpPosture({
 
   const invoicesResult = await supabase
     .from("billing_invoice_records")
-    .select(`status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, funding_award_id, ${REQUEST_RECEIPT_COLUMNS}`, {count:"exact"})
+    .select(`id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, funding_award_id, ${REQUEST_RECEIPT_COLUMNS}`, {count:"exact"})
     .eq("workspace_id", workspaceId)
     .eq("project_id", projectId);
 
@@ -134,7 +134,7 @@ export async function rebuildProjectRtpPosture({
     };
   }
 
-  if (checkedFundingRead(awardsResult, "id").error || [opportunitiesResult, invoicesResult].some(r => r.count !== r.data?.length)) {
+  if ([awardsResult, opportunitiesResult, invoicesResult].some(read => checkedFundingRead(read, "id").error)) {
     return { posture: null, updatedAt: null, error: { message: "Complete financial source sets unavailable; posture invalidated" } };
   }
   const profile = (profileResult.data ?? null) as ProjectFundingProfileLike | null;

@@ -87,10 +87,10 @@ const fundingAwardsInMock = vi.fn();
 const fundingAwardsSelectMock = vi.fn(() => ({ in: paged(fundingAwardsInMock, true) }));
 
 const fundingOpportunitiesInMock = vi.fn();
-const fundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(fundingOpportunitiesInMock) }));
+const fundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(fundingOpportunitiesInMock, true) }));
 
 const billingInvoicesInMock = vi.fn();
-const billingInvoicesSelectMock = vi.fn(() => ({ in: paged(billingInvoicesInMock) }));
+const billingInvoicesSelectMock = vi.fn(() => ({ in: paged(billingInvoicesInMock, true) }));
 
 const reportSectionsInMock = vi.fn();
 const reportSectionsSelectMock = vi.fn(() => ({ in: paged(reportSectionsInMock) }));
@@ -275,7 +275,7 @@ describe("RtpPage", () => {
       data: [
         {
           id: "link-1",
-          project_id: "project-1",
+          project_id: "project-1", projects: { id: "project-1" },
           rtp_cycle_id: "rtp-1",
           portfolio_role: "constrained",
         },
@@ -517,7 +517,7 @@ describe("RtpPage", () => {
     const roles = [...Array(6).fill("constrained"), "illustrative", "illustrative", "candidate"];
     projectRtpLinksInMock.mockResolvedValue({
       data: roles.map((portfolio_role, index) => ({
-        id: `link-${index}`, project_id: `project-${index}`, rtp_cycle_id: "rtp-1", portfolio_role,
+        id: `link-${index}`, project_id: `project-${index}`, projects: { id: `project-${index}` }, rtp_cycle_id: "rtp-1", portfolio_role,
       })),
       error: null,
     });
@@ -540,7 +540,7 @@ describe("RtpPage", () => {
     const amounts = [87436.59, 16882.96, 1528.75, 0.7];
     rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft")], error: null });
     projectRtpLinksInMock.mockResolvedValue({ data: amounts.map((_, i) => (
-      { id: `link-${i}`, project_id: `project-${i}`, rtp_cycle_id: "a", portfolio_role: "constrained" })), error: null });
+      { id: `link-${i}`, project_id: `project-${i}`, projects: { id: `project-${i}` }, rtp_cycle_id: "a", portfolio_role: "constrained" })), error: null });
     fundingAwardsInMock.mockResolvedValue({ data: amounts.map((awarded_amount, i) => (
       { id: `award-${i}`, project_id: `project-${i}`, awarded_amount, match_amount: 0, risk_flag: "none", obligation_due_at: null })), error: null });
     billingInvoicesInMock.mockResolvedValue({ data: amounts.map((amount, i) => (
@@ -554,9 +554,9 @@ describe("RtpPage", () => {
   it("counts a project and its invoices once when two plans link it", async () => {
     rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft"), plan("b", "Two", "adopted")], error: null });
     projectRtpLinksInMock.mockResolvedValue({ data: [
-      { id: "link-1", project_id: "project-1", rtp_cycle_id: "a", portfolio_role: "constrained" },
-      { id: "link-2", project_id: "project-1", rtp_cycle_id: "b", portfolio_role: "constrained" },
-      { id: "link-3", project_id: "project-2", rtp_cycle_id: "b", portfolio_role: "candidate" },
+      { id: "link-1", project_id: "project-1", projects: { id: "project-1" }, rtp_cycle_id: "a", portfolio_role: "constrained" },
+      { id: "link-2", project_id: "project-1", projects: { id: "project-1" }, rtp_cycle_id: "b", portfolio_role: "constrained" },
+      { id: "link-3", project_id: "project-2", projects: { id: "project-2" }, rtp_cycle_id: "b", portfolio_role: "candidate" },
     ], error: null });
     fundingProfilesInMock.mockResolvedValue({ data: ["project-1", "project-2"].map((project_id) => (
       { project_id, funding_need_amount: 200000, local_match_need_amount: 0 })), error: null });

@@ -357,6 +357,9 @@ describe("loadReportPacketFreshness", () => {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch: async () => new Response(null, { status }) },
     });
+    expect(await loadReportPacketFreshness(transport, { workspaceId: FRESH_WS })).toMatchObject({
+      entries: [], reportsUnavailable: true, failures: [{ label: "report packets" }],
+    });
     const normalized = await transport.from("project_funding_profiles").select("id", { count: "exact" });
     expect(normalized).toMatchObject({ status: status === 404 ? 204 : status, data: null, error: null, count: null });
     const db = matchDb();
@@ -388,13 +391,18 @@ describe("loadReportPacketFreshness", () => {
     }
   });
 
-  it.each(["project_funding_profiles", "funding_awards"])("withholds RTP match evidence without a count for %s", async table => {
-    const { client } = createFakeSupabase(matchDb(), {}, (result, query) =>
-      query.table === table ? { ...result, count: null } : result);
-    const funding = await readPlanFunding(client as unknown as Parameters<typeof readPlanFunding>[0], [FRESH_P1]);
-    const failed = table === "funding_awards" ? funding.awards : funding.profiles;
-    expect(failed.error).toBeTruthy();
-    expect(failed.data).toBeNull();
+  it.each(["project_funding_profiles", "funding_awards"])("refuses uncounted or unrelated %s in plan and project comparisons", async table => {
+    const db = matchDb();
+    for (const fault of [{ count: null }, { data: [{ ...db[table][0], project_id: FRESH_P2 }] }]) {
+      const { client } = createFakeSupabase(db, {}, (result, query) =>
+        query.table === table ? { ...result, ...fault } : result);
+      const funding = await readPlanFunding(client as unknown as Parameters<typeof readPlanFunding>[0], [FRESH_P1]);
+      const failed = table === "funding_awards" ? funding.awards : funding.profiles;
+      expect(failed.error).toBeTruthy();
+      expect(failed.data).toBeNull();
+      const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+      expect(result.entries.find(row => row.reportId === "r-current")?.standing.state).toBe("unassessed");
+    }
   });
 
   it.each(["project_funding_profiles", "funding_awards"])("rejects repeated %s before comparing a project packet", async table => {
@@ -511,6 +519,19 @@ describe("loadReportPacketFreshness", () => {
     });
     // A change seen elsewhere is still a change.
     expect(standingOf(byId.get("r-edited"))).toBe("stale");
+  });
+
+  it("distinguishes a counted empty workspace from repeated or out-of-scope reports", async () => {
+    const { result } = await load({ reports: [] });
+    expect(result).toEqual({ entries: [], failures: [], reportsUnavailable: false });
+    const report = buildFreshnessDb().reports[0];
+    for (const rows of [[report, report], [{ ...report, workspace_id: "other" }], [{ ...report, id: "other" }],
+      [{ ...report, project_id: "other" }]]) {
+      const { client } = createFakeSupabase(buildFreshnessDb(), {}, (response, { table }) =>
+        table === "reports" ? { ...response, data: rows, count: rows.length } : response);
+      expect(await loadReportPacketFreshness(client, { workspaceId: FRESH_WS, reportIds: ["r-current"], projectId: FRESH_P1 }))
+        .toMatchObject({ entries: [], reportsUnavailable: true, failures: [{ label: "report packets" }] });
+    }
   });
 
   it("returns no verdicts and names the read when the reports cannot be read", async () => {
