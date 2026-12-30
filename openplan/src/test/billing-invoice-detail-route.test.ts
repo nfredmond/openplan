@@ -607,6 +607,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
           id: awardId, workspace_id: workspace.workspaceId, project_id: projectId,
           latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: "USD",
         } as Record<string, unknown>,
+        savedAt: null as string | null,
         beforeWrite: null as (() => void) | null,
         pendingProfile: false,
         writeError: null as { code: string; message: string; details?: string } | null,
@@ -655,6 +656,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
               if (!matches) return { data: null, error: null };
               const changes = Object.fromEntries(Object.entries(payload).filter(([, value]) => value !== undefined));
               state.saved.push(changes); Object.assign(state.invoice, changes);
+              if (state.savedAt) state.invoice.updated_at = state.savedAt;
               return { data: project(state.invoice, columns), error: null };
             } };
           },
@@ -666,6 +668,16 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     afterEach(() => {
       billingInvoicesSelectMock.mockImplementation(() => ({ eq: billingInvoicesEqMock }));
       fundingAwardsSelectMock.mockImplementation(() => ({ eq: fundingAwardsEqMock }));
+    });
+
+    it.each([false, true])("returns the timestamp for the next review with legacy=%s", async legacy => {
+      const state = arrange();
+      state.pendingProfile = legacy;
+      state.invoice.updated_at = reviewedAt;
+      state.savedAt = "2026-12-29T20:00:00.123457+00:00";
+      const response = await patchInvoice(jsonRequest({ ...workspace, status: "internal_review", reviewedAt }), invoiceParams);
+      expect(response.status).toBe(200);
+      expect((await response.json()).invoice.updated_at).toBe(state.savedAt);
     });
 
     it.each(["internal_review", "submitted"])("matches the reviewed cost list atomically for %s", async status => {

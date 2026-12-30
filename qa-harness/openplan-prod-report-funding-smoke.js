@@ -199,6 +199,7 @@ async function main() {
     const submitResult = await appFetch(`/api/invoicing/invoices/${ids.invoiceId}`, {
       workspaceId: ids.workspaceId,
       status: 'submitted',
+      reviewedAt: invoiceResult.data.invoice.updated_at,
     }, 'PATCH');
     if (submitResult.status !== 200) {
       throw new Error(`Invoice submission failed: ${submitResult.status} ${JSON.stringify(submitResult.data)}`);

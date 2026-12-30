@@ -849,7 +849,7 @@ async function main() {
       const draft = probe.body && probe.body.invoice;
       if (probe.response.status() !== 201 || !draft) throw new Error(`Saving the over-ceiling probe's draft answered ${probe.response.status()}.`);
       ids.overCeilingDraftId = draft.id;
-      const over = await B.appRequest(page, `/api/invoicing/invoices/${draft.id}`, { method: 'PATCH', body: { workspaceId: ids.workspaceId, status: 'internal_review', fundingAwardId: state.award.awardId } });
+      const over = await B.appRequest(page, `/api/invoicing/invoices/${draft.id}`, { method: 'PATCH', body: { workspaceId: ids.workspaceId, status: 'internal_review', reviewedAt: draft.updated_at, fundingAwardId: state.award.awardId } });
       let overBody = null;
       recordProbe('owner', 'over-ceiling-claim-without-note', `/api/invoicing/invoices/${draft.id}`, over.status);
       try {

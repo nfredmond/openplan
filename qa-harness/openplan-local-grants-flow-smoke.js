@@ -291,16 +291,19 @@ async function main() {
     }
     // Requests are saved as drafts and move forward one approval at a time
     // (migration 20261117000100); paid needs approval first and a payment date.
+    let reviewedAt = invoiceResult.data.invoice.updated_at;
     for (const step of [
       { status: 'internal_review' },
       { status: 'submitted' },
       { status: 'approved_for_payment' },
       { status: 'paid', paidDate: new Date().toISOString().slice(0, 10) },
     ]) {
+      if (step.status === 'internal_review' || step.status === 'submitted') step.reviewedAt = reviewedAt;
       const moved = await appFetch(`/api/invoicing/invoices/${ids.invoiceId}`, { workspaceId: ids.workspaceId, ...step }, 'PATCH');
       if (moved.status !== 200) {
         throw new Error(`Billing invoice move to ${step.status} failed: ${moved.status} ${JSON.stringify(moved.data)}`);
       }
+      if (step.status === 'internal_review') reviewedAt = moved.data.invoice.updated_at;
     }
     notes.push('Created a paid, award-linked reimbursement invoice covering the full award.');
 
