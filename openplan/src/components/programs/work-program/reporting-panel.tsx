@@ -9,8 +9,7 @@ import { ReimbursementPanel } from "./reimbursement-panel";
 import { PeriodReporting } from "./period-reporting";
 import { ReportingDrafts, useConfirmRetriedEntry, usePeriodEditor } from "./reporting-drafts";
 import { RetrySave } from "@/components/ui/retry-save";
-import { expectedUserHeader } from "@/lib/http/expected-user";
-import { EARLIER_SAVED, useWorkProgramSave } from "./use-work-program-save";
+import { EARLIER_SAVED, useHistoryRead, useWorkProgramSave } from "./use-work-program-save";
 import type { ActualCommand, ManagementCommand, ReportingPeriod, PeriodReport } from "@/lib/programs/work-program/reporting";
 type Data = ReportingData & { periods: ReportingPeriod[]; reports: PeriodReport[]; events: { id: string; revision_id: string; kind: string; payload: { targetEventId?: string } }[] };
 type Props = { programId: string; workspaceId: string; userId: string };
@@ -26,40 +25,36 @@ function ProgramReporting({ programId, workspaceId, userId }: Props) {
  const confirmRetry = useConfirmRetriedEntry(), { timeZone } = useEntryZone();
  const { confirm: confirmPeriod } = usePeriodEditor();
  const openSource = useRef<OpenSource>(null);
- const [reading, setReading] = useState(false);
- const read = useRef(0);
+ const { read, reading } = useHistoryRead<Data>(userId);
  const [data, setData] = useState<Data | null>(null), [busy, setBusy] = useState(false);
  const key = `owp-reporting-pending:${userId}:${programId}`, url = `/api/programs/${programId}/work-program/reporting`;
  const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave<ActualCommand | ManagementCommand>(url, key, userId);
  const reload = useCallback(async () => {
-  const attempt = ++read.current;
-  setReading(true);
   try {
-   const response = await fetch(url, { cache: "no-store", headers: expectedUserHeader(userId) });
-   if (attempt === read.current && [401, 403, 404].includes(response.status)) setData(null);
-   const result = await response.json();
-   if (!response.ok) throw new Error(result.error);
-   if (attempt === read.current) { setData(result); return result as Data; }
+   const result = await read(url, () => setData(null));
+   if (result) setData(result);
+   return result;
   } catch (error) {
-   if (attempt === read.current) {
-    // Keep typed form values while withdrawing stale source counts and pickers.
-    setData(old => old && { ...old, timeSources: undefined, spendSources: undefined });
-    throw error;
-   }
-  } finally { if (attempt === read.current) setReading(false); }
- }, [url, userId]);
+   // Keep typed form values while withdrawing stale source counts and pickers.
+   setData(old => old && { ...old, timeSources: undefined, spendSources: undefined });
+   throw error;
+  }
+ }, [url, read]);
  useEffect(() => { void reload().catch(e => setMessage(describeReadFailure(e, "read the entries"))); try { const saved = localStorage.getItem(key); if (saved) restore(JSON.parse(saved)); } catch { setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again."); } }, [reload, key, restore, setMessage]);
  const save: SaveEntry<ActualCommand | ManagementCommand> = async (command, refused) => {
   setBusy(true);
   try {
    if (!await submit(command, refused)) return false;
    if (pending && !held && "entryId" in command) confirmRetry(command.requestId, manager => newActual(command.revisionId, manager, timeZone));
+   const reconcile = !held && "periodId" in command ? confirmPeriod(command) : undefined;
    const saved = held ? EARLIER_SAVED : "Saved.";
    let text = saved;
    const refreshed = await reload().catch(error => {
     text = `${saved} The entries could not be refreshed. ${describeReadFailure(error, "read the entries")} Press Reload entries to see them.`;
+    return null;
    });
-   if (pending && !held && "periodId" in command) confirmPeriod(command, refreshed?.periods);
+   if (refreshed === undefined) return false;
+   reconcile?.(refreshed?.periods);
    // An import saves row by row and says by its own button how it went.
    if (refused) setMessage(text); else refusal.say(text, message => { setMessage(message); notice.focus(); });
    return true;

@@ -7,7 +7,7 @@ import type { CloseoutAssessment } from "@/lib/programs/work-program/closeout";
 type Drafts = {
   staffEntry: ActualCommand;
   managerEntry: ActualCommand;
-  periodEditor: { period: ReportingPeriod; cutoff: string | null; copiedFrom: string | null; notes: Record<string, string> };
+  periodEditor: { period: ReportingPeriod; saved: ReportingPeriod | null; cutoff: string | null; copiedFrom: string | null; notes: Record<string, string> };
   rate: { staffId: string; startsOn: string; endsOn: string; hourlyCost: string; sourceReference: string };
   packet: ReimbursementClaim;
   packetNote: string;
@@ -43,31 +43,37 @@ export function useConfirmRetriedEntry() {
 
 type PeriodCommand = Extract<ManagementCommand, { periodId: string }>;
 
-/** Save and Retry complete in different components. Update the selected
- * period and its controls together, even if access hid the form meanwhile. */
+/** Settle the receipt before waiting for history, so a remount sees the
+ * saved version. Only that same selection can receive the refreshed row. */
 export function usePeriodEditor() {
   const [editor, update] = useReportingDraft("periodEditor", () => ({
-    period: newReportingPeriod(), cutoff: null, copiedFrom: null, notes: {},
+    period: newReportingPeriod(), saved: null, cutoff: null, copiedFrom: null, notes: {},
   }));
-  function confirm(command: PeriodCommand, history?: ReportingPeriod[]) {
-    const latest = history?.find(row => row.id === command.periodId && row.version > command.expectedVersion);
-    // Frozen figures belong to the authorized history, outside the editable draft.
-    const saved = latest && { ...latest, review_snapshot: null };
+  function confirm(command: PeriodCommand) {
+    const { period } = editor;
+    const matches = (row: ReportingPeriod) => row.id === command.periodId && row.version === command.expectedVersion;
+    if (!matches(period)) return;
+    const version = command.expectedVersion + 1;
+    const state = { review: "review", return: "returned", issue: "issued", correct: "correcting" } as const;
+    const confirmed = command.kind === "period"
+      ? { ...period, version, name: command.name.trim(), starts_on: command.startsOn, ends_on: command.endsOn,
+          baseline_id: command.baselineId, source_cutoff: command.sourceCutoff, progress: command.progress, note: command.note.trim() }
+      : { ...period, state: state[command.kind], version,
+          note: command.kind === "return" || command.kind === "correct" ? command.note.trim() : period.note };
     update(current => {
-      const { period, notes } = current;
-      if (period.id !== command.periodId || period.version !== command.expectedVersion) return current;
-      const version = command.expectedVersion + 1;
-      if (command.kind === "period") {
-        return { ...current, cutoff: null, copiedFrom: null,
-          period: saved ?? { ...period, source_cutoff: command.sourceCutoff, version } };
-      }
-      const state = { review: "review", return: "returned", issue: "issued", correct: "correcting" } as const;
-      return { ...current,
-        period: saved ?? { ...period, state: state[command.kind], version },
-        notes: notes[period.id] === command.note ? { ...notes, [period.id]: "" } : notes };
+      if (!matches(current.period)) return current;
+      const { notes } = current;
+      return { period: confirmed, saved: confirmed, cutoff: null, copiedFrom: null,
+        notes: command.kind !== "period" && notes[period.id] === command.note ? { ...notes, [period.id]: "" } : notes };
     });
+    return (history: ReportingPeriod[] = []) => {
+      const latest = history.find(row => row.id === period.id && row.version >= version);
+      const saved = latest ? { ...latest, review_snapshot: null } : confirmed;
+      update(current => current.period === confirmed || matches(current.period)
+        ? { ...current, period: saved, saved, cutoff: null, copiedFrom: null } : current);
+    };
   }
-  return { editor, update, confirm };
+  return { editor, update, confirm, shared: useContext(DraftContext) !== null };
 }
 
 export function useReportingDraft<K extends keyof Drafts>(field: K, initial: Drafts[K] | (() => Drafts[K])) {
@@ -83,5 +89,5 @@ export function useReportingDraft<K extends keyof Drafts>(field: K, initial: Dra
       return Object.is(current, value) ? all : { ...all, [owner]: { ...draft, [field]: value } };
     });
   }, [field, local, owner, update]);
-  return [scope?.draft?.[field] ?? local, scope ? set : setLocal] as const;
+  return [scope?.draft?.[field] ?? local, scope ? set : setLocal, scope?.draft?.[field] !== undefined] as const;
 }

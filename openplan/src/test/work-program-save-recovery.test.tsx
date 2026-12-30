@@ -315,14 +315,17 @@ it.each([[401, 200], [403, 503], [404, 200]])("keeps a versioned packet separate
 });
 
 const actionLabel = "Review, return, issue or correction note";
-function periodEditor(post: (index: number) => Response | Promise<Response>, nextVersion = 6) {
+function periodEditor(post: (index: number) => Response | Promise<Response>, nextVersion = 6, state = "draft", offline = false) {
   const { snapshot } = fixture();
-  const august = { ...snapshot.period, state: "draft" };
+  const august = { ...snapshot.period, state };
   const september = { ...august, id: randomUUID(), name: "September", version: nextVersion };
   const posts: unknown[] = [];
   const data = { ...history, canManage: true, staff: [], revisions: [snapshot.baseline], periods: [august, september] };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-    if (init.method !== "POST") return Response.json(url.endsWith("/reimbursement") ? history : data);
+    if (init.method !== "POST") {
+      if (offline && posts.length) return Response.json({ error: "Offline" }, { status: 503 });
+      return Response.json(url.endsWith("/reimbursement") ? history : data);
+    }
     posts.push(JSON.parse(String(init.body)));
     return post(posts.length);
   });
@@ -384,4 +387,238 @@ it.each([2, 4])("uses authorized period history at version %i after retrying a f
   click("Issue reviewed report");
   await waitFor(() => expect(posts).toHaveLength(3));
   expect(posts[2]).toMatchObject({ kind: "issue", periodId: august.id, expectedVersion: version, note: "Later note" });
+});
+
+function packetEditor(read: (index: number) => Response | Promise<Response>, retryFirst = false, firstPost?: Promise<Response>) {
+  const { draft, report } = packetFixture();
+  const first = { id: randomUUID(), version: 3, state: "draft", draft };
+  const second = { ...first, id: randomUUID(), version: 6, draft: { ...draft, title: "Second private packet" } };
+  const packets = () => Response.json({ ...history, claims: [first, second] });
+  const posts: unknown[] = [];
+  let entries = 0, reads = 0;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      posts.push(JSON.parse(String(init.body)));
+      if (firstPost && posts.length === 1) return firstPost;
+      if (retryFirst && posts.length === 1) return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+      first.version = 4;
+      return Response.json({ claimId: first.id, state: "draft", version: 4, reportId: null });
+    }
+    if (url.endsWith("/reimbursement")) return ++reads === 1 ? packets() : read(reads);
+    if (++entries === 2) return new Response(null, { status: 401 });
+    return Response.json({ ...history, canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [] });
+  });
+  render(<ReportingPanel userId={userId} programId={programId} workspaceId="team" canWrite/>);
+  return { first, second, packets, posts };
+}
+
+it.each([false, true])("ignores a packet refresh from a replaced editor (retry %s)", async retryFirst => {
+  const late = Promise.withResolvers<Response>(), started = vi.fn();
+  const { packets, posts, second } = packetEditor(index => {
+    if (index !== 2) return packets();
+    started();
+    return late.promise;
+  }, retryFirst);
+  fireEvent.click(await screen.findByRole("button", { name: /Synthetic packet/ }));
+  click("Save packet draft");
+  if (retryFirst) {
+    await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+    click("Retry");
+  }
+  await waitFor(() => expect(started).toHaveBeenCalledOnce());
+  click("Reload entries");
+  await screen.findByText(/Reporting unavailable/);
+  click("Reload entries");
+  fireEvent.click(await screen.findByRole("button", { name: /Second private packet/ }));
+  fireEvent.change(screen.getByLabelText("Packet title"), { target: { value: "Later draft" } });
+  await act(async () => late.resolve(packets()));
+  expect(screen.getByLabelText("Packet title")).toHaveValue("Later draft");
+  click("Save packet draft");
+  await waitFor(() => expect(posts.at(-1)).toMatchObject({ claimId: second.id, expectedVersion: 6, draft: { title: "Later draft" } }));
+});
+
+it.each([401, 403, 404])("withdraws packet records on %i until a newer authorized read, preserving edits", async status => {
+  const late = Promise.withResolvers<Response>();
+  const { packets } = packetEditor(index => {
+    if (index === 2) return status === 403
+      ? Object.assign(packets(), { json: async () => (await late.promise).json() })
+      : late.promise;
+    if (index === 3) return status === 403 ? Response.json(SIGNED_IN_AS_ANOTHER, { status }) : new Response(null, { status });
+    if (index === 4) return Response.json({ error: "Offline" }, { status: 503 });
+    return packets();
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /Synthetic packet/ }));
+  fireEvent.change(screen.getByLabelText("Packet title"), { target: { value: "Local changes" } });
+  click("Reload packet history");
+  await act(async () => { click("Reload packet history"); });
+  const hidden = () => {
+    expect(screen.queryByText(/Second private packet/)).toBeNull();
+    expect(screen.queryByText(/Synthetic packet/)).toBeNull();
+    expect(screen.queryByLabelText("Packet title")).toBeNull();
+  };
+  hidden();
+  await act(async () => late.resolve(packets()));
+  hidden();
+  click("Reload packet history");
+  await screen.findByText("Offline");
+  hidden();
+  click("Reload packet history");
+  await screen.findByText(/Second private packet/);
+  expect(screen.getByLabelText("Packet title")).toHaveValue("Local changes");
+});
+
+it("does not roll a confirmed packet back to an older history version", async () => {
+  const { first, posts } = packetEditor(() => Response.json({ ...history, claims: [{ ...first, version: 3 }] }));
+  fireEvent.click(await screen.findByRole("button", { name: /Synthetic packet/ }));
+  click("Save packet draft");
+  await screen.findByText("Saved.");
+  click("Save packet draft");
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1]).toMatchObject({ claimId: first.id, expectedVersion: 4 });
+});
+
+it("requires period edits to be saved before review and retains the review note through save and retry", async () => {
+  const { posts, august } = periodEditor(index => {
+    if (index === 2) return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+    Object.assign(august, { note: "Add a receipt", version: index === 1 ? 2 : 3, state: index === 1 ? "draft" : "review" });
+    return Response.json({ periodId: august.id, version: august.version });
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /^Synthetic August/ }));
+  fireEvent.change(screen.getByLabelText(actionLabel), { target: { value: "Ready" } });
+  const freeze = screen.getByRole("button", { name: "Freeze report for review" });
+  expect(freeze).toBeEnabled();
+  for (const label of ["Period notes", "Outstanding work 1", "Reporting period name"]) {
+    const field = screen.getByLabelText(label) as HTMLInputElement;
+    const original = field.value;
+    fireEvent.change(field, { target: { value: "Changed" } });
+    expect(freeze).toBeDisabled();
+    fireEvent.change(field, { target: { value: original } });
+    expect(freeze).toBeEnabled();
+  }
+  fireEvent.change(screen.getByLabelText(/Entries saved through/), { target: { value: "2026-08-30T11:30" } });
+  expect(freeze).toBeDisabled();
+  click("Synthetic August · Draft");
+  fireEvent.change(screen.getByLabelText("Period notes"), { target: { value: "Add a receipt" } });
+  fireEvent.click(freeze);
+  expect(posts).toHaveLength(0);
+  click("Save reporting period");
+  await waitFor(() => expect(freeze).toBeEnabled());
+  expect(posts[0]).toMatchObject({ kind: "period", note: "Add a receipt", expectedVersion: 1 });
+  fireEvent.click(freeze);
+  await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  click("Retry");
+  await screen.findByRole("button", { name: "Issue reviewed report" });
+  expect(posts[1]).toMatchObject({ kind: "review", expectedVersion: 2, note: "Ready" });
+  expect(posts[2]).toEqual(posts[1]);
+  expect(screen.getByLabelText("Period notes")).toHaveValue("Add a receipt");
+});
+
+it.each(["return", "correct"] as const)("keeps the recorded %s note and latest version in the next period edit", async kind => {
+  const { posts, august } = periodEditor(() => {
+    Object.assign(august, { note: "Recorded instructions", state: kind === "return" ? "returned" : "correcting", version: 4 });
+    return Response.json({ periodId: august.id, version: 2 });
+  }, 6, kind === "return" ? "review" : "issued");
+  fireEvent.click(await screen.findByRole("button", { name: /^Synthetic August/ }));
+  fireEvent.change(screen.getByLabelText(actionLabel), { target: { value: "Fix missing expense" } });
+  click(kind === "return" ? "Return for changes" : "Start corrected version");
+  await waitFor(() => expect(screen.getByLabelText("Reporting period name")).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("Reporting period name"), { target: { value: "Renamed" } });
+  click("Save reporting period");
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1]).toMatchObject({ kind: "period", note: "Recorded instructions", expectedVersion: 4 });
+});
+
+it("uses the confirmed return note if the following read fails", async () => {
+  const { posts } = periodEditor(() => Response.json({ version: 2 }), 6, "review", true);
+  fireEvent.click(await screen.findByRole("button", { name: /^Synthetic August/ }));
+  fireEvent.change(screen.getByLabelText(actionLabel), { target: { value: "Fix missing expense" } });
+  click("Return for changes");
+  await screen.findByText(/entries could not be refreshed/);
+  click("Save reporting period");
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1]).toMatchObject({ kind: "period", note: "Fix missing expense", expectedVersion: 2 });
+});
+
+it("does not restore a withdrawn claim when a new authorized list omits it", async () => {
+  const { first, packets } = packetEditor(index => {
+    if (index === 2) return new Response(null, { status: 401 });
+    if (index === 3) return Response.json(history);
+    return packets();
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /Synthetic packet/ }));
+  fireEvent.change(screen.getByLabelText("Packet title"), { target: { value: "Unsent edits" } });
+  click("Reload packet history");
+  await waitFor(() => expect(screen.queryByLabelText("Packet title")).toBeNull());
+  await act(async () => { click("Reload packet history"); });
+  expect(screen.queryByDisplayValue("Unsent edits")).toBeNull();
+  expect(screen.queryByDisplayValue(first.draft.authorityEvidence)).toBeNull();
+  click("Reload packet history");
+  await screen.findByText(/Second private packet/);
+  expect(screen.getByLabelText("Packet title")).toHaveValue("Unsent edits");
+});
+
+it("keeps the confirmed period transition across re-entry while its history is delayed", async () => {
+  const { snapshot } = fixture();
+  const august = { ...snapshot.period, state: "review" };
+  const data = { ...history, canManage: true, staff: [], revisions: [snapshot.baseline], periods: [august] };
+  const late = Promise.withResolvers<Response>(), started = vi.fn();
+  let reads = 0;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/reimbursement")) return Response.json(history);
+    if (init.method === "POST") {
+      Object.assign(august, { version: 2, state: "returned", note: "Fix missing expense" });
+      return Response.json({ periodId: august.id, version: 2 });
+    }
+    if (++reads === 2) { started(); return late.promise; }
+    return Response.json(data);
+  });
+  const panel = (canWrite: boolean) => <ReportingPanel userId={userId} programId={programId} workspaceId="team" canWrite={canWrite}/>;
+  const view = render(panel(true));
+  fireEvent.click(await screen.findByRole("button", { name: /^Synthetic August/ }));
+  fireEvent.change(screen.getByLabelText(actionLabel), { target: { value: "Fix missing expense" } });
+  click("Return for changes");
+  await waitFor(() => expect(started).toHaveBeenCalledOnce());
+  view.rerender(panel(false));
+  view.rerender(panel(true));
+  expect(await screen.findByLabelText("Period notes")).toHaveValue("Fix missing expense");
+  fireEvent.change(screen.getByLabelText("Period notes"), { target: { value: "New edits" } });
+  await act(async () => late.resolve(Response.json(data)));
+  expect(screen.getByLabelText("Period notes")).toHaveValue("New edits");
+});
+
+it("discards an old receipt after the replacement editor retried and moved on", async () => {
+  const late = Promise.withResolvers<Response>();
+  const read = vi.fn((): Response => packets());
+  const { first, packets, posts } = packetEditor(read, false, late.promise);
+  fireEvent.click(await screen.findByRole("button", { name: /Synthetic packet/ }));
+  click("Save packet draft");
+  await waitFor(() => expect(posts).toHaveLength(1));
+  click("Reload entries");
+  await screen.findByText(/Reporting unavailable/);
+  click("Reload entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /Second private packet/ })).toBeEnabled());
+  expect(posts[1]).toEqual(posts[0]);
+  fireEvent.click(screen.getByRole("button", { name: /Second private packet/ }));
+  fireEvent.change(screen.getByLabelText("Packet title"), { target: { value: "New edits" } });
+  await act(async () => late.resolve(Response.json({ claimId: first.id, state: "draft", version: 4, reportId: null })));
+  expect(screen.getByLabelText("Packet title")).toHaveValue("New edits");
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+it.each([false, true])("keeps the submitted fields when the same period reopens before a failed refresh (retry %s)", async retryFirst => {
+  const receipt = Promise.withResolvers<Response>();
+  const { posts } = periodEditor(index => retryFirst && index === 1 ? Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 }) : receipt.promise, 6, "draft", true);
+  fireEvent.click(await screen.findByRole("button", { name: "Synthetic August · Draft" }));
+  fireEvent.change(screen.getByLabelText("Period notes"), { target: { value: "Submitted fields" } });
+  click("Save reporting period");
+  await waitFor(() => expect(posts).toHaveLength(1));
+  if (retryFirst) await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  click("Synthetic August · Draft");
+  if (retryFirst) click("Retry");
+  await act(async () => receipt.resolve(Response.json({ version: 2 })));
+  await screen.findByText(/entries could not be refreshed/);
+  expect(screen.getByLabelText("Period notes")).toHaveValue("Submitted fields");
+  click("Save reporting period");
+  await waitFor(() => expect(posts.at(-1)).toMatchObject({ expectedVersion: 2, note: "Submitted fields" }));
 });

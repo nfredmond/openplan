@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { expectedUserHeader } from "@/lib/http/expected-user";
 import { useEntryRefusal, type Refusal } from "@/components/ui/entry-refusal";
 import { useFocusNotice } from "@/components/ui/retry-save";
 import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
@@ -6,9 +7,40 @@ import { useReportingDraft } from "./reporting-drafts";
 
 export const EARLIER_SAVED = "The earlier request was saved. Your changes here are still unsaved.";
 
+/** A newer read or a replacement editor supersedes both the response and
+ * its body. Withdraw private records even when a refusal has no JSON. */
+export function useHistoryRead<T>(userId: string) {
+  const sequence = useRef(0);
+  const [reading, setReading] = useState(false);
+  useLayoutEffect(() => () => { sequence.current++; }, []);
+  const read = useCallback(async (url: string, withdraw?: () => void): Promise<T | undefined> => {
+    const attempt = ++sequence.current;
+    setReading(true);
+    try {
+      const response = await fetch(url, { cache: "no-store", headers: expectedUserHeader(userId) });
+      if (attempt !== sequence.current) return;
+      if ([401, 403, 404].includes(response.status)) withdraw?.();
+      const body = await response.json();
+      if (attempt !== sequence.current) return;
+      if (!response.ok) throw new Error(body.error);
+      return body as T;
+    } catch (error) {
+      if (attempt === sequence.current) throw error;
+    } finally {
+      if (attempt === sequence.current) setReading(false);
+    }
+  }, [userId]);
+  return { read, reading };
+}
+
 /** A restored request may have come from another tab while the editor was
  * unavailable. Only the request started here can settle this editor's draft. */
 export function useWorkProgramSave<T extends { requestId: string }>(url: string, key: string, userId: string) {
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const refusal = useEntryRefusal(), notice = useFocusNotice();
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<T | null>(null);
@@ -20,16 +52,18 @@ export function useWorkProgramSave<T extends { requestId: string }>(url: string,
     setMessage(""); refusal.clear();
     if (!pending) setSubmittedId(command.requestId);
     const result = await sendRecoverableSave(url, key, command, pending, userId);
+    // A replacement editor can already be retrying or editing a different record.
+    if (!active.current) return null;
     // A late history read can replace the status message. Keep sign-in instructions with Retry.
     setGuidance(result.outcome === "refused" && result.kept ? result.body.error : undefined);
     if (result.outcome === "held") {
       setPending(result.command);
-      setSubmittedId(null);
+      setSubmittedId(current => current === command.requestId ? null : current);
     } else if (result.outcome === "unknown" || (result.outcome === "refused" && result.kept)) {
       setPending(command);
     } else {
       setPending(null);
-      setSubmittedId(null);
+      setSubmittedId(current => current === command.requestId ? null : current);
     }
 
     if (result.outcome === "saved") return result;

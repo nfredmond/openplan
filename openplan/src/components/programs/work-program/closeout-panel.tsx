@@ -4,8 +4,7 @@ import { useReportingDraft } from "./reporting-drafts";
 import { describeReadFailure } from "@/lib/http/request-failure";
 import { Button } from "@/components/ui/button";
 import { RetrySave } from "@/components/ui/retry-save";
-import { expectedUserHeader } from "@/lib/http/expected-user";
-import { EARLIER_SAVED, useWorkProgramSave } from "./use-work-program-save";
+import { EARLIER_SAVED, useHistoryRead, useWorkProgramSave } from "./use-work-program-save";
 import { downloadText } from "@/lib/export/download";
 import { carryoverAllocations, closeoutRefundBalance, closeoutClaimBalance, closeoutCommandSchema, initialCloseoutAssessment, type CloseoutAssessment, type CloseoutCommand, type CloseoutData } from "@/lib/programs/work-program/closeout";
 import type { PeriodReport } from "@/lib/programs/work-program/reporting";
@@ -26,16 +25,16 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
   const [busy, setBusy] = useState(false);
   const url = `/api/programs/${programId}/work-program/closeout`, recoveryKey = `owp-closeout-pending:${userId}:${programId}`;
   const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave<CloseoutCommand>(url, recoveryKey, userId);
+  const { read } = useHistoryRead<CloseoutData>(userId);
   const load = useCallback(async (selected: string) => {
     setData(null);
     if (!selected) { setInitial(null); return; }
-    const response = await fetch(`${url}?reportId=${selected}`, { cache: "no-store", headers: expectedUserHeader(userId) });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error);
-    const loaded = body as CloseoutData, latest = loaded.records.at(-1);
+    const loaded = await read(`${url}?reportId=${selected}`);
+    if (!loaded) return;
+    const latest = loaded.records.at(-1);
     setData(loaded);
     setInitial(latest?.report_id === selected ? latest.content.assessment : initialCloseoutAssessment(loaded.source));
-  }, [url, userId]);
+  }, [read, url]);
   useEffect(() => {
     try {
       const raw = localStorage.getItem(recoveryKey);
@@ -56,7 +55,7 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
         return;
       }
       if (!held && "note" in command) setNote(current => current === command.note ? "" : current);
-      if (command.kind === "save") setDraft(null);
+      if (command.kind === "save") setDraft(current => current === draft ? null : current);
       const done = command.kind === "close_period" ? "Accounting period closed. Earlier approvals and open balances are kept." : command.kind === "reopen_period" ? "Accounting period reopened. Make corrections and get a new approval before closing it again." : `Saved reconciliation version ${result.body.version}. Earlier versions are kept.`;
       const text = await load(command.reportId).then(() => done, () => "Saved. Press Reload reconciliation to see it.");
       refusal.say(text, message => { setMessage(message); notice.focus(); });

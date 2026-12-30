@@ -5,8 +5,7 @@ import { CloseoutReview } from "./closeout-review";
 import { CloseoutPanel } from "./closeout-panel";
 import { Button } from "@/components/ui/button";
 import { RetrySave } from "@/components/ui/retry-save";
-import { expectedUserHeader } from "@/lib/http/expected-user";
-import { EARLIER_SAVED, useWorkProgramSave } from "./use-work-program-save";
+import { EARLIER_SAVED, useHistoryRead, useWorkProgramSave } from "./use-work-program-save";
 import { Field, SelectField } from "./fields";
 import { useReportingDraft } from "./reporting-drafts";
 import { formatMoney } from "@/lib/money/format";
@@ -24,13 +23,24 @@ export function ReimbursementPanel(props: Props) {
 function ReimbursementPanelEditor({ programId, userId, reports }: Props) {
  const savedTime = useSavedTime();
  const [historyAvailable, setHistoryAvailable] = useState(false);
- const [data, setData] = useState<Data>({ claims: [], reports: [], events: [] });
- const [claim, setClaim] = useReportingDraft("packet", blank), [note, setNote] = useReportingDraft("packetNote", "");
+ const [claim, setClaim, restored] = useReportingDraft("packet", blank), [note, setNote] = useReportingDraft("packetNote", "");
+ // A draft retained across a loss of access needs a fresh authorized read.
+ const [data, setData] = useState<Data | null>(() => restored ? null : { claims: [], reports: [], events: [] });
+ const [receipt, setReceipt] = useState<string>();
  const [busy, setBusy] = useState(false);
  const [files, setFiles] = useState<Record<string, { status: string; document?: { id: string; checksum: string | null }; error?: string }>>({});
  const url = `/api/programs/${programId}/work-program/reimbursement`, key = `owp-reimbursement-pending:${userId}:${programId}`;
  const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave<ReimbursementCommand>(url, key, userId);
- const load = useCallback(async () => { setHistoryAvailable(false); const response = await fetch(url, { cache: "no-store", headers: expectedUserHeader(userId) }); const body = await response.json(); if (!response.ok) throw new Error(body.error); setData(body); setHistoryAvailable(true); return body as Data; }, [url, userId]);
+ const { read } = useHistoryRead<Data>(userId);
+ const load = useCallback(async () => {
+  setHistoryAvailable(false);
+  const body = await read(url, () => { setData(null); setReceipt(undefined); setFiles({}); });
+  if (body) {
+   setData(body);
+   setHistoryAvailable(true);
+  }
+  return body;
+ }, [read, url]);
  useEffect(() => { void load().catch(e => setMessage(describeReadFailure(e, "read the reimbursement packets"))); try { const raw = localStorage.getItem(key); if (raw) restore(JSON.parse(raw)); } catch { setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again."); } }, [key, load, restore, setMessage]);
  async function save(command: ReimbursementCommand) {
   setBusy(true);
@@ -43,17 +53,35 @@ function ReimbursementPanelEditor({ programId, userId, reports }: Props) {
     return;
    }
    const body = result.body as { claimId: string; version: number; state: ReimbursementClaim["state"]; reportId: string | null };
-   setClaim(c => ({ ...c, id: body.claimId, version: body.version, state: body.state, current_report_id: body.reportId }));
-   if ("note" in command) setNote(current => current === command.note ? "" : current);
+   const matches = claim.id === command.claimId && claim.version === command.expectedVersion && body.claimId === claim.id;
+   const confirmed = { ...claim, version: body.version, state: body.state, current_report_id: body.reportId };
+   if (matches) {
+    setReceipt(claim.id);
+    setClaim(current => current === claim ? confirmed : current);
+    if ("note" in command) setNote(current => current === command.note ? "" : current);
+   }
    let text = "Saved.";
-   try { const updated = await load(); const saved = updated.claims.find(c => c.id === body.claimId); if (saved) setClaim(saved); } catch { text = "Saved. Reload packet history to see it."; }
+   try {
+    const updated = await load();
+    const saved = updated?.claims.find(c => c.id === claim.id && c.version >= confirmed.version);
+    if (matches && saved) setClaim(current => current === confirmed ? saved : current);
+   } catch { text = "Saved. Reload packet history to see it."; }
    refusal.say(text, message => { setMessage(message); notice.focus(); });
   } finally { setBusy(false); }
  }
+ const reload = <Button className={buttonClass} variant="outline" onClick={() => { setMessage(""); void load().catch(e => setMessage(describeReadFailure(e, "read the reimbursement packets"))); }}>Reload packet history</Button>;
+ const status = <div ref={notice.ref} tabIndex={-1} className="space-y-3">{message && <p role="status" className="rounded-lg border p-3">{message}</p>}
+  {pending && <RetrySave what={guidance} busy={busy} onRetry={() => void save(pending)}/>}</div>;
+ if (!data) return <section id="reimbursement-packets" className="space-y-5 rounded-xl border p-4">
+  <h3 className="text-xl font-semibold">Reimbursement packets</h3>
+  {reload}{status}
+ </section>;
+ const listed = data.claims.find(c => c.id === claim.id);
+ const missing = claim.version > 0 && !listed && receipt !== claim.id;
  const report = reports.find(r => r.id === claim.draft.reportId);
  const frozen = data.reports.find(r => r.id === claim.current_report_id);
  const editable = ["draft", "returned"].includes(claim.state);
- const dirty = claim.version > 0 && JSON.stringify(data.claims.find(c => c.id === claim.id)?.draft) !== JSON.stringify(claim.draft);
+ const dirty = claim.version > 0 && JSON.stringify(listed?.draft) !== JSON.stringify(claim.draft);
  const draft = (change: Partial<ReimbursementDraft>) => setClaim(c => ({ ...c, draft: { ...c.draft, ...change } }));
  const cost = (index: number, change: Partial<ReimbursementDraft["costs"][number]>) => draft({ costs: claim.draft.costs.map((c, i) => i === index ? { ...c, ...change } : c) });
  const money = (amount: string | number | null | undefined) => formatMoney(amount, { precision: "cents", currency: report?.snapshot.baseline.content_json.currency, absent: "not known" });
@@ -69,9 +97,9 @@ function ReimbursementPanelEditor({ programId, userId, reports }: Props) {
  return <><section {...refusal.pressed} id="reimbursement-packets" className="space-y-5 rounded-xl border p-4 min-w-0">
   <h3 className="text-xl font-semibold">Reimbursement packets</h3>
   <p className="text-sm">Choose an issued report, then say which costs are eligible and who pays each share. Only owners and administrators see private costs. Nothing here sends a claim or records a payment.</p>
-  <div className="flex flex-wrap gap-2">{data.claims.map(c => <Button className={buttonClass} variant="outline" key={c.id} disabled={busy || !!pending} onClick={() => { refusal.clear(); setClaim(c); setNote(""); }}>{c.draft.title} · {workProgramWord(c.state)}</Button>)}<Button className={buttonClass} variant="outline" disabled={busy || !!pending} onClick={() => { refusal.clear(); setClaim(blank()); }}>New reimbursement packet</Button><Button className={buttonClass} variant="outline" onClick={() => void load().catch(e => setMessage(describeReadFailure(e, "read the reimbursement packets")))}>Reload packet history</Button></div>
-  <div ref={notice.ref} tabIndex={-1} className="space-y-3">{message && <p role="status" className="rounded-lg border p-3">{message}</p>}
-  {pending && <RetrySave what={guidance} busy={busy} onRetry={() => void save(pending)}/>}</div>
+  <div className="flex flex-wrap gap-2">{data.claims.map(c => <Button className={buttonClass} variant="outline" key={c.id} disabled={busy || !!pending} onClick={() => { refusal.clear(); setClaim(c); setNote(""); }}>{c.draft.title} · {workProgramWord(c.state)}</Button>)}<Button className={buttonClass} variant="outline" disabled={busy || !!pending} onClick={() => { refusal.clear(); setClaim(blank()); }}>New reimbursement packet</Button>{reload}</div>
+  {status}
+  {missing ? <p role="status">The selected packet is unavailable. Reload packet history to check again.</p> : <>
   <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save({ kind: "save", requestId: crypto.randomUUID(), claimId: claim.id, expectedVersion: claim.version, draft: claim.draft }); }}>
    <fieldset disabled={!editable || busy || !!pending} className="space-y-4 min-w-0">
     <Field label="Packet title" name="title" value={claim.draft.title} onChange={title => draft({ title })}/>
@@ -98,5 +126,6 @@ function ReimbursementPanelEditor({ programId, userId, reports }: Props) {
   <h4 className="font-semibold">Packets and receipts</h4>
   {data.reports.filter(r => r.snapshot.reimbursement?.claimId === claim.id).sort((a, b) => a.version - b.version).map(r => <div className="space-y-3 rounded-lg border p-3" key={r.id}><p>Packet version {r.snapshot.reimbursement!.packetVersion} · {r.id === claim.current_report_id ? "Current" : "Earlier"} · requested {formatMoney(r.snapshot.reimbursement!.reimbursementTotal, { precision: "cents", currency: r.snapshot.baseline.content_json.currency })}</p><TechnicalDetails>Packet checksum (SHA-256): {r.snapshot_hash}</TechnicalDetails><div className="flex flex-wrap gap-3">{(["pdf", "xlsx"] as const).map(format => { const f = files[`${r.id}:${format}`]; return <div key={format} className="space-y-2"><Button className={buttonClass} variant="outline" onClick={() => artifact(r.id, format, true)}>Prepare packet {format.toUpperCase()}</Button><Button className={buttonClass} variant="ghost" onClick={() => artifact(r.id, format, false)}>Check packet {format.toUpperCase()}</Button>{f && <p role="status">{workProgramWord(f.status)} {f.error}</p>}{f?.document?.checksum && <Button className={`${buttonClass} hover:bg-background hover:text-foreground`} variant="outline" onClick={async () => { try { await downloadAuthenticatedArtifact(`/api/knowledge-base/documents/${f.document!.id}/download?delivery=authenticated`, `reimbursement-${claim.id}-v${r.snapshot.reimbursement!.packetVersion}.${format}`, f.document!.checksum!); } catch (e) { setMessage(describeReadFailure(e, "download the packet")); } }}>Download packet {format.toUpperCase()}</Button>}</div>; })}</div></div>)}
   {data.events.filter(e => e.claim_id === claim.id).sort((a, b) => a.sequence - b.sequence).map(e => <p key={e.id} className="text-sm break-words">{e.sequence}. {reimbursementEventWord(e.kind)} · {savedTime(e.created_at)} · {e.note}</p>)}
+  </>}
  </section><CloseoutReview reports={reports} history={historyAvailable ? data : null}/><CloseoutPanel programId={programId} userId={userId} reports={reports}/></>;
 }
