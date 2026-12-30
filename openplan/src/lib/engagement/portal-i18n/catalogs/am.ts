@@ -265,6 +265,7 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "ደረጃ አልተሰጠም",
   "survey.textPlaceholder": "መልስዎን ይጻፉ",
   "survey.mapZoomHint": "ምልክት ከማድረግዎ በፊት በካርታው ላይ ሰፈርዎን ያጉሉ።",
+  "survey.fileRetry": "ፎቶዎን ማከል አልቻልንም። እባክዎ እንደገና ይሞክሩ።",
   "survey.fileRemove": "ያስወግዱ",
   "survey.noAnswers": "ቢያንስ አንድ ጥያቄ ይመልሱ።",
   "survey.reviewAnswer": "ይህን መልስ ያረጋግጡ።",

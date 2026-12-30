@@ -265,6 +265,7 @@ export const HY_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "Չգնահատված",
   "survey.textPlaceholder": "Գրեք ձեր պատասխանը",
   "survey.mapZoomHint": "Նշում անելուց առաջ խոշորացրեք ձեր թաղամասը քարտեզի վրա։",
+  "survey.fileRetry": "Չհաջողվեց ավելացնել Ձեր լուսանկարը։ Խնդրում ենք կրկին փորձել։",
   "survey.fileRemove": "Հեռացնել",
   "survey.noAnswers": "Պատասխանեք առնվազն մեկ հարցի։",
   "survey.reviewAnswer": "Ստուգեք այս պատասխանը։",

@@ -265,6 +265,7 @@ export const RU_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "Без оценки",
   "survey.textPlaceholder": "Введите ответ",
   "survey.mapZoomHint": "Увеличьте карту своего района, прежде чем поставить отметку.",
+  "survey.fileRetry": "Не удалось добавить фотографию. Попробуйте ещё раз.",
   "survey.fileRemove": "Удалить",
   "survey.noAnswers": "Ответьте хотя бы на один вопрос.",
   "survey.reviewAnswer": "Проверьте этот ответ.",

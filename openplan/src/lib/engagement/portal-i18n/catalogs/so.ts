@@ -265,6 +265,7 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "Lama qiimayn",
   "survey.textPlaceholder": "Qor jawaabtaada",
   "survey.mapZoomHint": "Weynee khariidadda xaafaddaada ka hor intaadan calaamad dhigin.",
+  "survey.fileRetry": "Ma aanan ku dari karin sawirkaaga. Fadlan mar kale isku day.",
   "survey.fileRemove": "Ka saar",
   "survey.noAnswers": "Ka jawaab ugu yaraan hal su’aal.",
   "survey.reviewAnswer": "Hubi jawaabtan.",

@@ -1216,6 +1216,7 @@ function FileUploadWidget({
 
   const sizeLimit = formatPortalMegabytes(Math.min(PORTAL_PHOTO_BYTES, cfg.max_size_bytes), translator.bcp47);
   const fileCount = formatPortalNumber(cfg.max_files, translator.bcp47);
+  const failedUpload = question.required ? "survey.fileRetry" : "portal.photoFailed";
 
   function emit(next: UploadedFile[]) {
     onChange(next.length ? { files: next } : undefined);
@@ -1248,14 +1249,14 @@ function FileUploadWidget({
       if (!upload.ok) {
         setUploadError(upload.photoError === "tooLarge" ? portalMessageView(translator, "portal.photoTooLarge", { limit: sizeLimit })
           : upload.photoError === "unreadable" ? portalMessageView(translator, "portal.photoUnreadable")
-          : upload.serverMessage ? englishSentence(upload.serverMessage) : portalMessageView(translator, "portal.photoFailed"));
+          : upload.serverMessage ? englishSentence(upload.serverMessage) : portalMessageView(translator, failedUpload));
         return;
       }
       const next = [...files, { path: upload.path, mime: upload.mime, size: upload.size, original_name: file.name }];
       setFiles(next);
       emit(next);
     } catch {
-      setUploadError(portalMessageView(translator, "portal.photoFailed"));
+      setUploadError(portalMessageView(translator, failedUpload));
     } finally {
       setUploading(false);
       onUploadChange(-1);

@@ -331,6 +331,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   // Machine translations of the browser photo instructions and decode error.
   "portal.photoHint": "f80f8e4d",
   "portal.photoUnreadable": "15514936",
+  // Machine translations for failed uploads when a photo is required.
+  "survey.fileRetry": "5389ff62",
   // Machine translations of the repeat response button, pending speaker review.
   "survey.submitAnother": "89f7f73d",
   // Unreviewed machine translations of where survey answers are kept.

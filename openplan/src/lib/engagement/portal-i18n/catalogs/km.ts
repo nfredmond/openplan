@@ -265,6 +265,7 @@ export const KM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "មិនទាន់បានដាក់ពិន្ទុ",
   "survey.textPlaceholder": "វាយចម្លើយរបស់អ្នក",
   "survey.mapZoomHint": "ពង្រីកផែនទីតំបន់របស់អ្នកមុនពេលដាក់សញ្ញា។",
+  "survey.fileRetry": "យើងមិនអាចបន្ថែមរូបថតរបស់លោកអ្នកបានទេ។ សូមព្យាយាមម្តងទៀត។",
   "survey.fileRemove": "ដកចេញ",
   "survey.noAnswers": "សូមឆ្លើយយ៉ាងហោចណាស់មួយសំណួរ។",
   "survey.reviewAnswer": "សូមពិនិត្យចម្លើយនេះ។",

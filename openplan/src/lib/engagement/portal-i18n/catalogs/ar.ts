@@ -265,6 +265,7 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "بلا تقييم",
   "survey.textPlaceholder": "اكتب إجابتك",
   "survey.mapZoomHint": "كبّر خريطة حيّك قبل وضع علامة.",
+  "survey.fileRetry": "تعذّرت إضافة صورتك. يرجى المحاولة مرة أخرى.",
   "survey.fileRemove": "إزالة",
   "survey.noAnswers": "أجب عن سؤال واحد على الأقل.",
   "survey.reviewAnswer": "راجع هذه الإجابة.",

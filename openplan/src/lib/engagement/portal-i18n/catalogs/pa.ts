@@ -265,6 +265,7 @@ export const PA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "ਰੇਟਿੰਗ ਨਹੀਂ ਦਿੱਤੀ",
   "survey.textPlaceholder": "ਆਪਣਾ ਜਵਾਬ ਲਿਖੋ",
   "survey.mapZoomHint": "ਨਿਸ਼ਾਨ ਲਾਉਣ ਤੋਂ ਪਹਿਲਾਂ ਆਪਣੇ ਮੁਹੱਲੇ ਦਾ ਨਕਸ਼ਾ ਵੱਡਾ ਕਰੋ।",
+  "survey.fileRetry": "ਅਸੀਂ ਤੁਹਾਡੀ ਫ਼ੋਟੋ ਸ਼ਾਮਲ ਨਹੀਂ ਕਰ ਸਕੇ। ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
   "survey.fileRemove": "ਹਟਾਓ",
   "survey.noAnswers": "ਘੱਟੋ-ਘੱਟ ਇੱਕ ਸਵਾਲ ਦਾ ਜਵਾਬ ਦਿਓ।",
   "survey.reviewAnswer": "ਇਸ ਜਵਾਬ ਦੀ ਜਾਂਚ ਕਰੋ।",

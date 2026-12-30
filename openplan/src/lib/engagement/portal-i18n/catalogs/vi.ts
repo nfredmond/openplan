@@ -265,6 +265,7 @@ export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "Chưa đánh giá",
   "survey.textPlaceholder": "Nhập câu trả lời",
   "survey.mapZoomHint": "Phóng to khu phố của bạn trước khi đánh dấu vị trí.",
+  "survey.fileRetry": "Chúng tôi không thể thêm ảnh của quý vị. Vui lòng thử lại.",
   "survey.fileRemove": "Xóa",
   "survey.noAnswers": "Vui lòng trả lời ít nhất một câu hỏi.",
   "survey.reviewAnswer": "Vui lòng xem lại câu trả lời này.",

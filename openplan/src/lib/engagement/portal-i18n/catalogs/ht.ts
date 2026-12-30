@@ -265,6 +265,7 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "Pa gen nòt",
   "survey.textPlaceholder": "Ekri repons ou",
   "survey.mapZoomHint": "Agrandi kat katye w la anvan ou mete yon mak.",
+  "survey.fileRetry": "Nou pa t kapab ajoute foto ou. Tanpri eseye ankò.",
   "survey.fileRemove": "Retire",
   "survey.noAnswers": "Tanpri reponn omwen yon kesyon.",
   "survey.reviewAnswer": "Verifye repons sa a.",

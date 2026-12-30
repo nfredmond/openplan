@@ -265,6 +265,7 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "未评分",
   "survey.textPlaceholder": "请输入您的回答",
   "survey.mapZoomHint": "请先放大到您所在的社区，再标记位置。",
+  "survey.fileRetry": "无法添加您的照片。请重试。",
   "survey.fileRemove": "移除",
   "survey.noAnswers": "请至少回答一个问题。",
   "survey.reviewAnswer": "请检查此回答。",

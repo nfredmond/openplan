@@ -265,6 +265,7 @@ export const PT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "Sem avaliação",
   "survey.textPlaceholder": "Digite sua resposta",
   "survey.mapZoomHint": "Amplie o mapa do seu bairro antes de marcar um local.",
+  "survey.fileRetry": "Não foi possível adicionar sua foto. Tente novamente.",
   "survey.fileRemove": "Remover",
   "survey.noAnswers": "Responda a pelo menos uma pergunta.",
   "survey.reviewAnswer": "Revise esta resposta.",

@@ -265,6 +265,7 @@ export const BN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "রেটিং দেওয়া হয়নি",
   "survey.textPlaceholder": "আপনার উত্তর লিখুন",
   "survey.mapZoomHint": "চিহ্ন দেওয়ার আগে মানচিত্রে আপনার এলাকা বড় করে দেখুন।",
+  "survey.fileRetry": "আমরা আপনার ছবি যোগ করতে পারিনি। অনুগ্রহ করে আবার চেষ্টা করুন।",
   "survey.fileRemove": "সরান",
   "survey.noAnswers": "অন্তত একটি প্রশ্নের উত্তর দিন।",
   "survey.reviewAnswer": "এই উত্তরটি যাচাই করুন।",

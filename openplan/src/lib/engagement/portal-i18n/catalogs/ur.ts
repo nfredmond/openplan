@@ -265,6 +265,7 @@ export const UR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "درجہ نہیں دیا گیا",
   "survey.textPlaceholder": "اپنا جواب لکھیں",
   "survey.mapZoomHint": "نشان لگانے سے پہلے اپنے محلے کا نقشہ بڑا کریں۔",
+  "survey.fileRetry": "ہم آپ کی تصویر شامل نہیں کر سکے۔ براہ کرم دوبارہ کوشش کریں۔",
   "survey.fileRemove": "ہٹائیں",
   "survey.noAnswers": "کم از کم ایک سوال کا جواب دیں۔",
   "survey.reviewAnswer": "اس جواب کا جائزہ لیں۔",

@@ -265,6 +265,7 @@ export const FA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "بدون امتیاز",
   "survey.textPlaceholder": "پاسخ خود را بنویسید",
   "survey.mapZoomHint": "پیش از علامت‌گذاری، نقشهٔ محله‌تان را بزرگ کنید.",
+  "survey.fileRetry": "نتوانستیم عکس شما را اضافه کنیم. لطفاً دوباره تلاش کنید.",
   "survey.fileRemove": "حذف",
   "survey.noAnswers": "دست‌کم به یک پرسش پاسخ دهید.",
   "survey.reviewAnswer": "این پاسخ را بررسی کنید.",

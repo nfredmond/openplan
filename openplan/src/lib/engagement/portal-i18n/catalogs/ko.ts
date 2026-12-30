@@ -265,6 +265,7 @@ export const KO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "평가하지 않음",
   "survey.textPlaceholder": "답변을 입력하세요",
   "survey.mapZoomHint": "위치를 표시하기 전에 동네 지도를 확대하세요.",
+  "survey.fileRetry": "사진을 추가할 수 없습니다. 다시 시도해 주세요.",
   "survey.fileRemove": "삭제",
   "survey.noAnswers": "한 가지 이상 질문에 답해 주세요.",
   "survey.reviewAnswer": "이 답변을 확인하세요.",

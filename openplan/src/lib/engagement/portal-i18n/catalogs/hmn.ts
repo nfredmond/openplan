@@ -265,6 +265,7 @@ export const HMN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "Tseem tsis tau muab qhab nia",
   "survey.textPlaceholder": "Sau koj cov lus teb",
   "survey.mapZoomHint": "Nthuav daim duab qhia chaw ntawm koj thaj tsam ua ntej kos cim.",
+  "survey.fileRetry": "Peb ntxiv tsis tau koj daim duab. Thov sim dua.",
   "survey.fileRemove": "Tshem tawm",
   "survey.noAnswers": "Thov teb yam tsawg ib lo lus nug.",
   "survey.reviewAnswer": "Thov xyuas lo lus teb no.",

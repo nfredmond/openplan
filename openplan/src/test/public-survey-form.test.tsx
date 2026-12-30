@@ -294,19 +294,25 @@ describe("PublicSurveyForm", () => {
     vi.restoreAllMocks();
   });
 
-  it("offers a retry after a network failure and accepts the same file", async () => {
-    const questions = SOURCE_QUESTIONS.filter((question) => question.questionType === "file_upload");
+  it.each([true, false])("offers an honest photo retry and accepts the same file (required: %s)", async (required) => {
+    const questions = SOURCE_QUESTIONS.filter((question) => question.questionType === "file_upload").map((q) => ({ ...q, required }));
     const upload = vi.spyOn(global, "fetch").mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(new Response("Unavailable", { status: 503 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ photoPath: "test/photo.png" })));
     const view = render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(questions)} messages={EN_BUNDLE} />);
     const file = new File(["pixels"], "photo.png", { type: "image/png" });
     const select = () => fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: [file] } });
-    select();
-    await screen.findByText(/We could not add your photo. You can try again/);
-    expect(screen.queryByText("Failed to fetch")).toBeNull();
+    const advice = required
+      ? "We could not add your photo. Please try again."
+      : "We could not add your photo. You can try again, or send what you wrote without it.";
+    for (const error of ["offline", "server unavailable"]) {
+      select();
+      expect(await screen.findByText(/We could not add your photo/), error).toHaveTextContent(advice);
+      expect(screen.queryByText("Failed to fetch")).toBeNull();
+    }
     select();
     await screen.findByText("photo.png");
-    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload).toHaveBeenCalledTimes(3);
     expect(screen.queryByText(/We could not add your photo/)).toBeNull();
   });
 

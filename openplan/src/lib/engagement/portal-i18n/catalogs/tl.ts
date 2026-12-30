@@ -265,6 +265,7 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.notRated": "Walang marka",
   "survey.textPlaceholder": "Ilagay ang sagot mo",
   "survey.mapZoomHint": "Palakihin ang mapa ng inyong lugar bago maglagay ng marka.",
+  "survey.fileRetry": "Hindi namin naidagdag ang inyong larawan. Pakisubukang muli.",
   "survey.fileRemove": "Alisin",
   "survey.noAnswers": "Sumagot sa kahit isang tanong.",
   "survey.reviewAnswer": "Suriin ang sagot na ito.",
