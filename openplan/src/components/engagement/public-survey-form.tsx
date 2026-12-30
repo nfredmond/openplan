@@ -6,7 +6,7 @@ import { closedAnswer, PORTAL_PHOTO_BYTES, uploadPortalPhoto, type ClosedAnswer 
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { PortalPriorReceipt, type PriorReceipt, PortalRecoveryCopy, receiptText, SaveReceipt } from "./portal-recovery-copy";
 import { deleteSiteDraft, hasErasedAnswer, UnsentInBrowser, UnsentSurvey, WordsNotSent } from "./portal-not-sent";
-import { useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { CheckCircle2, History, Loader2, Save, Send, Star, Trash2 } from "lucide-react";
@@ -455,29 +455,20 @@ function cfgOf<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?
   return (withDefaults.success ? withDefaults.data : ({} as T)) as T;
 }
 
-type WidgetProps<T = unknown> = {
+type WidgetProps = {
   question: PortalSurveyQuestion;
-  /**
-   * THE ANSWER THIS PARTICIPANT ALREADY GAVE, when they are resuming a saved
-   * response.
-   *
-   * Every widget holds its own local state, so a restored answer that only
-   * reached the FORM's answer map would show a blank widget over a form that
-   * believes it is answered — and the participant would submit a value they
-   * cannot see. Seeding is therefore per widget, from the canonical
-   * `answer_json` shape the draft stored, which is the same shape the widget
-   * emits. Undefined on a fresh form, which is the ordinary case.
-   */
-  initialAnswer?: unknown;
-  /**
-   * The participant's language, as a lookup. Passed EXPLICITLY to every widget
-   * rather than read from a context, because a widget that can render without
-   * one is a widget that will: the type is what guarantees no answer option in
-   * this form can be added in English by accident.
-   */
+  /** The same answer used for receipt, draft and submission. */
+  answer?: unknown;
   translator: PortalTranslator;
-  onChange: (answer: T | undefined, budgetLine?: string) => void;
+  /** Budget inputs report one line at a time, including an explicit clear. */
+  onChange: (answer: unknown, budgetLine?: string) => void;
 };
+
+/** Keep incomplete input locally. An untouched field can show a late answer without losing focus. */
+function useFieldEdit<T>(saved: T) {
+  const [edit, setEdit] = useState<T>();
+  return [edit === undefined ? saved : edit, setEdit] as const;
+}
 
 /** A hint above a widget — the same shape for every question type. */
 function WidgetHint({ children }: { children: ReactNode }) {
@@ -485,18 +476,18 @@ function WidgetHint({ children }: { children: ReactNode }) {
 }
 
 // ── single_choice ─────────────────────────────────────────────────────────────
-function SingleChoiceWidget({ question, translator, initialAnswer, onChange }: WidgetProps) {
+function SingleChoiceWidget({ question, translator, answer, onChange }: WidgetProps) {
   const cfg = cfgOf<{ allow_other?: boolean }>(singleChoiceConfigSchema, question.config);
-  const saved = asAnswerRecord(initialAnswer);
+  const saved = asAnswerRecord(answer);
   const savedOther = typeof saved?.other_text === "string" ? saved.other_text : "";
-  const [selection, setSelection] = useState<string>(
-    typeof saved?.option_id === "string" ? saved.option_id : savedOther ? OTHER_SENTINEL : ""
-  );
-  const [otherText, setOtherText] = useState(savedOther);
+  const [{ selection, otherText }, setChoice] = useFieldEdit({
+    selection: typeof saved?.option_id === "string" ? saved.option_id : savedOther ? OTHER_SENTINEL : "",
+    otherText: savedOther,
+  });
   const otherInputId = useId();
 
   function emit(nextSelection: string, nextOther: string) {
-    if (!nextSelection) return onChange(undefined);
+    setChoice({ selection: nextSelection, otherText: nextOther });
     if (nextSelection === OTHER_SENTINEL) {
       return onChange(nextOther.trim() ? { option_id: OTHER_SENTINEL, other_text: nextOther } : undefined);
     }
@@ -515,10 +506,7 @@ function SingleChoiceWidget({ question, translator, initialAnswer, onChange }: W
             name={question.id}
             className="h-4 w-4"
             checked={selection === option.id}
-            onChange={() => {
-              setSelection(option.id);
-              emit(option.id, otherText);
-            }}
+            onChange={() => emit(option.id, otherText)}
           />
           <OperatorText text={option.labelText} />
         </label>
@@ -531,10 +519,7 @@ function SingleChoiceWidget({ question, translator, initialAnswer, onChange }: W
               name={question.id}
               className="h-4 w-4"
               checked={selection === OTHER_SENTINEL}
-              onChange={() => {
-                setSelection(OTHER_SENTINEL);
-                emit(OTHER_SENTINEL, otherText);
-              }}
+              onChange={() => emit(OTHER_SENTINEL, otherText)}
             />
             <Copy of={portalMessageView(translator, "survey.other")} />
           </label>
@@ -548,10 +533,7 @@ function SingleChoiceWidget({ question, translator, initialAnswer, onChange }: W
                 value={otherText}
                 placeholder={translator.t("survey.otherPlaceholder")}
                 maxLength={500}
-                onChange={(event) => {
-                  setOtherText(event.target.value);
-                  emit(OTHER_SENTINEL, event.target.value);
-                }}
+                onChange={(event) => emit(OTHER_SENTINEL, event.target.value)}
               />
             </>
           ) : null}
@@ -562,21 +544,22 @@ function SingleChoiceWidget({ question, translator, initialAnswer, onChange }: W
 }
 
 // ── multiple_choice ───────────────────────────────────────────────────────────
-function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }: WidgetProps) {
+function MultipleChoiceWidget({ question, translator, answer, onChange }: WidgetProps) {
   const cfg = cfgOf<{ allow_other?: boolean; min_select?: number; max_select?: number }>(
     multipleChoiceConfigSchema,
     question.config
   );
-  const saved = asAnswerRecord(initialAnswer);
+  const saved = asAnswerRecord(answer);
   const savedOther = typeof saved?.other_text === "string" ? saved.other_text : "";
-  const [selected, setSelected] = useState<Set<string>>(
-    new Set(Array.isArray(saved?.option_ids) ? (saved.option_ids as unknown[]).filter((id): id is string => typeof id === "string") : [])
-  );
-  const [otherChecked, setOtherChecked] = useState(savedOther.length > 0);
-  const [otherText, setOtherText] = useState(savedOther);
+  const [{ selected, otherChecked, otherText }, setChoice] = useFieldEdit({
+    selected: new Set(Array.isArray(saved?.option_ids) ? (saved.option_ids as unknown[]).filter((id): id is string => typeof id === "string") : []),
+    otherChecked: savedOther.length > 0,
+    otherText: savedOther,
+  });
   const otherInputId = useId();
 
   function emit(nextSelected: Set<string>, nextOtherChecked: boolean, nextOther: string) {
+    setChoice({ selected: nextSelected, otherChecked: nextOtherChecked, otherText: nextOther });
     const optionIds = [...nextSelected];
     const other = nextOtherChecked && nextOther.trim() ? nextOther : "";
     if (optionIds.length === 0 && !other) return onChange(undefined);
@@ -618,7 +601,6 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
               const next = new Set(selected);
               if (event.target.checked) next.add(option.id);
               else next.delete(option.id);
-              setSelected(next);
               emit(next, otherChecked, otherText);
             }}
           />
@@ -632,10 +614,7 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
               type="checkbox"
               className="h-4 w-4"
               checked={otherChecked}
-              onChange={(event) => {
-                setOtherChecked(event.target.checked);
-                emit(selected, event.target.checked, otherText);
-              }}
+              onChange={(event) => emit(selected, event.target.checked, otherText)}
             />
             <Copy of={portalMessageView(translator, "survey.other")} />
           </label>
@@ -649,10 +628,7 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
                 value={otherText}
                 placeholder={translator.t("survey.otherPlaceholder")}
                 maxLength={500}
-                onChange={(event) => {
-                  setOtherText(event.target.value);
-                  emit(selected, otherChecked, event.target.value);
-                }}
+                onChange={(event) => emit(selected, otherChecked, event.target.value)}
               />
             </>
           ) : null}
@@ -663,9 +639,9 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
 }
 
 // ── likert ────────────────────────────────────────────────────────────────────
-function LikertWidget({ question, translator, initialAnswer, onChange }: WidgetProps) {
+function LikertWidget({ question, translator, answer, onChange }: WidgetProps) {
   const cfg = cfgOf<{ scale: 5 | 7; labels?: string[] }>(likertConfigSchema, question.config);
-  const [value, setValue] = useState<number | null>(savedNumber(initialAnswer));
+  const value = savedNumber(answer);
   const points = Array.from({ length: cfg.scale }, (_, i) => i + 1);
 
   return (
@@ -678,10 +654,7 @@ function LikertWidget({ question, translator, initialAnswer, onChange }: WidgetP
             key={point}
             type="button"
             aria-pressed={active}
-            onClick={() => {
-              setValue(point);
-              onChange({ value: point });
-            }}
+            onClick={() => onChange({ value: point })}
             className={cn(
               "flex min-h-11 min-w-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-lg border px-3 py-2 text-sm font-semibold transition",
               active
@@ -716,9 +689,9 @@ function LikertWidget({ question, translator, initialAnswer, onChange }: WidgetP
 }
 
 // ── rating ──────────────────────────────────────────────────────────────────
-function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetProps) {
+function RatingWidget({ question, translator, answer, onChange }: WidgetProps) {
   const cfg = cfgOf<{ max: number; allow_half?: boolean; icon?: "star" | "number" }>(ratingConfigSchema, question.config);
-  const [value, setValue] = useState<number | null>(savedNumber(initialAnswer));
+  const value = savedNumber(answer);
 
   const maxLabel = formatPortalNumber(cfg.max, translator.bcp47);
   const scaleLabel = (step: number) =>
@@ -738,7 +711,6 @@ function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetP
         value={value === null ? "" : String(value)}
         onChange={(event) => {
           const next = event.target.value === "" ? null : Number(event.target.value);
-          setValue(next);
           onChange(next === null ? undefined : { value: next });
         }}
       >
@@ -769,7 +741,6 @@ function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetP
             aria-pressed={active}
             onClick={() => {
               const next = value === star ? null : star;
-              setValue(next);
               onChange(next === null ? undefined : { value: next });
             }}
             className="rounded p-1 text-muted-foreground transition hover:text-amber-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
@@ -788,17 +759,18 @@ function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetP
 }
 
 // ── ranking ──────────────────────────────────────────────────────────────────
-function RankingWidget({ question, translator, initialAnswer, onChange }: WidgetProps) {
+function RankingWidget({ question, translator, answer, onChange }: WidgetProps) {
   const cfg = cfgOf<{ max_ranked?: number; require_full: boolean }>(rankingConfigSchema, question.config);
-  const [ranks, setRanks] = useState<Record<string, number>>(() => {
-    const saved = asAnswerRecord(initialAnswer)?.ranking;
+  const savedRanks = useMemo<Record<string, number>>(() => {
+    const saved = asAnswerRecord(answer)?.ranking;
     if (!Array.isArray(saved)) return {};
     const restored: Record<string, number> = {};
     saved.forEach((optionId, index) => {
       if (typeof optionId === "string") restored[optionId] = index + 1;
     });
     return restored;
-  });
+  }, [answer]);
+  const [ranks, setRanks] = useFieldEdit(savedRanks);
   const rankCap = cfg.max_ranked ?? question.options.length;
   const maxRank = Math.min(rankCap, question.options.length);
 
@@ -866,16 +838,16 @@ function RankingWidget({ question, translator, initialAnswer, onChange }: Widget
 }
 
 // ── map_point ────────────────────────────────────────────────────────────────
-function MapPointWidget({ question, translator, initialAnswer, onChange }: WidgetProps) {
+function MapPointWidget({ question, translator, answer, onChange }: WidgetProps) {
   const cfg = cfgOf<{
     geometry_types: ("Point" | "LineString" | "Polygon")[];
     guidance?: string;
     center?: [number, number];
     zoom?: number;
   }>(mapPointConfigSchema, question.config);
-  const saved = asAnswerRecord(initialAnswer);
-  const [geometry, setGeometry] = useState(() => readStoredEngagementGeometry(saved?.geometry));
-  const [note, setNote] = useState(typeof saved?.note === "string" ? saved.note : "");
+  const saved = asAnswerRecord(answer);
+  const geometry = useMemo(() => readStoredEngagementGeometry(saved?.geometry), [saved?.geometry]);
+  const [note, setNote] = useFieldEdit(typeof saved?.note === "string" ? saved.note : "");
   const [canDraw, setCanDraw] = useState(GEOMETRY_PICKER_CAN_DRAW);
   const noteInputId = useId();
   const [redrawCount, setRedrawCount] = useState(0);
@@ -924,7 +896,6 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
       ) : null}
       <GeometryPickerMap
         onGeometryChange={(next) => {
-          setGeometry(next);
           emit(next, note);
         }}
         // A kind of shape this question no longer takes has no button to change it with.
@@ -949,7 +920,6 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
             aria-describedby={`${noteInputId}-place`}
             className="min-h-11 font-medium text-destructive underline-offset-2 hover:underline"
             onClick={() => {
-              setGeometry(null);
               setRedrawCount((count) => count + 1);
               emit(null, note);
               document.getElementById(noteInputId)?.focus();
@@ -1044,10 +1014,18 @@ function budgetLines(answer: unknown) {
   ) : [];
 }
 
+/** Take only untouched lines from an earlier answer, in the order shown on the form. */
+function mergeBudget(question: PortalSurveyQuestion, earlier: unknown, edit: unknown, edited: string[]) {
+  const extra = budgetLines(earlier).filter((line) => !edited.includes(line.option_id));
+  if (!extra.length) return edit;
+  const lines = new Map([...extra, ...budgetLines(edit)].map((line) => [line.option_id, line]));
+  return { allocations: question.options.flatMap((option) => lines.get(option.id) ?? []) };
+}
+
 function BudgetWidget({
   question,
   translator,
-  initialAnswer,
+  answer,
   onChange,
   refused,
 }: WidgetProps & { refused: boolean }) {
@@ -1060,11 +1038,11 @@ function BudgetWidget({
   const [edits, setEdits] = useState<Record<string, string>>({});
   const restoredAmounts = useMemo<Record<string, string>>(() => {
     const restored: Record<string, string> = {};
-    for (const { option_id, amount } of budgetLines(initialAnswer)) {
+    for (const { option_id, amount } of budgetLines(answer)) {
       restored[option_id] = cfg.unit === "usd" && !Number.isInteger(amount) ? amount.toFixed(2) : String(amount);
     }
     return restored;
-  }, [initialAnswer, cfg.unit]);
+  }, [answer, cfg.unit]);
   const amounts = { ...restoredAmounts, ...edits };
 
   const total = cfg.total ?? 0;
@@ -1081,12 +1059,8 @@ function BudgetWidget({
   function editLine(id: string, raw: string) {
     setEdits((previous) => ({ ...previous, [id]: raw }));
     // Keep valid changes and explicit clears even while a different line is invalid.
-    if (!Number.isFinite(allocation(raw))) return;
-    const nextAmounts = { ...restoredAmounts, [id]: raw };
-    const allocations = question.options
-      .map((option) => ({ option_id: option.id, amount: allocation(nextAmounts[option.id]) }))
-      .filter((allocation) => allocation.amount > 0);
-    onChange(allocations.length ? { allocations } : undefined, id);
+    const value = allocation(raw);
+    if (Number.isFinite(value)) onChange(value > 0 ? { allocations: [{ option_id: id, amount: value }] } : undefined, id);
   }
 
   return (
@@ -1146,17 +1120,18 @@ function BudgetWidget({
 }
 
 // ── free_text ────────────────────────────────────────────────────────────────
-function FreeTextWidget({ question, translator, initialAnswer, onChange }: WidgetProps) {
+function FreeTextWidget({ question, translator, answer, onChange }: WidgetProps) {
   const cfg = cfgOf<{ max_length: number; min_length?: number; multiline: boolean }>(freeTextConfigSchema, question.config);
-  const savedText = asAnswerRecord(initialAnswer)?.text;
-  const [text, setText] = useState(typeof savedText === "string" ? savedText : "");
-
-  function emit(next: string) {
-    onChange(next.trim() ? { text: next } : undefined);
-  }
+  const savedText = asAnswerRecord(answer)?.text;
+  const [text, setText] = useFieldEdit(typeof savedText === "string" ? savedText : "");
 
   const shared = {
     value: text,
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const next = event.target.value;
+      setText(next);
+      onChange(next.trim() ? { text: next } : undefined);
+    },
     maxLength: cfg.max_length,
     placeholder: translator.t("survey.textPlaceholder"),
     "aria-label": question.promptText.text,
@@ -1164,24 +1139,7 @@ function FreeTextWidget({ question, translator, initialAnswer, onChange }: Widge
 
   return (
     <div className="space-y-1">
-      {cfg.multiline ? (
-        <Textarea
-          {...shared}
-          rows={4}
-          onChange={(event) => {
-            setText(event.target.value);
-            emit(event.target.value);
-          }}
-        />
-      ) : (
-        <Input
-          {...shared}
-          onChange={(event) => {
-            setText(event.target.value);
-            emit(event.target.value);
-          }}
-        />
-      )}
+      {cfg.multiline ? <Textarea {...shared} rows={4} /> : <Input {...shared} />}
       {/*
         `text-end` rather than `text-right`: on an Arabic or Farsi page the
         counter belongs on the left, which is where that page's line ends.
@@ -1203,7 +1161,7 @@ function FreeTextWidget({ question, translator, initialAnswer, onChange }: Widge
 type UploadedFile = { path: string; mime: string; size: number; original_name?: string };
 
 function FileUploadWidget({
-  initialAnswer,
+  answer,
   onUploadChange,
   question,
   translator,
@@ -1213,7 +1171,7 @@ function FileUploadWidget({
 }: WidgetProps & { shareToken: string; previewMode?: boolean; onUploadChange: (change: number) => void }) {
   const cfg = cfgOf<{ max_files: number; max_size_bytes: number; accept: string[] }>(fileUploadConfigSchema, question.config);
   // Display the same list the form submits.
-  const saved = asAnswerRecord(initialAnswer)?.files;
+  const saved = asAnswerRecord(answer)?.files;
   const files = Array.isArray(saved) ? saved.filter((file): file is UploadedFile =>
     !!file && typeof file === "object" && typeof file.path === "string" && typeof file.mime === "string" && typeof file.size === "number"
   ) : [];
@@ -1451,21 +1409,16 @@ function QuestionField({
   translator,
   shareToken,
   error,
-  initialAnswer,
+  answer,
   onChange,
   onKeep,
   answerGone = false,
   earlierWords,
   previewMode = false,
-}: {
-  question: PortalSurveyQuestion;
-  translator: PortalTranslator;
+}: WidgetProps & {
   shareToken: string;
   /** The server validator's own words — English. See `englishSentence`. */
   error?: PortalDisclosureView;
-  /** This participant's saved answer, when they are resuming. */
-  initialAnswer?: unknown;
-  onChange: WidgetProps["onChange"];
   /** Set while the answer was given to an earlier form of this question. */
   onKeep?: () => void;
   /** That answer names a choice this question no longer has, so it can only be answered again or left blank. */
@@ -1482,32 +1435,30 @@ function QuestionField({
   const disclosures = questionDisclosures(question, translator);
 
   function renderWidget() {
+    const widget = { question, translator, answer, onChange };
     switch (question.questionType) {
       case "single_choice":
-        return <SingleChoiceWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
+        return <SingleChoiceWidget {...widget} />;
       case "multiple_choice":
-        return <MultipleChoiceWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
+        return <MultipleChoiceWidget {...widget} />;
       case "likert":
-        return <LikertWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
+        return <LikertWidget {...widget} />;
       case "rating":
-        return <RatingWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
+        return <RatingWidget {...widget} />;
       case "ranking":
-        return <RankingWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
+        return <RankingWidget {...widget} />;
       case "map_point":
-        return <MapPointWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
+        return <MapPointWidget {...widget} />;
       case "budget_allocation":
-        return <BudgetWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} refused={Boolean(error)} />;
+        return <BudgetWidget {...widget} refused={Boolean(error)} />;
       case "free_text":
-        return <FreeTextWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
+        return <FreeTextWidget {...widget} />;
       case "file_upload":
         return (
           <FileUploadWidget
+            {...widget}
             onUploadChange={onUploadChange}
-            initialAnswer={initialAnswer}
-            question={question}
-            translator={translator}
             shareToken={shareToken}
-            onChange={onChange}
             previewMode={previewMode}
           />
         );
@@ -1693,19 +1644,14 @@ export function PublicSurveyForm({
    */
   messages: PortalMessageBundle;
 }) {
-  // Answers keyed by questionId; undefined = unanswered (skipped on submit).
-  const [answers, setAnswers] = useState<Record<string, unknown>>({});
-  // The question each answer was given to. An answer whose question changed
-  // since is asked about before it is sent, on this visit or a later one.
-  const [askedAs, setAskedAs] = useState<Record<string, string>>({});
-  // Each answer in the words it was given in, for when its question is gone.
-  const [words, setWords] = useState<Record<string, string>>({});
-  const [aside, setAside] = useState<SavedAnswer[]>([]);
-  // What is on screen now, for a reply that arrives after more was typed.
-  const latest = useRef<KeptAnswers>({ answers, askedAs, words, aside });
+  // A draft reply and a keystroke can land in the same paint. Keep the answer,
+  // its original wording and its receipt text in one update.
+  const [draftAnswers, setDraftAnswers] = useState<KeptAnswers>({ answers: {}, askedAs: {}, words: {}, aside: [] });
+  const { answers, askedAs, words, aside } = draftAnswers;
+  const latest = useRef(draftAnswers);
   useEffect(() => {
-    latest.current = { answers, askedAs, words, aside };
-  }, [answers, askedAs, words, aside]);
+    latest.current = draftAnswers;
+  }, [draftAnswers]);
   const [submittedBy, setSubmittedBy] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
   const [pendingUploads, setPendingUploads] = useState(0);
@@ -1729,7 +1675,6 @@ export function PublicSurveyForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, PortalDisclosureView>>({});
   // Remounts every widget on "submit another" so local widget state resets.
   const [formNonce, setFormNonce] = useState(0);
-  const [widgetRevisions, setWidgetRevisions] = useState<Record<string, number>>({});
 
   // ── Save and resume ────────────────────────────────────────────────────────
   /** The credential for this browser's saved draft, if it holds one. */
@@ -1916,10 +1861,7 @@ export function PublicSurveyForm({
     const kept = keptAnswers([...aside, ...Object.entries(answers).map(([questionId, answer]) => ({
       questionId, answer, asked: askedAs[questionId], words: words[questionId],
     }))]);
-    setAnswers(kept.answers);
-    setAskedAs({ ...askedAs, ...kept.askedAs });
-    setWords(kept.words);
-    setAside(kept.aside);
+    setDraftAnswers({ ...kept, askedAs: { ...askedAs, ...kept.askedAs } });
     if (surveyRefreshed) {
       setRejectedQuestions(null);
       setFormNonce(formNonce + 1);
@@ -1932,24 +1874,13 @@ export function PublicSurveyForm({
   function bringBack(
     { answers: saved, askedAs, words, aside }: KeptAnswers,
     changed: boolean,
-    savedAt: string | null,
-    restored = saved
+    savedAt: string | null
   ): KeptAnswers {
     const answers = resolveSurveyVisibility(visibilityQuestions, saved).answers;
     // At once: the site's draft can arrive before this is on screen.
     latest.current = { answers, askedAs, words, aside };
-    setAnswers(answers);
-    setAskedAs(askedAs);
-    setWords(words);
-    setAside(aside);
+    setDraftAnswers(latest.current);
     setBroughtBack(true);
-    // Only newly restored answers need fresh controls. Other controls can hold
-    // input that has no answer yet, including an upload or an unfinished amount.
-    setWidgetRevisions((previous) => {
-      const next = { ...previous };
-      for (const id of Object.keys(restored)) next[id] = (next[id] ?? 0) + 1;
-      return next;
-    });
     const answersBack = someStillFit(answers);
     const asksAgain = changed || aside.length > 0 || Object.keys(answers).some((id) => askedAs[id] !== fingerprints.get(id));
     // A kept name alone is not an answer, so nothing says answers are back.
@@ -2003,10 +1934,8 @@ export function PublicSurveyForm({
         const question = questions.find((q) => q.id === id);
         if (question?.questionType !== "budget_allocation" || site.askedAs[id] !== fingerprints.get(id) ||
             typed.askedAs[id] !== site.askedAs[id]) continue;
-        const extra = budgetLines(site.answers[id]).filter((line) => !edited.includes(line.option_id));
-        if (!extra.length) continue;
-        const lines = new Map([...extra, ...budgetLines(typed.answers[id])].map((line) => [line.option_id, line]));
-        const answer = { allocations: question.options.flatMap((option) => lines.get(option.id) ?? []) };
+        const answer = mergeBudget(question, site.answers[id], typed.answers[id], edited);
+        if (answer === typed.answers[id]) continue;
         both.answers[id] = answer;
         both.words[id] = answerWords(id, answer, shownWording(question), translator);
       }
@@ -2015,7 +1944,7 @@ export function PublicSurveyForm({
         setDraftNotice(Object.keys(site.answers).length + site.aside.length === 0 ? { kind: "gone" } : null);
         return { ...typed, token, savedAt: payload.savedAt };
       }
-      return { ...bringBack(both, false, payload.savedAt ?? null, untouched), token, savedAt: payload.savedAt };
+      return { ...bringBack(both, false, payload.savedAt ?? null), token, savedAt: payload.savedAt };
     } catch {
       if (mine === opening.current) setDraftNotice({ kind: "checkFailed" });
       return null;
@@ -2058,7 +1987,7 @@ export function PublicSurveyForm({
         setSubmittedBy(saved.submittedBy);
         if (saved.receiptId) {
           // A receipt is what was sent. Nothing here rewrites it, whatever the survey asks now.
-          setAnswers(saved.answers);
+          setDraftAnswers((previous) => ({ ...previous, answers: saved.answers }));
           setReceiptWords(typeof saved.receiptWords === "string"
             ? saved.receiptWords.includes(saved.receiptId)
               ? saved.receiptWords
@@ -2083,7 +2012,7 @@ export function PublicSurveyForm({
         if (holdsSomething) bringBack(kept, changed, null);
         else {
           latest.current = kept;
-          setAskedAs(kept.askedAs);
+          setDraftAnswers(kept);
         }
       } catch { setLocalProblem('The saved survey on this computer could not be read. Download it before starting a new response.'); return; }
     }
@@ -2119,9 +2048,8 @@ export function PublicSurveyForm({
         pendingLines.current.set(questionId, [...new Set([...(lines ?? []), budgetLine])]);
       }
     }
-    setAskedAs((previous) => ({ ...previous, [questionId]: fingerprints.get(questionId) ?? "" }));
     const question = questions.find((entry) => entry.id === questionId);
-    if (question) setWords((previous) => ({ ...previous, [questionId]: answerWords(questionId, answer, shownWording(question), translator) }));
+    if (!question) return;
     // A refusal is about the answers as they were sent. It goes once they change.
     if (answer !== undefined) setError(null);
     setFieldErrors((previous) => {
@@ -2130,16 +2058,20 @@ export function PublicSurveyForm({
       delete next[questionId];
       return next;
     });
-    setAnswers((previous) => {
-      const next = { ...previous };
-      if (answer === undefined) delete next[questionId];
-      else next[questionId] = answer;
-      // ANSWERS TO QUESTIONS THAT NO LONGER APPLY ARE DROPPED HERE, not filtered
-      // at submit time. A hidden question's widget unmounts and loses its local
-      // state, so an answer left in this map would be one the form believes in
-      // and the participant cannot see — and would then be sent to a server that
-      // discards it anyway.
-      return resolveSurveyVisibility(visibilityQuestions, next).answers;
+    setDraftAnswers((previous) => {
+      const next = { ...previous.answers };
+      const value = budgetLine && stillOffered(question, next[questionId])
+        ? mergeBudget(question, next[questionId], answer, [budgetLine])
+        : answer;
+      if (value === undefined) delete next[questionId];
+      else next[questionId] = value;
+      // Drop hidden answers as soon as their widgets disappear.
+      return {
+        ...previous,
+        answers: resolveSurveyVisibility(visibilityQuestions, next).answers,
+        askedAs: { ...previous.askedAs, [questionId]: fingerprints.get(questionId) ?? "" },
+        words: { ...previous.words, [questionId]: answerWords(questionId, value, shownWording(question), translator) },
+      };
     });
   }
 
@@ -2278,7 +2210,7 @@ export function PublicSurveyForm({
       const wayBack = answersKept || (keyKept && replaceHeld(localCopy.current, null) === "done");
       if (wayBack) typedHere.current = false;
       // The site's draft is blank now too, so there is nothing cleared to bring back.
-      if (Object.keys(kept.answers).length === 0) setAskedAs({});
+      if (Object.keys(kept.answers).length === 0) setDraftAnswers((previous) => ({ ...previous, askedAs: {} }));
       setDraftNotice(
         wayBack
           ? { kind: "saved", expiresAt: payload.expiresAt ?? null, filesNotSaved: Boolean(payload.filesNotSaved) }
@@ -2317,10 +2249,7 @@ export function PublicSurveyForm({
     setReceiptWords(null);
     setReceiptId(null);
     setSubmitted(false);
-    setAnswers({});
-    setAskedAs({});
-    setWords({});
-    setAside([]);
+    setDraftAnswers({ answers: {}, askedAs: {}, words: {}, aside: [] });
     setBroughtBack(false);
     setDraftNotice(null);
     setSubmittedBy("");
@@ -2343,8 +2272,7 @@ export function PublicSurveyForm({
     pendingLines.current.clear();
     // An earlier "we brought back" would be on a blank form until these arrive.
     setDraftNotice(null);
-    setAskedAs({});
-    setWords({});
+    setDraftAnswers((previous) => ({ ...previous, askedAs: {}, words: {} }));
     setSiteDraftUnread(true);
     try {
       if (await openSiteDraft(token)) setFormNonce((nonce) => nonce + 1);
@@ -2506,9 +2434,7 @@ export function PublicSurveyForm({
       }
       setDraftNotice(null);
       // The receipt, here, kept and downloaded, is what was sent.
-      setAnswers(sentAnswers);
-      setWords({});
-      setAside([]);
+      setDraftAnswers({ answers: sentAnswers, askedAs, words: {}, aside: [] });
       setReceiptId(payload.sessionId);
       setSubmitted(true);
       setFocusReceipt(true);
@@ -2753,13 +2679,13 @@ export function PublicSurveyForm({
         {visibleQuestions.map((question) => (
           <QuestionField
             onUploadChange={(change) => setPendingUploads((count) => count + change)}
-            key={question.questionType === "budget_allocation" ? question.id : `${question.id}:${widgetRevisions[question.id] ?? 0}`}
+            key={question.id}
             question={question}
             translator={translator}
             shareToken={shareToken}
             error={fieldErrors[question.id]}
             // Read when the box is drawn, so what it shows is what is sent.
-            initialAnswer={stillOffered(question, answers[question.id]) ? answers[question.id] : undefined}
+            answer={stillOffered(question, answers[question.id]) ? answers[question.id] : undefined}
             onChange={(answer, line) => setAnswer(question.id, answer, line)}
             onKeep={changedSinceAnswered(question.id) ? () => keepAnswer(question) : undefined}
             answerGone={!stillOffered(question, answers[question.id])}

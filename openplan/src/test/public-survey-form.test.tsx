@@ -438,6 +438,36 @@ describe("PublicSurveyForm", () => {
     if (matches) expect(copy.words["q-budget"]).toContain("Lighting");
   });
 
+  it.each(["budget", "text"])("keeps an edit between recovery and the next paint (%s)", async (field) => {
+    const { fetchSpy, release } = await resumeDuringEdit(["budget_allocation"]);
+    const budget = field === "budget";
+    const input = budget ? screen.getByLabelText("Paving") : screen.getByRole("textbox", { name: "Anything else?" });
+    input.focus();
+    if (budget) fireEvent.change(input, { target: { value: "6" } });
+    await act(async () => {
+      release([{ ...savedBudget, words: "Paving: $70\nLighting: $10" }]);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      fireEvent.change(input, { target: { value: budget ? "65" : "T" } });
+    });
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue(budget ? "65" : "T");
+    expect(screen.getByLabelText("Lighting")).toHaveValue("10");
+    const local = JSON.parse(localStorage.getItem("openplan.survey.answers.token12345678")!);
+    expect(local.words["q-budget"]).toContain("Lighting");
+    expect(local.words["q-budget"]).toContain(budget ? "$65" : "$70");
+    expect(local.answers["q-budget"].allocations).toEqual([
+      { option_id: "bud-a", amount: budget ? 65 : 70 }, { option_id: "bud-b", amount: 10 },
+    ]);
+    expect(local.answers["q-text"]).toEqual({ text: budget ? "Buses" : "T" });
+    fetchSpy.mockResolvedValueOnce(mockOkResponse());
+    fireEvent.click(screen.getByRole("button", { name: "Submit survey" }));
+    await screen.findByText("Thank you. Your survey response has been received.");
+    expect(JSON.parse(String(fetchSpy.mock.calls[1][1]?.body)).answers).toEqual(expect.arrayContaining([
+      { questionId: "q-budget", answer: local.answers["q-budget"] },
+      { questionId: "q-text", answer: local.answers["q-text"] },
+    ]));
+  });
+
   it("keeps a cleared line when another amount is incomplete on reload", async () => {
     const { recover, unmount } = await resumeDuringEdit(["budget_allocation"]);
     await recover([savedBudget]);
