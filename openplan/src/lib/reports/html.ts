@@ -1145,7 +1145,7 @@ function fundingSnapshotMarkup(snapshot: ProjectFundingSnapshot | null): string 
       <p>${esc(amounts)}
       ${COMPARISON_BASIS_NOT_ESTABLISHED} Target coverage and spending authorization remain unassessed.</p></div>`;
   }
-  const match = snapshot.awardCount || snapshot.localMatchNeedAmount ? matchDescription(snapshot) : null;
+  const match = snapshot.awardCount || snapshot.localMatchNeedAmount !== null ? matchDescription(snapshot) : null;
   return `<div class="warning-box" style="margin-top: 18px;">
     <strong>Funding posture at generation</strong>
     <p>${esc(snapshot.label)} • ${esc(snapshot.pipelineLabel)} • ${esc(snapshot.reimbursementLabel)}</p>

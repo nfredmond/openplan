@@ -72,6 +72,39 @@ describe("RtpReportDetail", () => {
       .toMatchObject({ status: "attention", readyProjectScanCount: 0, attentionProjectScanCount: 1 });
   });
 
+  it("checks known requirements, targets and record times even with unavailable contributions", () => {
+    const match = { recordedMatchRequirement: 50000, localMatchNeedAmount: 50000, committedMatchAmount: 30000,
+      remainingMatchGap: 20000, latestFundingRecordAt: "2026-01-01" };
+    const compare = (change: Partial<typeof match>) => compareRtpPacketWithPlan({
+      metadata: { sourceContext: { enabledSectionKeys: ["portfolio_posture"], rtpFundingProfileScans: [{ projectId: "p", match }] } },
+      generatedAt: null, live: livePlan({ matchByProject: new Map([["p", { ...match, ...change,
+        committedMatchAmount: null, remainingMatchGap: null }]]) }),
+    });
+    expect(compare({}).changedLabels).not.toContain("Match requirements");
+    for (const change of [{ recordedMatchRequirement: 80000 }, { localMatchNeedAmount: 0 }, { latestFundingRecordAt: "2026-02-01" }]) {
+      const result = compare(change);
+      expect(result.unchecked).toContain("Match contributions");
+      expect(result.changedLabels).toContain(change.latestFundingRecordAt ? "Funding records" : "Match requirements");
+      expect(result.changedLabels).not.toContain("Match contributions");
+    }
+  });
+
+  it("only infers a change beyond a previous combined timestamp and preserves its ambiguous zero", () => {
+    const match = { recordedMatchRequirement: 1000, committedMatchAmount: 1000, remainingMatchGap: 0, localMatchNeedAmount: 0 };
+    const compare = (latestFundingRecordAt: string) => compareRtpPacketWithPlan({
+      metadata: { sourceContext: { enabledSectionKeys: ["portfolio_posture"], rtpFundingProfileScans: [
+        { projectId: "p", latestFundingSourceUpdatedAt: "2026-02-01", match },
+      ] } },
+      generatedAt: null, live: livePlan({ matchByProject: new Map([["p", { ...match, latestFundingRecordAt,
+        awardMatches: [{ id: "a", required: 1000, confirmed: 1000, posture: "secured" }],
+        remainingMatchGap: null, localMatchNeedAmount: null }]]) }),
+    }).changedLabels;
+    for (const label of ["Funding records", "Match requirements", "Match contributions"]) {
+      expect(compare("2026-01-01")).not.toContain(label);
+    }
+    expect(compare("2026-03-01")).toContain("Funding records");
+  });
+
   it("compares retained match inputs without reinterpreting earlier packet scans", () => {
     const match = { recordedMatchRequirement: 50000, localMatchNeedAmount: 50000, committedMatchAmount: 30000, remainingMatchGap: 20000 };
     const compare = (saved?: typeof match, available = true) => compareRtpPacketWithPlan({

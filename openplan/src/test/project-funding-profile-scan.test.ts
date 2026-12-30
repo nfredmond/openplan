@@ -209,7 +209,7 @@ describe("project funding profile scan", () => {
 
   it.each([
     ["a closed award has no closeout evidence", { local: 100_000, spending: "fully_spent", paid: 400_000 }, "closeout", "Check the closure records before treating a balance as released or available."],
-    ["the match need is not set", { local: 0, spending: "active", paid: 500_000 }, "local_match", "Record the match need if a funder requires one."],
+    ["the match need is not set", { local: null, spending: "active", paid: 500_000 }, "local_match", "Record the match need if a funder requires one."],
   ])("does not say there is nothing to fix when %s", (_name, facts, laneId, nextAction) => {
     const scan = buildProjectFundingProfileScan({
       summary: buildProjectFundingStackSummary(

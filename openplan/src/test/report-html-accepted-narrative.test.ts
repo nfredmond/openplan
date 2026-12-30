@@ -422,8 +422,24 @@ describe("the funding note in a printed report", () => {
       citedModelRuns: [], citedCountyRuns: [], projectFundingSnapshot }, "executive_summary");
     for (const text of [buildReportHtml(data), JSON.stringify(facts)]) {
       expect(text).toContain("Required by awards $50,000. Confirmed contributions $30,000. Still needed $20,000.");
+      expect(text).toContain("Award match status Unfunded");
+      expect(text).toContain("Review the difference");
       expect(text).not.toMatch(/Private donor|Private letter|Match covered/);
     }
+  });
+
+  it("prints a secured award shortfall even without a target or any ledger entries", () => {
+    const projectFundingSnapshot = buildProjectFundingSnapshot({
+      profile: null, awards: [{ id: "a", awarded_amount: 100000, match_amount: 50000, match_posture: "secured" }],
+      contributions: { histories: new Map([["a", { current: [], past: [], repeated: [] }]]) },
+    });
+    const html = buildReportHtml(baseData({ projectFundingSnapshot, sections: [
+      { id: "section-1", section_key: "project_overview", title: "Project", enabled: true, sort_order: 0, config_json: {} },
+    ] }));
+    expect(html).toContain("Award match status Secured");
+    expect(html).toContain("Project match target not recorded. Required by awards $50,000.");
+    expect(html).toContain("Award shortfall $50,000.");
+    expect(html).toContain("Review the difference");
   });
 
   it("qualifies a mixed-currency match in print and new draft evidence", () => {

@@ -101,6 +101,16 @@ describe("a saved funding snapshot whose awards leave the match blank", () => {
       },
     })))!;
 
+  it("assesses a retained award deficit without inventing a target in a legacy file", () => {
+    const snapshot = storedSnapshot(buildProjectFundingSnapshot({
+      profile: { funding_need_amount: 500000 },
+      awards: [{ id: "one", awarded_amount: 500000, match_amount: 50000, match_posture: "secured" }],
+      contributions: { histories: new Map([["one", { current: [], repeated: [], past: [] }]]) },
+    }));
+    expect(fundingCheck(snapshot)?.detail).toContain("Local match: No match committed.");
+    expect(fundingCheck(storedSnapshot({}, ["localMatchNeedAmount"]))?.statusLabel).toBe("Funding figures not recorded");
+  });
+
   it("says the match is not recorded, as the project's Funding tab does", () => {
     expect(fundingCheck(saved("partial"))?.detail).toContain("Local match: Match not recorded.");
   });

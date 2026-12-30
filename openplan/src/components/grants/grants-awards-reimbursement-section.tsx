@@ -33,6 +33,7 @@ import {
 
 
 type ProjectFundingStack = {
+  matchDetail?: string | null;
   project: { id: string; name: string };
   awards: FundingAwardRow[];
   summary: {
@@ -357,6 +358,7 @@ export function GrantsAwardsReimbursementSection({
                         <p className="module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]">Updated {formatWorkspaceRecordTime(item.latestAwardUpdatedAt, workspaceCalendar)}</p>
                       </div>
                       <p className="module-record-summary">{presentation.reimbursementReason}</p>
+                      {item.matchDetail && <p className="module-record-summary">{item.matchDetail}</p>}
                     </div>
 
                     <div className="module-record-meta">

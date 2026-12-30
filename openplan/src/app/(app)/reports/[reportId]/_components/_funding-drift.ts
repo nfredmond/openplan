@@ -1,4 +1,4 @@
-import { matchDescription, type MatchFacts } from "@/lib/projects/match-coverage";
+import { compareMatchFacts, matchDescription, type MatchFacts } from "@/lib/projects/match-coverage";
 import { comparableFundingChanges } from "@/lib/grants/award-currency";
 import { releasedAtCloseoutAside, type ComparableFunding } from "@/lib/grants/award-handoff";
 import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
@@ -79,14 +79,15 @@ export function buildFundingPostureDriftItem(
     );
   }
 
+  const match = compareMatchFacts(storedFundingSnapshot, liveFundingSnapshot);
   if (!storedFundingSnapshot.comparableFunding && !liveFundingSnapshot.comparableFunding
-    && storedFundingSnapshot.recordedMatchRequirement !== undefined && liveFundingSnapshot.recordedMatchRequirement !== undefined
-    && liveFundingSnapshot.committedMatchAmount !== null) {
-    const before = matchDescription(storedFundingSnapshot);
-    const after = matchDescription(liveFundingSnapshot);
-    if (before !== after) fundingValueChanges.push(`Saved match. ${before} Current match. ${after}`);
-    else if (storedFundingSnapshot.latestContributionAt !== liveFundingSnapshot.latestContributionAt &&
-      (storedFundingSnapshot.latestContributionAt || liveFundingSnapshot.latestContributionAt)) fundingValueChanges.push("Contribution history changed.");
+    && storedFundingSnapshot.recordedMatchRequirement !== undefined && liveFundingSnapshot.recordedMatchRequirement !== undefined) {
+    if (match.requirementsChanged || match.contributionsChanged) {
+      const options = { withContributions: match.contributionsChecked };
+      const before = matchDescription(storedFundingSnapshot, options);
+      const after = matchDescription(liveFundingSnapshot, options);
+      fundingValueChanges.push(`Saved match. ${before} Current match. ${after}`);
+    } else if (match.historyChanged) fundingValueChanges.push("Contribution history changed.");
   }
   if (storedFundingSnapshot.comparableFunding && liveFundingSnapshot.comparableFunding) {
     fundingValueChanges.push(...comparableFundingChanges(storedFundingSnapshot.comparableFunding, liveFundingSnapshot.comparableFunding));
@@ -136,9 +137,13 @@ export function buildFundingPostureDriftItem(
     );
   }
 
-  const fundingTimingChanged =
-    !(storedFundingSnapshot.latestContributionAt && liveFundingSnapshot.committedMatchAmount === null)
-    && storedFundingSnapshot.latestSourceUpdatedAt !== liveFundingSnapshot.latestSourceUpdatedAt;
+  // An older packet may have saved just the later of the ledger and funding dates.
+  // An unavailable ledger alone cannot prove a backwards change to that date.
+  const beforeTime = match.timingChanged ? storedFundingSnapshot.latestFundingRecordAt : storedFundingSnapshot.latestSourceUpdatedAt;
+  const afterTime = match.timingChanged ? liveFundingSnapshot.latestFundingRecordAt : liveFundingSnapshot.latestSourceUpdatedAt;
+  const fundingTimingChanged = beforeTime !== afterTime && (match.timingChanged || match.contributionsChecked
+    || (!storedFundingSnapshot.latestContributionAt && !liveFundingSnapshot.latestContributionAt)
+    || (afterTime && beforeTime && Date.parse(afterTime) > Date.parse(beforeTime) && !liveFundingSnapshot.latestContributionAt));
 
   return {
     key: "funding-posture",
@@ -155,7 +160,7 @@ export function buildFundingPostureDriftItem(
         ...fundingValueChanges,
         ...fundingLabelChanges,
         fundingTimingChanged
-          ? `Funding source timing: ${formatCompactDateTime(storedFundingSnapshot.latestSourceUpdatedAt, calendar)} -> ${formatCompactDateTime(liveFundingSnapshot.latestSourceUpdatedAt, calendar)}.`
+          ? `Funding source timing: ${formatCompactDateTime(beforeTime ?? null, calendar)} -> ${formatCompactDateTime(afterTime ?? null, calendar)}.`
           : null,
       ].filter((value): value is string => Boolean(value)).join(" ") ||
       "Funding counts, posture labels, and reimbursement state still match the latest artifact snapshot.",

@@ -116,7 +116,7 @@ import { countFundingDecisions, fundingAwardEndsWork, isAwardedFundingOpportunit
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
-import { projectMatch } from "@/lib/projects/match-coverage";
+import { loadMatchEvidence, matchDescription, projectMatch } from "@/lib/projects/match-coverage";
 import { CURRENT_TERMS_SELECT, isOrdinaryUsdAward, matchLeftOutText } from "@/lib/grants/award-handoff";
 
 export const metadata = moduleMetadata("Grants");
@@ -870,6 +870,9 @@ export default async function GrantsPage({
     })
   );
 
+  const contributions = activeTab === "awards" && !depositsPending
+    ? await loadMatchEvidence(supabase, membership.workspace_id, fundingAwardsByProjectId) : null;
+
   return (
     <section className="module-page">
       <PlanningContextStrip context={planningContext} className="mb-4" />
@@ -1062,7 +1065,13 @@ export default async function GrantsPage({
               <GrantsAwardsReimbursementSection
                 workspaceCalendar={workspaceCalendar}
                 fundingAwardsCount={fundingAwards.length}
-                fundingProjectStacks={fundingProjectStacks}
+                fundingProjectStacks={fundingProjectStacks.map(item => {
+                  const localMatchNeedAmount = fundingNeedsUnread ? Number.NaN : item.summary.localMatchNeedAmount;
+                  const matchDetail = contributions && !item.summary.comparableFunding ? matchDescription({
+                    localMatchNeedAmount, ...projectMatch(item.awards, localMatchNeedAmount, contributions),
+                  }, { targetUnread: fundingNeedsUnread }) : null;
+                  return { ...item, matchDetail };
+                })}
                 committedAwardAmount={committedAwardAmount}
                 committedReleasedAmount={awardTotals?.released}
                 trackedMatchAmount={trackedMatchAmount}

@@ -1,4 +1,4 @@
-import { matchFacts, type MatchFacts } from "@/lib/projects/match-coverage";
+import { compareMatchFacts, readAwardMatches, type MatchFacts } from "@/lib/projects/match-coverage";
 /** The renderer supplies the ordered fragments. Only their fingerprints and short labels leave the server. */
 import { z } from "zod";
 import { comparableFundingChanges } from "@/lib/grants/award-currency";
@@ -204,15 +204,25 @@ export function compareRtpPacketWithPlan(input: {
 
   // The match scan is retained source evidence, separate from the printed section digest.
   if (printed.includes("portfolio_posture")) {
+    const changes = new Map<string, string>();
     for (const entry of savedMatchScans(source)) {
       const current = live.matchByProject?.get(entry.projectId);
-      if (!current || current.committedMatchAmount == null || entry.match.committedMatchAmount == null) {
+      if (!current) {
+        unchecked.add("Match requirements");
         unchecked.add("Match contributions");
-      } else if (Object.entries(matchFacts(current)).some(([key, value]) => (value ?? null) !== (entry.match[key] ?? null))) {
-        compared("Match contributions", "A linked project's match requirement or contribution record changed.");
-        break;
+        continue;
       }
+      const match = compareMatchFacts(entry.match, current);
+      if (!match.contributionsChecked) unchecked.add("Match contributions");
+      if (match.requirementsChanged) changes.set("Match requirements", "A linked project's target, award requirement or award match status changed.");
+      if (match.contributionsChanged || match.historyChanged) changes.set("Match contributions", "A linked project's contributions or remaining match changed.");
+      // A date later than the old combined timestamp establishes a change even
+      // if that packet did not retain separate funding and contribution dates.
+      const advanced = entry.match.latestFundingRecordAt === undefined && entry.latestSourceAt && current.latestFundingRecordAt
+        && Date.parse(current.latestFundingRecordAt) > Date.parse(entry.latestSourceAt);
+      if (match.timingChanged || advanced) changes.set("Funding records", "A linked project's funding record date changed.");
     }
+    for (const [label, detail] of changes) compared(label, detail);
   }
   if (saved) {
     const required: PacketKey[] = keys ? ["header", "counts", ...printed] : [];
@@ -428,6 +438,18 @@ export function savedMatchScans(source: Record<string, unknown> | null) {
     const row = record(scan);
     const match = record(row?.match);
     const projectId = text(row?.projectId);
-    return projectId && match && "recordedMatchRequirement" in match ? [{ projectId, match }] : [];
+    if (!projectId || !match || !("recordedMatchRequirement" in match)) return [];
+    const amount = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value : null;
+    return [{ projectId, latestSourceAt: text(row?.latestFundingSourceUpdatedAt), match: {
+      recordedMatchRequirement: amount(match.recordedMatchRequirement),
+      localMatchNeedAmount: amount(match.localMatchNeedAmount),
+      committedMatchAmount: amount(match.committedMatchAmount),
+      remainingMatchGap: amount(match.remainingMatchGap),
+      latestContributionAt: text(match.latestContributionAt),
+      latestFundingRecordAt: "latestFundingRecordAt" in match ? text(match.latestFundingRecordAt) : undefined,
+      repeatedMatchCount: amount(match.repeatedMatchCount) ?? undefined,
+      matchLeftOut: match.matchLeftOut === true,
+      awardMatches: readAwardMatches(match.awardMatches),
+    } }];
   }) : [];
 }

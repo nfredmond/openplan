@@ -2608,6 +2608,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(response.status).toBe(200);
     const source = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json.sourceContext;
     expect(source.projectFundingSnapshot).toMatchObject({ committedFundingAmount: 100000,
+      awardMatches: [{ id: "a", posture: "unfunded", required: 50000, confirmed: null }],
       recordedMatchRequirement: 50000, committedMatchAmount: null, remainingMatchGap: null });
     expect(source.projectFundingProfileScan.lanes).toContainEqual(expect.objectContaining({ id: "local_match", status: "unknown", amount: null }));
     expect(source.fundingSourceContextReadiness.status).not.toBe("ready");
@@ -3516,7 +3517,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       data: [
         {
           project_id: "44444444-4444-4444-8444-444444444444",
-          id: "plan-award", awarded_amount: 1_000_000,
+          id: "plan-award", awarded_amount: 1_000_000, match_posture: "secured",
           match_amount: 100_000,
           risk_flag: "none",
           obligation_due_at: "2099-01-01T00:00:00.000Z",
@@ -3561,6 +3562,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
     ]);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
     const sourceContext = generatedArtifact?.metadata_json?.sourceContext as Record<string, unknown>;
+    expect(fundingProfilesSelectMock).toHaveBeenCalledWith("project_id, funding_need_amount, local_match_need_amount, updated_at", { count: "exact" });
+    expect(fundingAwardsSelectMock).toHaveBeenCalledWith(expect.stringContaining("match_amount, match_posture"), { count: "exact" });
     // Later pages judge the packet by this record of what it printed.
     expect(sourceContext.planRecord).toMatchObject({
       schema: "openplan.rtp-packet-plan.v2",
@@ -3582,7 +3585,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
         projectId: "44444444-4444-4444-8444-444444444444",
         projectName: "Nevada County Safety Action Program",
         portfolioRole: "constrained",
-        match: expect.objectContaining({ recordedMatchRequirement: 100_000, committedMatchAmount: 100_000, remainingMatchGap: 0 }),
+        match: expect.objectContaining({
+          recordedMatchRequirement: 100_000, committedMatchAmount: 100_000, remainingMatchGap: 0,
+          awardMatches: [{ id: "plan-award", posture: "secured", required: 100000, confirmed: 100000 }],
+          latestFundingRecordAt: "2026-05-09T13:00:00.000Z",
+        }),
         latestFundingSourceUpdatedAt: "2026-05-09T13:00:00.000Z",
         scan: expect.objectContaining({
           status: "attention",

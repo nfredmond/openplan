@@ -65,7 +65,8 @@ async function renderPacket(sectionKeys: string[], index = 0) {
     presentation: { documentTitle: String(db.reports[0].title), composition: { kind: "report_sections", sectionKeys } },
   });
   if (!built.ok) throw new Error(JSON.stringify(built.refusal));
-  return { html: renderRtpExportDocumentHtml(built.document, EARLIER), record: packetPlanRecord(built.document, false) };
+  return { html: renderRtpExportDocumentHtml(built.document, EARLIER), record: packetPlanRecord(built.document, false),
+    scans: built.context.fundingProfileScans };
 }
 
 let html: string;
@@ -359,6 +360,35 @@ describe("the packet and the rendered facts agree", () => {
     expect(fake.queries.map((q) => q.table)).not.toContain("engagement_closeloop_entries");
     expect(fake.queries.map((q) => q.table)).not.toContain("rtp_extraction_candidates");
     expect(fake.selects.engagement_items).not.toContain("body");
+  });
+
+  it("compares project targets and awards through the live reader when the ledger fails", async () => {
+    const keys = ["portfolio_posture"];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER }];
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    db.project_funding_profiles[0].local_match_need_amount = null;
+    expect((await judge()).changes).toContain("Match requirements");
+
+    db.funding_awards = [{ id: "award-1", project_id: FRESH_P1, match_posture: "secured", match_amount: 50000,
+      awarded_amount: 200000, updated_at: EARLIER }];
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    const denied = { award_contributions: "denied" };
+    const control = await judge(denied);
+    expect(control.changes).not.toContain("Match requirements");
+    expect(control.selects.funding_awards).toContain("match_amount, match_posture");
+    expect(control.selects.award_contributions).toContain("amount::text, received_amount::text");
+    expect(control.selects.project_rtp_cycle_links).toContain("local_match_need_amount");
+    Object.assign(db.funding_awards[0], { match_amount: 80000, updated_at: LATER });
+    const changed = await judge(denied);
+    expect(changed.changes).toEqual(expect.arrayContaining(["Match requirements", "Funding records"]));
+    expect(changed.changes).not.toContain("Match contributions");
+    expect(changed.detail).toContain("Could not check: Match contributions");
+    db.funding_awards[0].currency_code = "CAD";
+    const incomparable = await judge();
+    expect(incomparable.changes).not.toContain("Match requirements");
+    expect(incomparable.detail).toContain("Match requirements");
   });
 
   it("does not turn a failed response or funding read into a change", async () => {

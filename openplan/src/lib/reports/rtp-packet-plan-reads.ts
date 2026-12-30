@@ -221,7 +221,7 @@ export async function loadRtpLivePlans(
       const snapshot = buildProjectFundingSnapshot({ profile: profileById.get(id), awards: rows, contributions,
         opportunities: opportunities.get(id), invoices: invoices.get(id) });
       snapshots.set(id, snapshot);
-      matchByProject.set(id, matchFacts(snapshot));
+      if (!snapshot.comparableFunding) matchByProject.set(id, matchFacts(snapshot));
     }
   }
   /** Null when the text could not be read, or was saved again while it was being read. */

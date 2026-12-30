@@ -1,4 +1,4 @@
-import { matchDescription } from "@/lib/projects/match-coverage";
+import { matchDescription, readAwardMatches } from "@/lib/projects/match-coverage";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { planAwardAmounts } from "@/lib/grants/award-currency";
 import { readComparableFunding, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
@@ -125,6 +125,7 @@ export function isCompleteFundingSnapshot(
   const countedApart: readonly ReportFundingAmountKey[] =
     snapshot.pursuedWithoutAmountCount ? ["likelyFundingAmount", "totalPotentialFundingAmount"] : [];
   return REPORT_FUNDING_AMOUNT_KEYS.every((key) => snapshot[key] !== null || countedApart.includes(key)
+    || (key === "localMatchNeedAmount" && snapshot.awardMatches !== undefined)
     || (snapshot.recordedMatchRequirement !== undefined && (key === "committedMatchAmount" || key === "remainingMatchGap")));
 }
 
@@ -1072,6 +1073,8 @@ export function parseStoredFundingSnapshot(
     committedFundingAmount: asNullableNumber(summary.committedFundingAmount),
     ...("recordedMatchRequirement" in summary ? {
       recordedMatchRequirement: asNullableNumber(summary.recordedMatchRequirement),
+      awardMatches: readAwardMatches(summary.awardMatches),
+      ...("latestFundingRecordAt" in summary ? { latestFundingRecordAt: asNullableString(summary.latestFundingRecordAt) } : {}),
       repeatedMatchCount: asNullableNumber(summary.repeatedMatchCount) ?? undefined,
       latestContributionAt: asNullableString(summary.latestContributionAt),
     } : {}),
@@ -1274,7 +1277,7 @@ export function describeFundingSnapshot(
   ].filter((value): value is string => Boolean(value));
 
   const detailParts = [
-    summary.awardCount || summary.localMatchNeedAmount ? matchDescription(summary) : null,
+    summary.awardCount || summary.localMatchNeedAmount !== null ? matchDescription(summary) : null,
     summary.label === "Funding posture unknown" ? "Funding unknown" : summary.label,
     summary.pipelineLabel === "Funding pipeline unknown" ? "Expected funding unknown" : summary.pipelineLabel,
     summary.reimbursementLabel === "Reimbursement posture unknown" ? "Reimbursements unknown" : summary.reimbursementLabel,

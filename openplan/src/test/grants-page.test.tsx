@@ -117,7 +117,11 @@ const draftScope = vi.fn();
 const draftOrder = vi.fn();
 const draftLimit = vi.fn();
 
+const contributions = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
+  order: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [], count: 0, error: null }) };
+
 const fromMock = vi.fn((table: string) => {
+  if (table === "award_contributions") return contributions;
   if (table === "funding_opportunity_narrative_drafts") {
     const query = {
       select: (fields: string) => { draftProjection(fields); return query; },
@@ -1327,6 +1331,33 @@ describe("GrantsPage", () => {
     await renderPage({ tab: "awards" });
     expect(screen.getByText(/^Next obligation Award B/)).toBeInTheDocument();
     expect(screen.queryByText(/^Next obligation Award A/)).toBeNull();
+  });
+
+  it("shows the award status beside its independently checked contribution gap", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    fundingAwardsOrderMock.mockResolvedValue({ data: [{ ...award, match_posture: "secured", match_amount: 50000 }], error: null });
+    await renderPage({ tab: "awards" });
+    expect(document.body).toHaveTextContent("Award match status Secured");
+    expect(document.body).toHaveTextContent("Confirmed contributions $0.");
+    expect(document.body).toHaveTextContent("Review the difference");
+    expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toEqual(expect.arrayContaining(["match_posture", "match_amount", "id"]));
+    expect(contributions.select).toHaveBeenCalledWith(expect.stringContaining("amount::text, received_amount::text"), { count: "exact" });
+    expect(contributions.eq).toHaveBeenCalledWith("funding_awards.project_id", "project-1");
+    expect(contributions.eq).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    expect(projectFundingProfilesSelectMock).toHaveBeenCalledWith(expect.stringContaining("local_match_need_amount"));
+  });
+
+  it("keeps a failed target and failed contributions separate from a blank or empty register", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    fundingAwardsOrderMock.mockResolvedValue({ data: [{ ...award, match_posture: "secured", match_amount: 50000 }], error: null });
+    contributions.range.mockResolvedValueOnce({ data: null, error: { message: "denied" } });
+    projectFundingProfilesEqMock.mockResolvedValue({ data: null, error: { message: "denied" } });
+    await renderPage({ tab: "awards" });
+    expect(document.body).toHaveTextContent("Project match target unavailable. Required by awards $50,000. Contributions unverified.");
+    expect(document.body).toHaveTextContent("Award match status Secured");
+    expect(document.body).not.toHaveTextContent("Review the difference");
   });
 
   it("does not total a blank match as a confirmed zero", async () => {

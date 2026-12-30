@@ -210,8 +210,8 @@ function fundingSnapshotClaims(snapshot: ProjectFundingSnapshot, projectName: st
       : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0
         ? `${projectName} current committed funding gap: ${formatAmount(snapshot.remainingFundingGap)}.`
         : null,
-    // Keep the historical fact list until the ledger has evidence of its own.
-    snapshot.latestContributionAt ? matchDescription(snapshot) : null,
+    // A verified empty register can contradict the award even without a dated entry.
+    snapshot.latestContributionAt || snapshot.awardMatches?.some(row => row.posture) ? matchDescription(snapshot) : null,
     snapshot.latestSourceUpdatedAt
       ? `Funding source records are current through ${formatFactDateTime(snapshot.latestSourceUpdatedAt)}.`
       : null,

@@ -658,7 +658,7 @@ export async function buildRtpCycleExportInput(input: {
       portfolioRole: link.portfolio_role,
       priorityRationale: link.priority_rationale,
       latestFundingSourceUpdatedAt: summary.latestSourceUpdatedAt,
-      ...(!summary.comparableFunding && summary.awardCount ? { match: matchFacts(summary) } : {}),
+      ...(!summary.comparableFunding && (summary.awardCount || summary.localMatchNeedAmount !== null) ? { match: matchFacts(summary) } : {}),
       scan: buildProjectFundingProfileScan({ summary, timeZone: calendar?.timeZone, hasComparisonEvidence: false }),
     };
   });
