@@ -874,32 +874,39 @@ export async function ReimbursementLane({
                   className={`scroll-mt-24 border px-4 py-4 ${riskState.rowClassName} ${isFocusedRow ? "ring-2 ring-sky-400/80 ring-offset-2 ring-offset-background shadow-[0_0_0_1px_rgba(56,189,248,0.15)]" : ""}`}
                   before={requestDetails}
                 >
-                  <RequestCosts calendar={workspaceCalendar} updatedAt={invoice.updated_at} invoiceId={invoice.id} canWrite={canWriteInvoices} />
-                  {invoice.over_ceiling_note ? (
-                    <p className="mt-3 whitespace-pre-wrap break-words text-xs text-muted-foreground"><strong>Over-ceiling explanation:</strong> {invoice.over_ceiling_note}</p>
-                  ) : null}
-                  {invoice.status === "rejected" && invoice.rejection_reason ? (
-                    <p className="mt-3 text-xs text-muted-foreground">Rejected: {invoice.rejection_reason}</p>
-                  ) : null}
+                  <RequestCosts
+                    calendar={workspaceCalendar}
+                    updatedAt={invoice.updated_at}
+                    invoiceId={invoice.id}
+                    projectId={invoice.project_id}
+                    canWrite={canWriteInvoices}
+                  >
+                    {invoice.over_ceiling_note ? (
+                      <p className="mt-3 whitespace-pre-wrap break-words text-xs text-muted-foreground"><strong>Over-ceiling explanation:</strong> {invoice.over_ceiling_note}</p>
+                    ) : null}
+                    {invoice.status === "rejected" && invoice.rejection_reason ? (
+                      <p className="mt-3 text-xs text-muted-foreground">Rejected: {invoice.rejection_reason}</p>
+                    ) : null}
 
-                  {/*
-                    Every row, including rows bound to award conditions
-                    (KI-2026-11-16-141): the handoff guard keeps their terms
-                    fixed but allows a manual status move, as Grants' queue
-                    already offers.
-                  */}
-                  <div className="mt-3 flex flex-wrap items-start gap-2">
-                    <InvoiceStatusAdvanceButton
-                      updatedAt={invoice.updated_at}
-                      invoiceId={invoice.id}
-                      workspaceId={workspaceId}
-                      workspaceCalendar={workspaceCalendar}
-                      currentStatus={invoice.status}
-                      canWrite={canWriteInvoices && !receipts.length}
-                      canResubmit={canResubmit(invoice)}
-                    />
-                    <InvoiceRequestEditor workspaceId={workspaceId} request={invoice} canWrite={canWriteInvoices} />
-                  </div>
+                    {/*
+                      Every row, including rows bound to award conditions
+                      (KI-2026-11-16-141): the handoff guard keeps their terms
+                      fixed but allows a manual status move, as Grants' queue
+                      already offers.
+                    */}
+                    <div className="mt-3 flex flex-wrap items-start gap-2">
+                      <InvoiceStatusAdvanceButton
+                        updatedAt={invoice.updated_at}
+                        invoiceId={invoice.id}
+                        workspaceId={workspaceId}
+                        workspaceCalendar={workspaceCalendar}
+                        currentStatus={invoice.status}
+                        canWrite={canWriteInvoices && !receipts.length}
+                        canResubmit={canResubmit(invoice)}
+                      />
+                      <InvoiceRequestEditor workspaceId={workspaceId} request={invoice} canWrite={canWriteInvoices} />
+                    </div>
+                  </RequestCosts>
 
                   <InvoiceFundingAwardLinker
                     invoiceId={invoice.id}

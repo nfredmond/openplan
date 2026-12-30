@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { createContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
@@ -34,7 +34,17 @@ function typedCost(raw: string) {
     ? parsed.value : null;
 }
 
-export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { invoiceId: string; updatedAt?: string | null; canWrite: boolean; calendar: WorkspaceCalendar | null }) {
+/** Only the status controls belonging to this row wait for its costs. */
+export const CostReviewBlocked = createContext(false);
+
+export function RequestCosts({ invoiceId, projectId, updatedAt, canWrite, calendar, children }: {
+  invoiceId: string;
+  projectId?: string | null;
+  updatedAt?: string | null;
+  canWrite: boolean;
+  calendar: WorkspaceCalendar | null;
+  children?: ReactNode;
+}) {
   const url = `/api/invoicing/invoices/${invoiceId}/costs`;
   const router = useRouter();
   const refusal = useEntryRefusal();
@@ -43,6 +53,9 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
   const [owner, setOwner] = useState("");
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
+  const [open, setOpen] = useState(false);
+  const [invalidated, setInvalidated] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState("");
   const [retry, setRetry] = useState<Command | null>(null);
@@ -52,6 +65,8 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
   const storage = (user: string) => `request-costs:${user}:${invoiceId}`;
 
   async function load() {
+    registered.current = updatedAt;
+    setInvalidated(false);
     setPending(true);
     setProblem("");
     try {
@@ -62,26 +77,42 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
       if (saved.id !== invoiceId || !data.owner) throw new Error();
       const { listed } = listedCosts(saved);
       // Keep amounts being typed when something else on the request changed.
-      if (saved.readOnly || record?.history.length !== saved.history.length) setDraft(Object.fromEntries([...listed].map(([id, row]) => [id, dollars(row.claimed)])));
+      if (owner !== data.owner || saved.readOnly !== record?.readOnly || record?.history.length !== saved.history.length) {
+        setDraft(Object.fromEntries([...listed].map(([id, row]) => [id, dollars(row.claimed)])));
+      }
+      setFailed(false);
       setRecord(saved);
       setOwner(data.owner);
       try { setRetry(JSON.parse(localStorage.getItem(storage(data.owner)) ?? "null")); } catch { setRetry(null); }
     } catch {
-      // Older costs would only be refused on the next save.
-      setRecord(null);
+      // Hide the stale list, but retain the basis for any unsaved amounts on retry.
+      setFailed(true);
       setProblem("Costs could not be loaded. Try again.");
     } finally {
       setPending(false);
     }
   }
 
-  // The register read the request again. Load the costs again unless this panel already has that version.
-  const reload = useEffectEvent(() => { if (record && record.seen !== updatedAt) void load(); });
+  // Another request can change the available balance without changing this invoice.
+  const projectEvent = `request-costs-saved:${projectId}`;
   useEffect(() => {
-    if (pending || registered.current === updatedAt) return;
+    if (!open || !projectId) return;
+    const changed = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== invoiceId) setInvalidated(true);
+    };
+    window.addEventListener(projectEvent, changed);
+    return () => window.removeEventListener(projectEvent, changed);
+  }, [open, projectId, projectEvent, invoiceId]);
+
+  // Coalesce register changes during a read. Our own post-save read may already match.
+  const reload = useEffectEvent(() => {
+    if (invalidated || record?.seen !== updatedAt) void load();
+  });
+  useEffect(() => {
+    if (!open || pending || (!invalidated && registered.current === updatedAt)) return;
     registered.current = updatedAt;
     reload();
-  }, [pending, updatedAt]);
+  }, [open, pending, invalidated, updatedAt]);
 
   async function save(command: Command) {
     setPending(true);
@@ -92,6 +123,7 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
     if (result.outcome === "saved") {
       setRetry(null);
       setReason("");
+      if (projectId) window.dispatchEvent(new CustomEvent(projectEvent, { detail: invoiceId }));
       await load();
       refusal.say("Saved.", text => { setDone(text); notice.focus(); });
       router.refresh();
@@ -137,14 +169,22 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
     await save({ seen: record.seen, requestId: crypto.randomUUID(), entry: release ? { release: reason.trim() } : { lines } });
   }
 
-  return <details className="my-3 min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]" {...refusal.pressed}
+  const stale = Boolean(record && record.seen !== updatedAt);
+  const blocked = pending || failed || invalidated || stale;
+  const panel = <details className="my-3 min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]" {...refusal.pressed}
     onChangeCapture={event => { refusal.pressed.onChangeCapture(event); setDone(""); }}
-    onToggle={event => { if (event.currentTarget.open && !record && !pending) void load(); }}>
+    onToggle={event => {
+      if (event.target !== event.currentTarget) return;
+      setOpen(event.currentTarget.open);
+      if (event.currentTarget.open && !pending) void load();
+    }}>
     <summary className="cursor-pointer font-medium">Costs in this request</summary>
     <div ref={notice.ref} tabIndex={-1}>{done && <p role="status">{done}</p>}</div>
     {problem && <p role="alert">{problem}</p>}
-    {!record && (pending ? <p role="status">Loading costs…</p> : problem && <Button onClick={load}>Try again</Button>)}
-    {record && <>
+    {pending && <p role="status">Checking costs…</p>}
+    {failed && !pending && <Button onClick={load}>Try again</Button>}
+    {!failed && !pending && stale && <Button onClick={() => router.refresh()}>Reload request</Button>}
+    {!failed && record && <>
       {!listed.size && <p>No costs listed</p>}
       {[...listed.values()].map(row => <div key={row.id}>
         <strong>{costMoney(row.claimed)}</strong> · {formatWorkDeadlineDate(row.day)} · {row.description} {row.vendor}
@@ -212,4 +252,5 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
     </>}
     {confirmDialog}
   </details>;
+  return <CostReviewBlocked.Provider value={blocked}>{panel}{children}</CostReviewBlocked.Provider>;
 }
