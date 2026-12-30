@@ -536,15 +536,18 @@ describe("RtpPage", () => {
     expect(screen.getByText("Could not be loaded")).toBeInTheDocument();
   });
 
+  const legacyInvoice = { currency_code: null, award_handoff_revision_id: null, handoff_applicable_revision_id: null,
+    request_receipts: [], created_at: "2026-04-01T00:00:00Z" };
+
   it("adds reimbursements across projects to the cent, with no stray remainder", async () => {
     const amounts = [87436.59, 16882.96, 1528.75, 0.7];
     rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft")], error: null });
     projectRtpLinksInMock.mockResolvedValue({ data: amounts.map((_, i) => (
       { id: `link-${i}`, project_id: `project-${i}`, projects: { id: `project-${i}` }, rtp_cycle_id: "a", portfolio_role: "constrained" })), error: null });
     fundingAwardsInMock.mockResolvedValue({ data: amounts.map((awarded_amount, i) => (
-      { id: `award-${i}`, project_id: `project-${i}`, awarded_amount, match_amount: 0, risk_flag: "none", obligation_due_at: null })), error: null });
+      { id: `award-${i}`, project_id: `project-${i}`, awarded_amount, match_amount: 0, match_posture: "not_required", risk_flag: "none", obligation_due_at: null })), error: null });
     billingInvoicesInMock.mockResolvedValue({ data: amounts.map((amount, i) => (
-      { id: `invoice-${i}`, project_id: `project-${i}`, funding_award_id: `award-${i}`, status: "submitted", amount, retention_percent: 0, retention_amount: 0, net_amount: amount, due_date: null })), error: null });
+      { ...legacyInvoice, invoice_date: null, id: `invoice-${i}`, project_id: `project-${i}`, funding_award_id: `award-${i}`, status: "submitted", amount, retention_percent: 0, retention_amount: 0, net_amount: amount, due_date: null })), error: null });
 
     await renderPage();
     const figures = within(document.querySelector('[aria-label="Regional plan figures"]') as HTMLElement);
@@ -561,11 +564,11 @@ describe("RtpPage", () => {
     fundingProfilesInMock.mockResolvedValue({ data: ["project-1", "project-2"].map((project_id) => (
       { project_id, funding_need_amount: 200000, local_match_need_amount: 0 })), error: null });
     fundingAwardsInMock.mockResolvedValue({ data: [
-      { id: "award-1", project_id: "project-1", awarded_amount: 200000, match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: "2026-04-01T00:00:00Z", created_at: "2026-04-01T00:00:00Z" },
+      { id: "award-1", project_id: "project-1", awarded_amount: 200000, match_amount: 0, match_posture: "not_required", risk_flag: "none", obligation_due_at: null, updated_at: "2026-04-01T00:00:00Z", created_at: "2026-04-01T00:00:00Z" },
     ], error: null });
     billingInvoicesInMock.mockResolvedValue({ data: [
-      { id: "invoice-1", project_id: "project-1", funding_award_id: "award-1", status: "paid", amount: 59451, retention_percent: 0, retention_amount: 0, net_amount: 59451, due_date: null, invoice_date: "2026-04-02" },
-      { id: "invoice-2", project_id: "project-1", funding_award_id: "award-1", status: "submitted", amount: 89124, retention_percent: 0, retention_amount: 0, net_amount: 89124, due_date: null, invoice_date: "2026-04-03" },
+      { ...legacyInvoice, id: "invoice-1", project_id: "project-1", funding_award_id: "award-1", status: "paid", amount: 59451, retention_percent: 0, retention_amount: 0, net_amount: 59451, due_date: null, invoice_date: "2026-04-02" },
+      { ...legacyInvoice, id: "invoice-2", project_id: "project-1", funding_award_id: "award-1", status: "submitted", amount: 89124, retention_percent: 0, retention_amount: 0, net_amount: 89124, due_date: null, invoice_date: "2026-04-03" },
     ], error: null });
 
     const all = await renderPage();

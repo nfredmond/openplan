@@ -7,11 +7,12 @@ import { buildFundingPostureDriftItem } from "@/app/(app)/reports/[reportId]/_co
 
 const profile = { funding_need_amount: 100000, local_match_need_amount: 50000 };
 const award = { id: "a", awarded_amount: 100000, match_amount: 50000, match_posture: "unfunded" };
-const entry: Contribution = {
+const entry = {
+  workspace_id: "workspace", funding_awards: { id: "a", project_id: "project" },
   id: "one", award_id: "a", amount: "30000.00", received_amount: "20000.00", received_on: "2026-04-01",
   form: "in_kind", contributor: "District", status: "confirmed", currency_code: "USD", evidence: "Agreement",
   reference: null, reason: null, corrects: null, withdrawn: false, recorded_at: "2026-04-02T00:00:00.000Z",
-};
+} as const;
 
 function query() {
   return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), neq: vi.fn().mockReturnThis(),
@@ -42,7 +43,7 @@ describe("award requirements and confirmed contributions", () => {
     }
     expect(award.match_posture).toBe("unfunded");
     expect(q.range).toHaveBeenCalledOnce();
-    expect(q.select).toHaveBeenCalledWith("id, award_id, contributor, form, status, amount::text, received_amount::text, received_on, currency_code, reference, evidence, corrects, withdrawn, reason, recorded_at, funding_awards!inner(project_id)", { count: "exact" });
+    expect(q.select).toHaveBeenCalledWith("id, award_id, contributor, form, status, amount::text, received_amount::text, received_on, currency_code, reference, evidence, corrects, withdrawn, reason, recorded_at, workspace_id, funding_awards!inner(id, project_id)", { count: "exact" });
   });
 
   it.each([
@@ -224,14 +225,37 @@ describe("award requirements and confirmed contributions", () => {
   it("reads projects together and excludes repeated references within and across projects", async () => {
     const q = query();
     const data = [entry, { ...entry, id: "two" }, { ...entry, id: "three", award_id: "b" }]
-      .map((row, i) => ({ ...row, reference: i ? "A  1" : " a 1 " }));
+      .map((row, i) => ({ ...row, funding_awards: { id: row.award_id, project_id: i === 2 ? "q" : "p" }, reference: i ? "A  1" : " a 1 " }));
     q.range.mockResolvedValue({ data, count: 3 });
     const read = await loadMatchEvidence(client(q), "workspace", new Map([["p", [award]], ["q", [{ ...award, id: "b" }]]]));
     expect(q.in).toHaveBeenCalledWith("funding_awards.project_id", ["p", "q"]);
     expect(q.range).toHaveBeenCalledTimes(2);
-    expect(q.select).toHaveBeenLastCalledWith("id, award_id, contributor, reference, corrects, withdrawn, funding_awards!inner(project_id)", { count: "exact" });
+    expect(q.select).toHaveBeenLastCalledWith("id, award_id, contributor, reference, corrects, withdrawn, workspace_id, funding_awards!inner(id, project_id)", { count: "exact" });
     expect(snapshot(read)).toMatchObject({ committedMatchAmount: 0, repeatedMatchCount: 2, remainingMatchGap: 50000 });
     expect(lane(snapshot(read))?.detail).toContain("Repeated references excluded");
+  });
+
+  it("requires each contribution to identify its award and project within the requested batch", async () => {
+    const projects = new Map<string, typeof award[]>(Array.from({ length: 101 }, (_, i) => ["p" + i, [{ ...award, id: "a" + i }]]));
+    const parent = { id: "a100", project_id: "p100" };
+    const read = async (funding_awards: unknown, wrongBatch = false, award_id = parent.id) => {
+      const q = query();
+      const data = [{ ...entry, award_id, funding_awards }];
+      const found = { data, count: 1 }, empty = { data: [], count: 0 };
+      q.range.mockResolvedValueOnce(wrongBatch ? found : empty).mockResolvedValueOnce(wrongBatch ? empty : found);
+      return loadMatchEvidence(client(q), "workspace", projects);
+    };
+    for (const embed of [parent, [parent]]) {
+      const result = await read(embed);
+      expect(result.histories?.get("a100")?.current[0].amount).toBe("30000.00");
+    }
+    for (const embed of [null, undefined, [], [parent, parent], { ...parent, id: "a0" },
+      { ...parent, project_id: "p0" }, { ...parent, project_id: "p99" }]) {
+      expect((await read(embed)).histories, JSON.stringify(embed)).toBeNull();
+    }
+    expect((await read(parent, true)).histories).toBeNull();
+    // Both projects are in the first batch, but a0 belongs only to p0.
+    expect((await read({ id: "a0", project_id: "p1" }, true, "a0")).histories).toBeNull();
   });
 
   it("withholds match findings on failed, repeated or incomplete pages without losing the funding target", async () => {

@@ -262,11 +262,12 @@ export async function readEveryPageByIds<Row, Err extends { message: string } = 
   ids: readonly string[],
   read: (batch: string[], from: number, toInclusive: number) => PromiseLike<unknown>,
   incompleteMessage: string,
-  options: PagedReadOptions = {}
+  options: PagedReadOptions & { inBatch?: (row: Row, ids: ReadonlySet<string>) => boolean } = {}
 ): Promise<{ data: Row[] | null; error: Err | IncompletePagedRead | null }> {
-  const { uniqueBy, ...paging } = options;
+  const { uniqueBy, inBatch, ...paging } = options;
+  const batches = inBatches([...new Set(ids)]);
   const results = await Promise.all(
-    inBatches([...new Set(ids)]).map((batch) =>
+    batches.map((batch) =>
       readEveryPageAsResult<Row, Err>(
         (from, to) => read(batch, from, to) as PromiseLike<PagedReadPage<Row, Err>>,
         incompleteMessage,
@@ -276,6 +277,15 @@ export async function readEveryPageByIds<Row, Err extends { message: string } = 
   );
   const failed = results.find((result) => result.error);
   if (failed) return { data: null, error: failed.error };
+  // After flattening, a row returned for the wrong filter could look in scope.
+  if (inBatch) {
+    for (const [index, result] of results.entries()) {
+      const requested = new Set(batches[index]);
+      if (result.data?.some(row => !row || !inBatch(row, requested))) {
+        return { data: null, error: { message: incompleteMessage } };
+      }
+    }
+  }
   const data = results.flatMap((result) => result.data ?? []);
   if (uniqueBy && !hasUniqueKeys(data, uniqueBy)) return { data: null, error: { message: incompleteMessage } };
   return { data, error: null };

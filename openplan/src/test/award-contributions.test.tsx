@@ -7,7 +7,8 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const award = { id: "first", project_id: "project", title: "Bridge", updated_at: "2026-01-01T00:00:00.123456Z",
   match_amount: "50000", match_posture: "secured" };
-const row: Contribution = { id: "original", award_id: award.id, contributor: "Transit district", form: "in_kind",
+const row: Contribution & { workspace_id: string; funding_awards: { id: string; project_id: string } } = {
+  workspace_id: "workspace", funding_awards: { id: "first", project_id: "project" }, id: "original", award_id: award.id, contributor: "Transit district", form: "in_kind",
   status: "confirmed", amount: "30000.00", received_amount: "10000", received_on: "2025-12-01", currency_code: "USD",
   reference: "A1", evidence: "Agreement", corrects: null, reason: null, withdrawn: false, recorded_at: award.updated_at };
 const props = { award, calendar: null, workspaceId: "workspace" };
@@ -81,10 +82,11 @@ describe("match contributions on the award", () => {
   it("pages history, counts only the latest correction, and warns about a current reference on another project", async () => {
     const { range, query, load, from } = database();
     const corrected = { ...row, id: "new", amount: "30000.01", corrects: row.id, reason: "New valuation" };
-    const sibling = { ...row, id: "s", award_id: "second", reference: "B1" };
+    const sibling = { ...row, id: "s", award_id: "second", funding_awards: { id: "second", project_id: "project" }, reference: "B1" };
+    const third = { award_id: "third", funding_awards: { id: "third", project_id: "elsewhere" } };
     range.mockResolvedValueOnce({ data: [corrected], count: 3 }).mockResolvedValueOnce({ data: [row, sibling], count: 3 })
-      .mockResolvedValueOnce({ data: [{ ...row, id: "a", award_id: "third", contributor: " transit  DISTRICT ", reference: "a1" },
-        { ...sibling, award_id: "third" }, { ...sibling, award_id: "third", id: "undo", withdrawn: true, corrects: "s" }], count: 3 });
+      .mockResolvedValueOnce({ data: [{ ...row, id: "a", ...third, contributor: " transit  DISTRICT ", reference: "a1" },
+        { ...sibling, ...third }, { ...sibling, ...third, id: "undo", withdrawn: true, corrects: "s" }], count: 3 });
     const result = (await load()).histories;
     expect(from).toHaveBeenCalledWith("award_contributions");
     expect(query.select.mock.calls[0][0]).toContain("amount::text, received_amount::text, received_on, currency_code");
@@ -114,6 +116,17 @@ describe("match contributions on the award", () => {
     range.mockResolvedValueOnce({ data: [{ ...row, id: "" }], count: 1 }).mockResolvedValueOnce({ data: [], count: 0 });
     expect((await load()).histories).toBeNull();
   });
+  it("checks award and project scope on the separate reference read", async () => {
+    const { load, range } = database();
+    for (const parent of [{ id: "third", project_id: "project" }, { id: "first", project_id: "elsewhere" },
+      { id: "different", project_id: "elsewhere" }]) {
+      range.mockResolvedValueOnce({ data: [row], count: 1 }).mockResolvedValueOnce({
+        data: [{ ...row, id: "other", award_id: parent.id === "first" ? "first" : "third", funding_awards: parent }], count: 1,
+      });
+      expect((await load()).histories).toBeNull();
+    }
+  });
+
   it("rejects a malformed duplicate-reference response even after a complete history", async () => {
     const { load, range, query } = database();
     range.mockResolvedValueOnce({ data: [row], count: 1 }).mockResolvedValueOnce({ data: {}, count: 0 });

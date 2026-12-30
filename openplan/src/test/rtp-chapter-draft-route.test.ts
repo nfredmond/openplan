@@ -251,9 +251,9 @@ function financialReads(): Record<FinancialTable, ReadFixture> {
   const projectId = "44444444-4444-4444-8444-444444444444";
   const awardId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   return {
-    funding_awards: { data: [{ project_id: projectId, id: awardId, awarded_amount: "100.01", match_amount: "0.00", risk_flag: "none", obligation_due_at: null, updated_at: null, created_at: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }], error: null },
-    funding_opportunities: { data: [{ id: "call", project_id: projectId, expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: null, created_at: null, has_source_backed_issuance: false }], error: null },
-    billing_invoice_records: { data: [{ id: "invoice", project_id: projectId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: null, funding_award_id: awardId, award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], error: null },
+    funding_awards: { data: [{ project_id: projectId, id: awardId, awarded_amount: "100.01", match_amount: "0.00", match_posture: "not_required", risk_flag: "none", obligation_due_at: null, updated_at: null, created_at: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }], error: null },
+    funding_opportunities: { data: [{ id: "call", project_id: projectId, expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: "2026-01-01T00:00:00Z", created_at: "2026-01-01T00:00:00Z", has_source_backed_issuance: false }], error: null },
+    billing_invoice_records: { data: [{ id: "invoice", project_id: projectId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: "2026-01-01T00:00:00Z", request_receipts: [], funding_award_id: awardId, award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], error: null },
   };
 }
 

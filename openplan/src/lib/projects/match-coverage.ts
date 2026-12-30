@@ -1,4 +1,4 @@
-import { contributionTotals, loadContributions, type ContributionRead } from "@/lib/grants/award-contributions";
+import { contributionTotals, loadContributionsByProject, type ContributionRead } from "@/lib/grants/award-contributions";
 import { isOrdinaryUsdAward, type ComparableAward, type ComparableFunding } from "@/lib/grants/award-handoff";
 import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { formatMoney } from "@/lib/money/format";
@@ -232,15 +232,14 @@ export function matchDescription(facts: MatchFacts, options: { withContributions
 
 /** The ledger is only needed for projects that can compare register dollars.
  * Other projects can still flag a repeated reference in the workspace check. */
-export function loadMatchEvidence(client: Parameters<typeof loadContributions>[0], workspaceId: string,
+export function loadMatchEvidence(client: Parameters<typeof loadContributionsByProject>[0], workspaceId: string,
   projects: Map<string, ComparableAward[]>) {
-  const ids: string[] = [], awards: string[] = [];
+  const awards = new Map<string, string[]>();
   for (const [id, rows] of projects) {
     if (!rows.length || !rows.every(isOrdinaryUsdAward)) continue;
-    ids.push(id);
-    for (const row of rows) awards.push(row.id ?? "");
+    awards.set(id, rows.map(row => row.id ?? ""));
   }
-  return loadContributions(client, workspaceId, ids, awards);
+  return loadContributionsByProject(client, workspaceId, awards);
 }
 
 export function matchFacts(snapshot: MatchFacts): MatchFacts {

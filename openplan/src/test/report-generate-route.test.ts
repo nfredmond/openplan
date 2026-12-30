@@ -2632,6 +2632,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
   it("persists project funding profile scan and source-context readiness in artifact metadata", async () => {
     contributionQuery.range.mockResolvedValueOnce({ count: 1, data: [{
+      workspace_id: "33333333-3333-4333-8333-333333333333", funding_awards: { id: "award-1", project_id: "44444444-4444-4444-8444-444444444444" },
       id: "entry", award_id: "award-1", status: "confirmed", amount: "150000", received_amount: "50000",
       currency_code: "USD", recorded_at: "2026-05-10T15:00:00.000Z", withdrawn: false, corrects: null,
     }] });
@@ -3526,6 +3527,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
     contributionQuery.range.mockResolvedValueOnce({ count: 1, data: [{
+      workspace_id: "33333333-3333-4333-8333-333333333333", funding_awards: { id: "plan-award", project_id: "44444444-4444-4444-8444-444444444444" },
       id: "entry", award_id: "plan-award", status: "confirmed", amount: "100000", received_amount: "20000",
       currency_code: "USD", recorded_at: "2026-05-09T12:30:00.000Z", withdrawn: false, corrects: null,
     }] });
@@ -3549,12 +3551,13 @@ describe("POST /api/reports/[reportId]/generate", () => {
         {
           project_id: "44444444-4444-4444-8444-444444444444",
           id: "plan-invoice", funding_award_id: "plan-award", status: "paid",
+          currency_code: null, award_handoff_revision_id: null, handoff_applicable_revision_id: null, request_receipts: [],
           amount: 1_000_000,
           retention_percent: 0,
           retention_amount: 0,
           net_amount: 1_000_000,
           due_date: null,
-          invoice_date: "2026-05-09T13:00:00.000Z",
+          invoice_date: null,
           created_at: "2026-05-09T13:00:00.000Z",
         },
       ],

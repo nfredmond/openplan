@@ -341,8 +341,9 @@ describe("loadReportPacketFreshness", () => {
     for (const name of ["project_id", "id", "match_amount", "match_posture", "currency_code", "latest_handoff_revision_id", "current_handoff_revision_id"]) {
       expect(selects.funding_awards.split(/,\s*/).map(field => field.split("::")[0])).toContain(name);
     }
+    expect(selects.award_contributions).toContain("funding_awards!inner(id, project_id)");
     for (const field of ["id", "award_id", "contributor", "reference", "corrects", "withdrawn", "recorded_at", "status",
-      "amount::text", "received_amount::text", "currency_code", "funding_awards!inner(project_id)"]) {
+      "amount::text", "received_amount::text", "currency_code", "workspace_id"]) {
       expect(selects.award_contributions.split(/,\s*/)).toContain(field);
     }
     expect((await load()).queries.map(q => q.table)).toEqual(["reports", "safety_crash_ingests"]);
@@ -350,6 +351,21 @@ describe("loadReportPacketFreshness", () => {
     const mixed = await load(db);
     expect(mixed.byId.get("r-current")?.standing.state).not.toBe("current");
     expect(mixed.selects.award_contributions).toBeUndefined();
+  });
+
+  it("withholds a current label when a contribution contradicts its parent", async () => {
+    const db = matchDb();
+    const saved = structuredClone(db.report_artifacts);
+    for (const change of [{ workspace_id: "elsewhere" }, { funding_awards: { id: "award", project_id: FRESH_P2 } },
+      { funding_awards: { id: "another", project_id: FRESH_P1 } }]) {
+      const { client } = createFakeSupabase(db, {}, (result, query) => query.table === "award_contributions"
+        ? { ...result, data: [{ ...db.award_contributions[0], funding_awards: { id: "award", project_id: FRESH_P1 }, ...change }] }
+        : result);
+      const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+      expect(result.entries.find(row => row.reportId === "r-current")?.standing.state).toBe("unassessed");
+      expect(result.failures).toHaveLength(1);
+    }
+    expect(db.report_artifacts).toEqual(saved);
   });
 
   it.each([200, 204, 404])("rejects empty HTTP %i match responses even when the client reports no error", async status => {

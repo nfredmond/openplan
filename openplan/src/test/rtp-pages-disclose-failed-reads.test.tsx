@@ -1296,19 +1296,19 @@ function seedLinkedFunding(reader: typeof FUNDING_READERS[number]["name"], popul
     data: [{ project_id: "project-1", funding_need_amount: 10, local_match_need_amount: 0 }], error: null,
   };
   tableResults.funding_awards = {
-    data: populated ? [{ id: "award-1", project_id: "project-1", awarded_amount: 10, match_amount: 0,
+    data: populated ? [{ id: "award-1", project_id: "project-1", awarded_amount: 10, match_amount: 0, match_posture: "not_required",
       risk_flag: "none", obligation_due_at: null, latest_handoff_revision_id: null,
       current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }] : [],
     error: null, count: populated ? 1 : 0,
   };
   tableResults.funding_opportunities = {
     data: populated ? [{ id: "call", project_id: "project-1", decision_state: "pursue", opportunity_status: "open",
-      expected_award_amount: 5, has_source_backed_issuance: false }] : [],
+      expected_award_amount: 5, closes_at: null, created_at: "2026-04-01T00:00:00Z", updated_at: "2026-04-01T00:00:00Z", has_source_backed_issuance: false }] : [],
     error: null, count: populated ? 1 : 0,
   };
   tableResults.billing_invoice_records = {
     data: populated ? [{ id: "invoice", project_id: "project-1", funding_award_id: "award-1", status: "submitted",
-      amount: 2, retention_percent: 0, retention_amount: 0, net_amount: 2, due_date: null,
+      amount: 2, retention_percent: 0, retention_amount: 0, net_amount: 2, due_date: null, invoice_date: null, created_at: "2026-04-01T00:00:00Z", request_receipts: [],
       award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }] : [],
     error: null, count: populated ? 1 : 0,
   };

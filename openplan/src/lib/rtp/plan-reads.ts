@@ -1,4 +1,7 @@
-import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
+import { z } from "zod";
+import { decimalUnitsAtScale, parseExactDecimal } from "@/lib/money/optional-amount";
+import { FUNDING_AWARD_MATCH_POSTURE_OPTIONS, FUNDING_OPPORTUNITY_DECISION_OPTIONS, FUNDING_OPPORTUNITY_STATUS_OPTIONS } from "@/lib/programs/catalog";
+import { BILLING_INVOICE_STATUSES, REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FundingAwardLike, FundingInvoiceLike, FundingOpportunityLike } from "@/lib/projects/funding";
 import { readEveryPageAsResult, readEveryPageByIds, type PagedReadPage } from "@/lib/supabase/paged-read";
@@ -25,6 +28,7 @@ export async function readPlanProjectLinks<Row extends {
   rtpCycleIds: readonly string[],
   columns: string
 ): Promise<PlanRead<Row>> {
+  const singlePlan = !columns.includes("rtp_cycle_id") && rtpCycleIds.length === 1 ? rtpCycleIds[0] : undefined;
   const links = await readEveryPageByIds<Row, PlanReadError>(
     rtpCycleIds,
     (ids, from, to) =>
@@ -35,13 +39,17 @@ export async function readPlanProjectLinks<Row extends {
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
         .range(from, to) as PlanPage<Row>,
-    "The plan's project list could not be read in full.", { exactCount: "required", uniqueBy: "id" }
+    "The plan's project list could not be read in full.", {
+      exactCount: "required", uniqueBy: "id",
+      inBatch(link, ids) {
+        const id = link.rtp_cycle_id ?? singlePlan;
+        return !!id && ids.has(id);
+      },
+    }
   );
   // A project may belong to several plans, but only once in each plan.
   const embedded = /\bprojects\s*\(/.test(columns);
   if (!embedded && !columns.includes("project_id")) return links;
-  const singlePlan = !columns.includes("rtp_cycle_id") && rtpCycleIds.length === 1 ? rtpCycleIds[0] : undefined;
-  const plans = new Set(rtpCycleIds);
   const projects = new Set<string>();
   for (const link of links.data ?? []) {
     const planId = link.rtp_cycle_id ?? singlePlan;
@@ -49,7 +57,7 @@ export async function readPlanProjectLinks<Row extends {
     const matches = Array.isArray(link.projects)
       ? link.projects.length === 1 && link.projects[0]?.id === link.project_id
       : link.projects?.id === link.project_id;
-    if (!planId || !plans.has(planId) || typeof link.project_id !== "string" || !link.project_id.trim()
+    if (!identity.safeParse(link.project_id).success
       || projects.has(key) || (embedded && !matches)) {
       return { data: null, error: { message: "The plan's project links could not be verified." } };
     }
@@ -123,6 +131,40 @@ export type PlanFundingReads = {
   invoices: PlanRead<PlanFundingInvoiceRow>;
 };
 
+// Snapshot builders also accept older, partial records. Live reads must distinguish
+// a selected null from a missing column before those defaults can erase a figure.
+const identity = z.string().min(1).regex(/^\S+$/);
+const amount = z.union([z.number(), z.string()]).refine(value => {
+  const parsed = parseExactDecimal(value);
+  return parsed && !parsed.negative && Number.isFinite(Number(value)) && decimalUnitsAtScale(parsed, 2, false) !== null;
+});
+const timestamp = z.iso.datetime({ offset: true });
+const awardFields = z.object({
+  id: identity, awarded_amount: amount, match_amount: amount,
+  match_posture: z.enum(FUNDING_AWARD_MATCH_POSTURE_OPTIONS.map(option => option.value)),
+});
+const opportunityFields = z.object({
+  id: identity, expected_award_amount: amount.nullable(),
+  decision_state: z.enum(FUNDING_OPPORTUNITY_DECISION_OPTIONS.map(option => option.value)),
+  opportunity_status: z.enum(FUNDING_OPPORTUNITY_STATUS_OPTIONS.map(option => option.value)),
+  closes_at: timestamp.nullable(), updated_at: timestamp, created_at: timestamp, has_source_backed_issuance: z.boolean(),
+});
+const invoiceFields = z.object({
+  id: identity, funding_award_id: identity.nullable(), status: z.enum(BILLING_INVOICE_STATUSES), amount,
+  retention_percent: amount.refine(value => Number(value) <= 100), retention_amount: amount, net_amount: amount,
+  due_date: z.iso.date().nullable(), invoice_date: z.iso.date().nullable(), created_at: timestamp,
+  currency_code: z.string().regex(/^[A-Z]{3}$/).nullable(),
+  award_handoff_revision_id: identity.nullable(), handoff_applicable_revision_id: identity.nullable(),
+  request_receipts: z.array(z.object({
+    id: identity, kind: z.enum(["payment", "retention"]), amount, disallowed: amount,
+    corrects: identity.nullable(), withdrawn: z.boolean(),
+  })),
+});
+
+function projectInBatch(row: { project_id: string }, ids: ReadonlySet<string>) {
+  return ids.has(row.project_id) && identity.safeParse(row.project_id).success;
+}
+
 /** Every funding record behind these projects. Each read is complete or carries its own error. */
 export async function readPlanFunding(
   supabase: PlanReadClient,
@@ -130,12 +172,6 @@ export async function readPlanFunding(
   joinedProfiles?: PlanRead<PlanFundingProfileRow>
 ): Promise<PlanFundingReads> {
   const incomplete = "The funding records could not be verified.";
-  const requested = new Set(projectIds);
-  // An unrelated row would be silently dropped when the caller groups by project.
-  function scoped<Row extends { project_id: string }>(read: PlanRead<Row>): PlanRead<Row> {
-    return read.data?.some(row => !requested.has(row.project_id))
-      ? { data: null, error: { message: incomplete } } : read;
-  }
   const [profiles, awards, opportunities, invoices] = await Promise.all([
     joinedProfiles ?? readEveryPageByIds<PlanFundingProfileRow, PlanReadError>(
       projectIds,
@@ -146,7 +182,7 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      "The project match targets could not be read in full.", { exactCount: "required", uniqueBy: "project_id" }
+      "The project match targets could not be read in full.", { exactCount: "required", uniqueBy: "project_id", inBatch: projectInBatch }
     ),
     readEveryPageByIds<PlanFundingAwardRow, PlanReadError>(
       projectIds,
@@ -157,7 +193,7 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      "The award records could not be read in full.", { exactCount: "required", uniqueBy: "id" }
+      "The award records could not be read in full.", { exactCount: "required", uniqueBy: "id", inBatch: projectInBatch }
     ),
     readEveryPageByIds<PlanFundingOpportunityRow, PlanReadError>(
       projectIds,
@@ -168,7 +204,7 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete, { exactCount: "required", uniqueBy: "id" }
+      incomplete, { exactCount: "required", uniqueBy: "id", inBatch: projectInBatch }
     ),
     readEveryPageByIds<PlanFundingInvoiceRow, PlanReadError>(
       projectIds,
@@ -179,10 +215,22 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete, { exactCount: "required", uniqueBy: "id" }
+      incomplete, { exactCount: "required", uniqueBy: "id", inBatch: projectInBatch }
     ),
   ]);
-  return { profiles: scoped(profiles), awards: scoped(awards), opportunities: scoped(opportunities), invoices: scoped(invoices) };
+  const unread = { data: null, error: { message: incomplete } };
+  const requested = new Set(projectIds);
+  const awardProjects = new Map(awards.data?.map(row => [row.id, row.project_id]));
+  // A null link is an unassigned invoice. Preserve a pending award read's own
+  // schema error when the parent set is unavailable.
+  const invalidInvoice = invoices.data?.some(row => !invoiceFields.safeParse(row).success ||
+    (awards.data && row.funding_award_id && awardProjects.get(row.funding_award_id) !== row.project_id));
+  return {
+    profiles: joinedProfiles?.data?.some(row => !row || !projectInBatch(row, requested)) ? unread : profiles,
+    awards: awards.data?.some(row => !awardFields.safeParse(row).success) ? unread : awards,
+    opportunities: opportunities.data?.some(row => !opportunityFields.safeParse(row).success) ? unread : opportunities,
+    invoices: invalidInvoice ? unread : invoices,
+  };
 }
 
 /** Rows keyed by the project they belong to. A failed read groups to nothing. */

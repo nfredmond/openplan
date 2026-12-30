@@ -30,23 +30,54 @@ function referenceKey(row: Link) {
   return JSON.stringify([row.contributor, row.reference].map(value => value?.trim().replace(/\s+/g, " ").toLowerCase()));
 }
 
+type Parent = { id: string; project_id: string };
+type ScopedLink = Link & { workspace_id: string; funding_awards: Parent | Parent[] | null };
+
+function parentProject(row: ScopedLink, workspace: string) {
+  const embed = row.funding_awards;
+  const parent = Array.isArray(embed) ? (embed.length === 1 ? embed[0] : null) : embed;
+  return row.workspace_id === workspace && validId(row.award_id) && parent?.id === row.award_id &&
+    validId(parent.project_id) ? parent.project_id : null;
+}
+
+function validId(value: unknown): value is string {
+  return typeof value === "string" && /^\S+$/.test(value);
+}
+
+export function loadContributions(client: Pick<SupabaseClient, "from">,
+  workspaceId: string, projectId: string, awardIds: string[]) {
+  return loadContributionsByProject(client, workspaceId, new Map([[projectId, awardIds]]));
+}
+
 // Read the project's entries together. Only look outside it for references to
 // compare, and never send another project's entries to the browser.
-export async function loadContributions(client: Pick<SupabaseClient, "from">,
-  workspaceId: string, projectId: string | string[], awardIds: string[]): Promise<ContributionRead> {
+export async function loadContributionsByProject(client: Pick<SupabaseClient, "from">,
+  workspaceId: string, awards: ReadonlyMap<string, string[]>): Promise<ContributionRead> {
   const histories = new Map<string, ContributionHistory>();
-  for (const id of awardIds) histories.set(id, { current: [], past: [], repeated: [] });
-  if (!awardIds.length) return { histories };
-  const projects = typeof projectId === "string" ? [projectId] : projectId;
-  if (!projects.length || histories.size !== awardIds.length || awardIds.some(id => !id)) return UNREAD;
+  const owners = new Map<string, string>();
+  for (const [project, ids] of awards) {
+    for (const id of ids) {
+      if (!validId(id) || !validId(project) || owners.has(id)) return UNREAD;
+      owners.set(id, project);
+      histories.set(id, { current: [], past: [], repeated: [] });
+    }
+  }
+  if (!owners.size) return { histories };
+  const projects = [...awards.keys()];
   try {
-    const history = await readEveryPageByIds<Contribution>(projects, (ids, from, to) => {
+    const history = await readEveryPageByIds<Contribution & ScopedLink>(projects, (ids, from, to) => {
       const query = client.from("award_contributions")
-        .select("id, award_id, contributor, form, status, amount::text, received_amount::text, received_on, currency_code, reference, evidence, corrects, withdrawn, reason, recorded_at, funding_awards!inner(project_id)", { count: "exact" })
+        .select("id, award_id, contributor, form, status, amount::text, received_amount::text, received_on, currency_code, reference, evidence, corrects, withdrawn, reason, recorded_at, workspace_id, funding_awards!inner(id, project_id)", { count: "exact" })
         .eq("workspace_id", workspaceId);
       return (ids.length === 1 ? query.eq("funding_awards.project_id", ids[0]) : query.in("funding_awards.project_id", ids))
         .order("recorded_at", { ascending: false }).order("id").range(from, to);
-    }, CONTRIBUTIONS_UNREAD, { exactCount: "required", uniqueBy: "id" });
+    }, CONTRIBUTIONS_UNREAD, {
+      exactCount: "required", uniqueBy: "id",
+      inBatch(row, ids) {
+        const project = parentProject(row, workspaceId);
+        return project !== null && ids.has(project) && owners.get(row.award_id) === project;
+      },
+    });
     if (!history.data) return isMissingPublicTable(history.error, "award_contributions") ? NOT_INSTALLED : UNREAD;
     const rows = history.data;
     const current = active(rows);
@@ -67,15 +98,21 @@ export async function loadContributions(client: Pick<SupabaseClient, "from">,
       } else list.past.push(row);
     }
     if (byReference.size) {
-      const other = await readEveryPage((from, to) => {
+      const other = await readEveryPage<ScopedLink>((from, to) => {
         const query = client.from("award_contributions")
-          .select("id, award_id, contributor, reference, corrects, withdrawn, funding_awards!inner(project_id)", { count: "exact" })
+          .select("id, award_id, contributor, reference, corrects, withdrawn, workspace_id, funding_awards!inner(id, project_id)", { count: "exact" })
           .eq("workspace_id", workspaceId);
         // A plan can have too many projects for a single exclusion filter.
         return (projects.length === 1 ? query.neq("funding_awards.project_id", projects[0]) : query)
           .order("recorded_at", { ascending: false }).order("id").range(from, to);
       }, { exactCount: "required", uniqueBy: "id" });
       if (!other.complete) return UNREAD;
+      for (const row of other.rows) {
+        const project = parentProject(row, workspaceId);
+        if (!project || (projects.length === 1 && project === projects[0])) return UNREAD;
+        const owner = owners.get(row.award_id);
+        if (owner ? owner !== project : awards.has(project)) return UNREAD;
+      }
       other.rows.filter(active(other.rows)).filter(row => !histories.has(row.award_id)).forEach(include);
       for (const list of histories.values()) {
         list.repeated = list.current.filter(row => (byReference.get(referenceKey(row))?.size ?? 0) > 1).map(row => row.id);
