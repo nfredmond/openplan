@@ -36,7 +36,7 @@ describe("retention payment focus", () => {
   const paid = { ...saved, status: "paid", paidOn: "2026-12-01" };
   const payment = { id: "p1", claim_id: saved.id, day: "2026-12-02", amount: "4.00", corrects: null, withdrawn: false, current: true, year: "FY26" };
   const view = (payments: PaymentHistory) => <ClaimDecisionControls measureId={fund} claim={paid} currencyCode="USD"
-    canDecide canWrite attachableDocuments={[]} retention={{ payments, userId: "u", references: new Map() }} />;
+    canDecide canWrite attachableDocuments={[]} retention={{ payments, userId: "u", workspaceId: "w", canPay: true, references: new Map() }} />;
   const button = (name: string) => screen.getByRole("button", { name });
 
   it.each([
@@ -71,13 +71,37 @@ describe("retention payment focus", () => {
   });
 
   it("offers payments again when a retried save was already in the history", async () => {
-    localStorage.setItem(`measure-retention:u:${fund}:${saved.id}`, JSON.stringify({
+    localStorage.setItem(`measure-retention:u:w:${fund}:${saved.id}`, JSON.stringify({
       requestId: "r", expectedUpdatedAt: saved.updatedAt, expectedCount: 0, day: payment.day, amount: payment.amount }));
     vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ id: "p1" }));
     render(view([payment]));
     fireEvent.click(button("Retry"));
     expect(await screen.findByText("Payment saved.")).toBeVisible();
     expect(await screen.findByRole("button", { name: "Record retention payment" })).toBeEnabled();
+  });
+
+  it("keeps an uncertain payment when storage is unreadable or dismissal fails", () => {
+    const key = `measure-retention:u:w:${fund}:${saved.id}`;
+    const pending = JSON.stringify({ requestId: "r", expectedUpdatedAt: saved.updatedAt, expectedCount: 0, day: payment.day, amount: payment.amount });
+    localStorage.setItem(key, pending);
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ id: "p1" }));
+    render(view([payment]));
+    const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    fireEvent.click(button("Retry"));
+    expect(request).not.toHaveBeenCalled();
+    expect(screen.getByText(/Nothing was sent/)).toBeVisible();
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    read.mockRestore();
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("blocked"); });
+    fireEvent.click(button("I checked, dismiss it"));
+    expect(screen.getByText(/could not dismiss/)).toBeVisible();
+    expect(localStorage.getItem(key)).toBe(pending);
+    expect(button("Retry")).toBeEnabled();
+    vi.restoreAllMocks();
+    localStorage.removeItem(key);
+    fireEvent(window, new StorageEvent("storage", { key, oldValue: pending }));
+    expect(localStorage.length).toBe(0);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
   });
 
   it("leaves the keyboard beside Retry when no answer came back", async () => {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MeasureFundPage from "@/app/(app)/programs/[programId]/measure/page";
 import { readMeasureBatches, readMeasureRows } from "@/lib/measures/fund-reads";
@@ -8,7 +8,8 @@ const program = "acc81acc-028e-49cb-b41e-701db5a2af0f";
 type Row = Record<string, unknown>;
 let records: Record<string, Row[]>;
 let failure: string | null;
-let role: "admin" | "viewer";
+let operator: string;
+let role: "admin" | "member" | "viewer";
 let reads: Array<{ table: string; columns: string[]; order: string[]; from: number; filters: Row }>;
 
 vi.mock("next/navigation", () => ({
@@ -17,11 +18,11 @@ vi.mock("next/navigation", () => ({
   redirect: () => { throw new Error("unexpected anonymous visit"); },
 }));
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: async () => ({ membership: { workspace_id: "workspace", role } }),
+  loadCurrentWorkspaceMembership: async () => ({ membership: { workspace_id: records.programs[0].workspace_id, role } }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: { id: "operator" } } }) },
+    auth: { getUser: async () => ({ data: { user: { id: operator } } }) },
     from: (table: string) => ({
       select: (fields: string, opts?: { count?: string }) => query(table, fields, opts?.count === "exact"),
     }),
@@ -66,6 +67,7 @@ function version(category: string, split: boolean, label = category) {
 beforeEach(() => {
   failure = null;
   role = "admin";
+  operator = "operator";
   reads = [];
   records = {
     programs: [{ id: program, workspace_id: "workspace", program_type: "local_measure", title: "Synthetic local measure" }],
@@ -180,6 +182,33 @@ describe("filing and allocating under the same period rule", () => {
     }
   });
 
+  const retentionKey = "measure-retention:operator:workspace:fund:claim-1";
+  const warnsOnReload = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+  it.each(["kb_documents", "measure_claim_documents"])("keeps the payment draft when %s fails but clears it on loss of authority", async table => {
+    retainedClaim();
+    const refresh = await showFund();
+    fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+    const amount = screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" });
+    fireEvent.change(amount, { target: { value: "35" } });
+    for (const failedRead of [table, null]) {
+      failure = failedRead;
+      await refresh();
+      expect(amount).toBeInTheDocument();
+      expect(amount).toHaveValue("35");
+      expect(warnsOnReload()).toBe(true);
+    }
+    role = "member";
+    await refresh();
+    expect(screen.queryByLabelText("Payment date")).toBeNull();
+    expect(screen.queryByRole("button", { name: /retention payment/i })).toBeNull();
+    expect(warnsOnReload()).toBe(false);
+    role = "admin";
+    await refresh();
+    expect(screen.getByRole("button", { name: "Record retention payment" })).toBeEnabled();
+    expect(amount).not.toBeInTheDocument();
+  });
+
   it.each(["discard", "refresh"])("protects an unsent payment when another tab has a pending withdrawal (%s)", async step => {
     retainedClaim();
     records.measure_retention_payments = [{ id: "p", claim_id: "claim-1", day: "2025-10-18", amount: "40", withdrawn: false }];
@@ -191,7 +220,7 @@ describe("filing and allocating under the same period rule", () => {
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Partial release" } });
     const amount = screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" });
     fireEvent.change(amount, { target: { value: "$35.00" } });
-    const key = "measure-retention:operator:fund:claim-1";
+    const key = retentionKey;
     const pending = JSON.stringify({ requestId: crypto.randomUUID(), expectedCount: 1, expectedUpdatedAt: records.measure_claims[0].updated_at,
       corrects: "p", withdrawn: true, reason: "Duplicate" });
     localStorage.setItem(key, pending);
@@ -251,10 +280,46 @@ describe("filing and allocating under the same period rule", () => {
     }
   });
 
-  it("retains a displaced retry verbatim even when a newer command and a refresh intervene", async () => {
+  it("recovers both saves after another tab replaces one before retry, only for this user, workspace and claim", async () => {
     retainedClaim();
-    const refresh = await showFund();
-    const key = "measure-retention:operator:fund:claim-1";
+    const entry = { expectedCount: 0, expectedUpdatedAt: records.measure_claims[0].updated_at, day: "2025-10-19" };
+    const first = JSON.stringify({ ...entry, requestId: crypto.randomUUID(), amount: "35.00" });
+    const second = JSON.stringify({ ...entry, requestId: crypto.randomUUID(), amount: "12.00" });
+    try {
+      localStorage.setItem(retentionKey, first);
+      await showFund();
+      localStorage.setItem(retentionKey, second);
+      fireEvent(window, new StorageEvent("storage", { key: retentionKey, oldValue: first, newValue: second }));
+      cleanup();
+      role = "viewer";
+      const refresh = await showFund();
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+      role = "admin";
+      for (const [user, workspace, claim] of [
+        ["other", "workspace", "claim-1"], ["operator", "other", "claim-1"], ["operator", "workspace", "claim-2"],
+      ]) {
+        operator = user;
+        records.programs[0].workspace_id = workspace;
+        records.measure_claims[0].id = claim;
+        await refresh();
+        expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+      }
+      records.measure_claims[0].id = "claim-1";
+      await refresh();
+      for (const amount of ["12", "35"]) {
+        expect(screen.getByText(`Record $${amount}.00 on 2025-10-19`)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" }));
+      }
+      expect(Object.keys(localStorage).filter(name => name.startsWith(retentionKey))).toEqual([]);
+    } finally {
+      localStorage.clear();
+    }
+  });
+
+  it.each(["reload", "storage full", "another save"])("retains a displaced retry verbatim through %s", async step => {
+    retainedClaim();
+    let refresh = await showFund();
+    const key = retentionKey;
     vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(
       { ok: true, json: async () => ({ id: "saved" }) }));
     try {
@@ -267,18 +332,48 @@ describe("filing and allocating under the same period rule", () => {
       const first = vi.mocked(fetch).mock.calls[0][1]?.body as string;
       const other = JSON.stringify({ ...JSON.parse(first), requestId: crypto.randomUUID(), amount: "12.00" });
       localStorage.setItem(key, other);
+      if (step === "storage full") vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
       fireEvent.click(retry);
       expect(await screen.findByText("Record $12.00 on 2025-10-19")).toBeInTheDocument();
       expect(fetch).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(key)).toBe(other);
+      const third = JSON.stringify({ ...JSON.parse(first), requestId: crypto.randomUUID(), amount: "8.00" });
+      if (step === "another save") vi.mocked(fetch).mockImplementationOnce(async () => {
+        localStorage.setItem(key, third);
+        return Response.json({ id: "saved" });
+      });
       fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-      expect(await screen.findByText("Record $35.00 on 2025-10-19")).toBeInTheDocument();
+      await screen.findByText("Payment saved.");
+      if (step === "storage full") {
+        expect(warnsOnReload()).toBe(true);
+        expect(document.body).toHaveTextContent("Leaving or reloading may lose it");
+        vi.restoreAllMocks();
+      } else {
+        if (step === "another save") expect(localStorage.getItem(key)).toBe(third);
+        failure = "measure_retention_payments";
+        await refresh();
+        expect(document.body).toHaveTextContent("Retention payments could not be loaded");
+        cleanup();
+        failure = null;
+        refresh = await showFund();
+        if (step === "another save") {
+          expect(screen.getByText("Record $8.00 on 2025-10-19")).toBeInTheDocument();
+          fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" }));
+        }
+      }
+      expect(screen.getByText("Record $35.00 on 2025-10-19")).toBeInTheDocument();
       records.measure_retention_payments.push({ id: "saved", claim_id: "claim-1", day: "2025-10-19", amount: "12", withdrawn: false });
       await refresh();
       fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       expect(await screen.findByText("Payment saved.")).toBeInTheDocument();
       expect(vi.mocked(fetch).mock.calls.map(call => call[1]?.body)).toEqual([first, other, first]);
+      expect(warnsOnReload()).toBe(false);
+      cleanup();
+      await showFund();
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     } finally {
-      localStorage.removeItem(key);
+      vi.restoreAllMocks();
+      localStorage.clear();
     }
   });
 
@@ -306,7 +401,7 @@ describe("filing and allocating under the same period rule", () => {
 
   it("does not offer a blind retry when a correction target is missing from this tab", async () => {
     retainedClaim();
-    const key = "measure-retention:operator:fund:claim-1";
+    const key = retentionKey;
     const correction = { requestId: crypto.randomUUID(), expectedCount: 1, expectedUpdatedAt: records.measure_claims[0].updated_at,
       corrects: "missing", day: "2025-10-19", amount: "25", reason: "Adjustment" };
     localStorage.setItem(key, JSON.stringify(correction));

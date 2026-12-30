@@ -172,9 +172,9 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
     >
       <ClaimVersionControls key={JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])}
         {...props} beginTransition={beginTransition} clearReceipt={clearReceipts} />
-      {props.retention && <RetentionPayments key={JSON.stringify([props.retention.userId, props.measureId, claim.id, props.canDecide])}
+      {props.retention && <RetentionPayments key={JSON.stringify([props.retention.workspaceId, props.retention.userId, props.measureId, claim.id, props.retention.canPay])}
         record={props.retention} claim={claim} currency={props.currencyCode} calendar={props.workspaceCalendar}
-        measureId={props.measureId} canDecide={props.canDecide} beginSave={beginPayment} clearReceipt={clearReceipts} />}
+        measureId={props.measureId} beginSave={beginPayment} clearReceipt={clearReceipts} />}
       <div id={feedbackId} className="mt-2">
         <MeasureSubmitFeedback state={{ busy: false, error: null, details: null, message: savedMessage }} />
       </div>

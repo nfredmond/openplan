@@ -22,6 +22,8 @@ import { MeasureField } from "./measure-form-shell";
 export type RetentionRecord = {
   payments: PaymentHistory | null;
   userId: string;
+  workspaceId: string;
+  canPay: boolean;
   references: Map<string, bigint>;
 };
 type Command = {
@@ -39,17 +41,26 @@ const ACTIONS = {
 };
 const actionFor = (entry: Entry) => ACTIONS[entry.withdrawn ? "withdraw" : entry.corrects ? "correct" : "record"];
 
-export function RetentionPayments({ record, claim, measureId, currency, canDecide, calendar, beginSave, clearReceipt }: {
+// An unreadable slot may belong to a different save. Never treat it as empty.
+function readCommand(key: string): Command | null {
+  const raw = localStorage.getItem(key);
+  if (raw === null) return null;
+  const command: Command = JSON.parse(raw);
+  if (typeof command?.requestId !== "string" || !command.requestId) throw new Error("Missing payment request ID");
+  return command;
+}
+
+export function RetentionPayments({ record, claim, measureId, currency, calendar, beginSave, clearReceipt }: {
   record: RetentionRecord; claim: ClaimDecisionClaim; measureId: string; currency: string;
-  canDecide: boolean; calendar?: WorkspaceCalendar | null;
+  calendar?: WorkspaceCalendar | null;
   /** The claim keeps the confirmation while the payment history refreshes. */
   beginSave: (message: string) => { onSaved: () => void; finish: () => void };
   clearReceipt: () => void;
 }) {
-  const { payments, userId, references } = record;
+  const { payments, userId, workspaceId, references, canPay } = record;
   const balance = retentionBalance([{ retentionWithheld: claim.retentionWithheld, payments }]);
-  const writable = canDecide && !!claim.updatedAt && !!claim.paidOn && !claim.recordMismatch;
-  const key = `measure-retention:${userId}:${measureId}:${claim.id}`;
+  const writable = canPay && !!claim.updatedAt && !!claim.paidOn && !claim.recordMismatch;
+  const key = `measure-retention:${userId}:${workspaceId}:${measureId}:${claim.id}`;
   const router = useRouter();
   const refusal = useEntryRefusal();
   const { confirm, confirmDialog } = useConfirmDialog();
@@ -57,6 +68,7 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
   const [reference, setReference] = useState("");
   const [retries, setRetries] = useState<Command[]>([]);
   const retry = retries[0] ?? null;
+  const [unprotected, setUnprotected] = useState(false);
   const [entryId, setEntryId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,17 +82,47 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
   const { today, refreshToday } = useReimbursementCalendarDay(paymentCalendar ?? null, !!edit);
   const displaced = retries.some((command, index) => index > 0 && command.requestId === entryId);
   const separateEntry = !!edit && !!retry && retry.requestId !== entryId && !displaced;
-  useLeaveWarning(retries.length > 1 || (!!edit && (!retry || separateEntry)));
+  useLeaveWarning((!!retry && unprotected) || (!!edit && (!retry || separateEntry)));
 
   useEffect(() => {
-    if (!writable) return;
+    if (!canPay) return;
+    const pending = new Map<string, Command>();
     try {
-      const pending = localStorage.getItem(key);
-      if (pending) setRetries([JSON.parse(pending)]);
+      for (const slot of [key, ...Object.keys(localStorage).filter(name => name.startsWith(key + ":"))]) {
+        const command = readCommand(slot);
+        if (command && !pending.has(command.requestId)) pending.set(command.requestId, command);
+      }
     } catch {
       setNotice("Check the history before entering a payment again. The last save could not be read.");
     }
-  }, [key, writable]);
+    if (pending.size) setRetries([...pending.values()]);
+  }, [key, canPay]);
+
+  // Keep displaced requests by ID. Only the shared save helper writes the current slot.
+  useEffect(() => {
+    if (!retries.length) return;
+    function protect(event?: StorageEvent) {
+      if (event?.key && event.key !== key && !event.key.startsWith(key + ":")) return;
+      try {
+        const current = readCommand(key);
+        for (const command of retries) {
+          if (current?.requestId === command.requestId) continue;
+          const slot = key + ":" + command.requestId;
+          const kept = readCommand(slot);
+          if (kept?.requestId === command.requestId) continue;
+          // Do not undo an explicit removal in another tab.
+          if (kept || event?.newValue === null) return setUnprotected(true);
+          localStorage.setItem(slot, JSON.stringify(command));
+        }
+        setUnprotected(false);
+      } catch {
+        setUnprotected(true);
+      }
+    }
+    protect();
+    window.addEventListener("storage", protect);
+    return () => window.removeEventListener("storage", protect);
+  }, [key, retries]);
 
   // Opening replaces the pressed button with the form, and Cancel puts the button back.
   useEffect(() => {
@@ -113,15 +155,22 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
   };
   const retryLabel = retry && describe(retry);
 
-  // The browser keeps only one command per claim. Preserve any retry it displaces in this tab.
   function prioritize(command: Command, pending: Command[]) {
     return [command, ...pending.filter(item => item.requestId !== command.requestId)];
   }
 
   function dismissRetry() {
-    const kept = retry && dropKeptSave(key, retry);
-    const remaining = retries.slice(1);
-    setRetries(kept ? prioritize(kept, remaining) : remaining);
+    if (!retry || sending.current) return;
+    try {
+      const kept = readCommand(key) && dropKeptSave(key, retry);
+      localStorage.removeItem(key + ":" + retry.requestId);
+      const remaining = retries.slice(1);
+      setRetries(kept ? prioritize(kept, remaining) : remaining);
+      setNotice("");
+    } catch {
+      setUnprotected(true);
+      setNotice("The browser could not dismiss this save. Check the payment history.");
+    }
     region.focus();
   }
 
@@ -138,6 +187,13 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
 
   async function send(command: Command) {
     if (sending.current) return;
+    try {
+      readCommand(key);
+    } catch {
+      setUnprotected(true);
+      setNotice("The last save could not be read. Nothing was sent.");
+      return;
+    }
     sending.current = true;
     if (!retry) setEntryId(command.requestId);
     setBusy(true);
@@ -146,6 +202,9 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
     const { onSaved, finish } = beginSave(actionFor(command).saved);
     try {
       const result = await sendRecoverableSave(`/api/measures/${measureId}/claims/${claim.id}/retention`, key, command, retry, userId);
+      if (retry && (result.outcome === "saved" || (result.outcome === "refused" && !result.kept))) {
+        localStorage.removeItem(key + ":" + command.requestId);
+      }
       if (result.outcome === "held" || result.outcome === "unknown") {
         setRetries(prioritize(result.outcome === "held" ? result.command : command, retries));
         region.focus();
@@ -165,6 +224,10 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
         // Until the new history arrives, another payment would be refused as out of date.
         startRefresh(() => router.refresh());
       }
+    } catch {
+      setRetries(prioritize(command, retries));
+      setNotice("The browser could not clear this save. Check the payment history before retrying.");
+      region.focus();
     } finally {
       finish();
       sending.current = false;
@@ -264,6 +327,7 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
         </div>
       </fieldset>
     </form>}
+    {retry && unprotected && <p role="alert">The browser may not have a copy of this payment. Leaving or reloading may lose it.</p>}
     {notice && <p role="status">{notice}</p>}
     {confirmDialog}
   </section>;
