@@ -32,6 +32,23 @@ grant select on public.submittal_steps to authenticated, service_role;
 create policy submittal_steps_read on public.submittal_steps for select to authenticated
   using (exists (select from public.project_submittals s where s.id = submittal_id));
 
+-- Keep retired submittals readable, but reject stale outcomes as zero-row
+-- updates. Award revisions lock the same submittal before changing its use.
+create function public.require_active_submittal_outcome()
+returns trigger language plpgsql volatile security invoker set search_path = '' as $$
+begin
+  if not exists (select from public.active_project_submittals where id = old.id) then
+    return null;
+  end if;
+  return new;
+end $$;
+
+revoke all on function public.require_active_submittal_outcome() from public, anon, authenticated, service_role;
+create trigger active_submittal_outcome
+  before update of status, submitted_at, review_cycle, notes on public.project_submittals
+  for each row when (old.handoff_origin_revision_id is not null)
+  execute function public.require_active_submittal_outcome();
+
 create function public.record_submittal_step(p_project uuid, p_submittal uuid, p_seen timestamptz, p_request uuid, p_entry jsonb)
 returns timestamptz language plpgsql security definer set search_path='' as $$
 declare s public.project_submittals; o public.submittal_steps; last public.submittal_steps; r public.submittal_steps;
@@ -91,6 +108,20 @@ begin
   end if;
   if not r.withdrawn then
     r.day := public.record_day(p_entry->>'day', today);
+    if r.kind in ('returned','accepted') then
+      -- A recorded send is covered by step ordering below. For a legacy
+      -- response, the next active send captured the date it replaced.
+      select x.* into sent from public.submittal_steps x where x.submittal_id=s.id and x.kind='sent'
+        and (x.step>r.step or x.cycle=r.cycle) and not x.withdrawn
+        and not exists (select from public.submittal_steps y where y.corrects=x.id)
+        order by x.step limit 1;
+      if sent.id is null or sent.step>r.step then
+        sent_day := (case when sent.id is null and s.review_cycle=r.cycle then s.submitted_at
+                          when sent.from_cycle=r.cycle then sent.from_submitted_at
+                          else r.from_submitted_at end at time zone zone)::date;
+        if r.day < sent_day then raise exception 'Enter a date on or after the sent day' using errcode='22023'; end if;
+      end if;
+    end if;
     r.agency := nullif(btrim(p_entry->>'agency'),''); r.reference := nullif(btrim(p_entry->>'reference'),'');
     r.return_reason := case when r.kind='returned' then nullif(btrim(p_entry->>'returnReason', E' \t\n\r'),'') end;
     if r.kind='returned' and r.return_reason is null then raise exception 'Say why it was returned' using errcode='22023'; end if;
@@ -99,6 +130,8 @@ begin
     end if;
     if p_entry ? 'documentId' and r.document_id is not null then
       select d.title into r.document_title from public.kb_documents d where d.id=r.document_id and d.workspace_id=w
+         -- A title in history is visible to every reader of the submittal.
+         and d.work_program_report_id is null and d.contract_snapshot_id is null
          and (d.project_id is null or d.project_id=s.project_id) for share;
       if not found then raise exception 'Choose a document from this project' using errcode='22023'; end if;
     end if;

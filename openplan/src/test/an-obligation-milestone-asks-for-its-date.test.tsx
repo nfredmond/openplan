@@ -198,7 +198,7 @@ describe("the submittal status control", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(body()).toEqual({ recordType: "submittal", status: "submitted" });
+    expect(body()).toEqual({ recordType: "submittal", seen, status: "submitted" });
   });
 
   it("sends a corrected sent day on a move back to submitted", async () => {
@@ -209,7 +209,7 @@ describe("the submittal status control", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(body()).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-11-04" });
+    expect(body()).toEqual({ recordType: "submittal", seen, status: "submitted", submittedOn: "2026-11-04" });
   });
 
   // Sending a returned packet again is a new sending: today, not the first day it went out.
@@ -252,7 +252,7 @@ describe("the submittal status control", () => {
     fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(body()).toEqual({ recordType: "submittal", status: "internal_review" });
+    expect(body()).toEqual({ recordType: "submittal", seen, status: "internal_review" });
   });
 });
 

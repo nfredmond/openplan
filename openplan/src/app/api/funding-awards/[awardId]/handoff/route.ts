@@ -80,6 +80,23 @@ export async function GET(request: NextRequest, context: Context) {
   if (history.count !== history.data?.length) return NextResponse.json({ error: INCOMPLETE }, { status: 503 });
   const records = await readAwardRecords(client!, award!);
   if (records.response) return records.response;
+  // The fulfillment view has no version. Take all editable fields from
+  // the same parent row as updated_at, even if the view read raced an edit.
+  const packets = new Map<string, { status: string; submitted_at: string | null; notes: string | null; updated_at: string }>();
+  const ids = [...new Set(records.occurrences.flatMap(row => row.submittal_id ? [row.submittal_id] : []))];
+  for (let i = 0; i < ids.length; i += 80) {
+    const batch = ids.slice(i, i + 80);
+    const read = await client!.from("project_submittals").select("id, status, submitted_at, notes, updated_at")
+      .eq("project_id", award!.project_id).eq("funding_award_id", awardId).in("id", batch);
+    if (read.error) return handoffFailure(read.error);
+    for (const packet of read.data ?? []) packets.set(packet.id, packet);
+    if (batch.some(id => !packets.get(id)?.updated_at)) return NextResponse.json({ error: INCOMPLETE }, { status: 503 });
+  }
+  records.occurrences = records.occurrences.map(row => {
+    const packet = packets.get(row.submittal_id);
+    return packet ? { ...row, submittal_status: packet.status, submitted_at: packet.submitted_at,
+      fulfillment_evidence: packet.notes, submittal_updated_at: packet.updated_at } : row;
+  });
   const issuance=opportunityId ? await client!.from("funding_opportunity_issuance").select("opportunity_id, source_backed_award_count, award_ids").eq("opportunity_id",opportunityId).maybeSingle() : {data:null,error:null};
   if(issuance.error)return handoffFailure(issuance.error);
   const titles = await noticeTitles(client!, award!.workspace_id, history.data ?? []);

@@ -681,6 +681,7 @@ export function ProjectDeliveryBoard({
                         seen={submittal.updated_at}
                         agency={submittal.agency_label}
                         reference={submittal.reference_number}
+                        timeZone={timeZone}
                         sentOn={calendarDayOf(submittal.submitted_at, timeZone)}
                         today={today}
                       />
@@ -698,6 +699,7 @@ export function ProjectDeliveryBoard({
                       projectId={project.id}
                       recordId={submittal.id}
                       recordType="submittal"
+                      seen={submittal.updated_at}
                       values={{
                         title: submittal.title,
                         dueDate: submittal.due_date,

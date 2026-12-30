@@ -111,6 +111,53 @@ const attempt = `create function pg_temp.attempt(statement text) returns text la
     ]);
   });
 
+  it.each([accept, returned])("checks the local legacy send day on $kind and corrections", (response) => {
+    const day = "2025-01-10";
+    const early = { ...response, day: "2025-01-09" };
+    expect(run(`
+      update project_submittals set status='submitted' where id='${s}';
+      savepoint unknown;
+      ${result(call(early))} rollback to unknown;
+      ${edited("'2025-01-11 04:30Z'")}
+      ${result(call(early))} ${result(call({ ...response, day }))}
+      ${change(1, { ...early, reason: "Postmark" })}
+      ${change(1, { ...response, day, reason: "Receipt" })}
+      ${count}
+    `)).toEqual(["ok", "22023", "ok", "22023", "ok", "2"]);
+  });
+
+  it("uses a legacy sent date filled in after acceptance when correcting that response", () => {
+    expect(run(`
+      update project_submittals set status='submitted' where id='${s}';
+      ${result(call(accept))} ${edited("'2025-01-07 15:30Z'")}
+      ${change(1, { ...accept, day: "2025-01-06", reason: "Too early" })}
+      ${change(1, { ...accept, day: "2025-01-07", reason: "Receipt" })}
+    `)).toEqual(["ok", "22023", "ok"]);
+  });
+
+  it("keeps the original legacy send as the lower bound after a later round", () => {
+    expect(run(`
+      update project_submittals set status='submitted', submitted_at='2025-01-04 20:30Z' where id='${s}';
+      ${result(call(returned))} ${result(call({ ...sent, day: "2025-01-07" }))}
+      ${change(1, { ...returned, day: "2025-01-03", reason: "Too early" })}
+      ${change(1, { ...returned, day: "2025-01-04", reason: "Receipt" })}
+    `)).toEqual(["ok", "ok", "22023", "ok"]);
+  });
+
+  it.each(["null", "'2025-01-02 20:30Z'"])("keeps the updated legacy date across resubmissions, originally %s", (initial) => {
+    expect(run(`
+      update project_submittals set status='submitted', submitted_at=${initial} where id='${s}';
+      ${result(call(returned))} ${edited("'2025-01-05 04:30Z'")}
+      ${result(call({ ...sent, day: "2025-01-07" }))}
+      ${change(2, { ...sent, day: "2025-01-08", reason: "Postmark" })}
+      ${result(call({ ...returned, day: "2025-01-09" }))}
+      ${result(call({ ...sent, day: "2025-01-10" }))}
+      ${change(1, { ...returned, day: "2025-01-03", reason: "Too early" })}
+      ${change(1, { ...returned, day: "2025-01-04", reason: "Receipt" })}
+      ${summary}
+    `)).toEqual(["ok", "ok", "ok", "ok", "ok", "22023", "ok", "submitted|3|2025-01-10 12:00:00|2025-01-15"]);
+  });
+
   it("keeps the stored time when a send repeats the day on record", () => {
     // 11:30 p.m. in New York, already the next day in UTC.
     expect(run(`${edited("'2025-01-05 04:30Z'")} ${result(call(sent))} ${summary}`))
@@ -157,6 +204,35 @@ const attempt = `create function pg_temp.attempt(statement text) returns text la
       set local role anon; ${result(call(sent, "null"))}
       reset role; delete from workspaces where id='${w2}'; ${count}
     `)).toEqual(["ok", "1", "PT404", "0", "PT404", "0", "PT404", "0", "1", "ok", "42501", "0"]);
+  });
+
+  it("keeps management and contract titles out of viewer-readable history", () => {
+    const [program, period, report, client, engagement, snapshot, management, contract] = Array.from({ length: 8 }, () => randomUUID());
+    expect(run(`
+      reset role;
+      insert into programs(id,workspace_id,title,program_type,cycle_name) values ('${program}','${w}','Program','other','Test');
+      insert into work_program_reporting_periods(id,program_id,workspace_id,name,starts_on,ends_on,source_cutoff,created_by)
+        values ('${period}','${program}','${w}','Period','2025-01-01','2025-01-31',now(),'${writer}');
+      insert into work_program_period_reports(id,period_id,program_id,workspace_id,version,snapshot,snapshot_hash,issued_by)
+        values ('${report}','${period}','${program}','${w}',1,'{}',repeat('a',64),'${writer}');
+      insert into invoicing_clients(id,workspace_id,name) values ('${client}','${w}','Client');
+      insert into invoicing_engagements(id,workspace_id,client_id,project_id,title)
+        values ('${engagement}','${w}','${client}','${p}','Engagement');
+      insert into contract_snapshots(id,engagement_id,workspace_id,title,snapshot,snapshot_hash,created_by)
+        values ('${snapshot}','${engagement}','${w}','Snapshot','{}',repeat('a',64),'${writer}');
+      insert into kb_documents(id,workspace_id,title,source_kind,work_program_report_id,work_program_report_format)
+        values ('${management}','${w}','Private report','uploaded_pdf','${report}','pdf');
+      insert into kb_documents(id,workspace_id,title,source_kind,contract_snapshot_id,contract_snapshot_format)
+        values ('${contract}','${w}','Private contract','uploaded_pdf','${snapshot}','pdf');
+      insert into kb_documents(id,workspace_id,title,source_kind) values ('${doc}','${w}','Letter','pasted_text');
+      ${login(writer)}
+      ${result(call({ ...sent, documentId: doc }))}
+      ${change(1, { ...sent, documentId: management, reason: "Report" })}
+      ${change(1, { ...sent, documentId: contract, reason: "Contract" })}
+      ${login(viewer)}
+      select title from kb_documents where workspace_id='${w}';
+      select document_title from submittal_steps where submittal_id='${s}';
+    `)).toEqual(["ok", "22023", "22023", "Letter", "Letter"]);
   });
 
   it("records award outcomes, keeps the title and author after deletion, and cascades with the project", () => {
@@ -222,28 +298,53 @@ const attempt = `create function pg_temp.attempt(statement text) returns text la
       .toEqual(["anon|f|f|f", "authenticated|t|f|t", "service_role|t|f|f"]);
   });
 
-  it.each([false, true])("serializes simultaneous saves from two connections, retry %s", async (retry) => {
-    query(`begin; ${seed} commit;`);
-    const save = (id: ReturnType<typeof randomUUID>) => `begin; ${attempt} ${login(writer)} ${result(call(sent, "'2025-01-01Z'", id))} commit;`;
+  it.each([
+    ["send", "send", "PT409", "submitted", 1],
+    ["send", "retry", "ok", "submitted", 1],
+    ["accept", "edit", "stale", "accepted", 2],
+    ["edit", "accept", "PT409", "internal_review", 1],
+    ["withdraw", "edit", "stale", "submitted", 3],
+    ["edit", "withdraw", "PT409", "internal_review", 2],
+    ["withdraw", "withdraw", "PT409", "submitted", 3],
+  ] as const)("serializes %s then %s from the same page", async (a, b, expected, status, steps) => {
+    const accepted = a === "withdraw" || b === "withdraw";
+    const [version, target] = query(`begin; ${seed} ${login(writer)}
+      do $$ begin
+        ${a !== "send" ? `perform ${call(sent)};` : ""}
+        ${accepted ? `perform ${call(accept)};` : ""}
+      end $$;
+      select ${stamp};
+      select id from submittal_steps where submittal_id='${s}' and kind='accepted';
+      commit;`);
+    const save = (action: string) => {
+      const entry = action === "withdraw" ? { ...withdraw, corrects: target } : action === "accept" ? accept : sent;
+      const sql = action === "edit"
+        ? `with edited as (update project_submittals set status='internal_review'
+            where id='${s}' and project_id='${p}' and updated_at='${version}' returning id)
+          select case when exists(select from edited) then 'ok' else 'stale' end;`
+        : result(call(entry, `'${version}'`, b === "retry" ? request : randomUUID()));
+      return `begin; ${attempt} ${login(writer)} ${sql} commit;`;
+    };
     const first = spawn("docker", args);
     const end = once(first, "close");
     try {
-      first.stdin.write(save(request).replace("commit;", "\n\\echo saved\n"));
+      first.stdin.write(save(a).replace("commit;", "\n\\echo saved\n"));
       expect(String((await once(first.stdout, "data"))[0])).toContain("ok");
       const second = spawn("docker", args);
       const finished = once(second, "close");
       let output = "";
       second.stdout.on("data", bytes => { output += bytes; });
-      second.stdin.end(`set statement_timeout='15s'; set application_name='test-${s}'; ${save(retry ? request : randomUUID())}\n`);
+      second.stdin.end(`set statement_timeout='15s'; set application_name='test-${s}'; ${save(b)}\n`);
       try {
         const until = Date.now() + 8000;
-        while (query(`select exists(select from pg_stat_activity where application_name='test-${s}' and wait_event='advisory');`)[0] !== "t") {
+        const waiting = a === "edit" || b === "edit" ? "cardinality(pg_blocking_pids(pid)) > 0" : "wait_event='advisory'";
+        while (query(`select exists(select from pg_stat_activity where application_name='test-${s}' and ${waiting});`)[0] !== "t") {
           if (Date.now() > until) throw new Error("Second save did not wait for the review lock");
         }
       } finally { first.stdin.end("commit;\n"); }
       expect((await finished)[0]).toBe(0);
-      expect(output.trim()).toBe(retry ? "ok" : "PT409");
-      expect(query(count)).toEqual(["1"]);
+      expect(output.trim()).toBe(expected);
+      expect(query(`select status from project_submittals where id='${s}'; ${count}`)).toEqual([status, String(steps)]);
     } finally {
       first.stdin.end();
       await end;

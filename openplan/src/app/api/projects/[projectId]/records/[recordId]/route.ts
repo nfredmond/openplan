@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
+import { SIGNED_IN_AS_ANOTHER, signedInAsAnother } from "@/lib/http/expected-user";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows, saveFailedResponse } from "@/lib/http/write-outcome";
@@ -85,6 +86,7 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
   }),
   z.object({
     recordType: z.literal("submittal"),
+    seen: z.string().datetime({ offset: true }).optional(),
     title: z.string().trim().min(1).max(160).optional(),
     dueDate: recordDaySchema.nullable().optional(),
     agencyLabel: z.string().trim().max(160).optional(),
@@ -222,6 +224,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       audit.warn("unauthorized", { durationMs: Date.now() - startedAt });
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    if (signedInAsAnother(request.headers, user.id)) return NextResponse.json(SIGNED_IN_AS_ANOTHER, { status: 409 });
 
     const { data: project, error: projectError } = await supabase
       .from("projects")
@@ -707,6 +711,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (!sentAt) return NextResponse.json({ error: "Enter the date it was sent." }, { status: 400 });
     }
 
+    // History and plain outcome edits share the parent version. Compare it
+    // in the write itself, including when the sent day is cleared.
+    const { seen } = parsed.data;
+    const conflict = () => NextResponse.json({ error: "Reload this submittal before saving the change." }, { status: 409 });
+    if (!seen && namesAny(parsed.data, ["status", "submittedOn", "submittedAt", "reviewCycle", "note"])) return conflict();
+
     const { data, error } = await supabase
       .from("project_submittals")
       .update({
@@ -724,6 +734,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       })
       .eq("id", parsedParams.data.recordId)
       .eq("project_id", project.id)
+      .match(seen ? { updated_at: seen } : {})
       .select("id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, funding_award_id, due_date, submitted_at, review_cycle, notes, created_at, updated_at")
       .maybeSingle();
 
@@ -743,6 +754,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         recordId: parsedParams.data.recordId,
         recordType: "submittal",
       });
+      if (seen) return conflict();
       return noRowsMatchedResponse({ subject: "submittal", targetWasVerified: false });
     }
 

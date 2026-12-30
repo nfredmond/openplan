@@ -15,7 +15,7 @@ const button = (name: string) => screen.getByRole("button", { name });
 const click = (name: string) => fireEvent.click(button(name));
 const enter = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const renderRow = (canWrite = true, currentStatus = "submitted", sentOn: string | null = null) => render(
-  <RecordStatusAdvanceButton projectId="project" recordId="packet" recordType="submittal" seen={seen} sentOn={sentOn} reviewCycle={2}
+  <RecordStatusAdvanceButton projectId="project" recordId="packet" recordType="submittal" seen={seen} sentOn={sentOn} reviewCycle={2} timeZone="America/New_York"
     currentStatus={currentStatus} canWrite={canWrite} today="2026-02-01" agency="Office" reference="File" />
 );
 const choose = (status: string) => fireEvent.change(screen.getByLabelText("Set submittal status"), { target: { value: status } });
@@ -31,6 +31,7 @@ describe("opening a submittal's review history", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it("loads on request, distinguishes an unreadable history and never lets a viewer edit", async () => {
@@ -102,6 +103,166 @@ describe("opening a submittal's review history", () => {
     expect(JSON.parse(send.mock.calls[3][1].body).entry).toMatchObject({ kind: "accepted", agency: "Office", reference: "File" });
   });
 
+  const pendingKey = "submittal-review:writer:/api/projects/project/records/packet/steps";
+  const other = { requestId: crypto.randomUUID(), seen, entry: { kind: "accepted", day: "2026-01-10", reference: "Desk 7" } };
+
+  it("identifies another tab's acceptance and keeps the unsent return when that acceptance saves", async () => {
+    renderRow();
+    choose("revise_and_resubmit");
+    await waitFor(() => expect(button("Save return")).toBeEnabled());
+    enter("Reason for return", "Sign page two");
+    localStorage.setItem(pendingKey, JSON.stringify(other));
+    click("Save return");
+    await screen.findByText(/may have gone through/);
+    expect(send).toHaveBeenCalledOnce();
+    const notice = screen.getByRole("alert").textContent;
+    click("Retry save");
+    await waitFor(() => expect(localStorage.getItem(pendingKey)).toBeNull());
+    expect(JSON.parse(send.mock.calls[1][1].body)).toEqual(other);
+    expect(screen.getByLabelText("Reason for return")).toHaveValue("Sign page two");
+    expect(notice).toMatch(/Accepted.*Desk 7/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/draft was not sent/i);
+    expect(button("Save return")).toBeDisabled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("recovers the original request after two other saves displace its retry", async () => {
+    send.mockResolvedValueOnce(loaded()).mockRejectedValueOnce(new Error("lost"));
+    renderRow();
+    choose("revise_and_resubmit");
+    await waitFor(() => expect(button("Save return")).toBeEnabled());
+    enter("Reason for return", "Sign page two");
+    click("Save return");
+    await screen.findByText(/may have gone through/);
+    const first = send.mock.calls[1];
+    const third = { ...other, requestId: crypto.randomUUID(), entry: { ...other.entry, reference: "Desk 8" } };
+    for (const command of [other, third]) {
+      localStorage.setItem(pendingKey, JSON.stringify(command));
+      click("Retry save");
+      await waitFor(() => expect(button("Retry save")).toBeEnabled());
+    }
+    expect(send).toHaveBeenCalledTimes(2);
+    send.mockResolvedValueOnce(response({ error: "Refused" }, 422)).mockResolvedValueOnce(response({ updatedAt: seen }));
+    click("Retry save");
+    await waitFor(() => expect(button("Retry save")).toBeEnabled());
+    expect(JSON.parse(send.mock.calls[2][1].body)).toEqual(third);
+    click("Retry save");
+    await waitFor(() => expect(button("Retry save")).toBeEnabled());
+    expect(JSON.parse(send.mock.calls[3][1].body)).toEqual(other);
+    expect(screen.getByLabelText("Reason for return")).toHaveValue("Sign page two");
+    click("Retry save");
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(send.mock.calls[4]).toEqual(first);
+  });
+
+  it("retains a displaced request across reopening the history", async () => {
+    send.mockResolvedValueOnce(loaded()).mockRejectedValueOnce(new Error("lost"));
+    const row = renderRow();
+    click("Mark accepted");
+    await waitFor(() => expect(button("Mark accepted")).toBeEnabled());
+    click("Mark accepted");
+    await screen.findByText(/may have gone through/);
+    localStorage.setItem(pendingKey, JSON.stringify(other));
+    click("Retry save");
+    await screen.findByText(/Desk 7/);
+    row.unmount();
+    renderRow();
+    click("Review history");
+    fireEvent.click(await screen.findByRole("button", { name: "Retry save" }));
+    await waitFor(() => expect(localStorage.getItem(pendingKey)).toBeNull());
+    expect(JSON.parse(send.mock.calls[3][1].body)).toEqual(other);
+    expect(refresh).not.toHaveBeenCalled();
+    click("Retry save");
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(send.mock.calls[4]).toEqual(send.mock.calls[1]);
+  });
+
+  it.each([false, true])("keeps a refused return for its writer until dismissed (displaced %s)", async displaced => {
+    send.mockResolvedValueOnce(loaded()).mockRejectedValueOnce(new Error("lost"));
+    const row = renderRow();
+    choose("revise_and_resubmit");
+    await waitFor(() => expect(button("Save return")).toBeEnabled());
+    enter("Reason for return", "Attach the signed map");
+    click("Save return");
+    await screen.findByText(/may have gone through/);
+    const original = send.mock.calls[1];
+    row.unmount();
+    if (displaced) localStorage.setItem(pendingKey, JSON.stringify(other));
+    const reopened = renderRow();
+    click("Review history");
+    await screen.findByRole("button", { name: "Retry save" });
+    if (displaced) {
+      click("Retry save");
+      await screen.findByText(/Attach the signed map/);
+    }
+    send.mockResolvedValueOnce(response({ error: "Submittal changed" }, 409));
+    click("Retry save");
+    await screen.findByText(/Submittal changed/);
+    expect(send.mock.calls.at(-1)).toEqual(original);
+    expect(screen.queryByText("Retry save")).toBeNull();
+    expect(screen.getByText(/Attach the signed map/)).toBeVisible();
+    reopened.unmount();
+
+    send.mockResolvedValueOnce(response({ seen, steps: [], userId: "other-writer" }));
+    const another = renderRow();
+    click("Review history");
+    await screen.findByText("No review history recorded");
+    expect(screen.queryByText(/Attach the signed map/)).toBeNull();
+    another.unmount();
+
+    renderRow();
+    click("Review history");
+    expect(await screen.findByText(/Attach the signed map/)).toBeVisible();
+    click("Dismiss draft");
+    click("Close history");
+    click("Review history");
+    await screen.findByText("No review history recorded");
+    expect(screen.queryByText(/Attach the signed map/)).toBeNull();
+  });
+
+  it("explains when the recorded send controls a response despite a different submittal date", async () => {
+    send.mockResolvedValueOnce(loaded([{ ...step, day: "2026-01-04", cycle: 2 }]));
+    renderRow(true, "submitted", "2026-01-06");
+    click("Mark accepted");
+    await waitFor(() => expect(button("Mark accepted")).toBeEnabled());
+    expect(screen.getByText(/Review history uses Jan 4, 2026/)).toHaveTextContent(/submittal shows Jan 6, 2026/);
+    enter("Date accepted", "2026-01-03");
+    click("Mark accepted");
+    expect(send).toHaveBeenCalledOnce();
+    enter("Date accepted", "2026-01-05");
+    click("Mark accepted");
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  });
+
+  it("uses the first active resubmission's local snapshot for a legacy correction", async () => {
+    send.mockResolvedValueOnce(loaded([
+      { ...step, kind: "returned", day: "2025-01-05", return_reason: "Sign" },
+      { ...step, step: 2, id: "again", cycle: 2, day: "2025-01-07", from_cycle: 1, from_submitted_at: "2025-01-05T04:30:00Z" },
+    ]));
+    renderRow(true, "submitted", "2025-01-07");
+    click("Review history");
+    fireEvent.click((await screen.findAllByRole("button", { name: "Correct" }))[0]);
+    enter("Reason for change", "Postmark");
+    enter("Date returned", "2025-01-03");
+    click("Save correction");
+    expect(send).toHaveBeenCalledOnce();
+    enter("Date returned", "2025-01-04");
+    click("Save correction");
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  });
+
+  it("does not post a response earlier than a known legacy send", async () => {
+    renderRow(true, "submitted", "2026-01-10");
+    click("Mark accepted");
+    await waitFor(() => expect(button("Mark accepted")).toBeEnabled());
+    enter("Date accepted", "2026-01-09");
+    click("Mark accepted");
+    expect(send).toHaveBeenCalledTimes(1);
+    enter("Date accepted", "2026-01-10");
+    click("Mark accepted");
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  });
+
   it("refuses to save from a stale project row", async () => {
     send.mockResolvedValueOnce(response({ seen: "later", steps: [], userId: "writer" }));
     renderRow();
@@ -132,7 +293,7 @@ describe("opening a submittal's review history", () => {
       const row = renderRow(true, from);
       expect(screen.getAllByRole<HTMLOptionElement>("option").some(option => option.disabled)).toBe(false);
       choose(to);
-      await waitFor(() => expect(plainSaves()).toEqual([{ recordType: "submittal", status: to }]));
+      await waitFor(() => expect(plainSaves()).toEqual([{ recordType: "submittal", seen, status: to }]));
       row.unmount();
     }
   });
@@ -166,8 +327,9 @@ describe("opening a submittal's review history", () => {
     it.each([["submitted", "accepted"], ["submitted", "revise_and_resubmit"]])("still moves %s to %s", async (from, to) => {
       renderRow(true, from);
       choose(to);
-      await waitFor(() => expect(plainSaves()).toEqual([{ recordType: "submittal", status: to }]));
       await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+      expect(screen.getByRole("status")).toHaveTextContent("Review history was unavailable. No step was recorded.");
+      expect(plainSaves()).toEqual([{ recordType: "submittal", seen, status: to }]);
     });
 
     it.each([
@@ -181,7 +343,22 @@ describe("opening a submittal's review history", () => {
       expect(screen.getByLabelText("Date sent")).toHaveFocus();
       expect(plainSaves()).toEqual([]);
       click(name);
-      await waitFor(() => expect(plainSaves()).toEqual([{ recordType: "submittal", status: "submitted", ...extra }]));
+      expect(await screen.findByRole("status")).toHaveTextContent("Review history was unavailable. No step was recorded.");
+      expect(plainSaves()).toEqual([{ recordType: "submittal", seen, status: "submitted", ...extra }]);
+    });
+
+    it("keeps the opening version through the date prompt and reports a conflict without claiming success", async () => {
+      send.mockResolvedValueOnce(response({ error: "Reload this submittal before saving the change." }, 409));
+      const row = renderRow(true, "internal_review");
+      click("Mark submitted");
+      await waitFor(() => expect(screen.queryByLabelText("Agency")).toBeNull());
+      row.rerender(<RecordStatusAdvanceButton projectId="project" recordId="packet" recordType="submittal"
+        currentStatus="internal_review" seen="2026-02-01T10:00:00Z" today="2026-02-01" />);
+      click("Mark submitted");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Reload this submittal");
+      expect(plainSaves()).toEqual([{ recordType: "submittal", seen, status: "submitted", submittedOn: "2026-02-01" }]);
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(refresh).not.toHaveBeenCalled();
     });
 
     it("says so instead of offering another try", async () => {

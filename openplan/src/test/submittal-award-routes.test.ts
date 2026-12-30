@@ -35,6 +35,10 @@ function chain(answer: (filters: Record<string, unknown>) => unknown) {
     filters[column] = value;
     return self;
   };
+  self.match = (values: Record<string, unknown>) => {
+    Object.assign(filters, values);
+    return self;
+  };
   self.single = async () => answer(filters);
   self.maybeSingle = async () => answer(filters);
   return self;
