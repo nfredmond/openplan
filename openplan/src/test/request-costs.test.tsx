@@ -153,6 +153,18 @@ describe("listed project costs", () => {
       expect(await screen.findByText(words, { exact: false })).toBeTruthy();
     });
 
+  it("offers only removal when award conditions arrive after the costs", async () => {
+    open({ ...record, history: [change], readOnly: "terms" });
+    const keep = await screen.findByLabelText("Keep Survey");
+    expect(keep).toBeChecked();
+    expect(screen.queryByLabelText("Amount claimed")).toBeNull();
+    fireEvent.click(keep);
+    fetcher.mockResolvedValueOnce(Response.json({ error: "Reload" }, { status: 409 }));
+    fireEvent.click(screen.getByText("Save costs"));
+    await screen.findByText("Reload");
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toMatchObject({ seen, entry: { lines: [] } });
+  });
+
   it("never interprets a failed read as an empty list", async () => {
     fetcher.mockResolvedValueOnce(Response.json({}, { status: 503 }));
     open(record);

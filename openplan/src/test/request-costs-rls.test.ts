@@ -2,6 +2,8 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { resolveLocalDbContainer } from "./helpers/live-catalog";
+import { costRecord, listedCosts } from "@/lib/invoicing/request-costs";
+import { awardTermsFixture } from "./fixtures/grants/award-handoff";
 import { LIVE_RLS } from "./local-supabase-env";
 
 const [w, owner, viewer, stranger, p, other, cost, a, b, c, award, task, client, engagement, key] =
@@ -37,6 +39,10 @@ function refuses(sql: string, code = "22023") {
   });
   function run(input: string) {
     return execFileSync("docker", args, { input, encoding: "utf8", timeout: 45000 }).trim().split(/\r?\n/);
+  }
+  function cleanup() {
+    run(`delete from public.workspaces where id in (select workspace_id from public.workspace_members where user_id in ('${owner}','${viewer}','${stranger}'));
+      delete from auth.users where id in ('${owner}','${viewer}','${stranger}');`);
   }
   const trial = (sql: string) => run(`begin; ${setup} ${sql} rollback;`).at(-1)!;
 
@@ -185,6 +191,132 @@ function refuses(sql: string, code = "22023") {
     expect(lines.slice(-3)).toEqual([`${a}\t60.00`, `${owner}|Survey`, "0"]);
   });
 
+  const remove = `select public.set_request_costs('${a}',${seen(a)},gen_random_uuid(),'{"lines":[]}');`;
+  const opportunity = randomUUID();
+  function applyTerms(effective: boolean) {
+    const document = randomUUID();
+    const terms = awardTermsFixture();
+    terms.noticeSourceId = terms.sources[0].id = document;
+    terms.effective = effective;
+    terms.ceiling = "1000.00";
+    return `
+        INSERT INTO storage.buckets(id,name) VALUES ('kb-documents','kb-documents') ON CONFLICT (id) DO NOTHING;
+        INSERT INTO storage.objects(bucket_id,name,metadata) VALUES('kb-documents','${w}/${document}/notice.pdf','{"size":5}');
+        INSERT INTO public.kb_documents(id,workspace_id,title,source_kind,content_type,byte_size,checksum,storage_ref,status)
+          VALUES('${document}','${w}','Synthetic notice identity','uploaded_pdf','application/pdf',5,repeat('a',64),
+            'storage://kb-documents/${w}/${document}/notice.pdf','stored');
+        SET LOCAL ROLE service_role;
+        DO $setup$ DECLARE preview jsonb; receipt jsonb; BEGIN
+          preview:=public.award_handoff_command('${owner}','${award}','preview',jsonb_build_object(
+            'requestKey',gen_random_uuid(),'opportunityId','${opportunity}','terms','${JSON.stringify(terms)}'::jsonb));
+          receipt:=public.award_handoff_command('${owner}','${award}','apply',preview->'reviewed',preview->>'reviewHash',
+            (SELECT jsonb_agg(jsonb_build_object('id',s->>'id','checksum',s->>'checksum','byteSize',s->'byteSize','objectIdentity',s->'objectIdentity'))
+              FROM jsonb_array_elements(preview->'reviewed'->'state'->'sources') s));
+        END $setup$; reset role;`;
+  }
+
+  it.each([false, true])("allows only removals after the first award handoff (effective %s)", effective => {
+    const lines = run(`begin; ${setup}
+      insert into public.funding_opportunities(id,workspace_id,project_id,title,pursuit_kind)
+        values ('${opportunity}','${w}','${p}','Synthetic','grant');
+      insert into public.funding_awards(id,workspace_id,project_id,funding_opportunity_id,title,awarded_amount,spending_status)
+        values ('${award}','${w}','${p}','${opportunity}','Synthetic',1000,'active');
+      update public.billing_invoice_records set funding_award_id='${award}' where id in ('${a}','${b}');
+      ${save(a, "60")} ${applyTerms(effective)}
+      select latest_handoff_revision_id is not null,current_handoff_revision_id is not null from public.funding_awards where id='${award}';
+      do $$ declare rev uuid := (select latest_handoff_revision_id from public.funding_awards where id='${award}');
+      begin
+        perform set_config('openplan.award_handoff_command',rev::text,true);
+        update public.billing_invoice_records set handoff_applicable_revision_id=rev where id='${a}';
+        raise exception 'Expected a refusal';
+      exception when check_violation then
+        if sqlerrm <> 'Remove listed costs before changing the terms or currency' then raise; end if;
+      end $$;
+      set local role authenticated; ${read}
+      ${refuses(save(b, "1"))} ${refuses(save(a, "61"))}
+      ${remove} ${read} rollback;`);
+    expect(lines.at(-4)).toBe(effective ? "t|t" : "t|f");
+    expect(JSON.parse(lines.at(-3)!)[0]).toMatchObject({ readOnly: "terms", canEdit: true, history: [{ amount: "60.00" }] });
+    expect(JSON.parse(lines.at(-1)!)[0]).toMatchObject({ readOnly: "terms", canEdit: false, costs: [] });
+  });
+
+  it("blocks a dual owner moving a project until its last claim is released", () => {
+    const move = `update public.projects set workspace_id='${stranger}' where id='${p}';`;
+    expect(trial(`insert into public.workspace_members(workspace_id,user_id,role) values ('${stranger}','${owner}','owner');
+      set local role authenticated; ${save(a, "60")}
+      ${refuses(move, "23514")}
+      update public.billing_invoice_records set status='submitted' where id='${a}';
+      update public.billing_invoice_records set status='rejected',rejection_reason='Duplicate' where id='${a}';
+      ${refuses(move, "23514")}
+      select public.set_request_costs('${a}',${seen(a)},gen_random_uuid(),'{"release":"Duplicate"}');
+      ${move} ${refuses(save(b, "10"))}
+      select workspace_id from public.projects where id='${p}';`)).toBe(stranger);
+  });
+
+  it("removes an orphan from its last snapshot and reuses the request on a new project", () => {
+    const lines = run(`begin; ${setup} ${save(a, "60")}
+      update public.project_spend_entries set description='Updated',vendor_label='Crew',amount=120 where id='${cost}';
+      ${save(a, "70")} delete from public.projects where id='${p}';
+      set local role authenticated; ${remove} ${read}
+      update public.billing_invoice_records set project_id='${other}' where id='${a}';
+      insert into public.project_spend_entries(id,project_id,description,amount) values ('${key}','${other}','New',50);
+      ${save(a, "50").replace(cost, key)} ${read} rollback;`);
+    const removed = costRecord.parse(JSON.parse(lines.at(-3)!)[0]);
+    expect(removed.history[2]).toEqual({ ...removed.history[1], amount: "-70.00", at: removed.history[2].at });
+    expect(listedCosts(removed).listed.size).toBe(0);
+    expect([...listedCosts(costRecord.parse(JSON.parse(lines.at(-1)!)[0])).listed.keys()]).toEqual([key]);
+  });
+
+  it("invalidates a submission when another editor swaps costs at the same gross", () => {
+    const original = run(`begin; ${setup}
+      insert into public.project_spend_entries(id,project_id,amount,description) values ('${key}','${p}',100,'Second');
+      ${save(a, "60")} update public.billing_invoice_records set status='internal_review' where id='${a}';
+      select updated_at from public.billing_invoice_records where id='${a}'; commit;`).at(-1)!;
+    try {
+      const replacement = run(`begin; ${login(owner)} ${save(a, "60").replace(cost, key)} commit;`).at(-1)!;
+      expect(replacement).not.toBe(original);
+      const submit = (stamp: string) => `update public.billing_invoice_records set status='submitted'
+        where id='${a}' and status='internal_review' and amount=100 and updated_at='${stamp}' returning status;`;
+      expect(run(`begin; ${login(owner)} set local role authenticated; ${submit(original)}
+        select status from public.billing_invoice_records where id='${a}'; ${submit(replacement)} rollback;`))
+        .toEqual(["internal_review", "submitted"]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("refuses a work program reservation on an older snapshot", () => {
+    expect(run(`begin isolation level repeatable read; ${setup}
+      ${refuses(`insert into public.work_program_reimbursement_sources(workspace_id,program_id,claim_id,source_identity,entry_id)
+        values ('${w}',gen_random_uuid(),gen_random_uuid(),'spend:${cost}',gen_random_uuid());`, "25000")}
+      update public.project_spend_entries set amount=amount,vendor_label='Updated' where id='${cost}' returning vendor_label;
+      rollback;`)).toEqual(["Updated"]);
+  });
+
+  it.each(["spend", "reservation"])("refuses a stale repeatable-read %s snapshot after another claim commits", async action => {
+    run(`begin; ${setup} commit;`);
+    try {
+      const first = spawn("docker", args);
+      let output = "", error = "";
+      first.stderr.on("data", data => { error += data; });
+      const done = new Promise<number | null>(resolve => first.on("close", resolve));
+      await new Promise<void>((resolve, reject) => {
+        first.stdout.on("data", data => { output += data; if (output.includes("ready")) resolve(); });
+        void done.then(() => reject(new Error(error || "No snapshot")));
+        first.stdin.write(`begin isolation level repeatable read; ${login(owner)}
+          select 'ready', count(*) from public.request_cost_links;\n`);
+      });
+      try {
+        run(`begin; ${login(owner)} ${save(a, "90")} commit;`);
+      } finally {
+        first.stdin.end(`${refuses(action === "spend" ? reduce : save(b, "20"), "25000")} rollback;`);
+      }
+      expect(await done, error).toBe(0);
+    } finally {
+      cleanup();
+    }
+  }, 60000);
+
   // Two real transactions. The first owner will only commit after PostgreSQL
   // confirms that it is blocking the second. No timing-based race assumptions.
   it.each([
@@ -223,8 +355,7 @@ function refuses(sql: string, code = "22023") {
       expect(result[0]).toContain(refusal);
       expect(result[1]).toBe(expected);
     } finally {
-      run(`delete from public.workspaces where id in (select workspace_id from public.workspace_members where user_id in ('${owner}','${viewer}','${stranger}'));
-        delete from auth.users where id in ('${owner}','${viewer}','${stranger}');`);
+      cleanup();
     }
   }, 60000);
 });

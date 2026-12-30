@@ -62,7 +62,7 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
       if (saved.id !== invoiceId || !data.owner) throw new Error();
       const { listed } = listedCosts(saved);
       // Keep amounts being typed when something else on the request changed.
-      if (record?.history.length !== saved.history.length) setDraft(Object.fromEntries([...listed].map(([id, row]) => [id, dollars(row.claimed)])));
+      if (saved.readOnly || record?.history.length !== saved.history.length) setDraft(Object.fromEntries([...listed].map(([id, row]) => [id, dollars(row.claimed)])));
       setRecord(saved);
       setOwner(data.owner);
       try { setRetry(JSON.parse(localStorage.getItem(storage(data.owner)) ?? "null")); } catch { setRetry(null); }
@@ -109,8 +109,9 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
   const { listed, released, unlisted } = record ? listedCosts(record) : { listed: new Map() as ReturnType<typeof listedCosts>["listed"], released: null, unlisted: BigInt(0) };
   const edit = canWrite && record?.canEdit;
   const release = canWrite && record?.canRelease && listed.size > 0 && !released;
-  const available = record?.costs.filter(cost => !cost.unavailable || Object.hasOwn(draft, cost.id)) ?? [];
-  const unavailable = record?.costs.filter(cost => !available.includes(cost)) ?? [];
+  const choices = record?.readOnly ? [] : record?.costs ?? [];
+  const available = choices.filter(cost => !cost.unavailable || Object.hasOwn(draft, cost.id));
+  const unavailable = choices.filter(cost => !available.includes(cost));
   const lines = Object.entries(draft).map(([spendEntryId, raw]) => ({ spendEntryId, amount: typedCost(raw) ?? "" }));
   const remaining = record && lines.every(line => line.amount)
     ? lines.reduce((balance, line) => balance - moneyCents(line.amount), moneyCents(record.gross)) : null;
@@ -154,7 +155,7 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
             ? `Released. ${row.reason}` : `${row.description} · ${costMoney(moneyCents(row.amount))}`}
         </p>)}
       </details>}
-      {canWrite && record.readOnly && <p>{READ_ONLY[record.readOnly]}</p>}
+      {canWrite && record.readOnly && <p>{READ_ONLY[record.readOnly]}{edit && listed.size > 0 && " Uncheck a cost to remove it."}</p>}
       {canWrite && retry ? <div>
         <p>Check whether the previous save went through.</p>
         <Button disabled={pending} onClick={() => save(retry)}>{pending ? "Checking…" : "Retry save"}</Button>
@@ -163,7 +164,7 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
           <Textarea name="release" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
         </label> : <>
           {!record.costs.length && !record.readOnly && <p>This project has no costs yet.</p>}
-          {[...listed.values()].filter(row => !record.costs.some(cost => cost.id === row.id)).map(row =>
+          {[...listed.values()].filter(row => !choices.some(cost => cost.id === row.id)).map(row =>
             <label key={row.id} className="block">
               <input type="checkbox" checked={Object.hasOwn(draft, row.id)} onChange={event => {
                 const next = { ...draft };

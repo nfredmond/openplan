@@ -103,12 +103,14 @@ vi.mock("@/lib/observability/audit", () => ({
 
 import { PATCH } from "@/app/api/invoicing/invoices/[invoiceId]/route";
 
+const reviewedAt = "2026-12-29T20:00:00.123456+00:00";
+
 function patch(body: Record<string, unknown>) {
   return PATCH(
     new NextRequest(`http://localhost/api/invoicing/invoices/${INVOICE_ID}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ workspaceId: WORKSPACE_ID, ...body }),
+      body: JSON.stringify({ workspaceId: WORKSPACE_ID, ...(body.status === "internal_review" ? { reviewedAt } : {}), ...body }),
     }),
     { params: Promise.resolve({ invoiceId: INVOICE_ID }) }
   );
@@ -138,6 +140,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
       project_id: null,
       funding_award_id: AWARD_ID,
       status: "draft",
+      updated_at: reviewedAt,
       amount: 15000,
       invoice_date: null,
       notes: "Phase 2 design",
@@ -188,9 +191,20 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     const guarded = [
       ["eq", "id", INVOICE_ID], ["is", "project_id", null], ["eq", "funding_award_id", AWARD_ID],
       ["eq", "status", "draft"], ["eq", "workspace_id", WORKSPACE_ID], ["eq", "amount", 10000],
-      ["eq", "invoice_date", "2026-12-02"],
+      ["eq", "invoice_date", "2026-12-02"], ["eq", "updated_at", reviewedAt],
     ];
     expect(updateFilter.mock.calls).toEqual([...guarded, ...guarded]);
+  });
+
+  it("refuses a ceiling note after another editor replaces costs at the same gross", async () => {
+    const first = await patch({ status: "internal_review" });
+    expect(first.status).toBe(422);
+    const { overCeilingReview } = await first.json();
+    expect(overCeilingReview).toEqual(review);
+    invoiceRow.updated_at = "2026-12-29T20:00:00.123457+00:00";
+    const retry = await patch({ status: "internal_review", overCeilingReview, overCeilingNote: "Amendment" });
+    expect(retry.status).toBe(409);
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
   it("saves a scoped exception without copying or overwriting general notes", async () => {
@@ -205,7 +219,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(updateFilter.mock.calls).toEqual([
       ["eq", "id", INVOICE_ID], ["is", "project_id", null], ["eq", "funding_award_id", AWARD_ID],
       ["eq", "status", "draft"], ["eq", "workspace_id", WORKSPACE_ID], ["eq", "amount", 15000],
-      ["is", "invoice_date", null],
+      ["is", "invoice_date", null], ["eq", "updated_at", reviewedAt],
     ]);
     expect(updateSelect.mock.calls.map(([fields]) => sortedSelectColumns(fields))).toEqual([sortedSelectColumns(invoiceColumns)]);
   });

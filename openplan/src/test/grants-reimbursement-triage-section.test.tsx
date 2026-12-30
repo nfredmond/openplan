@@ -83,6 +83,13 @@ function row(id = "draft-1") {
 }
 
 describe("Grants reimbursement triage counts and linkage copy", () => {
+  it("passes the displayed version to the submission control", () => {
+    const updatedAt = "2026-12-29T20:00:00.123456+00:00";
+    const record = invoice({ updated_at: updatedAt, status: "internal_review", funding_award_id: "a" });
+    render(<GrantsReimbursementTriageSection {...props([record], [award({ id: "a" })])} />);
+    expect(statusAdvance).toHaveBeenCalledWith(expect.objectContaining({ currentStatus: "internal_review", updatedAt, canWrite: true }));
+  });
+
   it("keeps the full award name, amount and actions together in a narrow queue row", () => {
     const title = "Pine Ridge Reservation transportation safety and walking improvements " + "A".repeat(65);
     const record = invoice({ status: "submitted", funding_award_id: "a", invoice_number: "INV-2A", amount: 45000, net_amount: 45000 });
