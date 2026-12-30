@@ -90,6 +90,19 @@ describe("a save kept in a browser with two tabs open", () => {
     expect(localStorage.length).toBe(0);
   });
 
+  it("keeps a later uncertain retry when the preceding retry gets a late refusal", async () => {
+    localStorage.setItem(KEY, JSON.stringify(X));
+    const late = Promise.withResolvers<Response>();
+    const fetch = vi.fn().mockReturnValueOnce(late.promise).mockImplementationOnce(lost);
+    vi.stubGlobal("fetch", fetch);
+    const earlier = send(X, X);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    expect(await send(X, X)).toEqual({ outcome: "unknown" });
+    late.resolve(Response.json({}, { status: 409 }));
+    expect((await earlier).outcome).toBe("unknown");
+    expect(stored()).toEqual(X);
+  });
+
   it("serializes storage decisions across tabs without locking the network", async () => {
     let locked = false;
     const names = new Set<string>();

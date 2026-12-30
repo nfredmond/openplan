@@ -2,7 +2,7 @@
 import { expectedUserHeader, SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { z } from "zod";
 import { describeReadFailure } from "@/lib/http/request-failure";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { WorkProgramExports } from "./exports";
 import { Button } from "@/components/ui/button";
 import { UploadDocumentFirst } from "@/components/ui/upload-document-first";
@@ -34,6 +34,11 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
   const [unreadableDraft, setUnreadableDraft] = useState<string | null>(null);
   const [recoveryReady, setRecoveryReady] = useState(false);
   const pending = useRef<WorkflowCommand | null>(null);
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const initialRevisions = useRef(preparation.revisions);
   const recoveryKey = `owp-review:${userId}:${programId}`;
   const revision = preparation.revisions.find(row => row.id === selected) ?? preparation.latest;
@@ -81,18 +86,25 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
     const command: WorkflowCommand = retry && pending.current ? pending.current : { requestId: crypto.randomUUID(), expectedSequence: data.state.sequence, expectedRevision: preparation.latest.revision, revisionId: revision.id, revisionHash: revision.content_sha256, kind, note, authority: authorityAction ? authority : "", scope: authorityAction ? scope : "", evidenceDate: authorityAction ? evidenceDate || null : null, dueOn: kind === "submit" ? dueOn || null : null, reviewerIds: kind === "submit" ? reviewers : [], documentIds: evidence, visibility, targetEventId: ["resolve_comment", "withdraw_authority"].includes(kind) ? target || null : null };
     pending.current = command;
     setMessage(""); refusal.clear();
-    try { sessionStorage.setItem(recoveryKey, JSON.stringify(command)); } catch { setMessage("This browser has no room to keep a copy of this save. Keep this page open until it is saved."); }
+    const body = JSON.stringify(command);
+    // A replacement editor may already have retried this command or sent another.
+    function settle() {
+      if (sessionStorage.getItem(recoveryKey) === body) sessionStorage.removeItem(recoveryKey);
+      pending.current = null;
+    }
+    try { sessionStorage.setItem(recoveryKey, body); } catch { setMessage("This browser has no room to keep a copy of this save. Keep this page open until it is saved."); }
     setBusy(true);
     try {
-      const response = await fetch(`/api/programs/${programId}/work-program/workflow`, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(userId) }, body: JSON.stringify(command) });
+      const response = await fetch(`/api/programs/${programId}/work-program/workflow`, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(userId) }, body });
       const result = await response.json();
+      if (!active.current || pending.current !== command) return;
       if (!response.ok) {
         if (result.code === SIGNED_IN_AS_ANOTHER.code) { setMessage(SIGNED_IN_AS_ANOTHER.error); return; }
-        if (!mayHaveSaved(response.status, retry)) { pending.current = null; sessionStorage.removeItem(recoveryKey); }
+        if (!mayHaveSaved(response.status, retry)) settle();
         if (refusal.refuse(result)) return;
         throw new Error(result.error ?? "This was not saved. Try again.");
       }
-      pending.current = null; sessionStorage.removeItem(recoveryKey);
+      settle();
       const sameNote = note === command.note && kind === command.kind && revision.id === command.revisionId;
       if (sameNote) setNote("");
       setGeneration(value => value + 1);

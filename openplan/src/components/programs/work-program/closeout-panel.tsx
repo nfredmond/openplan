@@ -21,7 +21,6 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
   const savedTime = useSavedTime();
   const [reportId, setReportId] = useReportingDraft("closeoutReport", ""), [data, setData] = useState<CloseoutData | null>(null);
   const [draft, setDraft] = useReportingDraft("reconciliation", null);
-  const { note, setNote, startAction, confirmNote } = useActionNote(`closeout:${reportId}:${data?.sourceHash}`);
   const [initial, setInitial] = useState<CloseoutAssessment | null>(null);
   const [busy, setBusy] = useState(false);
   const url = `/api/programs/${programId}/work-program/closeout`, recoveryKey = `owp-closeout-pending:${userId}:${programId}`;
@@ -73,6 +72,11 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
     setDraft({ reportId, sourceHash: data.sourceHash, version, assessment: typeof change === "function" ? change(assessment) : change });
   }
   const closure = data?.closures?.filter(row => row.period_id === data.source.report.period_id).at(-1), closed = closure?.kind === "close_period";
+  const closureVersion = data?.closures?.at(-1)?.version ?? 0;
+  const { note, setNote, startAction, confirmNote, available, previous } = useActionNote(
+    `closeout:${reportId}:${data?.sourceHash}`, `${version}, period decision ${closureVersion}`);
+  const approvalAction = approved ? "Reopen approved reconciliation" : "Save reconciliation approval";
+  const closureAction = closed ? "Reopen accounting period" : "Close accounting period";
   const dirty = JSON.stringify(assessment) !== JSON.stringify(latest?.content.assessment);
   const base = (requestId: string = crypto.randomUUID()) => ({ requestId, reportId, expectedVersion: latest?.version ?? 0, sourceHash: data!.sourceHash });
   const claimChange = (index: number, change: Partial<CloseoutAssessment["claims"][number]>) => setAssessment(current => current && ({ ...current, claims: current.claims.map((row, i) => i === index ? { ...row, ...change } : row) }));
@@ -160,15 +164,16 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
           <Button className={buttonClass} variant="outline" type="submit">Save reconciliation draft</Button>
         </fieldset>
       </form>
+      {previous}
       <Field label="Reconciliation approval or reopening evidence" name="note" multiline value={note} onChange={setNote}/>
-      <Button className={buttonClass} variant="outline" disabled={busy || !!pending || closed || !note.trim() || (!approved && (!latest || dirty || latest.source_hash !== data.sourceHash))} onClick={() => send({ ...base(startAction()), kind: approved ? "reopen" : "approve", note })}>{approved ? "Reopen approved reconciliation" : "Save reconciliation approval"}</Button>
+      <Button className={buttonClass} variant="outline" disabled={busy || !!pending || closed || !available(approvalAction) || (!approved && (!latest || dirty || latest.source_hash !== data.sourceHash))} onClick={() => send({ ...base(startAction(approvalAction)), kind: approved ? "reopen" : "approve", note })}>{approvalAction}</Button>
       <section aria-label="Accounting period closure" className="space-y-3 rounded-lg border p-3">
         <h4 className="font-semibold">Accounting period closure</h4>
         <p>{closed ? `Closed from ${closure.starts_on} through ${closure.ends_on}. Reopen it before you correct its entries.` : `Open. Closing locks entries from ${data.source.report.snapshot.baseline.content_json.periodStart} through ${data.source.report.snapshot.period.ends_on}, with their receipts, refunds and claims.`}</p>
         <p>Closing does not mean the funder paid or accepted anything. Open claims, commitments and refunds stay listed. Say above who decided and why.</p>
-        <Button className={buttonClass} variant="outline" disabled={busy || !!pending || !note.trim() || (!closed && (!approved || dirty || latest?.report_id !== reportId || latest?.source_hash !== data.sourceHash))}
-          onClick={() => send({ ...base(startAction()), kind: closed ? "reopen_period" : "close_period", expectedClosureVersion: data.closures?.at(-1)?.version ?? 0, note })}>
-          {closed ? "Reopen accounting period" : "Close accounting period"}
+        <Button className={buttonClass} variant="outline" disabled={busy || !!pending || !available(closureAction) || (!closed && (!approved || dirty || latest?.report_id !== reportId || latest?.source_hash !== data.sourceHash))}
+          onClick={() => send({ ...base(startAction(closureAction)), kind: closed ? "reopen_period" : "close_period", expectedClosureVersion: closureVersion, note })}>
+          {closureAction}
         </Button>
         {data.closures?.map(row => <article key={row.id} className="space-y-2 border-t pt-3 text-sm">
           <p>Period decision {row.version} · {row.kind === "close_period" ? "Closed" : "Reopened"} · {row.starts_on} to {row.ends_on}</p>

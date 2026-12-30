@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkProgramWorkflow } from '@/components/programs/work-program/workflow';
 import { emptyWorkflow } from '@/lib/programs/work-program/workflow';
@@ -14,6 +14,53 @@ const props=(latest=one)=>({programId:'program',workspaceId:'team 1',userId:'use
 beforeEach(()=>{sequence=0;sessionStorage.clear();vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>response()})));});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 describe('exact version review form',()=>{
+ it.each([200,409])('keeps the second pending comment across a late %i and reload',async status=>{
+  const first=Promise.withResolvers<Response>(), posts:string[]=[];
+  vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>{
+   if(init.method!=='POST')return Response.json(response());
+   posts.push(String(init.body));
+   return posts.length===1 ? first.promise : Response.json({}, {status:posts.length===3 ? 503 : 200});
+  });
+  const view=render(<WorkProgramWorkflow {...props()}/>);
+  await screen.findByText(/Review status: Draft/);
+  const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
+  const comment=(value:string)=>{
+   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value}});
+   click('Save selected action');
+  };
+  fireEvent.change(screen.getByLabelText('Review action'),{target:{value:'comment'}});
+  comment('First');
+  view.rerender(<WorkProgramWorkflow {...props()} canWrite={false}/>);
+  view.rerender(<WorkProgramWorkflow {...props()}/>);
+  await screen.findByText(/Review status: Draft/);
+  click('Retry');
+  await waitFor(()=>expect(screen.getByLabelText('Review note or requested changes')).toHaveValue(''));
+  comment('Second');
+  await screen.findByRole('button',{name:'Retry'});
+  expect(posts).toHaveLength(3);
+  await act(async()=>first.resolve(Response.json({}, {status})));
+  view.unmount();
+  render(<WorkProgramWorkflow {...props()}/>);
+  await screen.findByText(/Review status: Draft/);
+  expect(sessionStorage.getItem('owp-review:user:program')).toBe(posts[2]);
+  click('Retry');
+  await waitFor(()=>expect(posts).toEqual([posts[0],posts[0],posts[2],posts[2]]));
+  expect(JSON.parse(posts[2]).requestId).not.toBe(JSON.parse(posts[0]).requestId);
+ });
+ it('does not clear a different stored comment while the original form stays open',async()=>{
+  const key='owp-review:user:program';
+  const late=Promise.withResolvers<Response>();
+  vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>init.method==='POST'?late.promise:Response.json(response()));
+  render(<WorkProgramWorkflow {...props()}/>);
+  await screen.findByText(/Review status: Draft/);
+  fireEvent.change(screen.getByLabelText('Review action'),{target:{value:'comment'}});
+  fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Original'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
+  const other=JSON.stringify({...JSON.parse(sessionStorage.getItem(key)!),requestId:crypto.randomUUID(),note:'Other'});
+  sessionStorage.setItem(key,other);
+  await act(async()=>late.resolve(Response.json({})));
+  expect(sessionStorage.getItem(key)).toBe(other);
+ });
  it.each([false, true])('keeps a newer note when the original action is retried (remount %s)',async remount=>{
   const posts:RequestInit[]=[];
   vi.stubGlobal('fetch',vi.fn(async(_url:string,init:RequestInit)=>{

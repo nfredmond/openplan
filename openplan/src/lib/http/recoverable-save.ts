@@ -67,28 +67,35 @@ export async function sendRecoverableSave<T extends Command>(
   const unavailable: SaveOutcome<T> = again
     ? { outcome: "unknown", message: BLOCKED }
     : { outcome: "refused", body: { error: "This browser could not check earlier saves. Nothing was sent. Check site storage and use a current browser over HTTPS or localhost." } };
-  const admitted = await inSlot<SaveOutcome<T> | { retrying: boolean }>(key, () => {
+  const admitted = await inSlot<SaveOutcome<T> | { retrying: boolean; marker: string; attempt: string }>(key, () => {
     const stored = keptSave<T>(key);
     if (stored === undefined && !again) return unavailable;
     const kept = stored ?? retry;
     if (kept && kept.requestId !== command.requestId) return { outcome: "held", command: kept };
 
     const retrying = again || stored != null;
-    if (retrying) localStorage.removeItem(initial);
+    // Older tabs use the presence of the first marker to detect a retry.
+    // A retry must also be distinguishable from a later retry of the same request.
+    const marker = retrying ? `openplan:retry:${key}:${command.requestId}` : initial;
+    const attempt = crypto.randomUUID();
+    if (retrying) {
+      localStorage.removeItem(initial);
+      localStorage.removeItem(marker);
+    }
     try {
-      if (!retrying) localStorage.setItem(initial, "1");
+      localStorage.setItem(marker, attempt);
       if (stored === null) localStorage.setItem(key, JSON.stringify(command));
     } catch {
       // An exact retry can be sent from memory without overwriting an unreadable slot.
       if (!retrying) {
-        localStorage.removeItem(initial);
+        localStorage.removeItem(marker);
         return { outcome: "refused", body: { error: "This browser has no room to keep a copy of this save, so nothing was sent. Clear some site data, then try again." } };
       }
     }
-    return { retrying };
+    return { retrying, marker, attempt };
   }, unavailable);
   if ("outcome" in admitted) return admitted;
-  const { retrying } = admitted;
+  const { retrying, marker, attempt } = admitted;
 
   let response: Response | undefined;
   let body: (Refusal & Record<string, unknown>) | undefined;
@@ -105,24 +112,25 @@ export async function sendRecoverableSave<T extends Command>(
     ? { outcome: "refused", ...access, body, kept: true } : null;
   // A file revision can be checked before receipt lookup. Never drop and then
   // restore such a retry into a slot another tab might have claimed.
-  if (retrying && options?.keepOnRetryConflict && response?.status === 409 && !changedUser) {
-    return { outcome: "unknown", status: 409 };
-  }
+  const conflict = retrying && options?.keepOnRetryConflict && response?.status === 409
+    ? { outcome: "unknown" as const, status: 409 } : null;
   return inSlot<SaveOutcome<T>>(key, () => {
+    const current = localStorage.getItem(marker) === attempt;
     try {
       if (!response || (response.ok && !saved)) return unknown;
       if (changedUser) return changedUser;
+      if (conflict) return conflict;
       if (mayHaveSaved(response.status, retrying)) return unknown;
-      if (!retrying && !saved && !localStorage.getItem(initial)) return unknown;
+      if (!saved && !current) return unknown;
       removeMatching(key, command);
       return saved ?? {
         outcome: "refused", ...access, ...(response.status === 409 ? { conflict: true } : {}),
         body: retrying ? { error: `The retry was refused: ${body?.error ?? "no reason was given."} Check below whether the first try was saved.` } : body ?? {},
       };
     } finally {
-      if (!retrying) localStorage.removeItem(initial);
+      if (current) localStorage.removeItem(marker);
     }
-  }, changedUser ?? saved ?? unknown);
+  }, changedUser ?? saved ?? conflict ?? unknown);
 }
 
 export const HELD_SAVE = "An earlier save may have gone through. Retry it at the top of the page first.";

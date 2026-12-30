@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { randomUUID } from "node:crypto";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { WorkProgramSources } from "@/components/programs/work-program/sources";
 import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
@@ -432,9 +432,11 @@ function periodEditor(post: (index: number) => Response | Promise<Response>, nex
   const august = { ...snapshot.period, state };
   const september = { ...august, id: randomUUID(), name: "September", state: "draft", version: nextVersion };
   const posts: unknown[] = [];
+  let deny = false;
   const data = { ...history, canManage: true, staff: [], revisions: [snapshot.baseline], periods: [august, september] };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (init.method !== "POST") {
+      if (deny) { deny = false; return Response.json({}, { status: 403 }); }
       if (offline && posts.length) return Response.json({ error: "Offline" }, { status: 503 });
       return Response.json(url.endsWith("/reimbursement") ? history : data);
     }
@@ -442,8 +444,99 @@ function periodEditor(post: (index: number) => Response | Promise<Response>, nex
     return post(posts.length);
   });
   const view = render(panel());
-  return { posts, august, september, view };
+  return { posts, august, september, view, denyRead: () => { deny = true; } };
 }
+
+it.each(["review", "returned"])("keeps a refused freeze separate from a newer %s version", async state => {
+  const { august, posts, denyRead } = periodEditor(i => Response.json({}, { status: i === 1 ? 409 : 200 }));
+  fireEvent.click(await screen.findByRole("button", { name: "Synthetic August · Draft" }));
+  type(actionLabel, "Internal review only");
+  click("Freeze report for review");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Reload entries" })).toBeEnabled());
+  expect(screen.getByLabelText(actionLabel)).toHaveValue("Internal review only");
+  denyRead();
+  click("Reload entries");
+  await screen.findByText(/Reporting unavailable/);
+  expect(screen.queryByDisplayValue("Internal review only")).toBeNull();
+  Object.assign(august, { state, version: 2 });
+  click("Reload entries");
+  fireEvent.click(await screen.findByRole("button", { name: /^Synthetic August/ }));
+  const next = state === "review" ? "Issue reviewed report" : "Freeze report for review";
+  expect(screen.getByRole("button", { name: next })).toBeDisabled();
+  expect(screen.getByText("Internal review only")).toBeInTheDocument();
+  type(actionLabel, "New decision");
+  click(next);
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(managementCommandSchema.parse(posts[1])).toMatchObject({ expectedVersion: 2, note: "New decision" });
+});
+
+it("does not issue with a refused return note on the same version", async () => {
+  periodEditor(() => Response.json({}, { status: 409 }), 6, "review");
+  fireEvent.click(await screen.findByRole("button", { name: /^Synthetic August/ }));
+  type(actionLabel, "Missing evidence");
+  click("Return for changes");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Return for changes" })).toBeEnabled());
+  expect(screen.getByRole("button", { name: "Issue reviewed report" })).toBeDisabled();
+  type(actionLabel, "Authorized to issue");
+  expect(screen.getByRole("button", { name: "Issue reviewed report" })).toBeEnabled();
+});
+
+it.each(["", "52", "45"])("retires only the confirmed rate after a denied read (later edit %s)", async later => {
+  const { snapshot } = fixture(), staffId = randomUUID(), posts: unknown[] = [];
+  let deny = false;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/reimbursement")) return Response.json(history);
+    if (init.method === "POST") {
+      posts.push(managementCommandSchema.parse(JSON.parse(String(init.body))));
+      return Response.json({}, { status: posts.length === 1 ? 503 : 200 });
+    }
+    return deny ? Response.json({}, { status: 403 }) : Response.json({ ...history, canManage: true,
+      staff: [{ id: staffId, name: "Synthetic staff" }], revisions: [snapshot.baseline], periods: [] });
+  });
+  render(panel());
+  const cost = "Hourly cost, not billing rate";
+  const rates = await screen.findByText("Cost rates, private");
+  fireEvent.click(rates);
+  fireEvent.change(within(rates.parentElement!).getByLabelText("Staff"), { target: { value: staffId } });
+  type("From", "2026-08-01");
+  type("To", "2026-08-31");
+  type(cost, "45");
+  type("Where the rate comes from", "Payroll");
+  click("Save rate");
+  await screen.findByRole("button", { name: "Retry" });
+  if (later) { type(cost, ""); type(cost, later); }
+  deny = true;
+  click("Reload entries");
+  await screen.findByText(/Reporting unavailable/);
+  expect(screen.queryByLabelText(cost)).toBeNull();
+  deny = false;
+  click("Reload entries");
+  await screen.findByLabelText(cost);
+  click("Retry");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull());
+  expect(posts).toEqual([expect.objectContaining({ hourlyCost: "45" }), posts[0]]);
+  expect(screen.getByLabelText(cost)).toHaveValue(later);
+  expect(screen.getByLabelText("Where the rate comes from")).toHaveValue(later ? "Payroll" : "");
+});
+
+it("keeps a refused packet return out of submission and later versions", async () => {
+  const { draft, report } = packetFixture();
+  const claim = { id: randomUUID(), version: 2, state: "reviewed", draft };
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => init.method === "POST"
+    ? Response.json({}, { status: 409 }) : Response.json({ ...history, claims: [claim] }));
+  render(<ReimbursementPanel userId={userId} programId={programId} reports={[report]}/>);
+  fireEvent.click(await screen.findByRole("button", { name: /Synthetic packet/ }));
+  const label = "Review note, or the receipt from the funder";
+  type(label, "Needs changes");
+  click("Record return for correction");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Record return for correction" })).toBeEnabled());
+  expect(screen.getByRole("button", { name: "Record that it was sent" })).toBeDisabled();
+  Object.assign(claim, { state: "submitted", version: 3 });
+  click("Reload packet history");
+  fireEvent.click(await screen.findByRole("button", { name: /Synthetic packet.*Submitted/ }));
+  expect(screen.getByLabelText(label)).toHaveValue("");
+  expect(screen.getByText("Needs changes")).toBeInTheDocument();
+});
 
 it.each([
   ["Save reporting period", "draft", "draft", "Freeze report for review", 1],

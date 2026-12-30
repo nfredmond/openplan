@@ -5,6 +5,8 @@ import type { ReimbursementClaim, ReimbursementCommand } from "@/lib/programs/wo
 import type { CloseoutAssessment, CloseoutCommand } from "@/lib/programs/work-program/closeout";
 
 export type PendingSave<T> = { submitted?: T; other?: T } | null;
+const blankRate = { staffId: "", startsOn: "", endsOn: "", hourlyCost: "", sourceReference: "" };
+type ActionNote = { text: string; submission?: { requestId: string; action: string; version: string | number } };
 type Drafts = {
   pendingReporting: PendingSave<ActualCommand | ManagementCommand>;
   pendingPacket: PendingSave<ReimbursementCommand>;
@@ -12,9 +14,9 @@ type Drafts = {
   staffEntry: ActualCommand;
   managerEntry: ActualCommand;
   periodEditor: { period: ReportingPeriod; saved: ReportingPeriod | null; cutoff: string | null; copiedFrom: string | null };
-  rate: { staffId: string; startsOn: string; endsOn: string; hourlyCost: string; sourceReference: string };
+  rate: { fields: typeof blankRate; requestId?: string };
   packet: ReimbursementClaim;
-  actionNotes: Record<string, { text: string; requestId?: string }>;
+  actionNotes: Record<string, ActionNote>;
   closeoutReport: string;
   reconciliation: { reportId: string; sourceHash: string; version: number; assessment: CloseoutAssessment } | null;
 };
@@ -28,29 +30,67 @@ export function ReportingDrafts({ owner, children }: { owner: string; children: 
   return <DraftContext.Provider value={{ owner, draft: drafts[owner], update }}>{children}</DraftContext.Provider>;
 }
 
-/** Tag only the edit included in this request. A later edit (even the same
- * words typed again) belongs to the next decision, including across retries. */
-export function useActionNote(scope: string) {
+/** Only submitted text is bound to a decision. A later edit, even the same
+ * words typed again, stays available when the earlier request is confirmed. */
+export function useActionNote(scope: string, version: string | number) {
   const [notes, update] = useReportingDraft("actionNotes", {});
-  const note = notes[scope]?.text ?? "";
+  const key = `${scope}:${version}`;
+  const submitted = notes[scope] ? undefined : notes[key];
+  const note = notes[scope]?.text ?? submitted?.text ?? "";
   function setNote(text: string) {
-    update(current => ({ ...current, [scope]: { text } }));
+    update(current => {
+      const next = { ...current, [scope]: { text } };
+      delete next[key];
+      return next;
+    });
   }
-  function startAction() {
+  function available(action: string) {
+    return !!note.trim() && (!submitted || submitted.submission?.action === action);
+  }
+  function startAction(action: string) {
     const requestId = crypto.randomUUID();
-    update(current => ({ ...current, [scope]: { text: note, requestId } }));
+    update(current => {
+      const next = { ...current, [key]: { text: note, submission: { requestId, action, version } } };
+      delete next[scope];
+      return next;
+    });
     return requestId;
   }
   function confirmNote(requestId: string) {
     update(current => {
-      const key = Object.keys(current).find(id => current[id].requestId === requestId);
-      if (!key) return current;
+      const id = Object.keys(current).find(id => current[id].submission?.requestId === requestId);
+      if (!id) return current;
       const remaining = { ...current };
-      delete remaining[key];
+      delete remaining[id];
       return remaining;
     });
   }
-  return { note, setNote, startAction, confirmNote };
+  const previous = <>
+    {submitted?.submission && <p className="text-sm">This note is for “{submitted.submission.action}”. Edit the note before choosing another action.</p>}
+    {Object.entries(notes).map(([id, entry]) =>
+      entry.submission && entry !== submitted && id.startsWith(scope + ":") && <details key={id} className="text-sm">
+        <summary>Earlier note for “{entry.submission.action}” · version {entry.submission.version}</summary>
+        <p className="whitespace-pre-wrap break-words">{entry.text}</p>
+      </details>)}
+  </>;
+  return { note, setNote, startAction, confirmNote, available, previous };
+}
+
+/** A retry can settle outside the rate form. Retire only the edit it sent. */
+export function useRateDraft() {
+  const [draft, update] = useReportingDraft("rate", { fields: blankRate });
+  function editRate(change: Partial<typeof blankRate>) {
+    update(current => ({ fields: { ...current.fields, ...change } }));
+  }
+  function startRate() {
+    const requestId = crypto.randomUUID();
+    update({ fields: draft.fields, requestId });
+    return { kind: "rate" as const, requestId, rateId: crypto.randomUUID(), ...draft.fields };
+  }
+  function confirmRate(requestId: string) {
+    update(current => current.requestId === requestId ? { fields: blankRate } : current);
+  }
+  return { rate: draft.fields, editRate, startRate, confirmRate };
 }
 
 /** A receipt can arrive while the entry form is unavailable or displaying another draft. */
@@ -76,7 +116,7 @@ export function usePeriodEditor() {
   const [editor, update] = useReportingDraft("periodEditor", () => ({
     period: newReportingPeriod(), saved: null, cutoff: null, copiedFrom: null,
   }));
-  const action = useActionNote(`period:${editor.period.id}`);
+  const action = useActionNote(`period:${editor.period.id}`, editor.period.version);
   function confirm(command: PeriodCommand) {
     if (command.kind !== "period") action.confirmNote(command.requestId);
     const version = command.expectedVersion + 1;

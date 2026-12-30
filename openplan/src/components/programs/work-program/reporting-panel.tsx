@@ -7,7 +7,7 @@ import { ActualEntry, newActual, type OpenSource, type ReportingData, type SaveE
 import { useEntryZone } from "./display";
 import { ReimbursementPanel } from "./reimbursement-panel";
 import { PeriodReporting } from "./period-reporting";
-import { ReportingDrafts, useConfirmEntry, usePeriodEditor, useReportingDraft } from "./reporting-drafts";
+import { ReportingDrafts, useConfirmEntry, usePeriodEditor, useRateDraft, useReportingDraft } from "./reporting-drafts";
 import { RetrySave } from "@/components/ui/retry-save";
 import { EARLIER_SAVED, useHistoryRead, useWorkProgramSave } from "./use-work-program-save";
 import type { ActualCommand, ManagementCommand, ReportingPeriod, PeriodReport } from "@/lib/programs/work-program/reporting";
@@ -23,6 +23,7 @@ export function ReportingPanel({ canWrite, ...props }: Props & { canWrite: boole
 }
 function ProgramReporting({ programId, workspaceId, userId }: Props) {
  const confirmEntry = useConfirmEntry(), { timeZone } = useEntryZone();
+ const { confirmRate } = useRateDraft();
  const { confirm: confirmPeriod } = usePeriodEditor();
  const openSource = useRef<OpenSource>(null);
  const { read, reading } = useHistoryRead<Data>(userId);
@@ -46,6 +47,7 @@ function ProgramReporting({ programId, workspaceId, userId }: Props) {
   try {
    const receipt = await submit(command, () => {
     if ("entryId" in command) confirmEntry(command.requestId, manager => newActual(command.revisionId, manager, timeZone));
+    if (command.kind === "rate") confirmRate(command.requestId);
     if ("periodId" in command) return confirmPeriod(command);
    }, refused);
    if (!receipt) return false;

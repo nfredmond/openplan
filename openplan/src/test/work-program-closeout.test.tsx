@@ -249,6 +249,27 @@ describe("saved closeout evidence and recovery", () => {
     await waitFor(() => expect(bodies).toHaveLength(2)); expect(bodies[1]).toBe(bodies[0]);
     expect(JSON.parse(localStorage.getItem(`owp-closeout-pending:${userId}:${programId}`)!)).toEqual(JSON.parse(bodies[0]));
   });
+  it("keeps refused closing evidence out of reopening and a later closure", async () => {
+    const data = example(), report = data.source.report;
+    data.records = [{ ...savedRecord(data), state: "approved" }];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => init.method === "POST"
+      ? Response.json({}, { status: 409 }) : Response.json(data));
+    render(<CloseoutPanel programId={randomUUID()} userId={randomUUID()} reports={[report]}/>);
+    await act(async () => {});
+    fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: report.id } });
+    const label = "Reconciliation approval or reopening evidence";
+    fireEvent.change(await screen.findByLabelText(label), { target: { value: "Close only" } });
+    const close = screen.getByRole("button", { name: "Close accounting period" });
+    fireEvent.click(close);
+    await waitFor(() => expect(close).toBeEnabled());
+    expect(screen.getByRole("button", { name: "Reopen approved reconciliation" })).toBeDisabled();
+    data.closures = [{ id: randomUUID(), period_id: report.period_id, version: 1, kind: "close_period",
+      starts_on: "2026-07-01", ends_on: "2026-08-31", reconciliation_id: data.records[0].id,
+      content: { note: "Other approval" }, content_hash: "c".repeat(64), actor_id: randomUUID(), created_at: report.issued_at }];
+    fireEvent.click(screen.getByRole("button", { name: "Reload reconciliation" }));
+    expect(await screen.findByRole("button", { name: "Reopen accounting period" })).toBeDisabled();
+    expect(screen.getByText("Close only")).toBeInTheDocument();
+  });
   it.each(["saved report", "new draft", "changed source"])("isolates approval evidence for a %s", async scenario => {
     const first = example(), second = example();
     first.records = [savedRecord(first)];
