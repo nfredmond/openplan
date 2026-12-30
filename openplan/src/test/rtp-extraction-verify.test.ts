@@ -521,19 +521,38 @@ describe("a hallucinated figure produces zero rows", () => {
     expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
   });
 
-  it.each(["-FY26", " -FY26", " - FY26", "−FY26", " − FY 26", " -FY2026", "-26"])(
+  it.each(["-FY26", " -FY26", " - FY26", "−FY26", " − FY 26", " -FY2026", "-26", "−26", " −26", "−2026", " −2026"])(
     "keeps a fiscal endpoint out of the measurement in FY2025%s", (end) => {
-      const quote = "VMT target FY2025" + end + " Million vehicle miles: 7";
+      const quote = "VMT target for fiscal years FY2025" + end + " Million vehicle miles: 7";
       const checked = verifyExtractionCandidates({
         targetKind: "performance_measure",
         passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
-        candidates: ["7", "26000000", "-26000000", "2026000000"].map(targetValue =>
-          candidate({ quote, fields: { label: "VMT", targetYear: 2025, targetValue } })),
+        candidates: ["7", "26000000", "-26000000", "2026000000", "-2026000000"].map(targetValue =>
+          candidate({ quote, fields: { label: "VMT", targetYear: end.includes("2026") ? 2026 : 2025, targetValue } })),
       });
       expect(checked.accepted.map(row => row.proposedJson.targetValue)).toEqual(["7"]);
-      expect(checked.discarded.map(row => row.reason)).toEqual(Array(3).fill("figure_not_in_quote"));
+      expect(checked.discarded.map(row => row.reason)).toEqual(Array(4).fill("figure_not_in_quote"));
     }
   );
+
+  it.each([
+    ["FY2025−2026 Million miles: 7", "-2026000000"],
+    ["FY2025−26 Million miles: 7", "-26000000"],
+    ["FY2025−30 Percent change: 7", "-30"],
+    ["fiscal years FY2025−30 million miles", "-30000000"],
+    ["fiscal year range FY2025−30 percentage points", "-30"],
+    ["FY2025 −26 Million miles: 7", "-26000000"],
+    ["FY1999−00 Million miles: 7", "0"],
+    ["FY2025−26 million miles", "-26000000"],
+  ])("does not verify a quantity from a plausible fiscal range %s", (range, targetValue) => {
+    const quote = "VMT target " + range;
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+      candidates: [candidate({ quote, fields: { label: "VMT", targetValue } })],
+    });
+    expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
+  });
 
   it("distinguishes a signed result beside a year from a year range", () => {
     const quote = "Mileage 2025 −12.5 miles. Target 4.2 MILLION miles.";

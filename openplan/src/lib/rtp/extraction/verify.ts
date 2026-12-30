@@ -203,10 +203,11 @@ function measureText(text: string): MeasureText {
 const fullYear = /(?:19\d{2}|2[01]\d{2}|2200)/;
 const fiscalYear = "FY\\s?(?:" + fullYear.source + "|\\d{2})";
 const suffix = "\\s?(?:%|percent\\b|" + magnitudeWord.source + ")";
-const scaledNumber = "\\d+(?:" + suffix + "|\\s?percentage\\b)";
+const scaledNumber = "\\d{2}(?:" + suffix + "|\\s?percentage\\b)";
 // FY24-25 345 has a separate value. A separated sign before a digit
 // group or a unit ("FY2025 −12 345", "FY2025 -15%") belongs to the figure.
-const shortFiscalRange = fiscalYear + "\\s[-−]\\s?(?!" + scaledNumber + ")\\d{2}(?!\\s\\d{3}(?!\\d))";
+const fiscalRange = fiscalYear + "\\s[-−]\\s?(?:" + fullYear.source +
+  "|(?!" + scaledNumber + ")\\d{2}(?!\\s\\d{3}(?!\\d)))";
 // An explicit FY endpoint is a year even before a heading like "Million
 // vehicle miles". A minus sign can touch the preceding year in FY2025−15%.
 const yearRange = "(?:" + fiscalYear + "|" + fullYear.source + ")(?:" +
@@ -216,7 +217,7 @@ const yearRange = "(?:" + fiscalYear + "|" + fullYear.source + ")(?:" +
 const sign = /[-−+]\s?(?:\$\s?)?|\$\s?(?:[-−+]\s?)?/;
 const decimal = /(?:\d{1,3}(?:[ ,\u202f]\d{3}(?!\d))+|\d+)(?:\.\d+)?|\.\d+/;
 const quantity = new RegExp(
-  "\\b(" + shortFiscalRange + "|" + yearRange + ")\\b(?![.,]\\d)|" +
+  "\\b(" + fiscalRange + "|" + yearRange + ")\\b(?![.,]\\d)|" +
   "(" + sign.source + ")?(" + decimal.source + ")(" + suffix + ")?",
   "gi"
 );
@@ -229,6 +230,16 @@ type MeasureToken = { start: number; end: number; range?: string; value?: string
 // Even after "to", a detached scale letter could start the next heading.
 function ambiguousSpacing(prefix: string, number: string, trailing: string): boolean {
   return /^[-−+] $/.test(prefix) || number.includes(" ") || /^\s[kKMB]$/.test(trailing);
+}
+
+// A unit may start the next column after an abbreviated fiscal range.
+// Withhold a possible endpoint when the years are consecutive (including
+// 99 to 00), the text labels a range, or the heading gives its own value.
+function possibleFiscalEndpoint(cell: string, year: MeasureToken, start: number, number: string): boolean {
+  if (!year.value || !/^\d{2}$/.test(number) || !/^\s?$/.test(cell.slice(year.end, start))) return false;
+  return Number(number) === (Number(year.value) + 1) % 100 ||
+    /\b(?:fiscal years|year range)\s+FY\s?$/i.test(cell.slice(0, year.start)) ||
+    /^[^:;\d]*:\s*[-−+]?\d/.test(cell.slice(start + 1 + number.length));
 }
 
 /** Parse signs, digit groups and scale factors only within their own cell. */
@@ -248,9 +259,14 @@ function measureCellTokens(cell: string): MeasureToken[] {
     // A sign attached only to the right (2025 -15), or following an FY
     // label rather than a measurement, still belongs to the number.
     const previous = tokens.at(-1);
+    const fiscal = previous && /^[-−]/.test(lead) && /\bFY\s?$/i.test(cell.slice(0, previous.start));
+    if (fiscal && lead.length === 1 && possibleFiscalEndpoint(cell, previous, start, number)) {
+      tokens[tokens.length - 1] = { start: previous.start, end, range: cell.slice(previous.start, end) };
+      continue;
+    }
     const joined = lead.startsWith("-") && previous !== undefined &&
       (previous.end === start || (/^\s$/.test(cell.slice(previous.end, start)) && /^-\s/.test(lead))) &&
-      !/\bFY\s?$/i.test(cell.slice(0, previous.start));
+      !fiscal;
     const prefix = joined ? lead.slice(1) : lead;
     if (unsupported || (joined && !previous.value) || (!range && ambiguousSpacing(prefix, number, trailing))) {
       tokens.push({ start, end });
