@@ -60,6 +60,13 @@ describe("a project status report", () => {
     expect(text(plain.querySelector("#status_snapshot"))).toContain("Fills four sidewalk gaps.");
   });
 
+  it("does not say the project changed at the time this report was made", () => {
+    // Saving a report moves the project row's updated time, so that time is the last generation.
+    const how = text(statusReport().querySelector("#assumptions_provenance"));
+    expect(how).toContain("Generated on ");
+    expect(how).not.toMatch(/last updated/i);
+  });
+
   it("lists only what has happened as recent activity", () => {
     const doc = statusReport();
     const activity = text(doc.querySelector("#activity_timeline"));

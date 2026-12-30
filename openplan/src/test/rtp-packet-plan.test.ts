@@ -165,6 +165,16 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(false);
   });
 
+  it("keeps a project priced after its spending year current when only the project lists print", async () => {
+    db.rtp_horizon_bands[0].escalation_target_year = 2027;
+    db.project_rtp_cycle_links[0].cost_basis_year = 2030;
+    await makePacket(["project_lists"]);
+    expect(html).toContain("not counted, because it is priced in 2030 dollars and spent in 2027");
+    await compareHtml(false);
+    db.rtp_horizon_bands[0].escalation_target_year = 2030;
+    expect((await compareHtml(true)).changes).toEqual(["Project lists"]);
+  });
+
   it("compares the priority framework only when its citation is printed", async () => {
     db.project_rtp_cycle_links[0].priority_scores = { safety: 4, vmt_reduction: 5 };
     await makePacket(["portfolio_posture"]);
@@ -211,7 +221,7 @@ describe("the packet and the rendered facts agree", () => {
     expect(plan?.comments).toMatchObject({ pending: 0, flagged: 1 });
   });
 
-  it("does not read or compare disabled sections or raw sort numbers", async () => {
+  it("checks moderation without fetching disabled section contents or comparing raw sort numbers", async () => {
     await makePacket(["chapter_digest"]);
     db.rtp_cycle_chapters[0].sort_order = 11;
     db.project_rtp_cycle_links[0].portfolio_role = "illustrative";
@@ -219,7 +229,9 @@ describe("the packet and the rendered facts agree", () => {
     db.rtp_cycles[0].annual_inflation_rate = 0.04;
     db.rtp_financial_assumptions = [];
     const packet = await compareHtml(false);
-    expect(Object.keys(packet.selects).sort()).toEqual(["engagement_campaigns", "project_rtp_cycle_links", "report_sections", "reports", "rtp_cycle_chapters"]);
+    expect(Object.keys(packet.selects).sort()).toEqual(["engagement_campaigns", "engagement_items", "project_rtp_cycle_links", "report_sections", "reports", "rtp_cycle_chapters"]);
+    expect(packet.selects.engagement_items).toContain("status");
+    expect(packet.selects.engagement_items).not.toMatch(/\bbody\b|\btitle\b|, metadata_json(,|$)/);
     await makePacket(["cycle_overview"]);
     Object.assign(db.rtp_cycle_chapters[0], { content_markdown: "Hidden.", updated_at: LATER });
     await compareHtml(false);
@@ -598,6 +610,30 @@ describe("a packet made before plan records were kept", () => {
     expect((await judge()).changes).toEqual([]);
     db.project_funding_profiles[0].funding_need_amount = 250000;
     expect((await judge()).changes).toEqual(["Project funding"]);
+  });
+
+  it("calls the change in a legacy plan commitment a commitment after release", async () => {
+    const award = { id: "award", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0 };
+    source.rtpFundingSnapshot = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [award] }] });
+    db.funding_awards = [{ ...award, ...CLOSED, closure_basis: "reconciled_with_balance", closure_released_amount: 50 }];
+    const { entries } = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
+    expect(entries[0].evaluation.planComparison?.items.find(item => item.label === "Project funding")?.detail)
+      .toContain("Committed: $100 to $50 ($50.00 released at closeout)");
+  });
+
+  it("explains the release when the currency totals differ from a saved plan", async () => {
+    const revision = "20000000-0000-4000-8000-000000000001";
+    db.funding_award_handoff_revisions = [{ id: revision, terms: { issuanceDisposition: { state: "issued" } } }];
+    db.funding_awards = [
+      { id: "10000000-0000-4000-8000-000000000001", project_id: FRESH_P1, awarded_amount: 200, match_amount: 0,
+        currency_code: "USD", latest_handoff_revision_id: revision, current_handoff_revision_id: revision },
+      { id: "award", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0, spending_status: "active" },
+    ];
+    const load = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0];
+    source.rtpFundingSnapshot = (await load()).livePlan!.funding!;
+    Object.assign(db.funding_awards[1], CLOSED, { closure_basis: "reconciled_with_balance", closure_released_amount: 50 });
+    expect((await load()).evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail)
+      .toContain("Committed: $300 to $250 ($50.00 released at closeout)");
   });
 
   it("compares the reimbursement status it printed, including closed awards and exceptions", async () => {

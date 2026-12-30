@@ -11,7 +11,7 @@ import {
 } from "@/lib/invoicing/receivables";
 import { engagementSummaryFor, loadEngagementBilledSummaries } from "@/lib/invoicing/engagement-summary-queries";
 import { currencyMix } from "@/lib/money/currency-mix";
-import { optionalRequestDate } from "@/lib/invoicing/request-date-schema";
+import { optionalRequestDate, refusedInvoice } from "@/lib/invoicing/request-date-schema";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { compareMoney, subtractMoney, sumMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -132,13 +132,7 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      const dateIssue = parsed.error.issues.some(({ path }) =>
-        ["periodStart", "periodEnd", "invoiceDate", "dueDate"].includes(String(path[0]))
-      );
-      return NextResponse.json(
-        { error: dateIssue ? "Use a valid calendar date for each invoice and billing period date." : "Invalid client invoice payload" },
-        { status: 400 }
-      );
+      return NextResponse.json(refusedInvoice(parsed.error.issues), { status: 400 });
     }
 
     // These dates cannot be corrected after the invoice is saved, so their order is checked first.

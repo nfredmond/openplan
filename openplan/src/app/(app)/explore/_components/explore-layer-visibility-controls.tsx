@@ -5,6 +5,7 @@ import type { TractMetric } from "./_types";
 
 type Props = {
   mapReady: boolean;
+  mapUnavailable?: boolean;
   showPolygonFill: boolean;
   onTogglePolygonFill: () => void;
   showTracts: boolean;
@@ -18,6 +19,7 @@ type Props = {
 
 export function ExploreLayerVisibilityControls({
   mapReady,
+  mapUnavailable = false,
   showPolygonFill,
   onTogglePolygonFill,
   showTracts,
@@ -28,45 +30,51 @@ export function ExploreLayerVisibilityControls({
   tractMetric,
   onChangeTractMetric,
 }: Props) {
+  const fillVisible = mapReady && showPolygonFill;
+  const tractsVisible = mapReady && showTracts;
+  const crashesVisible = mapReady && showCrashes && crashPointLayerAvailable;
   return (
     <section className="analysis-studio-surface">
       <div className="analysis-studio-header">
         <div className="analysis-studio-heading">
           <h2 className="analysis-studio-title">Map layers</h2>
         </div>
-        <StatusBadge tone={mapReady ? "success" : "neutral"}>{mapReady ? "Ready" : "Loading"}</StatusBadge>
+        <StatusBadge tone={mapReady ? "success" : "neutral"}>{mapReady ? "Ready" : mapUnavailable ? "Unavailable" : "Loading"}</StatusBadge>
       </div>
       <div className="analysis-studio-body">
         <div className="analysis-sidepanel-stack">
           <button
             type="button"
+            disabled={!mapReady}
             onClick={onTogglePolygonFill}
-            className={["analysis-sidepanel-row is-interactive", showPolygonFill ? "is-active" : "is-muted"].join(" ")}
+            className={["analysis-sidepanel-row is-interactive", fillVisible ? "is-active" : "is-muted"].join(" ")}
           >
             <div className="analysis-sidepanel-head">
               <p className="analysis-sidepanel-title">Corridor fill</p>
-              <StatusBadge tone={showPolygonFill ? "success" : "neutral"}>{showPolygonFill ? "Visible" : "Hidden"}</StatusBadge>
+              <StatusBadge tone={fillVisible ? "success" : "neutral"}>{fillVisible ? "Visible" : "Hidden"}</StatusBadge>
             </div>
           </button>
           <button
             type="button"
+            disabled={!mapReady}
             onClick={onToggleTracts}
-            className={["analysis-sidepanel-row is-interactive", showTracts ? "is-active" : "is-muted"].join(" ")}
+            className={["analysis-sidepanel-row is-interactive", tractsVisible ? "is-active" : "is-muted"].join(" ")}
           >
             <div className="analysis-sidepanel-head">
               <p className="analysis-sidepanel-title">Census tracts</p>
-              <StatusBadge tone={showTracts ? "success" : "neutral"}>{showTracts ? "Visible" : "Hidden"}</StatusBadge>
+              <StatusBadge tone={tractsVisible ? "success" : "neutral"}>{tractsVisible ? "Visible" : "Hidden"}</StatusBadge>
             </div>
           </button>
           <button
             type="button"
+            disabled={!mapReady}
             onClick={onToggleCrashes}
-            className={["analysis-sidepanel-row is-interactive", showCrashes && crashPointLayerAvailable ? "is-warning" : "is-muted"].join(" ")}
+            className={["analysis-sidepanel-row is-interactive", crashesVisible ? "is-warning" : "is-muted"].join(" ")}
           >
             <div className="analysis-sidepanel-head">
               <p className="analysis-sidepanel-title">Crash data</p>
-              <StatusBadge tone={showCrashes && crashPointLayerAvailable ? "warning" : "neutral"}>
-                {crashPointLayerAvailable ? (showCrashes ? "Visible" : "Hidden") : "No data"}
+              <StatusBadge tone={crashesVisible ? "warning" : "neutral"}>
+                {crashPointLayerAvailable ? (crashesVisible ? "Visible" : "Hidden") : "No data"}
               </StatusBadge>
             </div>
           </button>
@@ -76,6 +84,7 @@ export function ExploreLayerVisibilityControls({
           <select
             data-nothing-to-save
             aria-labelledby="explore-tract-theme-label"
+            disabled={!mapReady}
             value={tractMetric}
             onChange={(event) => onChangeTractMetric(event.target.value as TractMetric)}
             className="analysis-sidepanel-select"

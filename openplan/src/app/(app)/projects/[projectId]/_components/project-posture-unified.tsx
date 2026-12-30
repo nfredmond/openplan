@@ -1,5 +1,6 @@
-import { GAP_LEAVES_OUT, fundingWords } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, fundingWords, type ProjectFundingStackSummary } from "@/lib/projects/funding";
 import { planAwardAmounts } from "@/lib/grants/award-currency";
+import { releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { Compass, Plane } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -13,6 +14,7 @@ import { fmtCurrency, fmtDateTime, type Tone } from "./_helpers";
 
 type ProjectPostureUnifiedProps = {
   rtpPosture: ProjectRtpPosture | null;
+  currentFunding?: ProjectFundingStackSummary;
   rtpPostureUpdatedAt: string | null;
   aerialPosture: AerialProjectPosture | null;
   aerialPostureUpdatedAt: string | null;
@@ -37,12 +39,16 @@ function toneForFundingStackStatus(status: string): Tone {
 }
 
 export function ProjectPostureUnified({
-  rtpPosture,
+  rtpPosture: saved,
+  currentFunding,
   rtpPostureUpdatedAt,
   aerialPosture,
   aerialPostureUpdatedAt,
   timeZone,
 }: ProjectPostureUnifiedProps) {
+  // Older saved totals include money given back. Keep the record intact and show the live calculation here.
+  const live = saved && currentFunding && (currentFunding.committedReleasedAmount || currentFunding.comparableFunding?.released?.length);
+  const rtpPosture = live ? currentFunding : saved;
   const hasRtp = rtpPosture !== null;
   const hasAerial = aerialPosture !== null;
 
@@ -66,9 +72,10 @@ export function ProjectPostureUnified({
             <Compass className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Recorded funding and aerial evidence</h2>
+            <h2 className="module-section-title">Funding and aerial evidence</h2>
             <p className="module-section-description">
-              Saved by the last closeout, invoice update or evidence package. Not recalculated when you open this page.
+              {live ? "Funding reflects current awards. Aerial evidence is shown as saved."
+                : "Saved by the last closeout, invoice update or evidence package. Not recalculated when you open this page."}
             </p>
           </div>
         </div>
@@ -86,11 +93,11 @@ export function ProjectPostureUnified({
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">
-                Last updated {fmtDateTime(rtpPostureUpdatedAt, timeZone)}
+                {live ? "Current funding" : `Last updated ${fmtDateTime(rtpPostureUpdatedAt, timeZone)}`}
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">
-              {rtpPosture.comparableFunding ? planAwardAmounts(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)} ·{" "}
+              {rtpPosture.comparableFunding ? planAwardAmounts(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)}{releasedAtCloseoutAside(rtpPosture)} ·{" "}
               {rtpPosture.fundingNeedAmount ? (
                 <>
                   remaining gap{" "}
@@ -110,7 +117,7 @@ export function ProjectPostureUnified({
         ) : (
           <div className="rounded-[0.75rem] border border-dashed border-border/60 bg-background/60 px-5 py-4 text-sm text-muted-foreground">
             <p className="text-label font-semibold">Funding</p>
-            <p className="mt-1">Nothing recorded yet. This fills in once you add a funding award, update an invoice, close out a task, or generate a report.</p>
+            <p className="mt-1">No funding summary yet. Add an award, update an invoice, close a task or generate a report to see it here.</p>
           </div>
         )}
 
@@ -142,7 +149,7 @@ export function ProjectPostureUnified({
         ) : (
           <div className="rounded-[0.75rem] border border-dashed border-border/60 bg-background/60 px-5 py-4 text-sm text-muted-foreground">
             <p className="text-label font-semibold">Aerial evidence</p>
-            <p className="mt-1">Nothing recorded yet. This fills in once you log an aerial mission or add an evidence package.</p>
+            <p className="mt-1">No aerial summary yet. Log a mission or add an evidence package to see it here.</p>
           </div>
         )}
       </div>

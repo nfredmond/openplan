@@ -275,6 +275,20 @@ describe("aerial mission processing jobs are visible", () => {
   beforeEach(installMissionPageMocks);
   afterEach(restoreEnv);
 
+  it("puts Edit details beside the mission status", async () => {
+    const page = await renderMissionPage("map");
+    expect(page.querySelector("header")).toHaveTextContent("Edit details");
+  });
+
+  it("tells viewers what imagery is available without editing instructions", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: WORKSPACE_ID, role: "viewer" },
+    });
+    const page = await renderMissionPage("map");
+    expect(page).toHaveTextContent("No imagery is ready to attach to a report yet.");
+    expect(page).not.toHaveTextContent(/Edit details|Record at least|downstream|source-backed|Link the mission|Draw or attach/);
+  });
+
   it("tells a viewer once that no area is drawn and offers no editing link", async () => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
       membership: { workspace_id: WORKSPACE_ID, role: "viewer" },

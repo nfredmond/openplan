@@ -1,6 +1,6 @@
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { planAwardAmounts } from "@/lib/grants/award-currency";
-import { readComparableFunding } from "@/lib/grants/award-handoff";
+import { readComparableFunding, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { formatWorkspaceRecordTime, isDateOnly, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { type EvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import { fitReportTitle } from "@/lib/reports/text-limits";
@@ -1076,6 +1076,7 @@ export function parseStoredFundingSnapshot(
     ...amountsLeftOut({
       pursuedWithoutAmountCount: asNullableNumber(summary.pursuedWithoutAmountCount) ?? 0,
       gapAtMost: summary.gapAtMost === true,
+      committedReleasedAmount: asNullableNumber(summary.committedReleasedAmount) ?? 0,
     }),
     ...(summary.matchLeftOut === true ? { matchLeftOut: true } : {}),
     requestedReimbursementAmount: asNullableNumber(summary.requestedReimbursementAmount),
@@ -1250,8 +1251,8 @@ export function describeFundingSnapshot(
 
   const headlineParts = [
     summary.awardCount > 0 ? `${summary.awardCount} award${summary.awardCount === 1 ? "" : "s"}` : null,
-    isPositiveAmount(summary.committedFundingAmount)
-      ? `${formatCurrency(summary.committedFundingAmount)} committed`
+    isPositiveAmount(summary.committedFundingAmount) || summary.committedReleasedAmount
+      ? `${formatCurrency(summary.committedFundingAmount)} committed${releasedAtCloseoutAside(summary)}`
       : null,
     isPositiveAmount(summary.unfundedAfterLikelyAmount)
       ? `${fundingGapText(formatCurrency(summary.unfundedAfterLikelyAmount), summary)} uncovered, ${GAP_LEAVES_OUT}`

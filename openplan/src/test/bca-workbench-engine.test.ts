@@ -7,11 +7,21 @@ import {
 import { exampleBcaDocument, newBcaFlow } from "@/lib/bca/workbench/document";
 import { bcaWorkbook, exportBcaPackage } from "@/lib/bca/workbench/export";
 import { importBcaModelEvidence } from "@/lib/bca/workbench/model-evidence";
+import { bcaLabel } from "@/lib/bca/workbench/labels";
+import { BCA_CATEGORIES, BCA_UNITS } from "@/lib/bca/workbench/schema";
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
 const project = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const example = () => exampleBcaDocument(project);
 describe("annual BCA calculation", () => {
+  it("keeps an independently counted property-damage-only crash stream usable", () => {
+    const doc = example();
+    Object.assign(doc.flows[1], { category: "safety", unit: "crash", parameterSourceId: "usdot-2026-pdo-crash", unitValue: 9700 });
+    const result = calculateBcaDocument(doc);
+    expect(result.issues.filter((i) => i.severity === "error")).toEqual([]);
+    expect(result.benefitCostRatio).not.toBeNull();
+  });
+
   it("matches an independent annuity and preserves inputs", () => {
     const doc = example(),
       before = JSON.stringify(doc),
@@ -155,10 +165,10 @@ describe("annual BCA calculation", () => {
         methodLabel: "AequilibraE",
         baseline: {
           runId: "base",
-          claimStatus: "screening",
+          claimStatus: "screening_grade",
           statusReason: "No independent acceptance",
         },
-        build: { runId: "build", claimStatus: "screening", statusReason: null },
+        build: { runId: "build", claimStatus: null, statusReason: null },
         metrics: [
           {
             key: "daily_vmt" as const,
@@ -178,20 +188,48 @@ describe("annual BCA calculation", () => {
     expect(imported.flows.at(-1)?.annualization).toBeNull();
     expect(imported.evidence.at(-1)?.status).toBe("model-screening");
     expect(imported.evidence.at(-1)?.locator).toContain("base");
+    expect(imported.evidence.at(-1)?.limitation).toContain("No Build claim: Screening-grade.");
+    expect(imported.evidence.at(-1)?.limitation).toContain("Build claim: Claim tier not recorded.");
     expect(() => importBcaModelEvidence(imported, model)).toThrow("already");
     model.result.metrics[0].unit = "km/day";
     expect(() => importBcaModelEvidence(example(), model)).toThrow("supported");
   });
 });
+describe("BCA document refusals", () => {
+  const boxes = (change: (doc: ReturnType<typeof example>) => void) => {
+    const doc = example();
+    change(doc);
+    const parsed = bcaDocumentSchema.safeParse(doc);
+    return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join("."));
+  };
+  it.each<[string, (doc: ReturnType<typeof example>) => void, string[]]>([
+    ["a valid analysis", () => {}, []],
+    ["an opening year after the analysis", (doc) => { doc.openingYear = doc.endYear + 1; }, ["openingYear"]],
+    ["an unreadable opening year, once", (doc) => { doc.openingYear = 0; }, ["openingYear"]],
+    ["more than 101 years", (doc) => { doc.endYear = doc.startYear + 101; }, ["endYear"]],
+    ["a stream that starts early", (doc) => { doc.flows[0].startYear = doc.startYear - 1; }, ["flows.0.startYear"]],
+    ["a stream that ends before it starts", (doc) => { doc.flows[0].startYear = doc.endYear; doc.flows[0].endYear = doc.endYear - 1; }, ["flows.0.endYear"]],
+    ["a repeated override year", (doc) => {
+      const row = { year: doc.flows[0].startYear, noBuild: 1, build: 0, unitValue: 1 };
+      doc.flows[0].annualOverrides = [row, { ...row }];
+    }, ["flows.0.annualOverrides.1.year"]],
+    ["an override outside its stream", (doc) => {
+      doc.flows[0].annualOverrides = [{ year: doc.flows[0].startYear - 1, noBuild: 1, build: 0, unitValue: 1 }];
+    }, ["flows.0.annualOverrides.0.year"]],
+  ])("names the box for %s", (_name, change, expected) => {
+    expect(boxes(change)).toEqual(expected);
+  });
+});
+
 describe("BCA calculation package", () => {
   it("retains formulas, linked discount controls and source/input records", async () => {
     const doc = example(),
       book = bcaWorkbook(doc);
     expect(book.Sheets.Ledger.K2.f).toContain("Summary!$B$5");
     expect(book.Sheets.Ledger.L2.f).toBe("E2-Summary!$B$4");
-    expect(book.Sheets.Ledger.M2.f).toContain('R2="reduction"');
+    expect(book.Sheets.Ledger.M2.f).toContain('R2="Reduction"');
     expect(book.Sheets.Ledger.U1.v).toBe("Quantity unit");
-    expect(book.Sheets.Ledger.U2.v).toBe(doc.flows[0].unit);
+    expect(book.Sheets.Ledger.U2.v).toBe(bcaLabel(doc.flows[0].unit));
     expect(book.Sheets.Ledger.V2.v).toBe(doc.flows[0].sourceIds.join("; "));
     expect(book.Sheets.Summary.B10.f).toContain("B7/B8");
     const zip = await JSZip.loadAsync(await exportBcaPackage(doc));
@@ -213,6 +251,46 @@ describe("BCA calculation package", () => {
     expect(await zip.file("method-and-review.md")!.async("string")).toContain(
       "Synthetic",
     );
+  });
+  it("prints words, not stored values or [VERIFY] markers, where a person reads", async () => {
+    const doc = example();
+    doc.applicability = "";
+    doc.exclusions = "";
+    doc.evidence[0].status = "model-screening";
+    doc.flows[0].category = "active-travel";
+    doc.flows[0].unit = "metric-ton";
+    doc.flows[0].rationale =
+      "Counted. [VERIFY] A USDOT per-crash value for fatal or injury crashes was not confirmed against the current guidance.";
+    const stored = [...BCA_CATEGORIES, ...BCA_UNITS, "model-screening", "review-required", "capital-only", "all-costs",
+      "current-unavailable", "changed-since-review", "matched-at-read"].filter((value) => value.includes("-"));
+    const zip = await JSZip.loadAsync(await exportBcaPackage(doc));
+    const book = XLSX.read(await zip.file("calculation.xlsx")!.async("uint8array"), { type: "array" });
+    const cells = book.SheetNames.flatMap((name) =>
+      Object.values(book.Sheets[name] as Record<string, { v?: unknown; f?: string }>).flatMap((cell) => [cell?.v, cell?.f]));
+    const readable = [
+      await zip.file("method-and-review.md")!.async("string"),
+      await zip.file("report.html")!.async("string"),
+      cells.filter((cell) => typeof cell === "string").join("\n"),
+    ];
+    for (const text of readable) {
+      expect(text).not.toContain("[VERIFY");
+      expect(stored.filter((value) => new RegExp(`\\b${value}\\b`).test(text))).toEqual([]);
+      expect(text).toContain("Model screening");
+    }
+    expect(readable[2]).toContain("OpenPlan has no confirmed USDOT value for a fatal or injury crash");
+    // The document that reopens in OpenPlan is untouched.
+    expect(JSON.parse(await zip.file("analysis.json")!.async("string"))).toEqual(doc);
+  });
+  it("compares the same words in its formulas as it prints in its cells", () => {
+    const { Ledger, Summary } = bcaWorkbook(example()).Sheets;
+    for (const column of ["M", "P", "Q"]) expect(Ledger[`${column}2`].f).toBeTruthy();
+    const literals = (column: string, text: string) => [...text.matchAll(new RegExp(`${column}(?:<>|=)"([^"]+)"`, "g"))].map((match) => match[1]);
+    const formulas = ["M2", "P2", "Q2"].map((cell) => Ledger[cell].f).join(" ");
+    expect(new Set(literals("C2", formulas))).toEqual(new Set(["benefit", "cost"].map(bcaLabel)));
+    expect([Ledger.C2.v, Ledger.C3.v]).toEqual(["Cost", "Benefit"]);
+    expect(new Set(literals("D2", formulas))).toEqual(new Set([Ledger.D2.v]));
+    expect(literals("R2", formulas)).toEqual([Ledger.R3.v]);
+    expect(literals("\\$B\\$6", formulas)).toEqual([Summary.B6.v, "All costs"]);
   });
   it("escapes report markup and CSV formula-like input", async () => {
     const doc = example();

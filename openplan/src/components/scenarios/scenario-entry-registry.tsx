@@ -1,5 +1,6 @@
 "use client";
 
+import { checkTripGenerationProgram } from "@/lib/models/trip-generation-program";
 import { InlineFormError } from "@/components/ui/form";
 import Link from "next/link";
 import { useState } from "react";
@@ -11,13 +12,15 @@ import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { changedFields } from "@/lib/api/changed-fields";
 import { RecordedFields } from "@/components/scenarios/recorded-fields";
-import { ScenarioAssumptionFields } from "@/components/scenarios/scenario-assumption-fields";
-import { applyAssumptionDraft, assumptionDraft } from "@/lib/scenarios/assumption-draft";
+import { ScenarioAssumptionFields, useTripFields } from "@/components/scenarios/scenario-assumption-fields";
+import { applyAssumptionDraft, assumptionDraft, TripFieldError } from "@/lib/scenarios/assumption-draft";
 import { countPlanningFields, planningFields } from "@/lib/scenarios/comparison-source-context";
 import { Textarea } from "@/components/ui/textarea";
 import {
   MANAGED_RUN_MODE_DEFINITIONS,
   getManagedRunModeDefinition,
+  launchAttachesToScenarioEntry,
+  scenarioAttachment,
   type ManagedRunModeKey,
 } from "@/lib/models/run-modes";
 import {
@@ -63,6 +66,7 @@ type ScenarioEntry = {
   attachedModelRun?: {
     id: string;
     run_title: string;
+    scenario_entry_id?: string | null;
     engine_key: string;
     status: string;
   } | null;
@@ -81,23 +85,13 @@ function formatModelRunOptionLabel(option: ModelRunOption): string {
   return `${option.title} (${getManagedRunModeDefinition(option.engineKey).engineLabel} · ${titleize(option.status)})`;
 }
 
-type ModelOption = {
-  id: string;
-  title: string;
-  status: string;
-  lastRunRecordedAt: string | null;
-};
+type ModelOption = { id: string; title: string };
 
 /** Entry launches may pick any launchable managed engine; prototype-only lanes
  * (e.g. behavioral_demand) stay off this scenario-spine control. */
 const LAUNCHABLE_RUN_MODES = MANAGED_RUN_MODE_DEFINITIONS.filter(
   (definition) => definition.availability === "launchable"
 );
-
-/** In-process engines record the run only — they deliberately do NOT attach it
- * as scenario-entry evidence (the sketch/trip-gen branches are recorded-only).
- * The launch card must say so instead of implying promotion. */
-const RECORDED_ONLY_ENGINE_KEYS: ReadonlySet<string> = new Set(["sketch_abm", "ite_trip_generation"]);
 
 /**
  * WHICH OF THIS PANEL'S INPUTS COULD NOT BE READ.
@@ -219,9 +213,19 @@ function ScenarioEntryLaunchButton({
   const [isLaunching, setIsLaunching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [replacement, setReplacement] = useState<string | null>(null);
+  const previous = scenarioAttachment(entry);
+  const attachmentKey = previous ? `${entry.id}:${previous.kind}:${previous.id}` : null;
+  const canAttach = launchAttachesToScenarioEntry(selectedEngineKey);
+  const attach = canAttach && (!previous || replacement === attachmentKey);
+
   async function handleLaunch() {
     if (!selectedModelId) {
       setError("Select a model before launching.");
+      return;
+    }
+    if (selectedEngineKey === "ite_trip_generation" && !checkTripGenerationProgram(entry.assumptions_json?.tripGenProgram).ok) {
+      setError("Add trip generation land uses or correct the saved inputs first.");
       return;
     }
 
@@ -235,16 +239,19 @@ function ScenarioEntryLaunchButton({
         body: JSON.stringify({
           scenarioEntryId: entry.id,
           title: `${entry.label} managed run`,
-          attachToScenarioEntry: true,
+          attachToScenarioEntry: attach,
+          replaceAttachment: attach && previous ? previous : undefined,
           engineKey: selectedEngineKey,
         }),
       });
 
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as { error?: string; notice?: string };
       if (!response.ok) {
         throw new Error(payload.error || "Failed to launch managed run");
       }
 
+      setReplacement(null);
+      if (payload.notice) setError(payload.notice);
       router.refresh();
     } catch (launchError) {
       setError(launchError instanceof Error ? launchError.message : "Failed to launch managed run");
@@ -302,17 +309,24 @@ function ScenarioEntryLaunchButton({
           </option>
         ))}
       </select>
+      {canAttach && previous ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={attach} disabled={isLaunching}
+            onChange={(event) => setReplacement(event.target.checked ? attachmentKey : null)} />
+          Replace attached evidence with this run
+        </label>
+      ) : null}
       <p className="text-xs text-muted-foreground">
-        {RECORDED_ONLY_ENGINE_KEYS.has(selectedEngineKey)
-          ? "The run is saved with the model, not attached to this entry."
-          : "A completed run is attached to this entry."}
+        {attach
+          ? "A completed run is attached to this entry."
+          : "The run is saved with the model, not attached to this entry."}
         {selectedEngineKey === "ite_trip_generation" ? " It uses the trip generation land uses saved with this entry." : ""}
       </p>
       <Button type="button" variant="outline" size="sm" onClick={() => void handleLaunch()} disabled={isLaunching || !selectedModelId}>
         {isLaunching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
         Launch managed run
       </Button>
-      {error ? <p className="text-xs text-red-600 dark:text-red-300">{error}</p> : null}
+      {error ? <p role="alert" className="text-xs text-red-600 dark:text-red-300">{error}</p> : null}
     </div>
   );
 }
@@ -375,6 +389,8 @@ function ScenarioEntryCard({
   );
   const [sortOrder, setSortOrder] = useState(String(entry.sort_order));
   const [savedAssumptions, setSavedAssumptions] = useState(entry.assumptions_json ?? {});
+  const fields = useTripFields();
+  const assumptionId = `entry-assumptions-${entry.id}`;
   const [assumptions, setAssumptions] = useState(() => assumptionDraft(savedAssumptions));
   const details = { entryType, label, summary: summary || null, status, attachedEvidence, sortOrder, assumptions };
   const [savedDetails, setSavedDetails] = useState(details);
@@ -395,7 +411,7 @@ function ScenarioEntryCard({
         title: entry.attachedModelRun.run_title,
         engineKey: entry.attachedModelRun.engine_key,
         status: entry.attachedModelRun.status,
-        scenarioEntryId: entry.id,
+        scenarioEntryId: entry.attachedModelRun.scenario_entry_id ?? null,
       }
     : null;
   const attachedEvidenceTitle = attachedModelRunAsOption
@@ -466,13 +482,19 @@ function ScenarioEntryCard({
       const attachedRunId = attachedEvidence.startsWith("run:") ? attachedEvidence.slice(4) : null;
       const attachedModelRunId = attachedEvidence.startsWith("model:") ? attachedEvidence.slice(6) : null;
 
+      // Keep the original selection even if a refresh brought in a newer launch during editing.
+      const seen = savedDetails.attachedEvidence;
+      const replaceAttachment = seen.startsWith("run:")
+        ? { kind: "analysis", id: seen.slice(4) }
+        : seen.startsWith("model:") ? { kind: "model", id: seen.slice(6) } : undefined;
+
       const response = await fetch(`/api/scenarios/${scenarioSetId}/entries/${entry.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           ...changes,
           // The two attachments travel together: an entry holds one at most.
-          ...(evidence !== undefined ? { attachedRunId, attachedModelRunId } : {}),
+          ...(evidence !== undefined ? { attachedRunId, attachedModelRunId, replaceAttachment } : {}),
           ...(order !== undefined ? { sortOrder: nextSortOrder } : {}),
           ...(assumptionsChanged ? { assumptions: nextAssumptions } : {}),
         }),
@@ -490,6 +512,10 @@ function ScenarioEntryCard({
       setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
+      if (submitError instanceof TripFieldError) {
+        fields.refuse(`${assumptionId}-trips-${submitError.field}`, submitError.message);
+        return;
+      }
       setError(submitError instanceof Error ? submitError.message : "Failed to update scenario entry");
     } finally {
       setIsSaving(false);
@@ -715,6 +741,12 @@ function ScenarioEntryCard({
               onChange={(event) => setAttachedEvidence(event.target.value)}
             >
               <option value="">No run attached yet</option>
+              {entry.attached_run_id && !runs.some(run => run.id === entry.attached_run_id) ? (
+                <option value={`run:${entry.attached_run_id}`}>{attachedEvidenceTitle}</option>
+              ) : null}
+              {entry.attached_model_run_id && !entryModelRunOptions.some(run => run.id === entry.attached_model_run_id) ? (
+                <option value={`model:${entry.attached_model_run_id}`}>{attachedEvidenceTitle}</option>
+              ) : null}
               {runs.length > 0 ? (
                 <optgroup label="Corridor analysis runs">
                   {runs.map((run) => (
@@ -754,7 +786,7 @@ function ScenarioEntryCard({
           </div>
 
           <ScenarioAssumptionFields
-            idPrefix={`entry-assumptions-${entry.id}`}
+            fields={fields} idPrefix={assumptionId}
             draft={assumptions}
             onChange={(draft) => { setError(null); setAssumptions(draft); }}
           />

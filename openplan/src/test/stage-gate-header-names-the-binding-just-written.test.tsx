@@ -103,7 +103,7 @@ describe("the stage-gate header names the binding this session wrote", () => {
     // The sentence describing the OLD binding is gone, not merely contradicted.
     expect(after).not.toContain(disclosureHeadline as string);
     // And no instruction to do the thing that was just done.
-    expect(after).not.toMatch(/Rebind this workspace to/i);
+    expect(after).not.toMatch(/Choose the review checklist for/i);
     // The honest notice about reloading survives — it is the way forward.
     expect(after).toMatch(/reload/i);
   });

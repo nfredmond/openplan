@@ -161,7 +161,15 @@ describe("validateSurveyAnswer — map_point", () => {
 describe("validateSurveyAnswer — budget", () => {
   it("valid allocation → nonzero lines in answerText", () => {
     const r = ok(validateSurveyAnswer(ctx("budget_allocation", { config: { total: 100 }, options: OPTS }), { allocations: [{ option_id: "a1", amount: 60 }, { option_id: "a2", amount: 0 }, { option_id: "a3", amount: 40 }] }));
-    expect(r.answerText).toBe("Bike lane: 60; Crosswalk: 40");
+    expect(r.answerText).toBe("Bike lane: $60; Crosswalk: $40");
+    expect(r.answer).toEqual({ allocations: [{ option_id: "a1", amount: 60 }, { option_id: "a3", amount: 40 }] });
+  });
+  it("records cents for the staff card and export without making points into dollars", () => {
+    const answer = (unit: string) => ok(validateSurveyAnswer(ctx("budget_allocation", { config: { total: 100, unit }, options: OPTS }), {
+      allocations: [{ option_id: "a1", amount: 33.5 }, { option_id: "a3", amount: 66.5 }],
+    }));
+    expect(answer("usd").answerText).toBe("Bike lane: $33.50; Crosswalk: $66.50");
+    expect(answer("points").answerText).toBe("Bike lane: 33.5; Crosswalk: 66.5");
   });
   it("over budget → BUDGET_OVER", () => {
     expect(code(validateSurveyAnswer(ctx("budget_allocation", { config: { total: 100 }, options: OPTS }), { allocations: [{ option_id: "a1", amount: 101 }] }))).toBe("BUDGET_OVER");

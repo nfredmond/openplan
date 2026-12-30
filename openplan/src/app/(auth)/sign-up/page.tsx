@@ -4,6 +4,7 @@ import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { WORKSPACE_NAME_LIMIT, workspaceNameSchema } from "@/lib/workspaces/workspace-name";
 import { SIGN_UP_FAILED, signUpFailureMessage } from "@/lib/auth/auth-form-errors";
 import { safeNextPath } from "@/lib/auth/callback-destination";
@@ -51,6 +52,7 @@ function SignUpForm() {
     if (inviteToken) params.set("invite", inviteToken);
     return `/sign-in?${params.toString()}`;
   }, [inviteToken, redirectTarget]);
+  const organization = useFieldRefusal<"name">(() => "org-name");
   const [orgName, setOrgName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -79,8 +81,7 @@ function SignUpForm() {
     setError(null);
     const name = workspaceNameSchema.safeParse(invited ? INVITED_OWN_WORKSPACE_NAME : orgName);
     if (!name.success) {
-      setError(name.error.issues[0].message);
-      document.getElementById("org-name")?.focus();
+      organization.refuse("name", name.error.issues[0].message);
       return;
     }
     setLoading(true);
@@ -190,11 +191,15 @@ function SignUpForm() {
                   type="text"
                   autoComplete="organization"
                   placeholder="Regional Planning Commission"
-                  maxLength={WORKSPACE_NAME_LIMIT}
+                  aria-describedby="org-name-limit"
+                  {...organization.propsFor("name")}
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
                   required
                 />
+                {organization.noteFor("name") ?? (
+                  <p id="org-name-limit" className="text-sm text-muted-foreground">Up to {WORKSPACE_NAME_LIMIT} characters.</p>
+                )}
               </div>
             )}
             <div className="space-y-2">

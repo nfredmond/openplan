@@ -1,5 +1,6 @@
 import { emptyYear, resultTables, resultCells, resultHeadings, type PerformanceResult } from "./performance-results";
-import { planAwardAmounts } from "@/lib/grants/award-currency";
+import { awardLimitsBeforeReleaseText, planAwardAmounts } from "@/lib/grants/award-currency";
+import { releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import { rtpSectionTitle } from "@/lib/reports/catalog";
@@ -10,6 +11,7 @@ import {
 } from "@/lib/reports/modeling-evidence";
 import {
   formatRtpChapterStatusLabel,
+  planReviewNow,
   formatRtpCycleStatusLabel,
   formatRtpDate,
   formatRtpPortfolioRoleLabel,
@@ -19,9 +21,11 @@ import {
   titleizeRtpValue,
   type RtpPublicReviewSummary,
 } from "@/lib/rtp/catalog";
+import { isSettledPlanStatus } from "@/lib/rtp/public-review-window";
 import type { ResolvedRtpPriorityCriterion } from "@/lib/rtp/priority-frameworks";
 import {
   describeRtpFiscalConstraint,
+  projectsPricedAfterSpending,
   rtpFiscalVerdictLabel,
   RTP_PERIOD_COLUMNS,
   rtpPeriodCells,
@@ -322,9 +326,9 @@ function buildRtpAdoptionRecordChecklist(input: {
 
   return [
     {
-      label: "Plan status",
+      label: "Recorded stage",
       status: formatRtpCycleStatusLabel(cycle.status),
-      detail: cycle.status === "adopted" ? "" : "This plan is not adopted yet.",
+      detail: isSettledPlanStatus(cycle.status) ? "" : "This plan is not adopted yet.",
     },
     {
       label: "Adoption target",
@@ -481,6 +485,8 @@ function projectFundingMarkup(fundingSnapshot: PortfolioFundingSnapshot | null):
   // No early return. An absent funding basis used to erase the whole block, so
   // the section ended without saying whether the plan's money had been looked
   // at at all.
+  const limits = fundingSnapshot?.committedReleasedAmount && fundingSnapshot.committedFundingAmount != null
+    ? ". " + awardLimitsBeforeReleaseText(fundingSnapshot.committedFundingAmount, fundingSnapshot.committedReleasedAmount) : "";
   const needNotSetCount = fundingSnapshot ? portfolioNeedNotSetCount(fundingSnapshot) : 0;
   return `
     <div class="card funding">
@@ -491,7 +497,7 @@ function projectFundingMarkup(fundingSnapshot: PortfolioFundingSnapshot | null):
               ${fundingSnapshot.comparableFunding
                 ? `<div class="card">${esc(planAwardAmounts(fundingSnapshot.comparableFunding))}</div>`
                 : `<div class="card"><strong>${esc(fundingWords(fundingSnapshot.label))}</strong><br/><span class="muted">${esc(fundingWords(fundingSnapshot.reason))}</span></div>
-                   <div class="card"><strong>${esc(formatRtpExportCurrency(fundingSnapshot.committedFundingAmount))}</strong><br/><span class="muted">Award limits</span></div>`}
+                   <div class="card"><strong>${esc(formatRtpExportCurrency(fundingSnapshot.committedFundingAmount))}</strong><br/><span class="muted">${fundingSnapshot.committedReleasedAmount ? "Committed" : "Award limits"}${esc(releasedAtCloseoutAside(fundingSnapshot) + limits)}</span></div>`}
               <div class="card"><strong>${portfolioGapNotKnown(fundingSnapshot) ? "Not known" : `${fundingSnapshot.gapAtMost ? "At most " : ""}${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}`}</strong><br/><span class="muted">uncovered after likely dollars, ${GAP_LEAVES_OUT}${
                 needNotSetCount > 0
                   ? ` or ${needNotSetCount} project${needNotSetCount === 1 ? "" : "s"} with no funding need set`
@@ -724,6 +730,7 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
   if (enabledSectionKeys.includes("project_lists")) {
     const bands = options?.horizonBands ?? [];
     const transcriptions = options?.transcriptions ?? null;
+    const notCounted = projectsPricedAfterSpending(options?.fiscalConstraint);
     const bandById = projectListPeriodOrder(bands);
     // Grouped and ordered exactly as the on-screen lists are, so the document a
     // board reads and the page a planner edits cannot present the plan
@@ -783,7 +790,7 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
                 : "";
               return printed("project_lists", row.project?.name ?? "Linked project", `<li>${esc(row.project?.name ?? "Linked project")}: ${esc(
                 cost === null ? "no cost recorded" : formatRtpExportCurrency(cost)
-              )}${row.cost_basis_year && cost !== null ? esc(` (${row.cost_basis_year} dollars)`) : ""}${citation}</li>`);
+              )}${row.cost_basis_year && cost !== null ? esc(` (${row.cost_basis_year} dollars)`) : ""}${notCounted.has(row.id) ? `, ${esc(notCounted.get(row.id)!)}` : ""}${citation}</li>`);
             })
             .join("")}</ul>
         </div>`;
@@ -919,7 +926,7 @@ export function packetHeader(cycle: RtpExportCycle, documentTitle: string) {
     ${documentTitle === cycle.title ? "" : `<p>${esc(cycle.title)}</p>`}
     ${gaps.length ? `<p>${esc(`Not recorded: ${joinList(gaps)}.`)}</p>` : ""}
     <dl class="facts" style="margin: 18px 0 0;">
-      <div><dt>Status</dt><dd>${esc(formatRtpCycleStatusLabel(cycle.status))}</dd></div>
+      <div><dt>Recorded stage</dt><dd>${esc(formatRtpCycleStatusLabel(cycle.status))}</dd></div>
       ${cycle.geography_label?.trim() ? `<div><dt>Region</dt><dd>${esc(cycle.geography_label.trim())}</dd></div>` : ""}
       ${hasPlanYears(cycle) ? `<div><dt>Plan years</dt><dd>${cycle.horizon_start_year}–${cycle.horizon_end_year}</dd></div>` : ""}`;
 }
@@ -927,6 +934,9 @@ export function packetHeader(cycle: RtpExportCycle, documentTitle: string) {
 export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new Date().toISOString()): string {
   const { cycle, chapters, linkedProjects, campaigns } = input;
   const { bodies, stats, printedSections, enabledSectionKeys, composition, documentTitle, calendar } = buildRtpExportParts(input);
+  // Like the generation time, this moves with the clock. Keep it outside the plan comparison.
+  const review = planReviewNow(cycle, { calendar, campaigns, now: new Date(generatedAt) });
+  const reviewLabel = timesInUtc(calendar) ? review.label.replace(/ UTC$/, "") : review.label;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1011,6 +1021,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
 <body>
   <main>
 ${packetHeader(cycle, documentTitle)}
+      <div><dt>Review at generation</dt><dd>${esc(reviewLabel)}</dd></div>
       <div><dt>Generated</dt><dd>${esc(formatRtpExportMoment(generatedAt, calendar))}</dd></div>${timesInUtc(calendar) ? `
       <div><dt>All times</dt><dd>UTC</dd></div>` : ""}
     </dl>

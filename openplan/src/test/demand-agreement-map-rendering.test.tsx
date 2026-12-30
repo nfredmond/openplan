@@ -520,7 +520,8 @@ describe("DemandAgreementMap interaction, map errors, and geography", () => {
   it("surfaces a synchronous Mapbox constructor failure", async () => {
     failNextFakeMapConstruction("WebGL is unavailable");
     await renderArtifact();
-    expect(await screen.findByRole("alert")).toHaveTextContent("WebGL is unavailable");
+    expect(await screen.findByText("This browser could not start the map.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
     expect(fakeMaps()).toHaveLength(0);
   });
 

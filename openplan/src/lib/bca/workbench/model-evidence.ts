@@ -1,4 +1,4 @@
-import type { GuidedComparisonResult } from "@/lib/models/guided-comparison-results";
+import { guidedRunClaimLabel, type GuidedComparisonResult } from "@/lib/models/guided-comparison-results";
 import type { BcaDocument } from "./schema";
 import { newBcaFlow } from "./document";
 export type BcaModelEvidence = {
@@ -50,8 +50,8 @@ export function importBcaModelEvidence(
     locator: `Snapshot ${evidence.snapshotId}, read from saved comparison updated ${evidence.updatedAt}; No Build run ${evidence.result.baseline.runId}; Build run ${evidence.result.build.runId}`,
     observedYear: null,
     status: "model-screening" as const,
-    method: `Saved daily VMT pair (${metric.unit}). No Build ${metric.baseline}; Build ${metric.build}. No averaging with the other demand method.`,
-    limitation: `No Build claim: ${evidence.result.baseline.claimStatus ?? "unassessed"}. ${evidence.result.baseline.statusReason ?? ""} Build claim: ${evidence.result.build.claimStatus ?? "unassessed"}. ${evidence.result.build.statusReason ?? ""} Confirm common geography, network, population, forecast year and daily period. This copy does not prove scientific validity; recheck source changes.`,
+    method: `Saved daily VMT pair (vehicle miles per day). No Build ${metric.baseline}; Build ${metric.build}. No averaging with the other demand method.`,
+    limitation: `No Build claim: ${guidedRunClaimLabel(evidence.result.baseline)}. ${evidence.result.baseline.statusReason ?? ""} Build claim: ${guidedRunClaimLabel(evidence.result.build)}. ${evidence.result.build.statusReason ?? ""} Confirm common geography, network, population, forecast year and daily period. This copy does not prove scientific validity; recheck source changes.`,
     owner: "",
     dueDate: "",
   };

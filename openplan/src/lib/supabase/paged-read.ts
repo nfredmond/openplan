@@ -90,6 +90,13 @@ export type PagedReadOptions = {
   maxPages?: number;
   /** Set when the query selects with `{ count: "exact" }`: holding exactly that total also ends the read. */
   exactCount?: boolean;
+  /**
+   * No page ceiling, for a job that must reach every row however few the server
+   * returns at a time. Every row must hold a unique value: a page that starts
+   * with the same row as the one before is a server that ignores the range, and
+   * ends the read unfinished.
+   */
+  untilEnd?: boolean;
 };
 
 /**
@@ -105,11 +112,12 @@ export async function readEveryPage<Row, Err = { message: string }>(
   options: PagedReadOptions = {}
 ): Promise<PagedReadResult<Row, Err>> {
   const pageSize = options.pageSize ?? DEFAULT_PAGED_READ_SIZE;
-  const maxPages = options.maxPages ?? DEFAULT_PAGED_READ_MAX_PAGES;
+  const maxPages = options.untilEnd ? Infinity : options.maxPages ?? DEFAULT_PAGED_READ_MAX_PAGES;
 
   const rows: Row[] = [];
   let from = 0;
   let total: number | undefined;
+  let pageStart: string | undefined;
 
   for (let page = 0; page < maxPages; page += 1) {
     const { data, error, count } = await fetchPage(from, from + pageSize - 1);
@@ -122,7 +130,12 @@ export async function readEveryPage<Row, Err = { message: string }>(
     }
 
     const batch = Array.isArray(data) ? data : [];
-    rows.push(...batch);
+    if (options.untilEnd && batch.length) {
+      const start = JSON.stringify(batch[0]);
+      if (start === pageStart) return { rows: [], complete: false, error: null };
+      pageStart = start;
+    }
+    for (const row of batch) rows.push(row);
 
     if (options.exactCount && typeof count === "number") {
       if (total !== undefined && total !== count) return { rows: [], complete: false, error: null };
@@ -162,6 +175,39 @@ export async function readEveryPageAsResult<Row, Err extends { message: string }
   const read = await readEveryPage<Row, Err>(fetchPage, options);
   if (read.complete) return { data: read.rows, error: null };
   return { data: null, error: read.error ?? { message: incompleteMessage } };
+}
+
+/**
+ * The first `limit` rows that `listed` accepts, reading on past the ones it
+ * leaves out. A limit put on the query itself would give those rows places on
+ * the list. The query needs a stable total order, as in `readEveryPage`.
+ *
+ * An exact count lets short lists finish in one request even when a server
+ * caps each page below the requested limit.
+ */
+export async function readFirstListed<Row, Err extends { message?: string | null } = { message: string }>(
+  fetchPage: (from: number, toInclusive: number) => PromiseLike<PagedReadPage<Row, Err>>,
+  listed: (row: Row) => boolean,
+  limit: number,
+  incompleteMessage: string
+): Promise<{ data: Row[] | null; error: Err | IncompletePagedRead | null }> {
+  const kept: Row[] = [];
+  let from = 0;
+  for (let page = 0; page < DEFAULT_PAGED_READ_MAX_PAGES; page += 1) {
+    const size = page === 0 ? limit : DEFAULT_PAGED_READ_SIZE;
+    const { data, error, count } = await fetchPage(from, from + size - 1);
+    if (error) return { data: null, error };
+    const batch = data ?? [];
+    for (const row of batch) {
+      if (listed(row)) kept.push(row);
+      if (kept.length === limit) break;
+    }
+    if (kept.length >= limit || batch.length === 0 || from + batch.length === count) {
+      return { data: kept.slice(0, limit), error: null };
+    }
+    from += batch.length;
+  }
+  return { data: null, error: { message: incompleteMessage } };
 }
 
 /**

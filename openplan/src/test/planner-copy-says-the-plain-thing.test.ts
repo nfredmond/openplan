@@ -213,9 +213,9 @@ const BASELINE: Readonly<Record<string, number>> = {
   cadence: 0,
   campaign: 46,
   "claim tier": 1,
-  compose: 1,
+  compose: 0,
   deterministic: 0,
-  downstream: 3,
+  downstream: 2,
   durable: 0,
   entity: 0,
   geometry: 6,
@@ -244,19 +244,14 @@ const BASELINE: Readonly<Record<string, number>> = {
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  // "No review history recorded" distinguishes a missing history from a known current status.
-  // Paid claims use the verb in “Record retention payment” and “No later payment recorded.”
-  // Four uses in the report file history, including the action "Record delivery".
-  // The required empty state "No results recorded" uses the verb.
-  // The schedule uses the verb for prior adoption, the missing opening and the stale draft warning.
-  // Deposit and retention actions use the verb “Record”.
-  record: 181,
-  registry: 4,
+  record: 167,
+  // The plan list and Reports stopped calling themselves a registry, and Reports stopped naming the scenario spine.
+  registry: 1,
   resolve: 2,
   scaffold: 0,
   schema: 1,
   signal: 2,
-  spine: 2,
+  spine: 1,
   "study area": 17,
   submission: 2,
   surface: 1,
@@ -264,7 +259,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three
   // times: where work waits, what is active, and what the caller can switch.
-  workspace: 90,
+  workspace: 88,
 };
 
 describe("planner copy says the plain thing", () => {

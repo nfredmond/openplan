@@ -162,8 +162,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { replaces } = parsed.data;
     const windowChange = parsed.data.opensAt !== undefined || parsed.data.closesAt !== undefined;
+    const checksQuestions = replaces !== undefined && parsed.data.questionsDueAt !== undefined;
     let dateFields: EditFields = {};
-    if (windowChange || parsed.data.decisionDueAt !== undefined) {
+    if (windowChange || parsed.data.decisionDueAt !== undefined || checksQuestions) {
       const { timeZone } = await loadWorkspaceCalendar(supabase, access.opportunity.workspace_id);
       const opportunity = access.opportunity;
       const windowFields = {
@@ -188,6 +189,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           kind: "instant",
           show: (saved) => formatDeadline(saved as string | null, "decision", timeZone),
         },
+        questionsDueAt: {
+          column: "questions_due_at",
+          label: "questions deadline",
+          kind: "instant",
+          show: (saved) => formatDeadline(saved as string | null, "questions", timeZone),
+        },
       };
       const recordedDates = { opensAt: fundingOpening(opportunity), closesAt: opportunity.closes_at };
       if (closingChangeBreaksOrder(recordedDates, parsed.data, timeZone)) {
@@ -201,6 +208,26 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         });
         return NextResponse.json({ error: moved ? `${CLOSES_BEFORE_OPENS_MESSAGE} ${moved}` : CLOSES_BEFORE_OPENS_MESSAGE }, { status: moved ? 409 : 400 });
       }
+    }
+
+    // The questions deadline is read on its own, and only to check a save of it,
+    // so a database without the column still takes every other edit.
+    let storedQuestions: { questions_due_at?: string | null } = {};
+    if (checksQuestions) {
+      const { data, error } = await supabase
+        .from("funding_opportunities")
+        .select("questions_due_at")
+        .eq("id", access.opportunity.id)
+        .maybeSingle();
+      if (error) {
+        if (looksLikePendingPursuitSchema(error.message)) {
+          return NextResponse.json({ error: PURSUIT_SCHEMA_PENDING_MESSAGE }, { status: 503 });
+        }
+        audit.error("funding_opportunity_questions_lookup_failed", { opportunityId: access.opportunity.id, message: error.message });
+        return NextResponse.json({ error: "Failed to load funding opportunity" }, { status: 500 });
+      }
+      if (!data) return NextResponse.json({ error: "Funding opportunity not found" }, { status: 404 });
+      storedQuestions = data;
     }
 
     const currentProjectId = access.opportunity.project_id ?? null;
@@ -339,7 +366,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         fields: dateFields,
         edit: { ...parsed.data, opensAt: updates.opens_at },
         replaces,
-        stored: opportunity,
+        stored: { ...opportunity, ...storedQuestions },
         write: (onlyAt) => {
           let query = supabase.from("funding_opportunities").update(updates).eq("id", opportunity.id);
           if (onlyAt) query = query.eq("updated_at", onlyAt);
@@ -347,7 +374,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           return query.select(FUNDING_OPPORTUNITY_PROJECTION).single();
         },
         reread: () =>
-          supabase.from("funding_opportunities").select(FUNDING_OPPORTUNITY_PROJECTION).eq("id", opportunity.id).maybeSingle(),
+          supabase
+            .from("funding_opportunities")
+            .select(checksQuestions ? `${FUNDING_OPPORTUNITY_PROJECTION}, questions_due_at` : FUNDING_OPPORTUNITY_PROJECTION)
+            .eq("id", opportunity.id)
+            .maybeSingle(),
       });
       if (saved.refused !== null) throw new FundingOpportunityDatesChanged(saved.refused);
       const { data, error } = saved.result;

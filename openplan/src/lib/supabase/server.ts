@@ -3,7 +3,7 @@ import { createServerClient } from '@supabase/ssr'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 
-export class MissingEnvironmentVariableError extends Error {
+class MissingEnvironmentVariableError extends Error {
   constructor(public readonly variableName: string) {
     super(`Missing required environment variable: ${variableName}`)
     this.name = 'MissingEnvironmentVariableError'
@@ -17,10 +17,6 @@ function requireEnv(variableName: string): string {
   }
 
   return value
-}
-
-export function isMissingEnvironmentVariableError(error: unknown): error is MissingEnvironmentVariableError {
-  return error instanceof MissingEnvironmentVariableError
 }
 
 export async function createClient() {

@@ -163,11 +163,3 @@ export type EngagementItemRow = {
   created_at: string | null;
   updated_at: string | null;
 };
-
-export type StageGateDecisionRow = {
-  gate_id: string;
-  decision: string;
-  rationale: string | null;
-  decided_at: string | null;
-  missing_artifacts?: string[] | null;
-};

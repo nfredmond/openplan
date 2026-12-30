@@ -1,4 +1,4 @@
-import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { enteredDayOrTime, formatWorkspaceRecordTime, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { inWords } from "@/lib/text/words";
 import Link from "next/link";
 import { Link2, ShieldCheck } from "lucide-react";
@@ -598,7 +598,7 @@ export function ReportProvenanceAudit({
                   {item.value.latestTitle
                     ? `Latest: ${item.value.latestTitle}${
                         item.value.latestAt
-                          ? ` · ${formatWorkspaceRecordTime(item.value.latestAt, calendar)}`
+                          ? ` · ${formatWorkspaceRecordTime(item.key === "decisions" ? enteredDayOrTime(item.value.latestAt, calendar?.timeZone ?? UTC_TIME_ZONE) : item.value.latestAt, calendar)}`
                           : ""
                       }`
                     : "None attached when this file was generated."}

@@ -58,6 +58,13 @@ describe("htmlToPdfBlocks", () => {
     expect(rows[1].cells).toEqual(["Total Transit Stops", "18"]);
   });
 
+  it("marks column headings for a stacked table without guessing from the first row", () => {
+    expect(htmlToPdfBlocks("<table><thead><tr><th>Period</th><th>Cost</th></tr></thead><tr><td>Later</td><td>$10</td></tr></table>")).toEqual([
+      { kind: "row", cells: ["Period", "Cost"], columnHeadings: true },
+      { kind: "row", cells: ["Later", "$10"] },
+    ]);
+  });
+
   it("marks only the opted-in table head for continuation", () => {
     const blocks = htmlToPdfBlocks(`<table><thead><tr data-pdf-repeat><th colspan="2"><h3>Invoice A<br>Reference B</h3></th></tr></thead>
       <tbody><tr data-pdf-repeat><th>Gross</th><td>EUR 2.00</td></tr></tbody></table>
@@ -68,6 +75,16 @@ describe("htmlToPdfBlocks", () => {
       { kind: "spacer" },
       { kind: "row", cells: ["Other"] },
       { kind: "row", cells: ["Final"] },
+    ]);
+  });
+
+  it("keeps an empty cell's column, a wide cell's span, and every block in a cell together", () => {
+    expect(htmlToPdfBlocks(`<table><tr><th></th><th>Rate</th><th>Qty</th><th>Amount</th></tr>
+      <tr><td><strong>Survey</strong><p>Phase 1</p><p>Field work</p></td><td></td><td>2</td><td class="num">$900.00</td></tr>
+      <tr><th colspan="3">Total</th><td>$900.00</td></tr><tr><td></td><td> </td></tr></table>`)).toEqual([
+      { kind: "row", cells: ["", "Rate", "Qty", "Amount"] },
+      { kind: "row", cells: ["Survey\nPhase 1\nField work", "", "2", "$900.00"] },
+      { kind: "row", cells: ["Total", "$900.00"], spans: [3, 1] },
     ]);
   });
 

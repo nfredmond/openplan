@@ -26,6 +26,7 @@ import {
 import {
   hashSurveyDraftResumeToken,
   surveyDraftResumeTokenSchema,
+  surveyDraftSavedAtSchema,
 } from "@/lib/engagement/survey-drafts";
 import type { GeofenceCoordinate } from "@/lib/engagement/geofence";
 import { refuseSubmissionOutsideCampaignArea } from "@/lib/engagement/geofence-enforcement";
@@ -36,6 +37,7 @@ import {
   insertRetryableSurveyResponse,
   loadSurveyRequestReceipt,
   deleteSurveyDraftByTokenHash,
+  surveyDraftRevision,
   type SurveyAnswerInsert,
 } from "@/lib/engagement/survey-responses";
 
@@ -51,6 +53,7 @@ const submitSchema = z.object({
   // The draft this response finishes, if the participant saved one. Present so
   // a submitted response leaves no part-finished copy of itself behind.
   resumeToken: surveyDraftResumeTokenSchema.optional(),
+  savedAt: surveyDraftSavedAtSchema.optional(),
   // Honeypot: bots fill this in.
   website: z.string().max(500).optional(),
 });
@@ -123,13 +126,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Failed to verify campaign" }, { status: 500 });
     }
     if (!campaign) return NextResponse.json({ error: "Campaign not found or not publicly available" }, { status: 404 });
-    const requestHash = createHash("sha256").update(JSON.stringify(parsed.data)).digest("hex");
+    // A cleanup precondition is not part of the response or its replay identity.
+    const { savedAt, ...submission } = parsed.data;
+    const requestHash = createHash("sha256").update(JSON.stringify(submission)).digest("hex");
     if (parsed.data.requestId) {
       const receipt = await loadSurveyRequestReceipt(supabase, campaign.id, parsed.data.requestId);
       if (receipt.error) return NextResponse.json({ error: "Your previous response could not be checked. Keep your draft and retry." }, { status: 503 });
       if (receipt.data) {
         if (receipt.data.request_sha256 !== requestHash) return NextResponse.json({ error: "This request identifier already belongs to different answers.", previousReceipt: { submissionId: receipt.data.id, receivedAt: receipt.data.created_at } }, { status: 409 });
-        return NextResponse.json({ success: true, sessionId: receipt.data.id, receivedAt: receipt.data.created_at, replayed: true });
+        return NextResponse.json({ success: true, sessionId: receipt.data.id, receivedAt: receipt.data.created_at, replayed: true, draftCleanup: "unchecked" });
       }
     }
     if(campaign.status!=="active")return NextResponse.json({error:"Campaign not found or not publicly available"},{status:404});
@@ -142,6 +147,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if ((parsed.data.configurationVersionId ?? null) !== (campaign.configuration_version_id ?? null)) return NextResponse.json({ error: "The survey changed. Your answers are retained. Review the latest questions before sending." }, { status: 409 });
 
     const fingerprint = buildPublicSubmissionClientFingerprint(request);
+
+    const tokenHash = parsed.data.resumeToken && hashSurveyDraftResumeToken(parsed.data.resumeToken);
+    const revision = tokenHash
+      ? await surveyDraftRevision(supabase, campaign.id, tokenHash, savedAt).catch(() => null)
+      : null;
 
     // Per-fingerprint rate limit (recent sessions this campaign).
     const recentSessions = await loadRecentFingerprintSessions(supabase, campaign.id, fingerprint);
@@ -276,7 +286,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
             campaign.id,
             coordinates
           );
-          if (refusal) return refusal;
+          // Named, so the form can say it beside the map that has the mark.
+          if (refusal) return NextResponse.json({ ...(await refusal.json()), questionId: question.id }, { status: refusal.status });
         }
       }
 
@@ -362,20 +373,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Failed to submit your response" }, { status: 500 });
     }
 
-    // The draft this response finishes is now a duplicate of a real submission,
-    // and a part-finished copy of somebody's answers that outlives the finished
-    // one is data nobody asked us to keep. Best-effort: the response is already
-    // saved, and a failure here must not turn a successful submission into an
-    // error the participant is asked to retry.
-    if (parsed.data.resumeToken) {
-      const discarded = await deleteSurveyDraftByTokenHash(
-        supabase,
-        campaign.id,
-        hashSurveyDraftResumeToken(parsed.data.resumeToken)
-      );
-      if (!discarded.ok) {
-        audit.warn("survey_draft_cleanup_failed", { campaignId: campaign.id, message: discarded.error });
+    // A cleanup conflict or outage must leave the key usable and the receipt successful.
+    let draftCleanup: "removed" | "missing" | "changed" | "failed" | undefined;
+    if (tokenHash) {
+      if (!revision?.ok) draftCleanup = "failed";
+      else if (!revision.savedAt) draftCleanup = "missing";
+      else {
+        const discarded = await deleteSurveyDraftByTokenHash(supabase, campaign.id, tokenHash, revision.savedAt)
+          .catch(() => null);
+        draftCleanup = discarded?.ok ? discarded.outcome : "failed";
       }
+      if (draftCleanup === "failed") audit.warn("survey_draft_cleanup_failed", { campaignId: campaign.id });
     }
 
     // Best-effort operator notification — the response is already saved.
@@ -394,6 +402,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
         success: true,
         message: "Thank you for your response. It will be reviewed by the project team.",
         sessionId: inserted.sessionId,
+        draftCleanup,
+        receivedAt: metadata.received_at,
         reviewStatus: status,
       },
       { status: 201 }

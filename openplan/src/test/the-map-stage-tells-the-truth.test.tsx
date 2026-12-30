@@ -223,9 +223,10 @@ function fireMapEvent(
   });
 }
 
-/** The style arrived — the map is up. */
+/** Initial style installation precedes the first usable frame. */
 function styleLoads(map: { handlers: Record<string, Array<(payload?: unknown) => void>> }) {
   fireMapEvent(map, "style.load");
+  fireMapEvent(map, "load");
 }
 
 // ── 1. The off switch ────────────────────────────────────────────────────────
@@ -316,6 +317,67 @@ describe("the layer a resident switched off is not named as if it were drawn", (
 // ── 3. The background picker actually changes the background ─────────────────
 
 describe("choosing a different background", () => {
+  it("accepts edits only while the active background is ready and drawing is enabled", async () => {
+    const change = vi.fn();
+    const { map, rerender } = await renderStage({
+      initialGeometry: { type: "Point", coordinates: [-120, 38] }, onGeometryChange: change,
+    });
+    if (!map) throw new Error("no map was constructed");
+    const box = screen.getByRole("application");
+    const click = () => fireMapEvent(map, "click", { point: { x: 1, y: 2 }, lngLat: { lng: -121, lat: 39 } });
+    const undo = () => fireMapEvent(map, "contextmenu", { preventDefault: vi.fn() });
+    const blocked = () => {
+      change.mockClear();
+      undo();
+      click();
+      for (const key of ["Enter", " ", "Backspace", "Escape"]) fireEvent.keyDown(box, { key });
+      expect(change).not.toHaveBeenCalled();
+    };
+    blocked();
+    fireMapEvent(map, "style.load");
+    blocked();
+    fireMapEvent(map, "load");
+    click();
+    expect(change).toHaveBeenLastCalledWith({ type: "Point", coordinates: [-121, 39] });
+    rerender({ selectedBasemapId: "satellite" });
+    blocked();
+    fireMapEvent(map, "idle");
+    blocked();
+    fireMapEvent(map, "style.load");
+    blocked();
+    fireMapEvent(map, "idle");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(change).toHaveBeenLastCalledWith({ type: "Point", coordinates: [0, 0] });
+    rerender({ selectedBasemapId: "satellite", drawEnabled: false });
+    blocked();
+    rerender({ selectedBasemapId: "satellite" });
+    undo();
+    expect(change).toHaveBeenLastCalledWith(null);
+  });
+
+  it("does not mistake a style for a first frame, even after the deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      const change = vi.fn();
+      const { map } = await renderStage({ onGeometryChange: change });
+      if (!map) throw new Error("no map was constructed");
+      change.mockClear();
+      fireMapEvent(map, "style.load");
+      fireMapEvent(map, "idle");
+      act(() => vi.advanceTimersByTime(15_000));
+      expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+      const click = () => fireMapEvent(map, "click", { point: { x: 1, y: 2 }, lngLat: { lng: -121, lat: 39 } });
+      click();
+      expect(change).not.toHaveBeenCalled();
+      fireMapEvent(map, "load");
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      click();
+      expect(change).toHaveBeenCalledWith({ type: "Point", coordinates: [-121, 39] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("swaps the style on the live map", async () => {
     const { rerender, map } = await renderStage({ selectedBasemapId: "streets" });
     if (!map) throw new Error("no map was constructed");
@@ -324,7 +386,7 @@ describe("choosing a different background", () => {
     rerender({ selectedBasemapId: "satellite" });
 
     const satellite = CHOICES.find((choice) => choice.id === "satellite");
-    expect(map.setStyle).toHaveBeenCalledWith(satellite?.styleUrl);
+    expect(map.setStyle).toHaveBeenCalledWith(satellite?.styleUrl, { diff: false });
   });
 });
 
@@ -354,7 +416,8 @@ describe("a map that cannot draw says so", () => {
     rerender({ selectedBasemapId: "satellite" });
     fireMapEvent(map, "error", { error: { status: 404 } });
 
-    // The resident still has the map they were using.
+    // The picker still offers the preceding background, plus a way to retry.
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: EN_PORTAL_MESSAGES["portal.backgroundHeading"] }));
     expect(screen.getByRole("radio", { name: /satellite/i })).toBeDisabled();
@@ -450,6 +513,7 @@ describe("drawing reports geometry after the stage commits its own state", () =>
       | undefined;
     if (!map) throw new Error("no map was constructed");
 
+    styleLoads(map);
     fireMapEvent(map, "click", { point: { x: 0, y: 0 }, lngLat: { lng: -121.05, lat: 39.2 } });
 
     expect(consoleError.mock.calls.flat().join(" ")).not.toContain("Cannot update a component");

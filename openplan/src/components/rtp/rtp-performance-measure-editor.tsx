@@ -807,8 +807,7 @@ export function RtpPerformanceMeasureEditor({
                     </p>
                   ) : (
                     <p className="text-compact text-amber-700 dark:text-amber-300">
-                      No data source recorded. Until one is named, this measure is an assertion rather than
-                      evidence.
+                      No data source listed. Name a source before relying on this measure as evidence.
                     </p>
                   )}
 

@@ -671,7 +671,9 @@ describe("RtpCycleProjectMap", () => {
     // The plan's own facts survive a browser that cannot draw.
     expect(screen.getByText(/2 located projects in this plan are still listed on this page/i)).toBeTruthy();
     expect(screen.queryByText(/No projects linked/i)).toBeNull();
-    expect(screen.getByTestId("rtp-cycle-project-map-canvas").id).toBe("rtp-cycle-project-map-canvas");
+    const anchor = document.getElementById("rtp-cycle-project-map-canvas");
+    expect(anchor).toContainElement(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.queryByTestId("rtp-cycle-project-map-canvas")).toBeNull();
   });
 
   /**

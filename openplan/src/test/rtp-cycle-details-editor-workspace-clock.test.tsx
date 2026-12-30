@@ -77,6 +77,19 @@ describe("the plan details form while the page changes under it", () => {
     expect(await screen.findByRole("button", { name: "Edit plan details" })).toHaveFocus();
   });
 
+  it("says the details were saved, until the form opens again, and nothing after a cancel", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+    render(editor("America/Denver"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan details" }));
+    fireEvent.change(screen.getByLabelText("Plan title"), { target: { value: "Corrected" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/^Saved\.$/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("says the save failed when the answer cannot be read", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>Bad gateway</html>", { status: 502 })));
     render(editor("America/Denver"));

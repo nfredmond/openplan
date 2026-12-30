@@ -751,6 +751,13 @@ describe("the operator panel", () => {
     expect(screen.queryByRole("button", { name: /draft with machine translation/i })).not.toBeInTheDocument();
   });
 
+  it("limits the translation claim to catalog phrases even when the Spanish catalog is complete", () => {
+    render(<CampaignTranslationsPanel {...panelProps()} />);
+    const card = screen.getAllByText("Español").find((node) => node.closest("li"))?.closest("li");
+    expect(card).not.toHaveTextContent("fully translated");
+    expect(card).toHaveTextContent("All catalog phrases are translated");
+  });
+
   it("discloses that OpenPlan's own page text is not translated into every language", () => {
     render(<CampaignTranslationsPanel {...panelProps()} />);
 

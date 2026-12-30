@@ -13,7 +13,7 @@ import { currentActuals,reconcileContract,contractMetrics,type Rollup } from "@/
 import { ContractImportForm } from "./import-form";
 import { buildEngagementBilledSummary } from "@/lib/invoicing/receivables";
 import { currencyMix } from "@/lib/money/currency-mix";
-import { BaselineForm, TaskFeeDifference } from "./baseline-form";
+import { BaselineForm, BudgetGaps } from "./baseline-form";
 import { ActualForm } from "./actual-form";
 import { ManagementForm } from "./management-forms";
 import { ContractAccessPanel, ReceivedInvoicePanel } from "./agency-reconciliation";
@@ -21,7 +21,7 @@ import { AccountingReconciliation } from "./accounting-reconciliation";
 import { DeliveryManagement } from "./delivery-management";
 import { SettlementManagement, AcceptanceManagement, CloseoutManagement } from "./settlement-closeout";
 import { CalculationJobs } from "./calculation-jobs";
-import { EntryOwner,Field,LastSavedDraft,RecordedAt,actualName,dropRetainedDraft,inputClass,savedDraft } from "./fields";
+import { EntryOwner,Field,LastSavedDraft,RecordedAt,actualName,dropRetainedDraft,inputClass,sameContent,savedDraft } from "./fields";
 import { TechnicalDetails } from "@/components/programs/work-program/display";
 import { MasterTermsPanel } from "./master-terms";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
@@ -61,22 +61,44 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
    if(result.outcome==="refused"&&result.kept){setNotOwner(was=>!pending||was==="refused"?"refused":"unsure");setPending(command);tellAtTop(`${result.body.error} The save is kept here for them.`);return false;}
    const retry=!!pending;setPending(null);setNotOwner(null);
    if(result.outcome==="refused"){
-    const {body}=result;
-    if(retry)await reload().catch(()=>{});
-    else if(result.conflict&&command.kind==="settlement"&&command.expectedVersion>0){
-     // Keep the open form mounted. It compares the typed correction to the latest saved event.
+    let {body}=result;
+    if(result.conflict&&command.kind==="settlement"){
+     // A lost reply can lead to a second attempt. Only confirm the same transaction and contents.
      const fresh=await reload().catch(()=>null);
-     if(fresh?.closeout?.settlements.some(v=>v.content.eventId===command.content.eventId&&v.version>command.expectedVersion))return false;
+     const latest=latestSettlement(fresh,command.content.eventId);
+     if(latest&&latest.version>command.expectedVersion){
+      if(sameContent(latest.content,command.content)){
+       if(retry)tellAtTop("Saved.");else refusal.say("Saved.",tellAtTop);
+       return false;
+      }
+      // Keep the open form mounted for its comparison with the newer version.
+      if(!retry&&(command.expectedVersion>0||latest.content.sourceKey===command.content.sourceKey))return false;
+     }
     }
+    else if(retry)await reload().catch(()=>{});
+    // The form keeps what was chosen, and its total is worked out from the entries just read.
+    else if(result.conflict&&command.kind==="bill"&&!await reload().catch(()=>null))body={error:`${body.error} The current entries could not be read, so reload the page first.`};
     if(retry||!refusal.refuse({...body,field:body.field&&boxName(body.field)}))tellAtTop(body.error??"This was not saved. Try again.");
     return false;
    }
    const made=savedDraft(command,state.engagement.id);if(made)dropRetainedDraft(userId,made);
    const done=result.body.jobId?"The calculation is waiting to start. You can leave this page.":command.kind==="bill"&&result.body.invoiceId?"Draft invoice prepared. Open Invoicing to review and send it.":"Saved.";
-   const read=await reload().then(()=>true,()=>false);
+   const fresh=await reload().catch(()=>null);
+   // A retry can return the original receipt even after someone corrected the settlement.
+   if(retry&&command.kind==="settlement"){
+    const latest=latestSettlement(fresh,command.content.eventId);
+    if(!latest||latest.version<=command.expectedVersion){
+     tellAtTop("Your entry was saved. Reload to check the current settlement.");
+    }else if(!sameContent(latest.content,command.content)){
+     tellAtTop("Your entry was saved and later changed. Check the current settlement.");
+    }else tellAtTop("Saved.");
+    return true;
+   }
    // After the reload, so a form goes from what was typed to the version that now holds it.
    setLastSaved(made);
-   refusal.say(read?done:"Saved. Reload the page to see it.",tellAtTop);
+   const differs=command.kind==="bill"&&billDiffers(command,result.body.gross,state,fresh?.invoices.find(i=>i.id===result.body.invoiceId));
+   if(differs)tellAtTop(differs);
+   else refusal.say(fresh?done:"Saved. Reload the page to see it.",tellAtTop);
    return true;
   }finally{setBusy(false);}
  }
@@ -131,7 +153,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {position.unknownHours>0&&<p>{counted(position.unknownHours,"opening balance has","opening balances have")} no hours, so total hours are incomplete.</p>}
  {!position.unresolved.length&&!state.unmappedTime.length&&!state.unmappedSpend.length&&!state.unmappedSpendCount&&<p>Nothing to finish.</p>}
  </>}{!admin&&<><p>{state.role==="consultant"?(state.openForWork===false?"This contract is closed. Your invoices are still under Received invoices.":state.openForWork!==true?"We could not tell whether this contract is open. Reload the page before you send an invoice.":"Use Received invoices to send an invoice or correct a returned one."):"Your assigned work and draft time are here. Costs are shown to project managers and finance only."}</p>{state.baselines.filter(b=>b.state==="approved").at(-1)?.content.tasks.map(t=><div key={t.id} className="rounded border p-3"><h3 className="font-semibold [overflow-wrap:anywhere]">{t.title}</h3><p>{t.scope}</p><p>Agreed deadline: {t.deadline??"Not set"}</p></div>)}</>}</section>}
- {tab==="Baselines"&&admin&&<section className="space-y-6"><BaselineForm state={state} send={send} busy={blocked}/>{finance&&state.baselines.at(-1)?.state==="proposed"&&<ManagementForm kind="approve" state={state} send={send} busy={blocked}/>}<h2 className="font-semibold">Baseline history</h2>{!state.baselines.length&&<p>No baseline yet.</p>}{state.baselines.map(b=><details key={b.id} className="rounded border p-4"><summary>Version {b.version}: {inWords(b.state)} · {b.content.title}</summary><TaskFeeDifference baseline={b.content}/><p className="mt-3 whitespace-pre-wrap">{b.content.scope}</p><p>Fee {contractMoney(b.content.fee,b.content.currency,"not set")}; cost {contractMoney(b.content.cost,b.content.currency,"not set")}; hours {b.content.hours??"not set"}</p><p>{b.approval_evidence||"No approval recorded"}</p><TechnicalDetails>Baseline ID: {b.id}. Checksum (SHA-256): {b.content_hash}</TechnicalDetails></details>)}</section>}
+ {tab==="Baselines"&&admin&&<section className="space-y-6"><BaselineForm state={state} send={send} busy={blocked}/>{finance&&state.baselines.at(-1)?.state==="proposed"&&<ManagementForm kind="approve" state={state} send={send} busy={blocked}/>}<h2 className="font-semibold">Baseline history</h2>{!state.baselines.length&&<p>No baseline yet.</p>}{state.baselines.map(b=><details key={b.id} className="rounded border p-4"><summary>Version {b.version}: {inWords(b.state)} · {b.content.title}</summary><BudgetGaps baseline={b.content}/><p className="mt-3 whitespace-pre-wrap">{b.content.scope}</p><p>Fee {contractMoney(b.content.fee,b.content.currency,"not set")}; cost {contractMoney(b.content.cost,b.content.currency,"not set")}; hours {b.content.hours??"not set"}</p><p>{b.approval_evidence||"No approval recorded"}</p><TechnicalDetails>Baseline ID: {b.id}. Checksum (SHA-256): {b.content_hash}</TechnicalDetails></details>)}</section>}
  {tab==="Actuals"&&<section className="space-y-6">{linked&&finance&&<ContractImportForm state={state} onSaved={async()=>{await reload();}} timeZone={timeZone}/>}<ActualForm key={correcting?.entry_id??"new"} state={state} send={send} busy={blocked} timeZone={timeZone} correcting={correcting} onSaved={()=>setCorrectingId(null)}/>{correcting&&<Button variant="outline" onClick={()=>setCorrectingId(null)}>Return to new entry</Button>}<h2 className="font-semibold">Entries</h2>{!state.actuals.length&&<p>{state.role==="member"?"You have no entries.":"No entries yet."}</p>}{entries.sort((a,b)=>a.command.entryDate.localeCompare(b.command.entryDate)||a.command.sourceKey.localeCompare(b.command.sourceKey)||a.entry_id.localeCompare(b.entry_id)).map(v=><div key={v.id} className="space-y-2 rounded border p-4"><p className="font-medium [overflow-wrap:anywhere]">{actualName(v,state)}</p><p>{[inWords(v.command.category),inWords(v.command.status),v.hours!==null&&`${v.hours} hours`,admin&&money(v.amount,"No cost yet")].filter(Boolean).join(" · ")}</p><TechnicalDetails>ID: {v.command.sourceKey}. {v.command.sourceReference}. Version {v.version}.</TechnicalDetails><Button variant="outline" disabled={blocked||(!admin&&(v.command.status!=="draft"||v.member_can_correct===false))} onClick={()=>setCorrectingId(v.entry_id)} aria-label={`Correct ${actualName(v,state)}`}>Correct</Button></div>)}</section>}
  {tab==="Master terms"&&admin&&<MasterTermsPanel state={state} send={send} busy={busy}/>}
  {tab==="Access"&&owner&&<ContractAccessPanel state={state} send={send} busy={busy}/>}
@@ -142,6 +164,18 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {tab==="Billing"&&admin&&<ManagementForm kind="bill" state={state} send={send} busy={blocked}/>}
  {tab==="Snapshots"&&admin&&<section className="space-y-5"><ManagementForm kind="snapshot" state={state} send={send} busy={blocked}/>{state.snapshots.map(r=><div key={r.id} className="space-y-3 rounded border p-4"><h2 className="font-semibold [overflow-wrap:anywhere]">{r.title}</h2><p><RecordedAt value={r.created_at} timeZone={timeZone}/></p>{(["pdf","xlsx"] as const).map(format=><div className="flex flex-wrap gap-3" key={format}><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,true)}>Prepare {format.toUpperCase()}</Button><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,false)}>Refresh {format.toUpperCase()} status</Button>{downloads[`${r.id}:${format}`]?.status==="stored"&&<a className="underline" href={`/api/knowledge-base/documents/${downloads[`${r.id}:${format}`].id}/download`}>Download {format.toUpperCase()}</a>}</div>)}</div>)}</section>}
  </div></LastSavedDraft.Provider></EntryOwner.Provider>;
+}
+
+function latestSettlement(state: ContractState | null, eventId: string) {
+ return state?.closeout?.settlements.filter(v=>v.content.eventId===eventId).sort((a,b)=>b.version-a.version)[0];
+}
+
+/** The database bills the newest entries, so a draft can differ from the total that was confirmed. Says both, or nothing when they agree. */
+function billDiffers(command:Extract<ContractCommand,{kind:"bill"}>,gross:unknown,state:ContractState,draft?:ContractState["invoices"][number]):string|undefined {
+ if(!command.reviewed||typeof gross!=="string")return;
+ const currency=state.baselines.find(b=>b.id===command.reviewed!.baselineId)?.content.currency;
+ const confirmed=contractMoney(command.reviewed.total,currency),made=contractMoney(gross,draft?draft.currency_code:currency);
+ return made===confirmed?undefined:`The draft invoice is for ${made} before retention, not the ${confirmed} you confirmed. Something changed while it was being saved. Check the draft in Invoicing before you send it.`;
 }
 
 function ContractLimit({state,baselineCurrency}:{state:ContractState;baselineCurrency?:string|null}) {

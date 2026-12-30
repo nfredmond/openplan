@@ -23,6 +23,18 @@ const questions: SurveyQuestionAggregation[] = [
 ];
 
 describe("EngagementSurveyResults", () => {
+  it("shows a decimal when whole shares add to 101 percent", () => {
+    render(<EngagementSurveyResults approvedResponseCount={1} questions={[{
+      ...questions[0], questionType: "budget_allocation", family: "budget", answeredCount: 1,
+      aggregation: { n: 1, lowN: true, unit: "usd", pool: 100, rows: [
+        { option_id: "a", label: "Bike lane", totalAllocated: 66.5, pctOfPool: 0.665 },
+        { option_id: "b", label: "Bus stop", totalAllocated: 33.5, pctOfPool: 0.335 },
+      ] },
+    }]} />);
+    expect(screen.getByText("$66.50 · 66.5%")).toBeInTheDocument();
+    expect(screen.getByText("$33.50 · 33.5%")).toBeInTheDocument();
+  });
+
   it("shows dollars and cents for both the pool and each option", () => {
     render(<EngagementSurveyResults approvedResponseCount={1} questions={[{
       ...questions[0], questionType: "budget_allocation", family: "budget", answeredCount: 1,

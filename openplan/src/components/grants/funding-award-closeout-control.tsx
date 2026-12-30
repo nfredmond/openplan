@@ -533,7 +533,7 @@ function FundingAwardCloseoutRow({
           <p className="text-sm font-semibold">Re-open {award.title}?</p>
           <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
             <li>
-              Reopens billing and clears the closure basis, date and author from the current award record.
+              Reopens billing and clears the current closure basis, date and author from the award.
             </li>
             <li>
               The re-opening itself is kept: date, reason and who did it stay on the award even if it is
@@ -735,9 +735,7 @@ function FundingAwardCloseoutRow({
             rather than reporting two writes it never heard back about.
           */}
           <p className="mt-1">
-            Close-out also files a close-out milestone and rebuilds this project&rsquo;s RTP funding
-            posture. This response does not report on those two writes, so confirm them on the project
-            page.
+            Check the project page for the close-out milestone and the updated RTP funding status.
           </p>
         </div>
       ) : null}

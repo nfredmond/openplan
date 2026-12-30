@@ -1,3 +1,4 @@
+import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { MILESTONE_AWARD_SELECT, milestoneObligationMetOn, withAwardObligation } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT } from "@/lib/projects/submittal-award";
 import type { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -158,8 +159,8 @@ export async function loadProjectRecordLanes(
   return {
     risks: risks.rows as RiskRow[],
     issues: issues.rows as IssueRow[],
-    decisions: decisions.rows as DecisionRow[],
-    meetings: meetings.rows as MeetingRow[],
+    decisions: (decisions.rows as DecisionRow[]).map(readDecision),
+    meetings: (meetings.rows as MeetingRow[]).map(readMeeting),
     risksReadFailed: risks.failed,
     issuesReadFailed: issues.failed,
     decisionsReadFailed: decisions.failed,
@@ -188,7 +189,7 @@ export async function loadProjectRecordLanes(
  * pending (apply the migration), failed (say so), or an answer.
  */
 const MILESTONE_COLUMNS =
-  `id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at, handoff_origin_revision_id, ${MILESTONE_AWARD_SELECT}`;
+  `id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at, handoff_origin_revision_id, funding_award_id, ${MILESTONE_AWARD_SELECT}`;
 const SUBMITTAL_COLUMNS =
   `id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, handoff_origin_revision_id, created_at, updated_at, funding_award_id, ${SUBMITTAL_AWARD_SELECT}`;
 

@@ -6,7 +6,7 @@ import { splitBalance } from "@/lib/invoicing/contracts/closeout";
 import { cents,decimalText } from "@/lib/programs/work-program/reporting";
 import { formatMoney } from "@/lib/money/format";
 import { isDeadlinePast } from "@/lib/work/deadlines";
-const buckets=["Not yet due","1–30 days","31–60 days","61–90 days","Over 90 days","Due date missing"];
+const buckets=["Not yet due","1–30 days","31–60 days","61–90 days","Over 90 days","No due date"];
 /** One money format for the page. Stored hundredths are kept exactly in every currency. */
 const money=(amount:bigint,currency:string)=>formatMoney(decimalText(amount),{precision:"hundredths",currency});
 /** What an invoice that states no currency shows in place of an open amount once its balance is below zero. */

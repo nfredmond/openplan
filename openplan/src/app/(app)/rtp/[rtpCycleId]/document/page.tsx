@@ -299,12 +299,12 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
             <ArrowLeft className="h-4 w-4" />
             Back to this plan&apos;s working page
           </Link>
-          <Link href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" className="module-inline-action w-fit">
+          <a href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" rel="noreferrer" className="module-inline-action w-fit">
             Open as a web page
-          </Link>
-          <Link href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" className="module-inline-action w-fit">
+          </a>
+          <a href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" rel="noreferrer" className="module-inline-action w-fit">
             Open as a PDF
-          </Link>
+          </a>
           <a href={`/api/rtp-cycles/${cycle.id}/export?format=csv`} download className="module-inline-action w-fit">
             Project list (CSV)
           </a>

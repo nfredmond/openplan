@@ -539,8 +539,8 @@ function isStaffAuthored(comment: Pick<RtpPublicCommentInput, "sourceType">): bo
 export type CountedComment = Pick<CommentRow, "id" | "campaign_id" | "category_id" | "status" | "source_type" | "created_at" | "updated_at"> & {
   visibility: string | null; private_note: string | null; internal_note: string | null;
 };
-export const PUBLIC_COMMENT_FIELDS = "id, campaign_id, category_id, status, source_type, created_at, updated_at, " +
-  "visibility:metadata_json->>visibility, private_note:metadata_json->>private_note, internal_note:metadata_json->>internal_note";
+export const PUBLIC_COMMENT_FIELDS =
+  "id, campaign_id, category_id, status, source_type, created_at, updated_at, visibility:metadata_json->>visibility, private_note:metadata_json->>private_note, internal_note:metadata_json->>internal_note";
 
 /** Use the same publication rules as the response record, without reading anyone's text. */
 export function countPlanComments(items: readonly CountedComment[]) {

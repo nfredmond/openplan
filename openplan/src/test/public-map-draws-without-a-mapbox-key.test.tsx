@@ -207,7 +207,7 @@ describe("the map with no Mapbox key", () => {
     map.renderedFeatures = [
       { layer: { id: "engagement-clusters" }, properties: { cluster_id: 7 }, geometry: { type: "Point", coordinates: [-121.05, 39.2] } },
     ];
-    act(() => map.tap());
+    act(() => { map.emit("load"); map.tap(); });
     await waitFor(() => expect(map.easeToCalls).toContainEqual({ center: [-121.05, 39.2], zoom: 16 }));
   });
 
@@ -270,7 +270,7 @@ describe("the map with no Mapbox key", () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
     failNextFakeMapConstruction("Failed to initialize WebGL");
     const { PublicSurveyForm } = await import("@/components/engagement/public-survey-form");
-    render(<PublicSurveyForm shareToken="share-token-12345" messages={EN_MESSAGES} questions={[{
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="share-token-12345" messages={EN_MESSAGES} questions={[{
       id: "q-map", questionType: "map_point", prompt: "Where?", promptText: text("Where?"), helpText: null, helpTextText: null,
       required: false, config: { geometry_types: ["Point"] }, mapFramingNote: "This map opens on the whole country.", options: [],
     }]} />);
@@ -280,6 +280,8 @@ describe("the map with no Mapbox key", () => {
     expect(screen.queryByText(/This map opens on/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(fakeMaps()).toHaveLength(1));
+    expect(screen.queryByText(/This map opens on/)).toBeNull();
+    act(() => { lastFakeMap().loadStyle(); lastFakeMap().emit("load"); });
     expect(screen.getByText(/This map opens on/)).toBeInTheDocument();
     quiet.mockRestore();
   });
@@ -292,7 +294,7 @@ describe("the map with no Mapbox key", () => {
     }));
     const { PortalSubmissionForm } = await import("@/components/engagement/portal-submission-form");
     const { createPortalTranslator } = await import("@/lib/engagement/portal-i18n/translator");
-    render(<PortalSubmissionForm shareToken="share-token-12345" acceptingSubmissions categories={[]} demographicsEnabled={false}
+    render(<PortalSubmissionForm campaignTitle="Main Street" shareToken="share-token-12345" acceptingSubmissions categories={[]} demographicsEnabled={false}
       translator={createPortalTranslator(EN_MESSAGES)} place={{ source: "inline", mapFraming: resolvePortalMapFraming({}), contextLayers: null }} />);
     expect(screen.getByTestId("portal-map-framing")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByTestId("portal-map-framing")).toBeNull());
@@ -301,6 +303,8 @@ describe("the map with no Mapbox key", () => {
     expect(await screen.findByTestId("portal-location-status")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(fakeMaps()).toHaveLength(1));
+    expect(screen.queryByTestId("portal-map-framing")).toBeNull();
+    act(() => { lastFakeMap().loadStyle(); lastFakeMap().emit("load"); });
     expect(screen.getByTestId("portal-map-framing")).toBeInTheDocument();
     expect(screen.getByTestId("portal-location-status")).toBeInTheDocument();
     localStorage.clear();
@@ -370,6 +374,8 @@ describe("a Mapbox key still wins", () => {
       await mapLibraryLoaded();
       expect(fakeMaps()).toHaveLength(1);
       act(() => lastFakeMap().loadStyle());
+      expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument();
+      act(() => lastFakeMap().emit("load"));
       expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
       expect(screen.queryByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeNull();
     } finally {

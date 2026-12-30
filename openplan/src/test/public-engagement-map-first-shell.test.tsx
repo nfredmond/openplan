@@ -158,6 +158,8 @@ async function importShell() {
 
 afterEach(() => {
   cleanup();
+  localStorage.removeItem("openplan-engagement-draft:share-token-12345:new");
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.resetModules();
   vi.restoreAllMocks();
@@ -372,7 +374,6 @@ describe("the map-first participant surface, with NO map key", () => {
     render(<PublicMapShell {...shellProps()} />);
     await screen.findByTestId("portal-sidebar-received");
     expect(document.activeElement).toBe(document.body);
-    localStorage.removeItem("openplan-engagement-draft:share-token-12345:new");
   });
 
   it("does not describe a map that is not there", async () => {

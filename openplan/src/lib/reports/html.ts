@@ -1,4 +1,5 @@
-import { comparableFundingText, COMPARISON_BASIS_NOT_ESTABLISHED } from "@/lib/grants/award-handoff";
+import { planAwardAmounts } from "@/lib/grants/award-currency";
+import { comparableFundingText, COMPARISON_BASIS_NOT_ESTABLISHED, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import type { AttemptInstrument } from "@/lib/models/attempt-instrument-read";
 import { formatProjectEstimateForReading } from "@/lib/projects/estimated-cost";
 import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
@@ -25,7 +26,7 @@ import {
   titleize,
 } from "@/lib/reports/catalog";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
-import { calendarDayOf, UTC_TIME_ZONE, wallClockTimeOf } from "@/lib/time/workspace-calendar";
+import { enteredDayOrTime, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { calendarDateInTimeZone } from "@/lib/work/deadlines";
 
 /**
@@ -429,29 +430,22 @@ function formatCurrency(value: number | null | undefined): string {
   return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
-/**
- * A date a planner entered on a project record. One saved with no time of day
- * sits at midnight on the agency's clock, and prints as the date alone.
- */
-function formatRecordDate(value: string | null | undefined): string {
-  const zone = reportTimeZone ?? UTC_TIME_ZONE;
-  const day = calendarDayOf(value, zone);
-  const onTheMinute = value ? new Date(value).getTime() % 60_000 === 0 : false;
-  return day && onTheMinute && wallClockTimeOf(value, zone) === "00:00" ? formatDateTime(day) : formatDateTime(value);
+function formatRecordDate(value: string | null | undefined, decision: boolean): string {
+  return formatDateTime(value && decision ? enteredDayOrTime(value, reportTimeZone ?? UTC_TIME_ZONE) : value);
 }
 
 /**
  * `total` is the count on the project. The report carries only the first few
  * rows of a long list, and says so above it.
  */
-function listMarkup(items: ProjectItem[], emptyMessage: string, total = items.length, order = "most recently updated first"): string {
+function listMarkup(items: ProjectItem[], emptyMessage: string, total = items.length, order = "most recently updated first", decision = false): string {
   if (items.length === 0) {
     return `<p class="empty">${esc(emptyMessage)}</p>`;
   }
 
   return `${total > items.length ? `<p>Showing ${items.length} of ${total}, ${esc(order)}.</p>` : ""}<ul class="record-list">${items
     .map((item) => {
-      const meta = [item.status ? titleize(item.status) : null, item.at ? formatRecordDate(item.at) : null]
+      const meta = [item.status ? titleize(item.status) : null, item.at ? formatRecordDate(item.at, decision) : null]
         .filter(Boolean)
         .join(" • ");
 
@@ -559,7 +553,7 @@ function timelineMarkup(data: ReportGenerationData): string {
   return `<ol class="timeline">${items
     .map(
       (item) => `<li>
-        <span class="meta">${esc(item.kind)} • ${esc(formatRecordDate(item.at))}</span>
+        <span class="meta">${esc(item.kind)} • ${esc(formatRecordDate(item.at, item.kind === "Decision"))}</span>
         <strong>${esc(item.title)}</strong>
         ${item.detail ? `<p>${esc(item.detail)}</p>` : ""}
       </li>`
@@ -1144,14 +1138,16 @@ function fundingSnapshotMarkup(snapshot: ProjectFundingSnapshot | null): string 
 
   if (snapshot.comparableFunding) {
     const facts = snapshot.comparableFunding;
+    const amounts = facts.released?.length ? planAwardAmounts(facts)
+      : `Recorded award ceilings: ${comparableFundingText(facts)}. Match: ${comparableFundingText(facts, "match")}.`;
     return `<div class="warning-box"><strong>Funding posture at generation</strong>
-      <p>Recorded award ceilings: ${esc(comparableFundingText(facts))}. Match: ${esc(comparableFundingText(facts, "match"))}.
+      <p>${esc(amounts)}
       ${COMPARISON_BASIS_NOT_ESTABLISHED} Target coverage and spending authorization remain unassessed.</p></div>`;
   }
   return `<div class="warning-box" style="margin-top: 18px;">
     <strong>Funding posture at generation</strong>
     <p>${esc(snapshot.label)} • ${esc(snapshot.pipelineLabel)} • ${esc(snapshot.reimbursementLabel)}</p>
-    <p>${snapshot.awardCount} award${snapshot.awardCount === 1 ? "" : "s"} • ${snapshot.pursuedOpportunityCount} pursued opportunit${snapshot.pursuedOpportunityCount === 1 ? "y" : "ies"} • ${esc(formatCurrency(snapshot.committedFundingAmount))} committed${snapshot.fundingNeedAmount !== null && snapshot.fundingNeedAmount > 0 ? ` • ${esc(formatCurrency(snapshot.fundingNeedAmount))} need` : ""}</p>
+    <p>${snapshot.awardCount} award${snapshot.awardCount === 1 ? "" : "s"} • ${snapshot.pursuedOpportunityCount} pursued opportunit${snapshot.pursuedOpportunityCount === 1 ? "y" : "ies"} • ${esc(formatCurrency(snapshot.committedFundingAmount))} committed${esc(releasedAtCloseoutAside(snapshot))}${snapshot.fundingNeedAmount !== null && snapshot.fundingNeedAmount > 0 ? ` • ${esc(formatCurrency(snapshot.fundingNeedAmount))} need` : ""}</p>
     <p>${snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0 ? `Uncovered after likely dollars, ${GAP_LEAVES_OUT}: ${esc(fundingGapText(formatCurrency(snapshot.unfundedAfterLikelyAmount), snapshot))}` : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0 ? `Current committed gap, ${GAP_LEAVES_OUT}: ${esc(formatCurrency(snapshot.remainingFundingGap))}` : snapshot.hasTargetNeed ? "No remaining funding gap was recorded in this snapshot." : "Funding need not set, so the remaining gap is not known."}${snapshot.uninvoicedAwardAmount !== null && snapshot.uninvoicedAwardAmount > 0 ? ` • Uninvoiced awards: ${esc(formatCurrency(snapshot.uninvoicedAwardAmount))}` : ""}</p>
     ${snapshot.latestSourceUpdatedAt ? `<p>Funding source records current through ${esc(formatDateTime(snapshot.latestSourceUpdatedAt))}.</p>` : ""}
   </div>`;
@@ -1189,7 +1185,7 @@ function projectRecordsProvenanceMarkup(data: ReportGenerationData): string {
   return `<h3>Project records</h3>
     <ul class="record-list">${entries.map(({ label, anchor, value }) =>
       `<li>${appLinkMarkup(`/projects/${data.project.id}#${anchor}`, label) || label}: ${value.count}.
-        ${value.latestTitle ? `Latest: ${esc(value.latestTitle)}${value.latestAt ? ` • ${esc(formatRecordDate(value.latestAt))}` : ""}` : ""}</li>`
+        ${value.latestTitle ? `Latest: ${esc(value.latestTitle)}${value.latestAt ? ` • ${esc(formatRecordDate(value.latestAt, anchor === "project-decisions"))}` : ""}` : ""}</li>`
     ).join("")}</ul>`;
 }
 
@@ -1949,7 +1945,10 @@ function acceptedNarrativeMarkup(narrative: AcceptedSectionNarrative): string {
  * packet with its grounding stats — reviewers see at a glance which sections
  * carry accepted narrative and how grounded each draft was.
  */
-function acceptedNarrativeProvenanceMarkup(narratives: AcceptedSectionNarrative[]): string {
+function acceptedNarrativeProvenanceMarkup(
+  narratives: AcceptedSectionNarrative[],
+  sections: ReportGenerationData["sections"]
+): string {
   if (narratives.length === 0) {
     return "";
   }
@@ -1960,7 +1959,7 @@ function acceptedNarrativeProvenanceMarkup(narratives: AcceptedSectionNarrative[
     <ul class="record-list">${narratives
       .map(
         (narrative) => `<li>
-          <strong>${esc(titleize(narrative.sectionKey))}</strong>
+          <strong>${esc(sections.find((section) => section.section_key === narrative.sectionKey)?.title ?? titleize(narrative.sectionKey))}</strong>
           <p>${esc(acceptedNarrativeStatsLine(narrative))}${narrative.stale ? " • UNDERLYING DATA CHANGED SINCE ACCEPTANCE" : ""}</p>
         </li>`
       )
@@ -1997,7 +1996,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
     </div>
     ${data.projectFundingSnapshot ? `<div class="metrics-grid" style="margin-top: 14px;">
       <div><span class="metric-label">Funding posture</span><strong>${esc(data.projectFundingSnapshot.label)}</strong></div>
-      <div><span class="metric-label">Committed awards</span><strong>${esc(formatCurrency(data.projectFundingSnapshot.committedFundingAmount))}</strong></div>
+      <div><span class="metric-label">Committed awards</span><strong>${esc(formatCurrency(data.projectFundingSnapshot.committedFundingAmount))}${esc(releasedAtCloseoutAside(data.projectFundingSnapshot))}</strong></div>
       <div><span class="metric-label">Pipeline posture</span><strong>${esc(data.projectFundingSnapshot.pipelineLabel)}</strong></div>
       <div><span class="metric-label">Reimbursement</span><strong>${esc(data.projectFundingSnapshot.reimbursementLabel)}</strong></div>
     </div>` : ""}
@@ -2037,7 +2036,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
     return `<div class="two-col">
       <div>
         <h3>Decisions</h3>
-        ${listMarkup(data.decisions, "No project decisions recorded.", data.projectRecordsSnapshot.decisions.count)}
+        ${listMarkup(data.decisions, "No project decisions recorded.", data.projectRecordsSnapshot.decisions.count, undefined, true)}
       </div>
       <div>
         <h3>Meetings</h3>
@@ -2110,15 +2109,17 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
       Object.values(data.projectRecordsSnapshot).some((entry) => entry.count > 0) ||
       data.stageGateSnapshot.passCount > 0 ||
       data.stageGateSnapshot.holdCount > 0;
+    // No "project last updated": the database moves that time whenever a linked record changes,
+    // this report included, so it names the last generation and not a change a person made.
     return `<div class="warning-box">
       <strong>How to read this report</strong>
       <p>${hasEvidence
         ? "The cited records document the project as of the report date."
         : "This draft has no linked evidence to support a recommendation or decision."}</p>
-      <p>Generated on ${esc(formatDateTime(data.generatedAt))}. Project last updated ${esc(formatDateTime(data.project.updated_at))}.</p>
+      <p>Generated on ${esc(formatDateTime(data.generatedAt))}.</p>
       ${data.scenarioSetLinks.length > 0 ? `<p>Scenario sets linked: ${data.scenarioSetLinks.length}. Scenario records: ${scenarioRecordsText(scenarioSpineAggregate)}.</p>` : ""}
       ${(scenarioSpineAggregate.latestAssumptionSetUpdatedAt || scenarioSpineAggregate.latestDataPackageUpdatedAt || scenarioSpineAggregate.latestIndicatorSnapshotAt) ? `<p>Latest scenario records: ${scenarioSpineAggregate.latestAssumptionSetUpdatedAt ? `assumptions ${esc(formatDateTime(scenarioSpineAggregate.latestAssumptionSetUpdatedAt))}` : "assumptions unavailable"}${scenarioSpineAggregate.latestDataPackageUpdatedAt ? ` • packages ${esc(formatDateTime(scenarioSpineAggregate.latestDataPackageUpdatedAt))}` : ""}${scenarioSpineAggregate.latestIndicatorSnapshotAt ? ` • indicators ${esc(formatDateTime(scenarioSpineAggregate.latestIndicatorSnapshotAt))}` : ""}</p>` : ""}
-      ${acceptedNarrativeProvenanceMarkup(data.acceptedNarratives ?? [])}
+      ${acceptedNarrativeProvenanceMarkup(data.acceptedNarratives ?? [], data.sections)}
     </div>`;
   }
 

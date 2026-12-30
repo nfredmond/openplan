@@ -1,7 +1,9 @@
 "use client";
 
+import { useMapStartup } from "@/lib/maps/use-map-startup";
+
 import { useEffect, useId, useRef, useState } from "react";
-import { MapRetryButton } from "@/components/ui/map-unavailable-notice";
+import { MAP_LOADING_SENTENCE, MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { cn } from "@/lib/utils";
@@ -118,6 +120,7 @@ export type GeometryPickerWords = {
   keyboardHelp: string;
   mapUnavailable: string;
   mapRetry: string;
+  mapLoading: string;
 };
 
 export const EN_GEOMETRY_PICKER_WORDS: GeometryPickerWords = {
@@ -150,6 +153,7 @@ export const EN_GEOMETRY_PICKER_WORDS: GeometryPickerWords = {
   keyboardHelp:
     "Use the arrow keys to move the map and the plus and minus keys to zoom. Press Enter to mark the spot in the middle of the map. Press Backspace to undo the last mark. Press C to finish an area. Press Escape to start over.",
   mapRetry: "Try again",
+  mapLoading: MAP_LOADING_SENTENCE,
   mapUnavailable:
     "You can still tell us what you think. Answer the questions below, and describe the place in your own words.",
 };
@@ -250,9 +254,10 @@ export function GeometryPickerMap({
   const mapRef = useRef<mapboxgl.Map | null>(null);
   // The map itself, not a flag: a rebuilt map must paint its layers again.
   const [builtMap, setBuiltMap] = useState<mapboxgl.Map | null>(null);
+  const readyMap = useRef<mapboxgl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
   // The browser could not start the map library (no WebGL), or it never arrived.
-  const [cannotStart, setCannotStart] = useState(false);
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
   const [draw, setDraw] = useState<DrawState>(() => drawStateFrom(geometry, initialMode));
   const modeOptions: Array<{ id: EngagementDrawMode; label: string }> = [
     { id: "point", label: words.modePoint },
@@ -335,7 +340,7 @@ export function GeometryPickerMap({
     const container = mapContainerRef.current;
     if (!container || mapRef.current || MAP_ENGINE.kind === "none") return;
 
-    return startMap(MAP_ENGINE, (gl) => {
+    return startMap(MAP_ENGINE, (gl, firstDraw) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -357,7 +362,7 @@ export function GeometryPickerMap({
       map.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");
 
       map.on("load", () => {
-        setMapReady(true);
+        if (mapRef.current !== map) return;
         const canvas = map.getCanvas();
         canvas.setAttribute("tabindex", "-1");
         canvas.setAttribute("aria-hidden", "true");
@@ -392,9 +397,14 @@ export function GeometryPickerMap({
           },
           filter: ["==", ["geometry-type"], "Point"],
         });
+        readyMap.current = map;
+        firstDraw();
+        setMapReady(true);
+        onAvailabilityChange?.(true);
       });
 
       map.on("click", (event) => {
+        if (readyMap.current !== map) return;
         const current = drawRef.current;
         const next: [number, number] = [
           Number(event.lngLat.lng.toFixed(6)),
@@ -419,6 +429,7 @@ export function GeometryPickerMap({
       });
 
       map.on("dblclick", (event) => {
+        if (readyMap.current !== map) return;
         event.preventDefault();
         const current = drawRef.current;
         if (current.mode === "area") {
@@ -433,28 +444,26 @@ export function GeometryPickerMap({
 
       // Right-click removes the last vertex (house pattern).
       map.on("contextmenu", (event) => {
+        if (readyMap.current !== map) return;
         event.preventDefault();
         undo();
       });
 
       mapRef.current = map;
       setBuiltMap(map);
-      onAvailabilityChange?.(true);
 
       return () => {
+        readyMap.current = null;
         stopSizing();
         map.remove();
         mapRef.current = null;
         setBuiltMap(null);
         setMapReady(false);
       };
-    }, () => {
-      setCannotStart(true);
-      onAvailabilityChange?.(false);
-    });
+    }, startup);
     // Handlers read state via drawRef, so a single registration is safe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cannotStart]);
+  }, [cannotStart, attempt, startup]);
 
   // Sync the preview source with draw state. It waits for the style rather
   // than bailing: a point placed while tiles still streamed used to stay off the
@@ -529,6 +538,10 @@ export function GeometryPickerMap({
     announce(words.hintAreaClosed(String(drawRef.current.vertices.length)));
   };
 
+  useEffect(() => {
+    if (cannotStart || delayed) onAvailabilityChange?.(false);
+  }, [cannotStart, delayed, onAvailabilityChange]);
+
   const handleMapKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     // Only handle keys aimed at the widget itself. Mapbox inserts the zoom
     // controls (real <button>s) into this same container; without this guard a
@@ -536,7 +549,13 @@ export function GeometryPickerMap({
     // vertex while cancelling the button's own activation.
     if (event.target !== event.currentTarget) return;
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || readyMap.current !== map) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        announce(words.mapLoading);
+      }
+      return;
+    }
     switch (event.key) {
       case "ArrowUp":
         map.panBy([0, -KEYBOARD_PAN_STEP_PX], { duration: 0 });
@@ -611,7 +630,7 @@ export function GeometryPickerMap({
         className="w-full rounded-xl border border-dashed border-border bg-secondary text-sm text-foreground p-4 text-center"
       >
         {words.mapUnavailable}
-        {cannotStart ? <MapRetryButton label={words.mapRetry} mapRef={mapContainerRef} onRetry={() => setCannotStart(false)} /> : null}
+        {cannotStart ? <MapRetryButton label={words.mapRetry} mapRef={mapContainerRef} onRetry={retry} /> : null}
       </div>
     );
   }
@@ -629,6 +648,7 @@ export function GeometryPickerMap({
             <button
               key={option.id}
               type="button"
+              disabled={!mapReady}
               onClick={() => setMode(option.id)}
               aria-pressed={draw.mode === option.id}
               className={cn(
@@ -644,16 +664,16 @@ export function GeometryPickerMap({
         </div>
 
         {draw.mode === "area" && !draw.areaClosed && draw.vertices.length >= 3 ? (
-          <button type="button" onClick={closeArea} className="min-h-11 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <button type="button" disabled={!mapReady} onClick={closeArea} className="min-h-11 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {words.finishArea}
           </button>
         ) : null}
         {draw.vertices.length > 0 ? (
           <>
-            <button type="button" onClick={undo} className="min-h-11 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <button type="button" disabled={!mapReady} onClick={undo} className="min-h-11 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {words.undoLast}
             </button>
-            <button type="button" onClick={clear} className="min-h-11 text-xs font-medium text-destructive hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <button type="button" disabled={!mapReady} onClick={clear} className="min-h-11 text-xs font-medium text-destructive hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {words.startOver}
             </button>
           </>
@@ -667,20 +687,26 @@ export function GeometryPickerMap({
           tabIndex={0}
           aria-roledescription={words.roleDescription}
           aria-label={words.mapLabel}
-          aria-describedby={instructionsId}
+          aria-describedby={mapReady ? instructionsId : undefined}
           onKeyDown={handleMapKeyDown}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           className="h-[260px] w-full bg-muted/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         />
-        {isFocused ? (
+        {mapReady ? null : delayed ? (
+          <div role="status" className="absolute inset-0 overflow-auto bg-background p-4 text-sm">
+            {words.mapUnavailable}
+            <MapRetryButton label={words.mapRetry} mapRef={mapContainerRef} onRetry={retry} />
+          </div>
+        ) : <MapUnavailableNotice cause="loading" residentMessage={words.mapLoading} />}
+        {mapReady && isFocused ? (
           <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2">
             <span className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary/80 shadow" />
             <span className="absolute left-1/2 top-1/2 h-4 w-px -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
             <span className="absolute left-1/2 top-1/2 h-px w-4 -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
           </div>
         ) : null}
-        <div className="absolute bottom-3 left-3 max-w-[55%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
+        <div hidden={!mapReady} className="absolute bottom-3 left-3 max-w-[55%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
           <span className="text-muted-foreground">{hint ?? statusCaption(draw, words)}</span>
         </div>
         <ParticipantMapLegend contextLayers={contextLayers} />
@@ -688,7 +714,7 @@ export function GeometryPickerMap({
 
       {/* Always read to a screen reader; shown on screen only while the map has
           keyboard focus, which is when a sighted keyboard user needs it. */}
-      <p id={instructionsId} className={isFocused ? "text-xs text-muted-foreground" : "sr-only"}>
+      <p id={instructionsId} hidden={!mapReady} className={isFocused ? "text-xs text-muted-foreground" : "sr-only"}>
         {words.pointerHelp} {words.keyboardHelp}
       </p>
 

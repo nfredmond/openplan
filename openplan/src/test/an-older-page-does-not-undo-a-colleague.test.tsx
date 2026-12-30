@@ -93,7 +93,7 @@ const plan = (
 const program = (
   <ProgramDetailControls
     program={{
-      id: ID, title: "2027 RTIP", summary: null, status: "draft", program_type: "rtip", cycle_name: "2027", project_id: null, sponsor_agency: null,
+      id: ID, title: "2027 RTIP", summary: null, status: "draft", program_type: "rtip", cycle_name: "2027", project_id: null, sponsor_agency: null, funding_classification: "formula", owner_label: null, cadence_label: "Biennial",
       fiscal_year_start: 2027, fiscal_year_end: 2032, nomination_due_at: null, adoption_target_at: null,
     }}
     projects={[]} projectsUnreadable={false} plans={[]} reports={[]} engagementCampaigns={[]} linksUnreadable={false} calendar={null}
@@ -275,6 +275,9 @@ type Case = [name: string, form: ReactElement, edit: () => void, save: string | 
 const oneField: Case[] = [
   ["a plan", plan, () => type("Title", "ATP"), /save/i, { title: "ATP", replaces: { title: "Active transportation plan" } }],
   ["a program", program, () => type("Title", "2029 RTIP"), "Save program record", { title: "2029 RTIP", replaces: { title: "2027 RTIP" } }],
+  ["a program's lead", program, () => type("Program lead", "Ana Ortiz"), "Save program record", { ownerLabel: "Ana Ortiz", replaces: { ownerLabel: null } }],
+  ["a program's emptied frequency", program, () => type("Program frequency", ""), "Save program record", { cadenceLabel: null, replaces: { cadenceLabel: "Biennial" } }],
+  ["a program's funding type", program, () => type("Funding type", "mixed"), "Save program record", { fundingClassification: "mixed", replaces: { fundingClassification: "formula" } }],
   ["a scenario set", scenarioSet, () => type("Planning question", "How fast?"), /save/i, { planningQuestion: "How fast?" }],
   ["a scenario", scenarioEntry, () => type("Label", "Existing"), "Save entry", { label: "Existing" }],
   ["a campaign", campaign, () => type("Title", "Open house"), "Save campaign", { title: "Open house" }],
@@ -416,7 +419,7 @@ describe("a save from an older page names only what was changed", () => {
   // Fields one check reads together are sent together, so a pair cannot be half stale.
   const pairs: Case[] = [
     ["a plan's horizon", planDetails, () => { press("Edit plan details"); type("Horizon end year", "2055"); }, "Save details", { horizonStartYear: 2025, horizonEndYear: 2055, replaces: { horizonStartYear: 2025, horizonEndYear: 2050 } }],
-    ["a scenario's evidence", scenarioEntry, () => type(/evidence|run/i, `model:${MODEL_RUN}`), "Save entry", { attachedRunId: null, attachedModelRunId: MODEL_RUN }],
+    ["a scenario's evidence", scenarioEntry, () => type(/evidence|run/i, `model:${MODEL_RUN}`), "Save entry", { attachedRunId: null, attachedModelRunId: MODEL_RUN, replaceAttachment: { kind: "analysis", id: RUN } }],
   ];
   it.each(pairs)("keeps %s together", async (_name, form, edit, save, sent) => {
     render(form);
@@ -424,6 +427,30 @@ describe("a save from an older page names only what was changed", () => {
     press(save);
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toEqual(sent);
+  });
+
+  it("retains the observed evidence when a launch refreshes the page during an edit", async () => {
+    const { rerender } = render(scenarioEntry);
+    type("Attached run", "");
+    const newer = { ...scenarioEntry.props.entries[0], attached_run_id: ID, attachedRun: { id: ID, title: "Newer launch" } };
+    rerender(cloneElement(scenarioEntry, { entries: [newer] }));
+    press("Save entry");
+    await waitFor(() => expect(writes).toEqual([{
+      attachedRunId: null, attachedModelRunId: null, replaceAttachment: { kind: "analysis", id: RUN },
+    }]));
+  });
+
+  it.each(["entry", "other"])("labels an older model option by its actual launch from %s", origin => {
+    const entry = {
+      ...scenarioEntry.props.entries[0], attached_run_id: null, attachedRun: null, attached_model_run_id: MODEL_RUN,
+      attachedModelRun: { id: MODEL_RUN, run_title: "Older model", engine_key: "aequilibrae", status: "succeeded", scenario_entry_id: origin },
+    };
+    render(cloneElement(scenarioEntry, { entries: [entry], modelRunOptions: [] }));
+    const option = screen.getByRole("option", { name: /Older model/ });
+    expect(option.textContent?.includes("launched from this entry")).toBe(origin === "entry");
+    type("Attached run", "");
+    press("Save entry");
+    expect(writes[0]).toEqual({ attachedRunId: null, attachedModelRunId: null, replaceAttachment: { kind: "model", id: MODEL_RUN } });
   });
 
   it("keeps a campaign's plan and chapter together", async () => {

@@ -1,6 +1,8 @@
-import { declineConfirmation, confirmDestructiveAction } from "./helpers/confirm-dialog";
+import { declineConfirmation, confirmDestructiveAction, openConfirmDialog } from "./helpers/confirm-dialog";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ClaimActivity, ClaimListNote } from "@/components/measures/claim-activity";
+import { ClaimComposer } from "@/components/measures/claim-composer";
 import { ClaimDecisionControls, type ClaimDecisionClaim } from "@/components/measures/claim-decision-controls";
 import type { PaymentHistory } from "@/lib/measures/retention";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -107,6 +109,67 @@ describe("claim decision actions", () => {
     await confirmDestructiveAction();
     await waitFor(()=>expect(request).toHaveBeenCalledOnce());
     expect(request.mock.calls[0][1]?.method).toBe("DELETE");
+  });
+  describe("with the new claim form below the list", () => {
+    const page = (claims: ClaimDecisionClaim[]) => (
+      <ClaimActivity>
+        <ClaimListNote />
+        {claims.map((claim) => <div key={claim.id}>{controls(claim)}</div>)}
+        <ClaimComposer measureId={fund} canWrite currencyCode="USD" recipients={[{ id: "r", name: "Synthetic City", isActive: true }]}
+          periods={[{ id: "p", periodLabel: "Q1", fiscalYearLabel: "FY26", categories: { ok: true, source: "ordinance_rule", categories: [{ id: "streets", label: "Streets" }] } }]} />
+      </ClaimActivity>
+    );
+    async function saveDraft() {
+      for (const [label, value] of [["Recipient", "r"], ["Period", "p"], ["Category", "streets"], ["Amount (USD)", "100"]]) {
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Save as draft" }));
+      await screen.findByText("Draft claim saved.");
+    }
+
+    it("replaces the saved message with the discarded one, keeps focus at the list, and says a later save again", async () => {
+      vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ ok: true }));
+      const view = render(page([]));
+      await saveDraft();
+      view.rerender(page([saved]));
+      const discard = screen.getByRole("button", { name: "Discard draft" });
+      discard.focus();
+      fireEvent.click(discard);
+      await confirmDestructiveAction();
+      const note = await screen.findByText("Draft claim C1 for Synthetic City discarded.");
+      expect(screen.queryByText("Draft claim saved.")).toBeNull();
+      expect(note).toHaveFocus();
+      expect(discard).toBeDisabled();
+      // The refreshed list no longer has the card. The message and the focus stay.
+      view.rerender(page([]));
+      expect(note).toHaveFocus();
+      expect(note).toHaveTextContent("discarded");
+      await saveDraft();
+      expect(screen.queryByText(/discarded/)).toBeNull();
+    });
+
+    it("leaves the saved message and the claim alone when the discard fails, and focus where the planner moved it", async () => {
+      const request = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ ok: true }));
+      render(page([saved]));
+      await saveDraft();
+      request.mockImplementation(async () => Response.json({ error: "The claim was submitted." }, { status: 409 }));
+      fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+      await confirmDestructiveAction();
+      await screen.findByText("The claim was submitted.");
+      expect(screen.getByText("Draft claim saved.")).toBeInTheDocument();
+      expect(screen.queryByText(/ discarded\.$/)).toBeNull();
+
+      request.mockImplementation(async () => Response.json({ ok: true }));
+      fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+      await openConfirmDialog();
+      let answer: (response: Response) => void = () => undefined;
+      request.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+      await confirmDestructiveAction();
+      screen.getByLabelText("Amount (USD)").focus();
+      await act(async () => answer(Response.json({ ok: true })));
+      expect(screen.getByText(/ discarded\.$/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Amount (USD)")).toHaveFocus();
+    });
   });
   it.each([
     ["draft", "Submit claim", "Confirm submission", "submitted", "Submitted"],

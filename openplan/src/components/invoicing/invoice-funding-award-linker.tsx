@@ -387,7 +387,7 @@ function InvoiceFundingAwardLinkerSession({
               <p role="alert" className="text-xs text-foreground">{ceilingWhy.message}</p>
               <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={`link-over-ceiling-note-${invoiceId}`}>
                 Why claim above the award (required). This explanation appears on the worksheet.
-                <Textarea id={`link-over-ceiling-note-${invoiceId}`} rows={2} maxLength={2000} required value={overCeilingNote} onChange={(event) => setOverCeilingNote(event.target.value)} />
+                <Textarea id={`link-over-ceiling-note-${invoiceId}`} rows={2} maxLength={2000} required disabled={isSaving} value={overCeilingNote} onChange={(event) => setOverCeilingNote(event.target.value)} />
               </label>
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" size="sm" disabled={isSaving || linkChangeBlocked || termsBlocked} aria-busy={isSaving}>Save funding link</Button>

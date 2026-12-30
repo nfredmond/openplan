@@ -135,8 +135,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: ComponentPropsWithoutRef<"a"> & { href: string }) => (
-    <a href={href} {...props}>
+  default: ({ href, children, scroll, ...props }: ComponentPropsWithoutRef<"a"> & { href: string; scroll?: boolean }) => (
+    <a href={href} data-scroll={scroll} {...props}>
       {children}
     </a>
   ),
@@ -333,7 +333,7 @@ describe("the publish control is reachable for every state of the project list",
 });
 
 describe("a draft plan's next steps", () => {
-  const READY = { ...CYCLE_ROW, public_review_open_at: "2027-01-01T00:00:00.000Z", public_review_close_at: "2027-02-01T00:00:00.000Z" };
+  const READY = { ...CYCLE_ROW, public_review_open_at: "2099-01-01T00:00:00.000Z", public_review_close_at: "2099-02-01T00:00:00.000Z" };
   const LINK = {
     id: "link-1", project_id: "project-1", rtp_cycle_id: CYCLE_ROW.id, portfolio_role: "constrained", priority_rationale: null, priority_scores: {},
     created_at: "2026-04-01T00:00:00.000Z",
@@ -344,7 +344,7 @@ describe("a draft plan's next steps", () => {
   it("lists each step only while it is still to do, and none that could not be checked", async () => {
     tableResults.rtp_cycles = { data: READY, error: null };
     await renderDetail();
-    for (const step of ["Link projects.", "Start the chapters.", "Set up public engagement."]) expect(screen.getByText(step)).toBeInTheDocument();
+    for (const step of ["Link projects.", "Start the chapters.", "Link a campaign to this plan."]) expect(screen.getByText(step)).toBeInTheDocument();
     cleanup();
 
     // A chapter with words in it is started, whatever its status says.
@@ -353,7 +353,7 @@ describe("a draft plan's next steps", () => {
     await renderDetail();
     expect(screen.queryByText("Link projects.")).toBeNull();
     expect(screen.queryByText("Start the chapters.")).toBeNull();
-    expect(screen.getByText("Set up public engagement.")).toBeInTheDocument();
+    expect(screen.getByText("Link a campaign to this plan.")).toBeInTheDocument();
     cleanup();
 
     tableResults.project_rtp_cycle_links = { data: null, error: { message: "permission denied" } };
@@ -385,6 +385,19 @@ describe("the plan's pages show times the way the plan list does", () => {
     tableResults.reports = { data: [PACKET], error: null };
   });
 
+  it.each(["draft", "public_review"])("does not ask staff to create a campaign for a %s plan after closing", async (status) => {
+    const plan = { ...CYCLE_ROW, status, public_review_open_at: "2020-03-01T17:00:00Z", public_review_close_at: "2020-03-15T17:00:00Z" };
+    tableResults.engagement_campaigns = { data: [], error: null };
+    for (const list of [true, false]) {
+      tableResults.rtp_cycles = { data: list ? [plan] : plan, error: null };
+      if (list) await renderRegistry();
+      else await renderDetail("comments");
+      expect(document.body).toHaveTextContent("Public review closed");
+      expect(document.body).not.toHaveTextContent(/Set up public engagement|Link a campaign|Create one above|Start public review/i);
+      cleanup();
+    }
+  });
+
   it("shows the actual review schedule and draft campaign on the list and Comments tab", async () => {
     const plan = { ...CYCLE_ROW, status: "public_review", public_review_open_at: "2099-03-01T17:00:00Z", public_review_close_at: "2099-03-15T17:00:00Z" };
     tableResults.engagement_campaigns = { data: [{ id: "pending", workspace_id: plan.workspace_id, rtp_cycle_id: plan.id, status: "draft", title: "Plan review", engagement_type: "comment_collection", rtp_cycle_chapter_id: null }], error: null };
@@ -394,6 +407,7 @@ describe("the plan's pages show times the way the plan list does", () => {
       else await renderDetail("comments");
       expect(document.body).toHaveTextContent("Public review opens Mar 1, 2099, 5:00 PM UTC");
       expect(document.body).toHaveTextContent("The campaign is still a draft.");
+      expect(document.body).toHaveTextContent("Recorded stage: Public review");
       expect(document.body).not.toHaveTextContent(/Public review active|This plan is in public review|1 in public review/);
       cleanup();
     }
@@ -838,7 +852,7 @@ describe("the map and the comment-response record are reachable on the cycle pag
 
   it("prints the next steps in the page's own text colour, not the dark card's", async () => {
     await renderDetail("comments");
-    const step = screen.getByText("Create a campaign for comments on the whole plan.");
+    const step = screen.getByText("Set the opening and closing dates for public review.");
     expect(step.closest(".text-foreground")).not.toBeNull();
     expect(step.closest(".module-operator-item")).toBeNull();
   });
@@ -1090,7 +1104,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
         const comments = screen.getByText("Public comments and responses").closest("article");
         expect(comments?.querySelector(".module-section-description")).toBeNull();
         expect(document.body).not.toHaveTextContent(/Needs operator|proofing|workbench|chapter posture|rendered packet artifacts|operator review/i);
-        expect(screen.getByText("No planwide campaigns yet")).toBeInTheDocument();
+        expect(screen.getByText("No planwide campaigns")).toBeInTheDocument();
         // (c) for the public-review block: the real counts and the real
         // recommendations still render when nothing failed.
         expect(screen.queryByText(/Do not act on a recommendation to create a campaign or a packet/i)).not.toBeInTheDocument();
@@ -1180,9 +1194,9 @@ describe("the RTP registry discloses a failed cycle read", () => {
 
     await renderRegistry();
 
-    expect(screen.getByText("RTP cycle list unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Plans could not be loaded")).toBeInTheDocument();
     expect(
-      screen.getByText(/No cycle is listed below because the query failed, not because this workspace has none/i)
+      screen.getByText(/No plans are listed, but that does not mean there are none/i)
     ).toBeInTheDocument();
     expect(screen.queryByText("No regional plans yet")).not.toBeInTheDocument();
     expect(screen.queryByText("No current plans")).not.toBeInTheDocument();
@@ -1193,7 +1207,7 @@ describe("the RTP registry discloses a failed cycle read", () => {
    * sentence promises that "anything below that depends on it is shown as
    * unavailable rather than as zero". That is true on the two cycle pages, which
    * render an em dash. It is NOT true here: `RtpRegistryOverview` takes `number`
-   * props, so the cards still render "Cycles 0" and "$0 outstanding". Using the
+   * props, so the cards still render "Plans 0" and "$0 outstanding". Using the
    * shared sentence would make the notice itself the false statement.
    */
   it("does not promise the counts below are withheld, because this page cannot withhold them", async () => {
@@ -1202,7 +1216,7 @@ describe("the RTP registry discloses a failed cycle read", () => {
     await renderRegistry();
 
     expect(
-      screen.getByText(/The summary counts and dollar totals below are computed only from what did load/i)
+      screen.getByText(/The counts and totals below leave that out, so a zero may be wrong/i)
     ).toBeInTheDocument();
     expect(screen.queryByText(/shown as unavailable rather than as zero/i)).not.toBeInTheDocument();
   });
@@ -1212,8 +1226,8 @@ describe("the RTP registry discloses a failed cycle read", () => {
 
     await renderRegistry();
 
-    expect(screen.queryByText("RTP cycle list unavailable")).not.toBeInTheDocument();
-    expect(screen.queryByText("Partial registry data unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("Plans could not be loaded")).not.toBeInTheDocument();
+    expect(screen.queryByText("Some plan information could not be loaded")).not.toBeInTheDocument();
     expect(screen.getByText("No regional plans yet")).toBeInTheDocument();
   });
 });
@@ -1260,7 +1274,7 @@ const DISCLOSED_FUNDING_READS = [
   { table: "project_funding_profiles", label: "funding records for the linked projects" },
 ] as const;
 const FUNDING_READERS = [
-  { name: "registry", renderPage: renderRegistry, failureTitle: "Partial registry data unavailable" },
+  { name: "registry", renderPage: renderRegistry, failureTitle: "Some plan information could not be loaded" },
   { name: "cycle detail", renderPage: renderDetail, failureTitle: "Partial cycle data unavailable" },
 ] as const;
 
@@ -1324,7 +1338,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.getAllByText(new RegExp(`permission denied for table ${table}`)).length).toBeGreaterThan(0);
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
     if (name === "registry") {
-      expect(screen.getByText(/summary counts and dollar totals below are computed only from what did load/)).toBeInTheDocument();
+      expect(screen.getByText(/counts and totals below leave that out, so a zero may be wrong/)).toBeInTheDocument();
     } else {
       expect(screen.getByText(/Funding posture is unavailable because part of the funding record could not be read/)).toBeInTheDocument();
     }

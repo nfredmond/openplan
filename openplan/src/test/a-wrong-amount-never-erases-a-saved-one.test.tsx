@@ -152,6 +152,10 @@ describe("a figure read from an adopted plan", () => {
 });
 
 describe("the likely award amount on a funding decision", () => {
+  it("shows both cents when the amount ends in a dime", () => {
+    render(<FundingOpportunityDecisionControls opportunityId="opp-1" initialDecisionState="pursue" initialExpectedAwardAmount={1200000.5} />);
+    expect(screen.getByLabelText("Likely award amount")).toHaveValue("1200000.50");
+  });
   function mount() {
     render(
       <FundingOpportunityDecisionControls opportunityId="opp-1" initialDecisionState="pursue" initialExpectedAwardAmount={250000} />

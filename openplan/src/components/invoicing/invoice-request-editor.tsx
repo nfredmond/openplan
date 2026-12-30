@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { changedFields } from "@/lib/api/changed-fields";
 import { Button } from "@/components/ui/button";
+import { useEntryRefusal, type Refusal } from "@/components/ui/entry-refusal";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -140,6 +141,7 @@ export function InvoiceRequestEditor({
   const [docsStatus, setDocsStatus] = useState<string | null>(null);
   const [isDeleted, setIsDeleted] = useState(false);
   const { confirm, confirmDialog } = useConfirmDialog();
+  const refusal = useEntryRefusal();
   const firstField = useRef<HTMLInputElement>(null);
   const docsField = useRef<HTMLSelectElement>(null);
   const actions = useRef<HTMLDivElement>(null);
@@ -162,6 +164,7 @@ export function InvoiceRequestEditor({
   if (!canWrite || request.status === "paid" || request.status === "rejected") return null;
 
   async function save(body: Record<string, unknown>, done: string) {
+    refusal.clear();
     setError(null);
     setMessage(null);
     setIsSaving(true);
@@ -171,7 +174,8 @@ export function InvoiceRequestEditor({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ workspaceId, ...body }),
       });
-      const payload = (await response.json().catch(() => ({}))) as { error?: string; warnings?: Array<{ message?: string }> };
+      const payload = (await response.json().catch(() => ({}))) as Refusal & { warnings?: Array<{ message?: string }> };
+      if (!response.ok && payload.field && refusal.refuse(payload)) return;
       if (!response.ok) throw new Error(payload.error || "The request was not saved. Try again.");
       setEditing(null);
       setDocsStatus(null);
@@ -228,6 +232,7 @@ export function InvoiceRequestEditor({
     const { changes, problem } = draftRequestChanges(opened, draft);
     const set = (name: keyof Draft) => ({
       id: fieldId(name),
+      name,
       value: draft[name],
       onChange: (event: { target: { value: string } }) => {
         const { value } = event.target;
@@ -245,14 +250,15 @@ export function InvoiceRequestEditor({
 
     return (
       <form
+        {...refusal.pressed}
         aria-label={`Edit ${opened.invoice_number}`}
-        className="w-full space-y-3 border border-border/60 bg-background/70 px-4 py-4"
+        className="w-full border border-border/60 bg-background/70 px-4 py-4"
         onSubmit={(event) => {
           event.preventDefault();
           if (problem || !Object.keys(changes).length) return;
           void save({ edit: changes, editedFrom: opened.updated_at }, "Changes saved.");
         }}
-      >
+      ><fieldset disabled={isSaving} className="min-w-0 space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Request number" ref={firstField} maxLength={120} required {...set("invoiceNumber")} />
           <Field label="Consultant" maxLength={160} {...set("consultantName")} />
@@ -277,15 +283,15 @@ export function InvoiceRequestEditor({
         <p aria-live="polite" className="text-sm text-foreground">{preview}</p>
         {problem ? <p role="status" className="text-xs text-muted-foreground">{problem}</p> : null}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" size="sm" disabled={isSaving || problem !== null || !Object.keys(changes).length}>
+          <Button type="submit" size="sm" disabled={problem !== null || !Object.keys(changes).length}>
             {isSaving ? "Saving…" : "Save changes"}
           </Button>
-          <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => start(() => setEditing(null))}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => start(() => setEditing(null))}>
             Cancel
           </Button>
         </div>
         {outcome}
-      </form>
+      </fieldset></form>
     );
   }
 
@@ -329,25 +335,25 @@ export function InvoiceRequestEditor({
         </div>
       ) : (
         <form
-          className="flex flex-wrap items-end gap-2"
+          {...refusal.pressed}
           onSubmit={(event) => {
             event.preventDefault();
             void save({ supportingDocsStatus: docsStatus }, "Document status saved.");
           }}
-        >
+        ><fieldset disabled={isSaving} className="flex min-w-0 flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={fieldId("docs")}>
             Supporting documents
-            <select id={fieldId("docs")} ref={docsField} className="module-select" value={docsStatus} onChange={(event) => setDocsStatus(event.target.value)}>
+            <select name="supportingDocsStatus" id={fieldId("docs")} ref={docsField} className="module-select" value={docsStatus} onChange={(event) => setDocsStatus(event.target.value)}>
               {SUPPORTING_DOCS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          <Button type="submit" size="sm" disabled={isSaving || docsStatus === request.supporting_docs_status}>
+          <Button type="submit" size="sm" disabled={docsStatus === request.supporting_docs_status}>
             {isSaving ? "Saving…" : "Save"}
           </Button>
-          <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => start(() => setDocsStatus(null))}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => start(() => setDocsStatus(null))}>
             Cancel
           </Button>
-        </form>
+        </fieldset></form>
       )}
       {outcome}
       {confirmDialog}

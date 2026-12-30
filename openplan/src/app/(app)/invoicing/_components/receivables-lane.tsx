@@ -285,7 +285,7 @@ export async function ReceivablesLane({
               The client invoicing tables are pending in this database. Apply the latest migrations.
             </SetupPendingNotice>
           ) : (
-            <p className="mt-4 text-sm text-muted-foreground">Client invoicing records could not be loaded right now.</p>
+            <p className="mt-4 text-sm text-muted-foreground">Client invoices could not be loaded.</p>
           )}
         </article>
       </section>
@@ -302,7 +302,7 @@ export async function ReceivablesLane({
 
         {invoices.length === 0 ? (
           <p className="mt-4 text-sm text-muted-foreground">
-            No client invoices recorded yet for this workspace. Compose the first one below once a client exists.
+            No client invoices yet. Add a client before creating the first invoice.
           </p>
         ) : (
           <>
@@ -340,12 +340,6 @@ export async function ReceivablesLane({
             />
           </div>
         </div>
-
-        {!canWriteInvoices ? (
-          <p className="mt-3 text-xs text-muted-foreground">
-            Members review this register; owner or admin role is required to write clients, contracts, invoices, or time.
-          </p>
-        ) : null}
 
         {clients.length === 0 ? (
           <p className="mt-4 text-sm text-muted-foreground">
@@ -461,7 +455,7 @@ export async function ReceivablesLane({
                           </div>
                           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                             {invoice.invoice_date ? <span>Invoice date {formatWorkDeadlineDate(invoice.invoice_date)}</span> : null}
-                            {invoice.due_date ? <span>Due {formatWorkDeadlineDate(invoice.due_date)}</span> : null}
+                            {invoice.due_date ? <span>Due {formatWorkDeadlineDate(invoice.due_date)}</span> : <span>No due date</span>}
                             {invoice.sent_date ? <span>Sent {formatWorkDeadlineDate(invoice.sent_date)}</span> : null}
                             {invoice.paid_date ? <span>Paid {formatWorkDeadlineDate(invoice.paid_date)}</span> : null}
                             {invoice.payment_terms ? <span>{invoice.payment_terms}</span> : null}
@@ -526,7 +520,7 @@ export async function ReceivablesLane({
               The time and rate tables are pending in this database. Apply the latest migrations.
             </SetupPendingNotice>
           ) : (
-            <p className="mt-4 text-sm text-muted-foreground">Time and rate records could not be loaded right now.</p>
+            <p className="mt-4 text-sm text-muted-foreground">Time entries and billing rates could not be loaded.</p>
           )
         ) : (
           <div className="mt-4 space-y-4">

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createClient } from "@supabase/supabase-js";
 import { pagingFake } from "@/test/helpers/paging-fake";
 import { buildPortalMessageBundle, portalMessageCoverage } from "@/lib/engagement/portal-i18n/messages";
 import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
@@ -637,6 +638,64 @@ describe("PublicEngagementPage", () => {
     expect(surveyQuestions.map((question) => question.id)).toEqual(error ? [] : ["text"]);
     expect(Boolean(readFailures.survey)).toBe(Boolean(error));
   });
+
+  it.each(["published", "draft", "archived", "denied", "legacy"])(
+    "checks publication with each option read under the service role after a concurrent edit (%s)",
+    async (state) => {
+      const campaign = "11111111-1111-4111-8111-111111111111";
+      const requests: URL[] = [];
+      // Serialize the real PostgREST query, but keep every request in this fixture.
+      // Service-role reads bypass RLS. A left embed still returns the option itself.
+      const service = createClient("https://fixture.invalid", "fixture-service", {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        global: { fetch: async (input) => {
+          const url = new URL(String(input));
+          requests.push(url);
+          const query = url.searchParams;
+          if (url.pathname.endsWith("/engagement_survey_questions")) {
+            if (state === "legacy" && query.has("status")) {
+              return Response.json({ message: "column engagement_survey_questions.status does not exist" }, { status: 400 });
+            }
+            return Response.json([CHOICE], { headers: { "content-range": "0-0/1" } });
+          }
+          // The author changes the question and edits an active option between requests.
+          const inner = query.get("select")?.includes("engagement_survey_questions!inner()");
+          const published = query.get("engagement_survey_questions.status") === "eq.published";
+          const active = query.get("engagement_survey_questions.is_active") === "eq.true";
+          if (state === "denied") return Response.json({ message: "permission denied" }, { status: 403 });
+          const hidden = inner && ((published && state === "draft") || (active && state === "archived"));
+          const label = state === "published" || state === "legacy" ? "Bus" : "Private edit";
+          return Response.json(hidden ? [] : [{ ...CHOICE_OPTION, label }], {
+            headers: { "content-range": hidden ? "*/0" : "0-0/1" },
+          });
+        } },
+      });
+      createServiceRoleClientMock.mockReturnValue({
+        from: (table: string) => table.startsWith("engagement_survey_") ? service.from(table) : fromMock(table),
+        rpc: closeLoopRpcMock,
+      });
+      const result = await loadPublicPortalResult("share-token-12345");
+      if (result.status !== "ok") throw new Error("Portal unavailable");
+      const { surveyQuestions, readFailures } = result.bundle.portalProps;
+      expect(JSON.stringify(result.bundle)).not.toContain("Private edit");
+      expect(surveyQuestions.flatMap(q => q.options.map(o => o.label))).toEqual(
+        state === "published" || state === "legacy" ? ["Bus"] : []
+      );
+      expect(Boolean(readFailures.survey)).toBe(state === "denied");
+      expect(requests[0].pathname).toBe("/rest/v1/engagement_survey_questions");
+      expect(requests[0].searchParams.get("status")).toBe("eq.published");
+      const options = requests.filter(url => url.pathname.endsWith("/engagement_survey_question_options"));
+      expect(options).toHaveLength(1);
+      const query = options[0].searchParams;
+      expect(query.get("select")).toBe("id,question_id,label,value,sort_order,metadata_json,engagement_survey_questions!inner()");
+      expect(query.get("campaign_id")).toBe("eq." + campaign);
+      expect(query.get("is_active")).toBe("eq.true");
+      expect(query.get("question_id")).toBe("in.(choice)");
+      expect(query.get("engagement_survey_questions.campaign_id")).toBe("eq." + campaign);
+      expect(query.get("engagement_survey_questions.is_active")).toBe("eq.true");
+      expect(query.get("engagement_survey_questions.status")).toBe(state === "legacy" ? null : "eq.published");
+    }
+  );
 
   it("asks for answer options in one fixed order", async () => {
     // Options added before the builder sent a position all hold position 0.

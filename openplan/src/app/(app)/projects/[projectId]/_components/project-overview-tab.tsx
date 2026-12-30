@@ -29,6 +29,7 @@ import { ProjectSpineBoard } from "./project-spine-board";
  */
 export function ProjectOverviewTab({
   contractSection,
+  currentFunding,
   postureHeader,
   aerialCachedPosture,
   aerialCachedPostureUpdatedAt,
@@ -37,6 +38,7 @@ export function ProjectOverviewTab({
   stageGateSummary,
   reviewUnavailableReason,
   stageGateRunOptions,
+  citedRuns,
   canRecordDecision,
   identity,
   canWriteIdentity,
@@ -44,6 +46,7 @@ export function ProjectOverviewTab({
   timeZone,
 }: {
   contractSection: ReactNode;
+  currentFunding?: ComponentProps<typeof ProjectPostureUnified>["currentFunding"];
   postureHeader: Omit<ComponentProps<typeof ProjectPostureHeader>, "timeZone">;
   aerialCachedPosture: ComponentProps<typeof ProjectPostureUnified>["aerialPosture"];
   aerialCachedPostureUpdatedAt: string | null;
@@ -52,6 +55,7 @@ export function ProjectOverviewTab({
   stageGateSummary: ComponentProps<typeof ProjectStageGateBoard>["stageGateSummary"] | null;
   reviewUnavailableReason: string | null;
   stageGateRunOptions: ComponentProps<typeof ProjectStageGateBoard>["runOptions"];
+  citedRuns: ComponentProps<typeof ProjectStageGateBoard>["citedRuns"];
   canRecordDecision: boolean;
   identity: ComponentProps<typeof ProjectIdentityEditor>["project"];
   canWriteIdentity: boolean;
@@ -103,6 +107,7 @@ export function ProjectOverviewTab({
           projectId={project.id}
           canRecordDecision={canRecordDecision}
           runOptions={stageGateRunOptions}
+          citedRuns={citedRuns}
           timeZone={timeZone}
         />
       ) : (
@@ -125,6 +130,7 @@ export function ProjectOverviewTab({
 
       <ProjectPostureUnified
         rtpPosture={project.rtp_posture}
+        currentFunding={currentFunding}
         rtpPostureUpdatedAt={project.rtp_posture_updated_at}
         aerialPosture={aerialCachedPosture}
         aerialPostureUpdatedAt={aerialCachedPostureUpdatedAt}

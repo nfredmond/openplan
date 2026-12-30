@@ -28,7 +28,6 @@ import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 type OfPlan = { rtp_cycle_id: string; updated_at: string | null };
 type CommentBody = Pick<CommentRow, "id" | "campaign_id" | "updated_at" | "body">;
 type SectionRow = { report_id: string; section_key: string; enabled: boolean; sort_order: number };
-export type RegionalFunding = { funding: Promise<PlanFundingReads>; projectIds: ReadonlySet<string> };
 type Cycle = RtpExportInputCycleRow & { workspaces?: Record<string, unknown> | null };
 export type RtpPacketTarget = {
   reportId: string; cycle: Cycle; generated: boolean; title: string | null;
@@ -41,9 +40,24 @@ const incomplete = "This plan has more records than could be read.";
 const financial = ["financial_element", "project_lists"] as const;
 const engagement = ["engagement_posture", "comment_response"] as const;
 
+/** The projects and campaigns of these plans, with every column a packet comparison needs, so the plan list and the comparison share one answer. */
+export async function readRegionalPlanRows(client: Pick<SupabaseClient, "from">, workspaceId: string, planIds: readonly string[]) {
+  const [links, campaigns] = await Promise.all([
+    readPlanProjectLinks<RtpExportLinkedProject & OfPlan>(client, planIds, RTP_EXPORT_LINKED_PROJECT_COLUMNS + ", rtp_cycle_id, updated_at"),
+    readRegionalCampaigns(client, workspaceId, planIds),
+  ]);
+  return { planIds: new Set(planIds), links, campaigns };
+}
+export type RegionalPlanReads = Awaited<ReturnType<typeof readRegionalPlanRows>> & { funding: Promise<PlanFundingReads> };
+
+const readRegionalCampaigns = (client: Pick<SupabaseClient, "from">, workspaceId: string, planIds: readonly string[]) =>
+  readEveryPageByIds<RtpExportCampaign & OfPlan>(planIds, (ids, from, to) => client.from("engagement_campaigns")
+    .select(RTP_EXPORT_CAMPAIGN_COLUMNS + ", rtp_cycle_id, updated_at", count).in("rtp_cycle_id", ids).eq("workspace_id", workspaceId)
+    .order("updated_at", { ascending: false }).order("id", { ascending: true }).range(from, to), incomplete, counted);
+
 /** The registry already reads each report's cycle. A shared cycle needs one set of section inputs. */
 export async function loadRtpLivePlans(
-  supabase: unknown, workspaceId: string, targets: readonly RtpPacketTarget[], detail = false, regionalFunding?: RegionalFunding
+  supabase: unknown, workspaceId: string, targets: readonly RtpPacketTarget[], detail = false, regional?: RegionalPlanReads
 ) {
   const plans = new Map<string, RtpLivePlan>();
   const failures: Array<{ label: string; error: PlanReadError }> = [];
@@ -51,9 +65,11 @@ export async function loadRtpLivePlans(
   const client = supabase as Pick<SupabaseClient, "from">;
   const cycles = new Map(targets.map(({ cycle }) => [cycle.id, cycle]));
   const all = [...cycles.keys()];
+  const shared = regional && all.every((id) => regional.planIds.has(id)) ? regional : undefined;
   const wanted = new Map(all.map((id) => [id, new Set<RtpExportSectionKey>()]));
   const cached: ReturnType<typeof buildRtpPacketPlanRecord>["chapters"] = Object.create(null);
   const records = new Set<string>();
+  const generated = new Set<string>();
   // Each plan's comment text, by the revisions it was digested at. A plan with those revisions needs no text read.
   const commentTexts = new Map<string, string>();
   for (const target of targets) {
@@ -64,6 +80,7 @@ export async function loadRtpLivePlans(
       commentTexts.set(target.cycle.id + saved.commentRevision, saved.commentText);
     }
     if (keys) for (const key of resolveEnabledSectionKeys(keys)) wanted.get(target.cycle.id)!.add(key);
+    if (target.generated) generated.add(target.cycle.id);
     if (detail) for (const key of ["portfolio_posture", "engagement_posture"] as const) wanted.get(target.cycle.id)!.add(key);
     // Only accept a witness from the same cycle. Match the full database timestamp, including microseconds.
     if (saved && target.source?.rtpCycleId === target.cycle.id && !saved.unavailable.includes("chapter_digest")) {
@@ -76,23 +93,21 @@ export async function loadRtpLivePlans(
   const printed = (...keys: RtpExportSectionKey[]) => needs(...keys).filter((id) => records.has(id));
   const costed = needs(...financial);
   const hasPortfolio = needs("portfolio_posture").length > 0;
-  const projects = hasPortfolio
-    ? regionalFunding ? RTP_EXPORT_LINKED_PROJECT_COLUMNS : RTP_EXPORT_PORTFOLIO_COLUMNS
+  const linkColumns = hasPortfolio ? RTP_EXPORT_PORTFOLIO_COLUMNS
     : costed.length ? "id, project_id, portfolio_role, horizon_band_id, estimated_cost, cost_basis_year, projects(id, name, updated_at)"
     : "id, project_id";
   const children = <Row>(ids: string[], table: string, columns: string, sort?: string) =>
     readEveryPageByIds<Row & OfPlan>(ids, (batch, from, to) => {
       let query = client.from(table).select(columns + ", rtp_cycle_id, updated_at", count).in("rtp_cycle_id", batch);
-      if (table === "engagement_campaigns") query = query.eq("workspace_id", workspaceId);
-      if (sort) query = query.order(sort, { ascending: sort !== "updated_at" });
+      if (sort) query = query.order(sort, { ascending: true });
       if (table === "rtp_horizon_bands") query = query.order("start_year", { ascending: true });
       return query.order("id", { ascending: true }).range(from, to);
     }, incomplete, counted);
   const [chapters, links, campaigns, bands, lines, sections, citations, results] = await Promise.all([
     children<RtpExportChapter>(all, "rtp_cycle_chapters", needs("chapter_digest", "adoption_readiness").length
       ? "id, title, section_type, status, sort_order" : "id, status, sort_order", "sort_order"),
-    readPlanProjectLinks<RtpExportLinkedProject & OfPlan>(client, all, projects + ", rtp_cycle_id, updated_at"),
-    children<RtpExportCampaign>(all, "engagement_campaigns", RTP_EXPORT_CAMPAIGN_COLUMNS, "updated_at"),
+    shared ? shared.links : readPlanProjectLinks<RtpExportLinkedProject & OfPlan>(client, all, linkColumns + ", rtp_cycle_id, updated_at"),
+    shared ? shared.campaigns : readRegionalCampaigns(client, workspaceId, all),
     children<RtpHorizonBandRow>(costed, "rtp_horizon_bands", RTP_HORIZON_BAND_COLUMNS, "sort_order"),
     children<RtpFinancialAssumptionRow>(needs("financial_element"), "rtp_financial_assumptions", RTP_FINANCIAL_ASSUMPTION_COLUMNS, "created_at"),
     readEveryPageByIds<SectionRow>(targets.map((t) => t.reportId), (ids, from, to) => client.from("report_sections")
@@ -119,16 +134,17 @@ export async function loadRtpLivePlans(
     (!c.updated_at || cached[c.id]?.revision !== c.updated_at));
   const models = new Map<string, Awaited<ReturnType<typeof loadReportModelingEvidence>>>();
   const modelIds = [...new Set(targets.flatMap((t) => t.modelId && records.has(t.cycle.id) ? [t.modelId] : []))];
+  // Comments can arrive after generation. Count them once per plan for release review,
+  // without adding a disabled section to the packet or reading comment bodies.
+  const reviewPlans = new Set([...generated, ...needs(...engagement)]);
   const [comments, responses, funding, texts] = await Promise.all([
-    readEveryPageByIds<CountedComment>(campaignIds(needs(...engagement)), (ids, from, to) => client.from("engagement_items")
+    readEveryPageByIds<CountedComment>(campaignIds([...reviewPlans]), (ids, from, to) => client.from("engagement_items")
       .select(PUBLIC_COMMENT_FIELDS, count)
       .in("campaign_id", ids).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to), incomplete, counted),
     readEveryPageByIds<ResponseRow>(campaignIds(printed("comment_response")), (ids, from, to) => client.from("engagement_closeloop_entries")
       .select("id, campaign_id, you_said, we_did, status, source_item_ids, sort_order, published_at, created_at", count)
       .in("campaign_id", ids).order("id", { ascending: true }).range(from, to), incomplete, counted),
-    regionalFunding && portfolio.length && portfolio.every((link) => regionalFunding.projectIds.has(link.project_id))
-      ? regionalFunding.funding
-      : readPlanFunding(client, portfolio.map((l) => l.project_id), regionalFunding ? undefined : profiles),
+    shared && portfolio.length ? shared.funding : readPlanFunding(client, portfolio.map((l) => l.project_id), profiles),
     readEveryPageByIds<RtpExportChapter & OfPlan>(changed.map((c) => c.id), (ids, from, to) => client.from("rtp_cycle_chapters")
       .select("id, rtp_cycle_id, updated_at, summary, content_markdown", count).in("id", ids)
       .order("id", { ascending: true }).range(from, to), incomplete, counted),
@@ -224,7 +240,7 @@ export async function loadRtpLivePlans(
     const items = comments.data?.filter((c) => ids.has(c.campaign_id)) ?? [];
     const oneChapter = linked.filter((c) => c.rtp_cycle_chapter_id).length;
     const wholePlan = linked.length - oneChapter;
-    const counts = !campaigns.error && !comments.error && (keys.has("engagement_posture") || keys.has("comment_response")) ? countPlanComments(items) : null;
+    const counts = !campaigns.error && !comments.error && reviewPlans.has(id) ? countPlanComments(items) : null;
     const readiness = buildRtpCycleReadiness({
       geographyLabel: cycle.geography_label, horizonStartYear: cycle.horizon_start_year, horizonEndYear: cycle.horizon_end_year,
       adoptionTargetDate: cycle.adoption_target_date, publicReviewOpenAt: cycle.public_review_open_at, publicReviewCloseAt: cycle.public_review_close_at,
@@ -233,7 +249,7 @@ export async function loadRtpLivePlans(
     const publicReview = counts && buildRtpPublicReviewSummary({
       status: cycle.status, publicReviewOpenAt: cycle.public_review_open_at, publicReviewCloseAt: cycle.public_review_close_at,
       cycleLevelCampaignCount: wholePlan, chapterCampaignCount: oneChapter, reviewNow,
-      packets: { examined: true, recordCount: 1, generatedCount: targets.some((t) => t.cycle.id === id && t.generated) ? 1 : 0 },
+      packets: { examined: true, recordCount: 1, generatedCount: generated.has(id) ? 1 : 0 },
       waitingCommentCount: counts.pending + counts.flagged, approvedCommentCount: counts.approved, readyCommentCount: counts.ready,
     });
     const fund = (awardsOf: (id: string) => PlanFundingAwardRow[]) => fundingUnread || !keys.has("portfolio_posture") ? null : buildPortfolioFundingSnapshot({
@@ -266,7 +282,7 @@ export async function loadRtpLivePlans(
         performanceResults: ofPlan(results.data),
         sectionKeys: [...keys], calendar, fundingSnapshot: snapshot, financialLines: ledger, horizonBands: periods,
         publicReviewSummary: publicReview && counts && { ...publicReview, waitingCommentCount: counts.pending + counts.flagged, readyCommentCount: counts.ready, heldCommentCount: counts.held },
-        fiscalConstraint: keys.has("financial_element") ? packetFiscalConstraint(cycle, projects, periods, ledger) : null,
+        fiscalConstraint: costed.includes(id) ? packetFiscalConstraint(cycle, projects, periods, ledger) : null,
         transcriptions: packetCitations(loadedTranscriptions(copied, copied.flatMap((c) => c.rtp_extraction_runs ?? [])), cycle, projects, periods, ledger),
         commentResponse,
       },

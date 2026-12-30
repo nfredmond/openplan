@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { usePortalReady } from "./use-portal-ready";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   groupApprovedItems,
   type ApprovedItem,
@@ -46,6 +47,7 @@ import { PublicCloseLoop, type PublicCloseLoopEntry } from "./public-close-loop"
 import { countEngagementReview } from "@/lib/engagement/review-counts";
 import { PublicSubscribeForm } from "./public-subscribe-form";
 import { PortalSubmissionForm } from "./portal-submission-form";
+import { UnsentInBrowser, useHasSurveyDraftToken } from "./portal-not-sent";
 import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
 import { PORTAL_SECTIONS_ANCHOR, type PortalContextView } from "@/lib/engagement/portal-search-params";
 
@@ -60,22 +62,14 @@ import { PORTAL_SECTIONS_ANCHOR, type PortalContextView } from "@/lib/engagement
  * carried better wording for months ("Your age range", not "Age range"), so
  * this object was shadowing translations that existed.
  *
- * THREE SOURCES OF ENGLISH REMAIN, all outside this file, all disclosed rather
+ * SOURCES OF ENGLISH REMAIN, all outside this file, all disclosed rather
  * than papered over:
  *
  *   `demographicLabel` (`src/lib/engagement/demographics.ts`) — the age bands,
  *     languages, tenure and race/ethnicity OPTION text. Shared with the operator
  *     console's aggregate views, which must name a band identically, so it
  *     cannot simply become catalog keys.
- *   `PENDING_PORTAL_COPY` (`public-survey-form.tsx`) — 24 widget-level strings in
- *     the SURVEY: "Other", "Not rated", the selection-count hints, the file
- *     limits, the two client-side validation sentences. 12 of them interpolate a
- *     value, and 3 of those (`rankUpTo`, `fileHint`, `fileTooMany`) choose an
- *     English plural from a boolean — `file` / `files` — which the catalog has no
- *     mechanism to express at all. Closing this needs a plural rule per locale
- *     BEFORE it needs translations, which is why it is still open. The survey
- *     renders only on this component's survey tab, so it is reachable on
- *     `/engage/<token>/about` and `/embed/<token>` and nowhere else.
+ *   Survey map notes and question type labels are English.
  *   `resolvePortalMapFraming` (`src/lib/engagement/public-portal-data.ts`) —
  *     `unreadableNote` and `submissionRule`, still composed as English prose
  *     server-side and still rendered with `lang="en"` beside the map they
@@ -216,8 +210,6 @@ function OperatorText({
   );
 }
 
-const subscribePortalReady = () => () => {};
-
 function PortalTabButton({
   active,
   icon,
@@ -236,7 +228,7 @@ function PortalTabButton({
   disabled: boolean;
   onClick: () => void;
 }) {
-  const ready=useSyncExternalStore(subscribePortalReady,()=>true,()=>false);
+  const ready = usePortalReady();
   return (
     <button
       type="button"
@@ -265,6 +257,7 @@ function PortalTabButton({
 
 export function PublicEngagementPortal({
   shareToken,
+  campaignTitle,
   configurationVersionId,
   acceptingSubmissions,
   categories,
@@ -284,6 +277,8 @@ export function PublicEngagementPortal({
   previewMode = false,
 }: {
   shareToken: string;
+  /** Names the campaign on the receipts these forms give. */
+  campaignTitle: Pick<PortalText, "text">;
   configurationVersionId?: string | null;
   acceptingSubmissions: boolean;
   categories: CategoryOption[];
@@ -442,6 +437,10 @@ export function PublicEngagementPortal({
     other means we could not tell. Hiding the tab on a failure asserts the first.
   */
   const hasSurvey = surveyQuestions.length > 0 || Boolean(readFailures.survey);
+  const hasDraftToken = useHasSurveyDraftToken(previewMode || hasSurvey ? null : shareToken);
+  const [memoryDraft, setMemoryDraft] = useState<string | null>(null);
+  const keepSurvey = !previewMode && memoryDraft === shareToken;
+  const offerRecovery = keepSurvey || hasDraftToken;
   const hasCloseLoop = closeLoopEntries.length > 0 || readFailures.closeLoop;
   const [activeTab, setActiveTab] = useState<"submit" | "feedback" | "survey" | "closeloop">(
     initialView === "survey" && hasSurvey
@@ -818,7 +817,8 @@ export function PublicEngagementPortal({
       >
         <div className="public-surface scroll-mt-4" id={PORTAL_SECTIONS_ANCHOR}>
           <div className="public-tab-strip">
-            {acceptingSubmissions ? (
+            {/* Comments can close under a form that is open. It stays, to give the words back. */}
+            {acceptingSubmissions || activeTab === "submit" ? (
               <PortalTabButton
                 active={activeTab === "submit"}
                 icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -828,12 +828,12 @@ export function PublicEngagementPortal({
                 onClick={() => setActiveTab("submit")}
               />
             ) : null}
-            {hasSurvey ? (
+            {hasSurvey || offerRecovery || activeTab === "survey" ? (
               <PortalTabButton
                 active={activeTab === "survey"}
                 icon={<ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />}
                 label={t("portal.tab.survey")}
-                count={readFailures.survey ? undefined : surveyQuestions.length}
+                count={readFailures.survey || !surveyQuestions.length ? undefined : surveyQuestions.length}
                 bcp47={bcp47}
                 disabled={sending}
                 onClick={() => setActiveTab("survey")}
@@ -865,7 +865,12 @@ export function PublicEngagementPortal({
           </div>
 
           <div className="mt-5 space-y-5">
-            {activeTab === "submit" && acceptingSubmissions ? (
+            {/* A closed form shows this itself. */}
+            {!previewMode && activeTab !== "survey" && (acceptingSubmissions ? !hasSurvey && !offerRecovery : activeTab !== "submit") ? (
+              <UnsentInBrowser shareToken={shareToken} translator={translator} surveyOnly={acceptingSubmissions} />
+            ) : null}
+
+            {activeTab === "submit" ? (
               <>
                 {/*
                   THE SAME FORM `/engage/<token>` RENDERS. Until 2026-08-14 this
@@ -883,6 +888,7 @@ export function PublicEngagementPortal({
                 */}
                 <PortalSubmissionForm
                   className="pt-0"
+                  campaignTitle={campaignTitle.text}
                   configurationVersionId={configurationVersionId}
                   shareToken={shareToken}
                   acceptingSubmissions={acceptingSubmissions}
@@ -900,38 +906,24 @@ export function PublicEngagementPortal({
               </>
             ) : null}
 
-            {activeTab === "submit" && !acceptingSubmissions ? (
-              <div className="public-success-state">
-                <MessageSquare className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
-                <h2 className="mt-4 text-lg font-semibold text-foreground">
-                  {t("page.submissionsClosed")}
-                </h2>
-                <p className="mt-2 text-sm text-muted-foreground">{t("page.publishedFeedbackDetail")}</p>
-              </div>
-            ) : null}
-
-            {activeTab === "survey" && hasSurvey ? (
-              acceptingSubmissions && readFailures.survey ? (
-                <>
-                  <h2 className="public-section-title">{t("survey.title")}</h2>
-                  <p className="text-sm text-muted-foreground">{t("survey.unavailable")}</p>
-                </>
-              ) : acceptingSubmissions ? (
+            {activeTab === "survey" || keepSurvey ? (
+              <div hidden={activeTab !== "survey"}>
                 <PublicSurveyForm
+                  key={shareToken}
+                  acceptingSubmissions={acceptingSubmissions && surveyQuestions.length > 0}
+                  unavailable={acceptingSubmissions && Boolean(readFailures.survey)}
                   pageHasLanguageNotice
+                  campaignTitle={campaignTitle.text}
+                  timeZone={timeZone}
                   configurationVersionId={configurationVersionId}
                   shareToken={shareToken}
                   questions={surveyQuestions}
                   messages={messages}
                   onSendingChange={setSending}
+                  onMemoryDraftChange={setMemoryDraft}
                   previewMode={previewMode}
                 />
-              ) : (
-                <div className="public-success-state">
-                  <ClipboardList className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
-                  <h2 className="mt-4 text-lg font-semibold text-foreground">{t("survey.closed")}</h2>
-                </div>
-              )
+              </div>
             ) : null}
 
             {activeTab === "closeloop" && hasCloseLoop ? (
@@ -980,7 +972,7 @@ export function PublicEngagementPortal({
                   onSupport={supportItem}
                   hasVoted={(itemId) => supportedItemIds.has(itemId)}
                   contextLayers={contextLayers}
-                  residentNotice={{ title: t("portal.mapMissingTitle"), message: t("portal.mapMissingBody"), retry: t("portal.mapRetry") }}
+                  residentNotice={{ title: t("portal.mapMissingTitle"), message: t("portal.mapMissingBody"), retry: t("portal.mapRetry"), loading: t("portal.mapLoading") }}
                 />
 
                 {topLevel.length === 0 ? (

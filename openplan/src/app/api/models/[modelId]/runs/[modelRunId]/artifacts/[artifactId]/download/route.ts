@@ -15,8 +15,7 @@ import {
 } from "@/lib/models/artifact-source";
 import { resolveTenantScopedStorageTarget } from "@/lib/files/tenant-scoped-storage";
 
-// Matches ENGAGEMENT_PHOTO_SIGNED_URL_TTL_SECONDS — short-lived links minted
-// per-request for an already-authorized reader; never a stored public URL.
+// Issue a short-lived link for each authorized download.
 const RUN_ARTIFACT_SIGNED_URL_TTL_SECONDS = 15 * 60;
 
 const CONTENT_TYPES: Record<string, string> = {

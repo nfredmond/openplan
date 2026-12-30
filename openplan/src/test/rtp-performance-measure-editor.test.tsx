@@ -362,7 +362,7 @@ describe("what the row says about its own evidence", () => {
       <RtpPerformanceMeasureEditor rtpCycleId={CYCLE_ID} measures={[measure({ dataSource: null })]} canWrite />
     );
 
-    expect(screen.getByText(/assertion rather than\s+evidence/i)).toBeInTheDocument();
+    expect(screen.getByText("No data source listed. Name a source before relying on this measure as evidence.")).toBeInTheDocument();
   });
 
   it("explains what a performance measure is when there are none", () => {

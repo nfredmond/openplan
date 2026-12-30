@@ -166,6 +166,35 @@ function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 }
 
+async function checkFirstView(renderMap: () => Promise<void>, source: string, retry: boolean) {
+  vi.useFakeTimers();
+  try {
+    await renderMap();
+    await act(async () => { await vi.dynamicImportSettled(); });
+    const first = lastFakeMap();
+    act(() => { first.loadStyle(); vi.advanceTimersByTime(15_000); });
+    const button = screen.getByRole("button", { name: "Try again" });
+    expect(first.removed).toBe(false);
+    expect(screen.queryByText("Loading the map…")).toBeNull();
+    if (retry) {
+      fireEvent.click(button);
+      await act(async () => { await vi.dynamicImportSettled(); });
+      expect(first.removed).toBe(true);
+      act(() => first.emit("load"));
+      expect(first.sourceIds()).toEqual([]);
+      expect(screen.getByText("Loading the map…")).toBeInTheDocument();
+      act(() => lastFakeMap().loadStyle());
+    }
+    act(() => lastFakeMap().emit("load"));
+    expect(lastFakeMap().sourceIds()).toContain(source);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByText("Loading the map…")).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 // ── aerial mission map ───────────────────────────────────────────────────────
 
 describe("aerial mission map", () => {
@@ -225,6 +254,11 @@ describe("aerial mission map", () => {
     fireEvent.click(screen.getByLabelText(/Orthomosaic preview/));
     loadMap(map);
     expect(map.layer("aerial-mission-ortho-preview-layer")?.spec.layout).toEqual({ visibility: "none" });
+  });
+
+  it.each([false, true])("times the first mission view and accepts late loads only on the active map (retry %s)", async (retry) => {
+    stubImagery();
+    await checkFirstView(renderMission, "aerial-mission-area", retry);
   });
 
   it("can retry the map without fetching the imagery again", async () => {
@@ -309,28 +343,32 @@ describe("mission area editor", () => {
   }
 
   it.each([["no saved area", null], ["a saved area", AOI]])(
-    "opens on a shape loaded before the map arrived, with %s",
+    "preserves the initial view until a boundary can be loaded, with %s",
     async (_name, saved) => {
       await renderWithBoundary(saved);
       expect(fakeMaps()).toHaveLength(0);
       loadBoundary();
       const map = await waitForMap();
-      expect(map.options.center).toEqual([(-90 - 89 - 89) / 3, (30 + 30 + 31) / 3]);
+      expect(screen.getByRole("button", { name: "Load shape" })).toBeDisabled();
+      expect(map.options.center).toEqual(saved ? [-83, 39.96] : [-98.5795, 39.8283]);
       loadMap(map);
+      expect(map.fitBoundsCalls).toHaveLength(saved ? 1 : 0);
+      loadBoundary();
       expect(map.fitBoundsCalls.at(-1)?.bounds).toEqual([[-90, 30], [-89, 31]]);
     },
   );
 
-  it("does not move the map under a shape still being drawn when it finishes loading", async () => {
+  it("ignores a tap before the reference map appears", async () => {
     const { MissionAoiEditor } = await import("@/components/aerial/mission-aoi-editor");
     render(<MissionAoiEditor missionId="mission-1" initialPolygon={null} />);
     const map = await waitForMap();
     act(() => map.tap());
     loadMap(map);
     expect(map.fitBoundsCalls).toHaveLength(0);
+    expect(screen.getByText("No points yet")).toBeInTheDocument();
   });
 
-  it("keeps the shape loader, status and buttons when the map cannot start", async () => {
+  it("restores boundary editing and focus after two failed starts", async () => {
     failNextFakeMapConstruction("Failed to initialize WebGL");
     await renderWithBoundary(null);
     await screen.findByText("This browser could not start the map.");
@@ -338,14 +376,19 @@ describe("mission area editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toHaveFocus());
     loadBoundary();
-    expect(screen.getByText("Shape closed (3 points)")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save area" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Clear" })).toBeEnabled();
+    expect(screen.getByText("No points yet")).toBeInTheDocument();
+    for (const name of ["Save area", "Clear", "Load shape"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     // The button went away with its notice, so focus moves to the map.
     await waitFor(() => expect(screen.getByRole("application")).toHaveFocus());
     const map = await waitForMap();
     loadMap(map);
+    loadBoundary();
+    expect(screen.getByText("Shape closed (3 points)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save area" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Clear" })).toBeEnabled();
     expect(map.fitBoundsCalls.at(-1)?.bounds).toEqual([[-90, 30], [-89, 31]]);
   });
 
@@ -386,6 +429,10 @@ describe("flight plan editor", () => {
     useMapboxKey();
     await renderEditor();
     expectMapbox(await waitForMap(), MAPBOX_DARK);
+  });
+
+  it.each([false, true])("times the first flight preview and accepts late loads only on the active map (retry %s)", async (retry) => {
+    await checkFirstView(renderEditor, "flight-plan-aoi", retry);
   });
 
   it("retries just the preview after a startup failure", async () => {
@@ -442,7 +489,7 @@ describe("traffic volume map", () => {
   it("keeps the Mapbox style when a key is set", async () => {
     useMapboxKey();
     await renderMap();
-    expectMapbox(lastFakeMap(), MAPBOX_DARK);
+    expectMapbox(await waitForMap(), MAPBOX_DARK);
   });
 
   it("names the run and says when only the busiest links are drawn", async () => {
@@ -544,7 +591,9 @@ describe("model agreement map", () => {
   it("states a MapLibre start failure as the map's failure", async () => {
     failNextFakeMapConstruction("Failed to initialize WebGL");
     await renderMap();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to initialize WebGL");
+    expect(await screen.findByText("This browser could not start the map.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expectOpenStyle(await waitForMap());
   });
 
   it("with neither, says the map is not set up in the words every other map uses", async () => {
@@ -717,6 +766,23 @@ describe("shell map on the Aerial index", () => {
     });
   }
 
+  it("offers retry for a stalled first draw and keeps a late map", async () => {
+    vi.useFakeTimers();
+    try {
+      const view = await renderBackdrop();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      const map = lastFakeMap();
+      act(() => { vi.advanceTimersByTime(15_000); });
+      expect(view.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+      giveBounds(map);
+      loadMap(map);
+      expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(map.removed).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("draws on the operator's style, credits it, and paints mission areas once loaded", async () => {
     const { container } = await renderBackdrop();
     const map = await waitForMap();
@@ -801,6 +867,36 @@ describe("shell map on the Aerial index", () => {
     await renderBackdrop();
     const map = await waitForMap();
     expectMapbox(map, "mapbox://styles/mapbox/light-v11");
+  });
+
+  it("explains why there is no workspace map when no engine is configured", async () => {
+    useNeitherEngine();
+    await renderBackdrop();
+    expect(screen.getByText("Map unavailable")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("retries the workspace map and fits the first view between the panels", async () => {
+    document.body.dataset.surfaceBesideMap = "true";
+    const panels = render(<><div className="op-cart-surface" /><div className="op-cart-mapdock" /></>);
+    try {
+      const [page, dock] = panels.container.children;
+      vi.spyOn(page, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 600));
+      vi.spyOn(dock, "getBoundingClientRect").mockReturnValue(new DOMRect(window.innerWidth - 250, 0, 250, 600));
+      failNextFakeMapConstruction("WebGL");
+      await renderBackdrop();
+      fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+      const map = await waitForMap();
+      expect(screen.getByText("Loading the map…")).toBeInTheDocument();
+      giveBounds(map);
+      loadMap(map);
+      await waitFor(() => expect(map.fitBoundsCalls[0]?.options).toMatchObject({
+        padding: { top: 64, left: 464, right: 314, bottom: 64 },
+      }));
+      expect(screen.queryByText("Loading the map…")).toBeNull();
+    } finally {
+      delete document.body.dataset.surfaceBesideMap;
+    }
   });
 
   it("keeps the parchment when MapLibre cannot start", async () => {

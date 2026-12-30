@@ -1,3 +1,5 @@
+import { meetingNotes } from "@/lib/projects/meeting-date";
+import { area } from "./fixtures/comparison-area";
 import { currentArtifactMetadata, GENERATED, EARLIER, LATER } from "./helpers/report-freshness-fixtures";
 vi.mock("server-only", () => ({}));
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
@@ -108,7 +110,20 @@ const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
 const runsLimitMock = vi.fn();
 const runsOrderMock = vi.fn(() => ({ limit: runsLimitMock }));
 const runsEqMock = vi.fn(() => ({ order: runsOrderMock }));
-const runsSelectMock = vi.fn(() => ({ eq: runsEqMock, in: async () => ({ data: [], error: null }) }));
+// These reads request an exact count, so even the latency fixture finishes on the first full response.
+const countedPage = (read: () => Promise<ProjectReadResult>) => () => {
+  const chain = pagingFake(read).chain;
+  chain.range = async (from: number, to: number) => {
+    const result = await read();
+    return { ...result, data: result.data?.slice(from, to + 1) ?? null, count: result.data?.length };
+  };
+  return chain;
+};
+const scenarioRuns = vi.fn();
+const scenarioRunScope = vi.fn(countedPage(scenarioRuns));
+const runsSelectMock = vi.fn((columns: string) => columns.includes("corridor_geojson")
+  ? { eq: scenarioRunScope }
+  : { eq: runsEqMock, in: async () => ({ data: [], error: null }) });
 
 // Typed loosely (see ProjectReadResult below) so a test can seed real picker rows.
 const modelRunsLimitMock = vi.fn<() => Promise<ProjectReadResult>>(() => Promise.resolve({ data: [], error: null }));
@@ -133,7 +148,9 @@ const modelRunsByIdInMock = vi.fn((..._args: unknown[]) =>
   })
 );
 // Takes the projection string so tests can assert on the columns asked for.
-const modelRunsSelectMock = vi.fn((_columns: string) => ({ eq: modelRunsWsEqMock, in: paged(modelRunsByIdInMock) }));
+const modelRunsSelectMock = vi.fn((_columns: string) => _columns === "id, model_id, scenario_entry_id, status, engine_key"
+  ? countedPage(async () => ({ data: [], error: null }))()
+  : { eq: modelRunsWsEqMock, in: paged(modelRunsByIdInMock) });
 const claimDecisionsInMock = vi.fn((..._args: unknown[]) => Promise.resolve({ data: [], error: null }));
 const claimDecisionsSelectMock = vi.fn(() => ({ in: paged(claimDecisionsInMock) }));
 const modelRunKpisInKpiMock = vi.fn(() => Promise.resolve({ data: [], error: null }));
@@ -148,12 +165,10 @@ const reportsWorkspaceMock = vi.fn(() => ({ eq: reportsEqMock }));
 const reportsSelectMock = vi.fn(() => ({ eq: reportsWorkspaceMock }));
 
 const scenarioSetsLimitMock = vi.fn();
-const scenarioSetsOrderMock = vi.fn(() => ({ limit: scenarioSetsLimitMock }));
-const scenarioSetsEqMock = vi.fn(() => ({ order: scenarioSetsOrderMock }));
-const scenarioSetsSelectMock = vi.fn(() => ({ eq: scenarioSetsEqMock }));
-
+const scenarioSetsSelectMock = vi.fn(countedPage(scenarioSetsLimitMock));
 const scenarioEntriesInMock = vi.fn();
-const scenarioEntriesSelectMock = vi.fn(() => ({ in: scenarioEntriesInMock }));
+const scenarioEntriesSelectMock = vi.fn(countedPage(scenarioEntriesInMock));
+
 
 const reportArtifactsOrderMock = vi.fn();
 const reportArtifactsInMock = vi.fn(() => ({ order: reportArtifactsOrderMock }));
@@ -623,8 +638,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: ComponentPropsWithoutRef<"a"> & { href: string }) => (
-    <a href={href} {...props}>
+  default: ({ href, children, scroll, ...props }: ComponentPropsWithoutRef<"a"> & { href: string; scroll?: boolean }) => (
+    <a href={href} data-scroll={scroll} {...props}>
       {children}
     </a>
   ),
@@ -641,6 +656,10 @@ const citableRunsMock = vi.fn(async (_client: unknown, _project: { id: string; w
 vi.mock("@/lib/stage-gates/project-runs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/stage-gates/project-runs")>()),
   readCitableProjectRuns: (...args: Parameters<typeof citableRunsMock>) => citableRunsMock(...args),
+  readCitedRuns: async (_client: unknown, workspaceId: string, cited: Array<{ kind: string; id: string } | null>) => ({
+    data: Object.fromEntries(cited.flatMap((run) => (run ? [[`${run.kind}:${run.id}`, { title: `${workspaceId} ${run.kind}`, href: "/run" }]] : []))),
+    error: null,
+  }),
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
@@ -716,7 +735,8 @@ vi.mock("@/lib/invoicing/invoice-records", async () => {
   };
 });
 
-vi.mock("@/lib/stage-gates/summary", () => ({
+vi.mock("@/lib/stage-gates/summary", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/stage-gates/summary")>()),
   buildProjectStageGateSummary: (...args: unknown[]) => buildProjectStageGateSummaryMock(...args),
 }));
 
@@ -730,6 +750,7 @@ vi.mock("@/lib/operations/workspace-summary", async () => {
 });
 
 import ProjectDetailPage from "@/app/(app)/projects/[projectId]/page";
+import { ProjectActivityTimeline } from "@/app/(app)/projects/[projectId]/_components/project-activity-timeline";
 import { ProjectOverviewTab } from "@/app/(app)/projects/[projectId]/_components/project-overview-tab";
 import { ProjectDeliveryBoard } from "@/app/(app)/projects/[projectId]/_components/project-delivery-board";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
@@ -1058,6 +1079,10 @@ describe("ProjectDetailPage", () => {
       error: null,
     });
 
+    scenarioRuns.mockResolvedValue({
+      data: ["run-1", "run-2"].map(id => ({ id, title: id, corridor_geojson: area, metrics: { equityScore: 50 } })),
+      error: null,
+    });
     scenarioEntriesInMock.mockResolvedValue({
       data: [
         {
@@ -1523,6 +1548,18 @@ describe("ProjectDetailPage", () => {
     expect(screen.queryByRole("heading", { name: "Jurisdiction support" })).toBeNull();
   });
 
+  it("hands the runs that gate decisions cite to the review and to the activity feed", async () => {
+    const decision = {
+      id: "decision-1", workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001", gate_id: "G01",
+      decision: "PASS", rationale: "Counts agree.", decided_at: "2026-12-29T00:00:00Z", missing_artifacts: null, county_run_id: "county-1",
+    };
+    stageGateLimitMock.mockResolvedValue({ data: [decision], error: null, count: 1 });
+    const page = await ProjectDetailPage({ params: Promise.resolve({ projectId: decision.project_id }) });
+    const citedRuns = { "countyRunId:county-1": { title: "workspace-1 countyRunId", href: "/run" } };
+    expect(pagePropsFor(page, ProjectOverviewTab).citedRuns).toEqual(citedRuns);
+    expect(pagePropsFor(page, ProjectActivityTimeline).citedRuns).toEqual(citedRuns);
+  });
+
   it("links to every overview section and keeps technical identifiers out of view", async () => {
     await renderPage("overview");
     const nav = within(screen.getByRole("navigation", { name: "On this overview" }));
@@ -1546,7 +1583,7 @@ describe("ProjectDetailPage", () => {
     expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("stage_gate_template_selection"));
     expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("home_subdivision_code"));
     expect(stageGateSelectMock).toHaveBeenCalledWith(
-      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" }
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id", { count: "exact" }
     );
     expect(stageGateEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
     expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "70000000-0000-4000-8000-000000000001");
@@ -1579,7 +1616,7 @@ describe("ProjectDetailPage", () => {
       expect(section).toHaveTextContent(problem === "unknown template"
         ? "the workspace uses a review template that is unavailable here"
         : "the workspace review template could not be read");
-      expect(document.body).not.toHaveTextContent(/PRIVATE_READ_DIAGNOSTIC|UNKNOWN_PRIVATE_TEMPLATE|Interim default gates/);
+      expect(document.body).not.toHaveTextContent(/PRIVATE_READ_DIAGNOSTIC|UNKNOWN_PRIVATE_TEMPLATE|Temporary checklist/);
       if (problem === "unknown template") {
         expect(document.body).toHaveTextContent("· Workspace from read · Updated");
       } else {
@@ -1600,7 +1637,7 @@ describe("ProjectDetailPage", () => {
     await renderPage();
     expect(workspaceSelectMock).toHaveBeenCalledWith("id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at");
     expect(workspaceEqMock).toHaveBeenNthCalledWith(2, "id", "workspace-1");
-    expect(screen.getByText(/Interim default gates/)).toBeInTheDocument();
+    expect(screen.getByText(/Temporary checklist/)).toBeInTheDocument();
     expect(stageGateSelectMock).toHaveBeenCalledOnce();
     expect(document.body).not.toHaveTextContent("PRIVATE_READ_DIAGNOSTIC");
   });
@@ -1612,7 +1649,7 @@ describe("ProjectDetailPage", () => {
     await renderPage();
 
     expect(
-      screen.getByText(/Interim default gates, not your jurisdiction's/)
+      screen.getByText(/Temporary checklist for a workspace with no stated jurisdiction/)
     ).toBeInTheDocument();
     expect(screen.getByText(/has not stated where it works/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "California review checklist" })).toBeInTheDocument();
@@ -1640,7 +1677,7 @@ describe("ProjectDetailPage", () => {
 
     await renderPage();
 
-    expect(screen.queryByText(/Interim default gates/)).toBeNull();
+    expect(screen.queryByText(/Temporary checklist/)).toBeNull();
     expect(
       screen.getByText(/template registered for this workspace's own jurisdiction/)
     ).toBeInTheDocument();
@@ -2720,7 +2757,7 @@ describe("ProjectDetailPage", () => {
     expect(
       screen.getByText(/award records appear after the funding award migrations are applied/i).closest("details")
     ).not.toBeNull();
-    expect(screen.queryByText(/No funding awards are recorded for this project yet\./i)).toBeNull();
+    expect(screen.queryByText(/No funding awards are linked to this project yet\./i)).toBeNull();
   });
 
   /**
@@ -2882,7 +2919,7 @@ describe("ProjectDetailPage", () => {
       await renderPage("funding");
 
       expect(
-        screen.queryByText(/No funding awards are recorded for this project yet\./i)
+        screen.queryByText(/No funding awards are linked to this project yet\./i)
       ).toBeNull();
       expect(screen.getByText(/could not read project funding awards/i)).toBeInTheDocument();
     });
@@ -3547,7 +3584,7 @@ describe("ProjectDetailPage", () => {
       expect(screen.getAllByText(/Obligation deadline Mar 31, 2026, 5:00\sPM UTC/)).toHaveLength(1);
       expect(screen.getByText(/^Obligation due Mar 31, 2026, 5:00\sPM UTC/)).toBeInTheDocument();
       fireEvent.click(screen.getByText("Edit award"));
-      expect(screen.getByLabelText("Award amount")).toHaveValue("200000");
+      expect(screen.getByLabelText("Award amount")).toHaveValue("200000.00");
     });
 
     it("reads the award's obligated-on date on the card, the scan and the award row when the two dates differ (review 95)", async () => {
@@ -3828,6 +3865,30 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/No datasets linked yet\./i)).toBeInTheDocument();
     expect(screen.getByText(/No runs yet\./i)).toBeInTheDocument();
     expect(screen.queryByText(/could not be read, so this panel is unavailable/i)).toBeNull();
+  });
+
+  it("does not count a ready alternative whose study area differs from the baseline", async () => {
+    scenarioRuns.mockResolvedValue({
+      data: [
+        { id: "run-1", title: "Base", corridor_geojson: area, metrics: { equityScore: 50 } },
+        { id: "run-2", title: "Other", corridor_geojson: { type: "Polygon", coordinates: [[[0,0],[2,0],[1,1],[0,0]]] }, metrics: { equityScore: 60 } },
+      ],
+      error: null,
+    });
+    await renderPage("overview");
+    expect(screen.getByText(/^1 scenario set · 1 active · 1 baseline$/)).toBeInTheDocument();
+    expect(screen.queryByText(/1 ready alternative/i)).toBeNull();
+    expect(scenarioSetsSelectMock).toHaveBeenCalledWith("id, status, baseline_entry_id", { count: "exact" });
+    expect(scenarioEntriesSelectMock).toHaveBeenCalledWith("id, scenario_set_id, label, entry_type, attached_run_id, attached_model_run_id", { count: "exact" });
+    expect(runsSelectMock).toHaveBeenCalledWith("id, title, metrics, corridor_geojson", { count: "exact" });
+    expect(scenarioRunScope).toHaveBeenCalledWith("workspace_id", "workspace-1");
+  });
+
+  it("discloses unreadable attachments instead of reporting a readiness count", async () => {
+    scenarioRuns.mockResolvedValue({ data: [], error: null });
+    await renderPage("overview");
+    expect(screen.getAllByText(/scenario entries and attached runs/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/1 ready alternative/i)).toBeNull();
   });
 
   it("lists only this project's analysis runs, never the workspace's", async () => {
@@ -4399,6 +4460,45 @@ describe("ProjectDetailPage", () => {
     // Once in its own list and once in the activity feed. A decision is a day in both.
     expect(screen.getAllByText(meetingTime)).toHaveLength(2);
     expect(screen.getAllByText(decisionDay)).toHaveLength(2);
+  });
+
+  it("keeps the decision day and impact when a Pacific outcome is read in Tokyo", async () => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "Asia/Tokyo", home_country_code: null }, error: null });
+    const instant = "2026-12-10T20:00:00+00:00";
+    decisionsLimitMock.mockResolvedValue({
+      data: [{ id: "d1", title: "Route extension", status: "approved", rationale: "Access",
+        impact_summary: `[OpenPlan decision v1 d1 2026-12-10 ${Date.parse(instant)}]\nAdd a stop`,
+        decided_at: instant, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+    await renderPage("record");
+    expect(screen.getAllByText("Dec 10, 2026")).toHaveLength(2);
+    expect(decisionsSelectMock).toHaveBeenCalledWith("id, title, rationale, status, impact_summary, decided_at, created_at");
+    expect(document.body).toHaveTextContent("Add a stop");
+    expect(document.body).not.toHaveTextContent("OpenPlan decision v1");
+  });
+
+  it("keeps a day entered in UTC when the workspace moves to Pacific time", async () => {
+    const instant = "2026-12-10T00:00:00+00:00";
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "America/Los_Angeles", home_country_code: null }, error: null });
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: meetingNotes("meeting-1", "Agenda", "2026-12-10", instant),
+        meeting_at: instant, attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+    await renderPage("record");
+    expect(screen.getAllByText("Dec 10, 2026")).toHaveLength(2);
+    expect(document.body).not.toHaveTextContent("OpenPlan meeting v1");
+  });
+
+  it("keeps a real midnight meeting in its list and the activity feed", async () => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "America/Los_Angeles", home_country_code: null }, error: null });
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: null, meeting_at: "2026-12-10T08:00:00+00:00", attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+    await renderPage("record");
+    expect(screen.getAllByText("Dec 10, 2026, 12:00 AM PST")).toHaveLength(2);
   });
 
   // A failed read, and a saved zone the runtime rejects even though the home

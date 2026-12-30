@@ -37,36 +37,9 @@ export const CONTEXT_LAYER_FORMATS = ["geojson", "kml", "kmz", "shapefile_zip"] 
 export type ContextLayerFormat = (typeof CONTEXT_LAYER_FORMATS)[number];
 
 /**
- * How a layer's coordinate reference system was established.
- *
- * There is deliberately no member meaning "assumed". OpenPlan does not ask a
- * planner to choose a projection — most do not know theirs, and EngagementHQ
- * making them pick is a question with a wrong answer available. It reads the
- * answer from the file, or from a specification that fixes it, or it refuses.
- * A silently reprojected alignment drawn fifty metres off the street is worse
- * than a layer that did not load.
- */
-export const CONTEXT_LAYER_SRS_BASES = [
-  /** Read from a shapefile's `.prj` WKT. */
-  "prj_file",
-  /** A legacy (GeoJSON 2008) `crs` member naming CRS84 / EPSG:4326. */
-  "geojson_crs_member",
-  /** RFC 7946 §4: GeoJSON coordinates are WGS84 unless a `crs` member says otherwise. */
-  "geojson_rfc7946_default",
-  /** OGC KML 2.2 §6.1: KML coordinates are WGS84. */
-  "kml_specification",
-] as const;
-/**
- * The bases a CONTEXT LAYER can be stored with — the four above, which is what
- * migration 20260729000002's CHECK constraint allows.
- *
- * The TYPE, however, is the shared importer's wider union. That is deliberate
- * and is not a loosening: the importer now also produces `planner_asserted` for
- * workspace GIS layers, where a person states the coordinate system of a
- * shapefile that carries no .prj. The engagement path never supplies a CRS
- * resolver, so it cannot produce that basis, and the database refuses it if
- * anything ever tries. Narrowing the type here instead would mean the two
- * vocabularies drift apart and every shared function needs a conversion.
+ * The importer shares its type with workspace GIS. Context layers only accept
+ * a CRS from the file or its specification. They pass no manual resolver,
+ * and the database enforces the four permitted bases (20260729000002).
  */
 export type ContextLayerSrsBasis = SpatialFileSrsBasis;
 

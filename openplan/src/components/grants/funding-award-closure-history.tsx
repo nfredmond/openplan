@@ -12,7 +12,7 @@ import {
 } from "@/lib/grants/award-closure-history";
 
 const eventLabels: Record<AwardClosureReceipt["event"], string> = {
-  earned_coverage: "Closed on recorded paid coverage",
+  earned_coverage: "Closed based on payments",
   recorded_on_import: "Recorded as already closed",
   reopen: "Reopened",
 };
@@ -25,16 +25,16 @@ function Receipt({ receipt, workspaceCalendar }: {
   const basis = readClosureBasis(receipt);
   return (
     <li className="min-w-0 space-y-2 rounded-lg border border-border/60 p-3 text-xs">
-      <p className="font-semibold">{eventLabels[receipt.event]} ({receipt.event})</p>
+      <p className="font-semibold">{eventLabels[receipt.event]}</p>
       <p className="break-words">Recorded {formatWorkspaceRecordTime(receipt.created_at, workspaceCalendar)}</p>
-      <dl className="space-y-1 break-all">
-        <div><dt className="inline font-semibold">Retained timestamp: </dt><dd className="inline"><time dateTime={receipt.created_at}>{receipt.created_at}</time></dd></div>
+      <details><summary>Record identifiers and time</summary><dl className="space-y-1 break-all">
+        <div><dt className="inline font-semibold">Original time: </dt><dd className="inline"><time dateTime={receipt.created_at}>{receipt.created_at}</time></dd></div>
         <div><dt className="inline font-semibold">Receipt ID: </dt><dd className="inline">{receipt.id}</dd></div>
         <div><dt className="inline font-semibold">Revision: </dt><dd className="inline">{receipt.revision_id ?? "Not recorded"}</dd></div>
-        <div><dt className="inline font-semibold">Actor ID: </dt><dd className="inline">{receipt.actor_id}</dd></div>
-      </dl>
+        <div><dt className="inline font-semibold">Recorded by (ID): </dt><dd className="inline">{receipt.actor_id}</dd></div>
+      </dl></details>
       {basis.kind === "unassessed" ? (
-        <p>Retained closure details are unassessed. Their legacy or malformed format cannot support a reason, destination or financial summary here.</p>
+        <p>The details of this decision could not be read.</p>
       ) : (
         <div className="space-y-1 whitespace-pre-wrap break-words">
           <p><strong>{basis.kind === "reopen" ? "Reopen reason" : "Stated close-out basis"}: </strong>{basis.note ?? "Not recorded"}</p>
@@ -42,11 +42,11 @@ function Receipt({ receipt, workspaceCalendar }: {
             <p><strong>Selected destination: </strong>{basis.reopenSpendingStatus ? destinationLabels[basis.reopenSpendingStatus] : "Not recorded"}</p>
           ) : (
             <>
-              <p><strong>Retained ceiling: </strong>{basis.currency} {basis.ceiling}</p>
-              <p><strong>Retained paid amount: </strong>{basis.currency} {basis.paid}</p>
+              <p><strong>Award limit: </strong>{basis.currency} {basis.ceiling}</p>
+              <p><strong>Paid at close-out: </strong>{basis.currency} {basis.paid}</p>
             </>
           )}
-          <p><strong>Previous closure type: </strong>{basis.previousClosure.basis ?? "Not recorded"}</p>
+          <p><strong>Previous closure type: </strong>{basis.previousClosure.basis === "earned_coverage" ? "Payments covered the award" : basis.previousClosure.basis === "recorded_on_import" ? eventLabels.recorded_on_import : basis.previousClosure.basis ?? "Not recorded"}</p>
           {basis.previousClosure.closedAt ? (
             <p>Previous closure {formatWorkspaceRecordTime(basis.previousClosure.closedAt, workspaceCalendar)}</p>
           ) : null}
@@ -55,7 +55,7 @@ function Receipt({ receipt, workspaceCalendar }: {
         </div>
       )}
       <details>
-        <summary className="cursor-pointer">Retained basis details</summary>
+        <summary className="cursor-pointer">Original record</summary>
         <pre className="mt-2 whitespace-pre-wrap break-all">{JSON.stringify(receipt.basis, null, 2)}</pre>
       </details>
     </li>
@@ -108,12 +108,12 @@ export function FundingAwardClosureHistory({ awardId, refreshKey, workspaceCalen
       </Button>
       {open ? (
         <section id={panelId} aria-label="Award close and reopen history" className="mt-2 min-w-0 space-y-2">
-          <p className="text-xs text-muted-foreground">Retained transition receipts, oldest first. This reader requires all receipts within a {AWARD_CLOSURE_HISTORY_LIMIT}-receipt limit; it shows no partial list. Legacy awards may have no receipts. Receipt amounts describe the retained event, not current balances or spending authorization.</p>
-          {!current || current.kind === "loading" ? <p role="status" className="text-xs">Loading award transition history...</p> : null}
-          {current?.kind === "unavailable" ? <p role="status" className="text-xs">Award transition history unavailable. No partial history is shown. Current award facts and other controls remain separate.</p> : null}
+          <p className="text-xs text-muted-foreground">Oldest first. Amounts reflect the day of each decision. Check current balances and spending authority separately.</p>
+          {!current || current.kind === "loading" ? <p role="status" className="text-xs">Loading history...</p> : null}
+          {current?.kind === "unavailable" ? <p role="status" className="text-xs">Could not load the full history. Try again. Awards with more than {AWARD_CLOSURE_HISTORY_LIMIT} records cannot be shown here.</p> : null}
           {current?.kind === "available" ? current.history.receipts.length ? (
             <ol className="space-y-2">{current.history.receipts.map((receipt) => <Receipt key={receipt.id} receipt={receipt} workspaceCalendar={workspaceCalendar} />)}</ol>
-          ) : <p className="text-xs">No retained close or reopen receipts for this award. This does not establish that no earlier transition occurred.</p> : null}
+          ) : <p className="text-xs">No decision to close or reopen this award was found. Earlier decisions may be missing.</p> : null}
           <Button type="button" variant="ghost" size="sm" onClick={() => setAttempt((value) => value + 1)}>Refresh history</Button>
         </section>
       ) : null}

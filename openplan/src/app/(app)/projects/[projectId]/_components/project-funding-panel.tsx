@@ -1,8 +1,8 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import type { ReportPacketFreshness } from "@/lib/reports/catalog";
-import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
-import { awardsLeftOutText, comparableFundingTotals, isOrdinaryUsdAward, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
+import { comparableFundingTotals, isOrdinaryUsdAward, isRescindedAward, matchLeftOutText, statedMatchTotal, releasedAtCloseoutText } from "@/lib/grants/award-handoff";
+import { AwardFundingFacts, AwardFundingNote } from "@/components/grants/award-funding-facts";
 import { formatCurrency, formatCurrencyTotals, REQUEST_AMOUNT_NOT_KNOWN, requestAmount, requestRetention } from "@/lib/grants/award-currency";
 import { formatMoney } from "@/lib/money/format";
 import { ManagedAwardLedgerFacts } from "@/components/grants/managed-award-ledger-facts";
@@ -259,6 +259,8 @@ export function ProjectFundingPanel({
     && !fundingOpportunitiesPending && !fundingOpportunitiesReadFailed && fundingOpportunities.length === 0
     && !awardInvoiceTotalsWithheldReason && !projectInvoiceTotalsWithheldReason && !unlinkedProjectInvoices.length
     && !comparisonBackedFundingReport && !reportEvidenceUnavailable && !comparableFunding;
+  const releasedText = comparableFunding ? null : releasedAtCloseoutText(fundingStackSummary);
+  const awardMoneyRecorded = committedFundingAmount > 0 || Boolean(fundingStackSummary.committedReleasedAmount);
   const allObligated = obligationMetCount > 0 && obligationMetCount === awardCount;
   const obligationTitle = nextObligationAward?.title ?? (comparableFunding ? "Review award conditions" : obligationReviewCount > 0 ? CLOSED_AWARD_REVIEW.label : allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
   const obligationDetail = nextObligationAward
@@ -328,7 +330,6 @@ export function ProjectFundingPanel({
 
   return (
     <article id="project-funding-opportunities" className="module-section-surface">
-      {fundingStackSummary.comparableFunding ? <AwardFundingFacts snapshot={fundingStackSummary.comparableFunding} /> : null}
       <div className="module-section-header">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-amber-500/10 text-amber-700 dark:text-amber-300">
@@ -336,9 +337,9 @@ export function ProjectFundingPanel({
           </span>
           <div className="module-section-heading">
             <h2 className="module-section-title">Funding needs and awards</h2>
-            <p className="module-section-description">
+            {comparableFunding ? <AwardFundingNote /> : <p className="module-section-description">
               {emptyFunding ? "No funding needs, awards or opportunities recorded." : "What the project needs, what is committed and what you are pursuing."}
-            </p>
+            </p>}
           </div>
         </div>
       </div>
@@ -364,7 +365,8 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Committed awards</p>
               <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "ceiling")) : fmtCurrency(committedFundingAmount)}</p>
-              {comparableFunding?.leftOut?.map((item) => <p key={item.reason} className="module-summary-detail">{awardsLeftOutText(item)}</p>)}
+              {comparableFunding?.reasons.map((reason) => <p key={reason} className="module-summary-detail">{reason}</p>)}
+              {releasedText ? <p className="module-summary-detail">{releasedText}.</p> : null}
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely pursued</p>
@@ -432,11 +434,11 @@ export function ProjectFundingPanel({
               <p className="mt-2 text-sm text-muted-foreground">
                 {awardInvoiceTotalsWithheldReason
                   ? awardInvoiceTotalsWithheldReason
-                  : fundingStackSummary.grossClaimedAmount !== null && committedFundingAmount > 0
+                  : fundingStackSummary.grossClaimedAmount !== null && awardMoneyRecorded
                     ? `${fmtCurrency(fundingStackSummary.grossClaimedAmount)} claimed gross. ${fmtCurrency(fundingStackSummary.requestedReimbursementAmount)} requested net, ${fmtCurrency(fundingStackSummary.paidReimbursementAmount)} paid and ${fmtCurrency(fundingStackSummary.outstandingReimbursementAmount)} outstanding.`
                     : fundingWords(fundingStackSummary.reimbursementReason)}
               </p>
-              {fundingStackSummary.grossClaimedAmount !== null && committedFundingAmount > 0 ? (
+              {fundingStackSummary.grossClaimedAmount !== null && awardMoneyRecorded ? (
                 <p className="mt-2 text-sm text-muted-foreground">
                   {fundingStackSummary.closureUnassessed
                     ? "Check the closure records before using the remaining balance."
@@ -519,7 +521,7 @@ export function ProjectFundingPanel({
           {contributionRead?.problem ? <p role="alert" className="mt-5 text-sm">{contributionRead.problem}</p> : null}
 
           {emptyFunding ? null : fundingAwards.length === 0 ? (
-            <div className="module-empty-state mt-5 text-sm">No funding awards are recorded for this project yet.</div>
+            <div className="module-empty-state mt-5 text-sm">No funding awards are linked to this project yet.</div>
           ) : (
             <div className="mt-5 module-record-list">
               {fundingAwards.map((award) => {
@@ -530,7 +532,7 @@ export function ProjectFundingPanel({
                 const rescinded = isRescindedAward(award);
 
                 return (
-                  <div key={award.id} className="module-record-row">
+                  <div key={award.id} id={`funding-award-${award.id}`} className="module-record-row scroll-mt-24">
                     <div className="module-record-main">
                       <div className="module-record-kicker">
                         {rescinded ? <StatusBadge tone="danger">Rescinded by the funder</StatusBadge> : null}
@@ -573,7 +575,7 @@ export function ProjectFundingPanel({
 
                       {rescinded ? <p className="mt-1.5 text-label text-muted-foreground">
                         Ceiling before it was rescinded: {formatMoney(award.awarded_amount, { precision: "cents", currency: award.currency_code })}. Not counted in the totals.
-                      </p> : !isOrdinaryUsdAward(award) ? <AwardFundingFacts awards={[award]}/> : <p className="mt-1.5 text-label text-muted-foreground">
+                      </p> : !isOrdinaryUsdAward(award) ? <AwardFundingFacts award={award}/> : <p className="mt-1.5 text-label text-muted-foreground">
                         Awarded {fmtCurrency(award.awarded_amount)} · Match {awardMatchText(award.match_amount, award.match_posture)} · {awardInvoiceTotalsWithheldReason ? "Reimbursed and outstanding withheld" : `Reimbursed ${fmtCurrency(awardInvoiceSummary?.paidNetAmount ?? 0)} · Outstanding ${fmtCurrency(awardInvoiceSummary?.outstandingNetAmount ?? 0)}`}
                         {award.obligation_due_at ? ` · Obligation deadline ${fmtDateTime(award.obligation_due_at, timeZone)}` : ""}
                         {award.opportunity?.title ? ` · ${award.opportunity.title}` : ""}

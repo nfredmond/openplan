@@ -162,7 +162,7 @@ export async function loadDashboardChartRows(
       (from, toInclusive) =>
         supabase
           .from("funding_awards")
-          .select(`id, title, awarded_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, ${CURRENT_TERMS_SELECT}`)
+          .select(`id, title, awarded_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, spending_status, closure_basis, closure_released_amount, ${CURRENT_TERMS_SELECT}`)
           .eq("workspace_id", workspaceId)
           .order("id", { ascending: true })
           .range(from, toInclusive),

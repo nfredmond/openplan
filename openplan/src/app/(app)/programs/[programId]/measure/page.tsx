@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { BasisValueEditor } from "@/components/measures/basis-value-editor";
+import { ClaimActivity, ClaimListNote } from "@/components/measures/claim-activity";
 import { ClaimComposer } from "@/components/measures/claim-composer";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { ClaimDecisionControls } from "@/components/measures/claim-decision-controls";
@@ -517,169 +518,172 @@ export default async function MeasureFundPage({ params }: PageProps) {
       />
       )}
 
-      {claimLedgerResult.ok ? (
-        <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-          <h2 className="text-base font-semibold">Claims against the fund</h2>
-          <div className="mt-2 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <div className="text-label text-muted-foreground">Asked for</div>
-              <div className="text-lg font-semibold tabular-nums">
-                {money(claimLedgerResult.ledger.claimedGrossTotal)}
+      <ClaimActivity>
+        {claimLedgerResult.ok ? (
+          <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
+            <h2 className="text-base font-semibold">Claims against the fund</h2>
+            <div className="mt-2 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <div className="text-label text-muted-foreground">Asked for</div>
+                <div className="text-lg font-semibold tabular-nums">
+                  {money(claimLedgerResult.ledger.claimedGrossTotal)}
+                </div>
+                <div className="text-xs text-muted-foreground">{claimLedgerResult.ledger.claimedCount} {claimLedgerResult.ledger.claimedCount === 1 ? "claim" : "claims"}</div>
               </div>
-              <div className="text-xs text-muted-foreground">{claimLedgerResult.ledger.claimedCount} {claimLedgerResult.ledger.claimedCount === 1 ? "claim" : "claims"}</div>
+              <div>
+                <div className="text-label text-muted-foreground">Paid out</div>
+                <div className="text-lg font-semibold tabular-nums">{money(claimLedgerResult.ledger.paidNetTotal)}</div>
+                <div className="text-xs text-muted-foreground">{claimLedgerResult.ledger.paidCount} paid</div>
+              </div>
+              <div>
+                <div className="text-label text-muted-foreground">Waiting on us</div>
+                <div className="text-lg font-semibold tabular-nums">
+                  {money(claimLedgerResult.ledger.outstandingNetTotal)}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {claimLedgerResult.ledger.awaitingDecisionCount} awaiting a decision
+                </div>
+              </div>
+              <div>
+                <div className="text-label text-muted-foreground">Left of what was allocated</div>
+                <div className="text-lg font-semibold tabular-nums">
+                  {claimLedgerResult.ledger.remainingAllocatedTotal === null
+                    ? "Not determined"
+                    : money(claimLedgerResult.ledger.remainingAllocatedTotal)}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {claimLedgerResult.ledger.allocatedTotal === null
+                    ? "No period has been allocated yet, so there is no ceiling to measure against."
+                    : `Of ${money(claimLedgerResult.ledger.allocatedTotal)} allocated`}
+                </div>
+              </div>
             </div>
-            <div>
-              <div className="text-label text-muted-foreground">Paid out</div>
-              <div className="text-lg font-semibold tabular-nums">{money(claimLedgerResult.ledger.paidNetTotal)}</div>
-              <div className="text-xs text-muted-foreground">{claimLedgerResult.ledger.paidCount} paid</div>
-            </div>
-            <div>
-              <div className="text-label text-muted-foreground">Waiting on us</div>
-              <div className="text-lg font-semibold tabular-nums">
-                {money(claimLedgerResult.ledger.outstandingNetTotal)}
-              </div>
-              <div className="text-xs text-muted-foreground">
-                {claimLedgerResult.ledger.awaitingDecisionCount} awaiting a decision
-              </div>
-            </div>
-            <div>
-              <div className="text-label text-muted-foreground">Left of what was allocated</div>
-              <div className="text-lg font-semibold tabular-nums">
-                {claimLedgerResult.ledger.remainingAllocatedTotal === null
-                  ? "Not determined"
-                  : money(claimLedgerResult.ledger.remainingAllocatedTotal)}
-              </div>
-              <div className="text-xs text-muted-foreground">
-                {claimLedgerResult.ledger.allocatedTotal === null
-                  ? "No period has been allocated yet, so there is no ceiling to measure against."
-                  : `Of ${money(claimLedgerResult.ledger.allocatedTotal)} allocated`}
-              </div>
-            </div>
-          </div>
 
-          {/* THE FIGURES THAT ARE REPORTED AND FOLDED INTO NO TOTAL. */}
-          {claimLedgerResult.ledger.draftCount +
-            claimLedgerResult.ledger.deniedCount +
-            claimLedgerResult.ledger.withdrawnCount >
-          0 ? (
-            <p className="mt-3 text-xs text-muted-foreground">
-              Not counted above: {counted(claimLedgerResult.ledger.draftCount, "draft")} worth{" "}
-              {money(claimLedgerResult.ledger.draftNetTotal)}, {claimLedgerResult.ledger.deniedCount} denied worth{" "}
-              {money(claimLedgerResult.ledger.deniedGrossTotal)}, {claimLedgerResult.ledger.withdrawnCount} withdrawn
-              worth {money(claimLedgerResult.ledger.withdrawnGrossTotal)}.
-            </p>
-          ) : null}
-
-          {claimLedgerResult.ledger.hasManualAllocation ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Some of the allocation figures behind these ceilings were entered by staff rather than computed from
-              the ordinance rule.
-            </p>
-          ) : null}
-
-          {claimLedgerResult.ledger.allocationsWithUnknownPeriodCount > 0 ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              {counted(claimLedgerResult.ledger.allocationsWithUnknownPeriodCount, "allocation belongs", "allocations belong")}{" "}
-              to a period this page could not read, so the ceiling above is incomplete.
-            </p>
-          ) : null}
-
-          {claimLedgerResult.ledger.overClaimedBuckets.length > 0 ? (
-            <div className="mt-3 rounded-[0.5rem] border border-destructive/50 bg-destructive/5 p-3 text-sm">
-              <p className="font-medium">
-                {counted(claimLedgerResult.ledger.overClaimedBuckets.length, "recipient and category pair has", "recipient and category pairs have")}{" "}
-                claimed more than was allocated.
+            {/* THE FIGURES THAT ARE REPORTED AND FOLDED INTO NO TOTAL. */}
+            {claimLedgerResult.ledger.draftCount +
+              claimLedgerResult.ledger.deniedCount +
+              claimLedgerResult.ledger.withdrawnCount >
+            0 ? (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Not counted above: {counted(claimLedgerResult.ledger.draftCount, "draft")} worth{" "}
+                {money(claimLedgerResult.ledger.draftNetTotal)}, {claimLedgerResult.ledger.deniedCount} denied worth{" "}
+                {money(claimLedgerResult.ledger.deniedGrossTotal)}, {claimLedgerResult.ledger.withdrawnCount} withdrawn
+                worth {money(claimLedgerResult.ledger.withdrawnGrossTotal)}.
               </p>
-              <ul className="mt-1 space-y-1 text-xs">
-                {claimLedgerResult.ledger.overClaimedBuckets.map((bucket) => (
-                  <li key={`${bucket.recipientId}-${bucket.categoryId}-${bucket.fiscalYearLabel}`}>
-                    {recipientNameById.get(bucket.recipientId) ?? bucket.recipientId} · {bucket.categoryId} ·{" "}
-                    {bucket.fiscalYearLabel}: over by {money(Math.abs(bucket.remainingAllocated ?? 0))}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          <div className="mt-4 space-y-3">
-            {claimLedgerResult.ledger.lines.map((line) => {
-              const record = claimsById.get(line.claimId ?? "");
-              const claimPeriod = periodsById.get(record?.period_id ?? "");
-              return (
-                <ClaimDecisionControls
-                  key={line.claimId}
-                  retention={line.isPaid && line.retentionWithheld > 0
-                    ? { payments: line.payments, references, userId: user.id } : undefined}
-                  measureId={fund.id}
-                  currencyCode={currencyCode}
-                  canDecide={canDecide && !claimDocumentsResult.error && !attachableDocumentsResult.error}
-                  canWrite={canWrite && !claimDocumentsResult.error && !attachableDocumentsResult.error}
-                  workspaceCalendar={workspaceCalendar}
-                  attachableDocuments={
-                    ((attachableDocumentsResult.data as Array<{ id: string; title: string }> | null) ?? []).map(
-                      (document) => ({ id: document.id, title: document.title })
-                    )
-                  }
-                  claim={{
-                    id: line.claimId ?? "",
-                    updatedAt: record?.updated_at ?? null,
-                    periodLabel: claimPeriod?.period_label ?? null,
-                    recordMismatch: !claimPeriod || claimPeriod.fiscal_year_label !== record?.fiscal_year_label ||
-                      !recipientNameById.has(line.recipientId ?? ""),
-                    claimReference: record?.claim_reference ?? null,
-                    description: record?.description ?? null,
-                    status: line.status,
-                    recipientName: recipientNameById.get(line.recipientId ?? "") ?? "Unknown recipient",
-                    categoryId: line.categoryId,
-                    purposeLabel: record ? purposes?.claimLabel(record) ?? null : null,
-                    fiscalYearLabel: line.fiscalYearLabel,
-                    grossAmount: line.grossAmount,
-                    netAmount: line.netAmount,
-                    retentionWithheld: line.retentionWithheld,
-                    submittedOn: line.submittedOn,
-                    paidOn: line.paidOn,
-                    decidedAt: line.decidedAt,
-                    decisionNote: record?.decision_note ?? null,
-                    denialReason: record?.denial_reason ?? null,
-                    documentCount: claimDocumentsResult.error ? null : (documentsByClaim.get(line.claimId ?? "") ?? []).length,
-                    documents: documentsByClaim.get(line.claimId ?? "") ?? [],
-                  }}
-                />
-              );
-            })}
-            {claimLedgerResult.ledger.lines.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No claims have been filed against this measure yet.</p>
             ) : null}
-          </div>
 
-          {claimLedgerResult.ledger.paidWithNoDateCount > 0 ? (
-            <StatusBadge tone="danger" className="mt-3">
-              {claimLedgerResult.ledger.paidWithNoDateCount === 1
-                ? "One paid claim has no payment date."
-                : `${claimLedgerResult.ledger.paidWithNoDateCount} paid claims have no payment date.`}{" "}
-              Check the original payment records before reporting payment dates.
-            </StatusBadge>
-          ) : null}
-        </section>
-      ) : (
-        <StateBlock
-          tone="danger"
-          title="Fund claims unavailable"
-          description={`${claimLedgerResult.message} This is a read failure, not a fund with no claims.`}
+            {claimLedgerResult.ledger.hasManualAllocation ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Some of the allocation figures behind these ceilings were entered by staff rather than computed from
+                the ordinance rule.
+              </p>
+            ) : null}
+
+            {claimLedgerResult.ledger.allocationsWithUnknownPeriodCount > 0 ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                {counted(claimLedgerResult.ledger.allocationsWithUnknownPeriodCount, "allocation belongs", "allocations belong")}{" "}
+                to a period this page could not read, so the ceiling above is incomplete.
+              </p>
+            ) : null}
+
+            {claimLedgerResult.ledger.overClaimedBuckets.length > 0 ? (
+              <div className="mt-3 rounded-[0.5rem] border border-destructive/50 bg-destructive/5 p-3 text-sm">
+                <p className="font-medium">
+                  {counted(claimLedgerResult.ledger.overClaimedBuckets.length, "recipient and category pair has", "recipient and category pairs have")}{" "}
+                  claimed more than was allocated.
+                </p>
+                <ul className="mt-1 space-y-1 text-xs">
+                  {claimLedgerResult.ledger.overClaimedBuckets.map((bucket) => (
+                    <li key={`${bucket.recipientId}-${bucket.categoryId}-${bucket.fiscalYearLabel}`}>
+                      {recipientNameById.get(bucket.recipientId) ?? bucket.recipientId} · {bucket.categoryId} ·{" "}
+                      {bucket.fiscalYearLabel}: over by {money(Math.abs(bucket.remainingAllocated ?? 0))}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            <ClaimListNote />
+            <div className="mt-4 space-y-3">
+              {claimLedgerResult.ledger.lines.map((line) => {
+                const record = claimsById.get(line.claimId ?? "");
+                const claimPeriod = periodsById.get(record?.period_id ?? "");
+                return (
+                  <ClaimDecisionControls
+                    key={line.claimId}
+                    retention={line.isPaid && line.retentionWithheld > 0
+                      ? { payments: line.payments, references, userId: user.id } : undefined}
+                    measureId={fund.id}
+                    currencyCode={currencyCode}
+                    canDecide={canDecide && !claimDocumentsResult.error && !attachableDocumentsResult.error}
+                    canWrite={canWrite && !claimDocumentsResult.error && !attachableDocumentsResult.error}
+                    workspaceCalendar={workspaceCalendar}
+                    attachableDocuments={
+                      ((attachableDocumentsResult.data as Array<{ id: string; title: string }> | null) ?? []).map(
+                        (document) => ({ id: document.id, title: document.title })
+                      )
+                    }
+                    claim={{
+                      id: line.claimId ?? "",
+                      updatedAt: record?.updated_at ?? null,
+                      periodLabel: claimPeriod?.period_label ?? null,
+                      recordMismatch: !claimPeriod || claimPeriod.fiscal_year_label !== record?.fiscal_year_label ||
+                        !recipientNameById.has(line.recipientId ?? ""),
+                      claimReference: record?.claim_reference ?? null,
+                      description: record?.description ?? null,
+                      status: line.status,
+                      recipientName: recipientNameById.get(line.recipientId ?? "") ?? "Unknown recipient",
+                      categoryId: line.categoryId,
+                      purposeLabel: record ? purposes?.claimLabel(record) ?? null : null,
+                      fiscalYearLabel: line.fiscalYearLabel,
+                      grossAmount: line.grossAmount,
+                      netAmount: line.netAmount,
+                      retentionWithheld: line.retentionWithheld,
+                      submittedOn: line.submittedOn,
+                      paidOn: line.paidOn,
+                      decidedAt: line.decidedAt,
+                      decisionNote: record?.decision_note ?? null,
+                      denialReason: record?.denial_reason ?? null,
+                      documentCount: claimDocumentsResult.error ? null : (documentsByClaim.get(line.claimId ?? "") ?? []).length,
+                      documents: documentsByClaim.get(line.claimId ?? "") ?? [],
+                    }}
+                  />
+                );
+              })}
+              {claimLedgerResult.ledger.lines.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No claims have been filed against this measure yet.</p>
+              ) : null}
+            </div>
+
+            {claimLedgerResult.ledger.paidWithNoDateCount > 0 ? (
+              <StatusBadge tone="danger" className="mt-3">
+                {claimLedgerResult.ledger.paidWithNoDateCount === 1
+                  ? "One paid claim has no payment date."
+                  : `${claimLedgerResult.ledger.paidWithNoDateCount} paid claims have no payment date.`}{" "}
+                Check the original payment records before reporting payment dates.
+              </StatusBadge>
+            ) : null}
+          </section>
+        ) : (
+          <StateBlock
+            tone="danger"
+            title="Fund claims unavailable"
+            description={`${claimLedgerResult.message} This is a read failure, not a fund with no claims.`}
+          />
+        )}
+
+        <ClaimComposer
+          measureId={fund.id}
+          canWrite={canWrite}
+          currencyCode={currencyCode}
+          recipients={recipients.map((recipient) => ({
+            id: recipient.id,
+            name: recipient.name,
+            isActive: recipient.is_active,
+          }))}
+          periods={claimPeriods}
         />
-      )}
-
-      <ClaimComposer
-        measureId={fund.id}
-        canWrite={canWrite}
-        currencyCode={currencyCode}
-        recipients={recipients.map((recipient) => ({
-          id: recipient.id,
-          name: recipient.name,
-          isActive: recipient.is_active,
-        }))}
-        periods={claimPeriods}
-      />
+      </ClaimActivity>
 
       <MoeEditor
         measureId={fund.id}

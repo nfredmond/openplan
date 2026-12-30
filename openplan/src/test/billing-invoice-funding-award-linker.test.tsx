@@ -865,9 +865,9 @@ describe("InvoiceFundingAwardLinker", () => {
       "Authorization evidence: Resolution 42, section 2", "Authorization document: Synthetic notice v1, Page 1, conditions.",
       "In effect. Synthetic actual notice effective provision",
       "Schedule coverage and limits: Two dates only; further reports unresolved", "Award notice: Synthetic notice v1, Page 1, conditions.",
-      "Uploaded PDF. Version: Synthetic notice v1. Source date: 2026-10-18. Citation: Page 1, conditions.",
-      "Application PDF. Version: Application v2. Source date: 2026-09-01. Citation: Application page 4.",
-      "Scheduled time: 2027-01-15T09:30:00-08:00. Source time zone: America/Los_Angeles. Calendar date: 2027-01-15. Calendar date basis: Printed local due date.",
+      "Uploaded PDF. Version: Synthetic notice v1. Source date: Oct 18, 2026. Citation: Page 1, conditions.",
+      "Application PDF. Version: Application v2. Source date: Sep 1, 2026. Citation: Application page 4.",
+      "Scheduled time: 2027-01-15T09:30:00-08:00. Source time zone: America/Los_Angeles. Due Jan 15, 2027. Calendar date basis: Printed local due date.",
       "Date awaits a trigger: Thirty days after notice to proceed", "Prior fulfillment still applies.",
       `Existing obligation: First obligation.`,
       `Invoice: INV-12. Reason: Applies to the revised design invoice`,
@@ -875,7 +875,7 @@ describe("InvoiceFundingAwardLinker", () => {
     expect(screen.getAllByText("Report: Report actual outputs")).toHaveLength(6);
     expect(screen.getByText("Obligation: Report actual outputs")).toBeInTheDocument();
     expect(screen.getAllByText("Responsible party: Recipient reporting officer. Citation: Page 2, report 1.")).toHaveLength(7);
-    expect(screen.getAllByText("Calendar date: 2027-01-15.")).toHaveLength(5);
+    expect(screen.getAllByText("Due Jan 15, 2027.")).toHaveLength(5);
     expect(screen.getAllByText("Prior fulfillment does not carry forward.")).toHaveLength(6);
     for (const [index, choice] of ["Add a new requirement", "Carry the prior requirement forward", "Change the scheduled date", "Replace the prior requirement", "Reopen the prior requirement", "Withdraw the prior requirement", "Bring an existing obligation into the award conditions"].entries()) {
       expect(screen.getByText(`Recorded choice: ${choice}. Reason: New actual requirement`)).toBeInTheDocument();

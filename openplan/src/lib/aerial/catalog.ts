@@ -510,7 +510,6 @@ export function aerialProcessingJobStatusTone(
  * Anything non-positive or unparseable is treated as UNSET rather than as zero:
  * a typo must not make every live job read as abandoned.
  */
-export const AERIAL_PROCESSING_SILENCE_MINUTES_ENV = "OPENPLAN_AERIAL_PROCESSING_SILENCE_MINUTES";
 export const DEFAULT_AERIAL_PROCESSING_SILENCE_MINUTES = 60;
 
 export function resolveAerialProcessingSilenceMinutes(raw: string | null | undefined): number {

@@ -1,5 +1,6 @@
 import { getOperatorControlProfileByEvidenceId } from "@/lib/stage-gates/operator-controls";
 import { stageGateTemplateRegistry } from "@/lib/stage-gates/template-registry";
+import type { RunCitationKey } from "@/lib/stage-gates/project-runs";
 import type {
   StageGateTemplateEvidence,
   StageGateTemplateGate,
@@ -11,6 +12,10 @@ export type StageGateDecisionRow = {
   rationale: string | null;
   decided_at: string | null;
   missing_artifacts?: string[] | null;
+  /** The run the decision cites. The database allows at most one. */
+  run_id?: string | null;
+  model_run_id?: string | null;
+  county_run_id?: string | null;
   /**
    * Which project the decision is about.
    *
@@ -23,6 +28,18 @@ export type StageGateDecisionRow = {
    */
   project_id?: string | null;
 };
+
+export type RunCitation = { kind: RunCitationKey; id: string };
+
+/** The run a decision cites, or null when it cites none. */
+export function runCitationOf(
+  row: Pick<StageGateDecisionRow, "run_id" | "model_run_id" | "county_run_id">
+): RunCitation | null {
+  if (row.run_id) return { kind: "runId", id: row.run_id };
+  if (row.model_run_id) return { kind: "modelRunId", id: row.model_run_id };
+  if (row.county_run_id) return { kind: "countyRunId", id: row.county_run_id };
+  return null;
+}
 
 export type StageGateEvidencePreviewItem = StageGateTemplateEvidence & {
   operatorControlTitle: string | null;
@@ -65,6 +82,8 @@ export type StageGateSummaryItem = {
   decisionLabel: string;
   rationale: string;
   decidedAt: string | null;
+  /** The run the latest decision cites. */
+  citedRun: RunCitation | null;
   missingArtifacts: string[];
   requiredEvidenceCount: number;
   /**
@@ -339,6 +358,7 @@ export function buildProjectStageGateSummary(
                 ? "Gate is on hold and requires evidence closure."
                 : "Gate currently passes based on the latest recorded decision."),
         decidedAt: latestDecision?.decided_at ?? null,
+        citedRun: latestDecision ? runCitationOf(latestDecision) : null,
         missingArtifacts,
         requiredEvidenceCount: requiredEvidence.length,
         requiredEvidenceIds: requiredEvidence.map((evidence) => evidence.evidence_id),

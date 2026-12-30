@@ -126,6 +126,7 @@ type Filter =
   | { kind: "isNull"; column: string }
   | { kind: "nullOrLater"; column: string; value: string }
   | { kind: "notIn"; column: string; values: string[] }
+  | { kind: "gt"; column: string; value: string }
   | { kind: "lte"; column: string; value: string }
   | { kind: "in"; column: string; values: readonly string[] };
 
@@ -179,6 +180,8 @@ function passes(row: Row, filter: Filter): boolean {
       return value === null || value === undefined;
     case "notIn":
       return !filter.values.includes(String(value));
+    case "gt":
+      return compare(value, filter.value) > 0;
     case "lte":
       return compare(value, filter.value) <= 0;
     case "in":
@@ -402,6 +405,10 @@ export class FakeWorkDb {
           const values = String(value).replace(/^\(|\)$/g, "").split(",").filter(Boolean);
           record.filters.push({ kind: "notIn", column, values });
         }
+        return chain;
+      },
+      gt(column: string, value: string) {
+        record.filters.push({ kind: "gt", column, value });
         return chain;
       },
       lte(column: string, value: string) {

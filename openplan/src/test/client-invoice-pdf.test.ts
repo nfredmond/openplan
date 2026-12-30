@@ -101,6 +101,8 @@ vi.mock("@/lib/reports/pdf", () => ({
 }));
 
 import { GET as getInvoicePdf } from "@/app/api/invoicing/client-invoices/[invoiceId]/pdf/route";
+import { resolveProjectEvidenceCandidateBytes } from "@/lib/project-evidence-bundles/bytes";
+import type { ProjectEvidenceCandidate } from "@/lib/project-evidence-bundles/contracts";
 
 const WORKSPACE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const USER = "22222222-2222-4222-8222-222222222222";
@@ -410,6 +412,35 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     expect(renderReportPdfMock.mock.calls[0][0]).not.toMatch(/Payments received|Amount due now/);
   });
 
+  // Everyone who can open the project's files can open the bundle, whoever made it.
+  it.each(["sent","paid"])("freezes a %s invoice as issued, even for a maker who sees the payments",async(status)=>{
+    position.mockResolvedValue([issued("5000.00","0.00",{payment:"800.15"})]);
+    engagementSingleMock.mockResolvedValue({data:{id:ENGAGEMENT,title:"On-call modeling",reference_code:"TO-7",not_to_exceed_amount:"10000"},error:null});
+    summaryRpcMock.mockResolvedValue(summarySnapshot("10000","5000"));
+    countedInvoices=[{id:INVOICE,engagement_id:ENGAGEMENT,status,currency_code:"USD",subtotal_amount:"5000.00"}];
+    const read=await invoiceDetailSingleMock();
+    invoiceDetailSingleMock.mockResolvedValue({...read,data:{...read.data,status}});
+    const direct=await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`),context);
+    expect(direct.status).toBe(200);
+    const candidate={sourceId:"invoice_pdfs",recordId:INVOICE} as ProjectEvidenceCandidate;
+    const kept=await resolveProjectEvidenceCandidateBytes(await createClientMock(),null,{id:"project",workspace_id:WORKSPACE},candidate);
+    expect(kept.filename).toBe("invoice-inv-042-july.pdf");
+    const [opened,frozen]=renderReportPdfMock.mock.calls.map(([html])=>html as string);
+    const recorded=/Payments received|800\.15|Amount due now|4,199\.85|Billed to date|Contract limit|Remaining|>Paid</;
+    expect(opened).toMatch(recorded);
+    expect(frozen).not.toMatch(recorded);
+    expect(frozen).toContain("Sent");
+    expect(frozen).toContain("$5,000.00");
+    onlyTheContract(frozen,"On-call modeling (Ref TO-7)");
+    expect(position).toHaveBeenCalledTimes(1);
+  });
+
+  it("freezes an invoice whose payments cannot be read",async()=>{
+    position.mockResolvedValue(null);
+    const candidate={sourceId:"invoice_pdfs",recordId:INVOICE} as ProjectEvidenceCandidate;
+    await expect(resolveProjectEvidenceCandidateBytes(await createClientMock(),null,{id:"project",workspace_id:WORKSPACE},candidate)).resolves.toMatchObject({contentType:"application/pdf"});
+  });
+
   it("never prints an unsent draft on the client's copy", async () => {
     engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, title: "On-call modeling", reference_code: null, not_to_exceed_amount: "10000" }, error: null });
     summaryRpcMock.mockResolvedValueOnce(summarySnapshot("10000", "5000", "1234.56"));
@@ -545,7 +576,10 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     // THE one PDF pipeline: the invoice document goes through renderReportPdf,
     // fed by the HTML builder — no separate rendering path.
     expect(renderReportPdfMock).toHaveBeenCalledTimes(1);
-    const [html, options] = renderReportPdfMock.mock.calls[0] as [string, { title: string }];
+    const [html, options] = renderReportPdfMock.mock.calls[0] as [string, { title: string; generatedAt: string | null }];
+    // Its date is the invoice's own. No made-on date, so the same invoice gives the same file.
+    expect(html.replace(/<[^>]+>/g, " ")).toMatch(/Invoice date\s+2026-\d\d-\d\d/);
+    expect(options.generatedAt).toBeNull();
     expect(html).toContain("INV 042/July");
     expect(html).toContain("Sierra Planning Collective");
     expect(html).toContain("River County RTPA");

@@ -35,11 +35,20 @@ const results = new Map<string, Result>();
 const queries: Array<{ table: string; method: string; args: unknown[] }> = [];
 function builder(table: string) {
   const query: Record<string, unknown> = {};
+  let start = 0;
+  query.range = (from: number, to: number) => {
+    start = from;
+    queries.push({ table, method: "range", args: [from, to] });
+    return query;
+  };
   for (const method of ["select", "eq", "order", "limit", "in", "neq", "is", "not", "gt", "maybeSingle", "single"]) {
     query[method] = (...args: unknown[]) => { queries.push({ table, method, args }); return query; };
   }
   query.then = (resolve: (result: Result) => unknown, reject: (reason: unknown) => unknown) =>
-    Promise.resolve(results.get(table) ?? { data: [], error: null }).then(resolve, reject);
+    Promise.resolve(results.get(table) ?? { data: [], error: null }).then(result => {
+      if (table !== "scenario_entries" || !Array.isArray(result.data)) return resolve(result);
+      return resolve({ ...result, data: result.data.slice(start, start + 2), count: result.data.length });
+    }, reject);
   return query;
 }
 function elementOf(node: ReactNode, type: unknown): ReactElement | undefined {
@@ -136,6 +145,76 @@ describe("authorized model recovery page join", () => {
     expect(managerProps(await load())?.modelRuns[0].recovery).toEqual({ state: "unavailable" });
     expect(mocks.reap).toHaveBeenCalledExactlyOnceWith([]);
   });
+  it("validates saved programs and carries the observed attachment to the launch form", async () => {
+    results.set("models", { data: { ...(results.get("models")!.data as object), scenario_set_id: "set" }, error: null });
+    const valid = { lineItems: [{ rateKey: "hotel", quantity: 3 }], avgTripLengthMiles: 5, comparisonBasis: "no_build_zero" };
+    results.set("scenario_entries", { error: null, data: [{}, { ...valid, lineItems: [] },
+      { ...valid, lineItems: [{ rateKey: "bad", quantity: 2 }] }, valid].map((tripGenProgram, index) => ({
+        id: String(index), assumptions_json: { tripGenProgram }, attached_model_run_id: run,
+      })) });
+    const entries = managerProps(await load())?.scenarioEntries;
+    expect(queries).toContainEqual({ table: "scenario_entries", method: "range", args: [2, 501] });
+    expect(queries).toContainEqual({ table: "scenario_entries", method: "select", args: [expect.any(String), { count: "exact" }] });
+    expect(entries?.map(entry => entry.hasTripGeneration)).toEqual([false, false, false, true]);
+    expect(entries?.[0]).toMatchObject({ attachment: { kind: "model", id: run } });
+    const projection = queries.find(query => query.table === "scenario_entries" && query.method === "select")?.args[0];
+    for (const column of ["assumptions_json", "attached_run_id", "attached_model_run_id"]) expect(projection).toContain(column);
+  });
+
+  it.each(["succeeded", "failed"])("keeps a recent %s citation in the scoped history without a second read", async (status) => {
+    results.set("model_runs", { data: [{ id: run, model_id: model, run_title: "Recent", status, stages: [], artifacts: [] }], error: null });
+    const props = managerProps(await Page({ params: Promise.resolve({ modelId: model }), searchParams: Promise.resolve({ citedRunId: run }) }));
+    expect(props?.modelRuns).toMatchObject([{ id: run, status }]);
+    expect(props?.linkedRun).toBeUndefined();
+    const runs = queries.filter(query => query.table === "model_runs");
+    expect(runs.filter(query => query.method === "select")).toHaveLength(1);
+    expect(runs.filter(query => query.method === "eq").map(query => query.args)).toContainEqual(["workspace_id", workspace]);
+  });
+
+  it.each(["succeeded", "failed"])("loads an older %s citation separately within the signed-in workspace and model", async (status) => {
+    const older = "30000000-0000-4000-8000-000000000002";
+    const oldRun = { id: older, model_id: model, status, run_title: "Older check", stages: [], artifacts: [] };
+    results.set("model_runs", { ...results.get("model_runs")!, count: 15 });
+    let runReads = 0;
+    mocks.from.mockImplementation((table: string) => {
+      const query = builder(table);
+      if (table === "model_runs" && ++runReads === 2) {
+        query.then = (done: (result: Result) => unknown) => done({ data: oldRun, error: null });
+      }
+      return query;
+    });
+    const page = await Page({ params: Promise.resolve({ modelId: model }), searchParams: Promise.resolve({ citedRunId: older }) });
+    const props = managerProps(page);
+    expect(props?.linkedRun).toMatchObject({ id: older, run_title: "Older check" });
+    expect(props?.modelRuns.map(row => row.id)).toEqual([run]);
+    expect(props?.runTotal).toBe(15);
+    const reads = queries.filter(query => query.table === "model_runs");
+    const select = reads.filter(query => query.method === "select");
+    expect(select[1].args[0]).toEqual(select[0].args[0]);
+    const filters = reads.slice(reads.indexOf(select[1])).filter(query => query.method === "eq").map(query => query.args);
+    expect(filters).toEqual(expect.arrayContaining([["workspace_id", workspace], ["model_id", model], ["id", older]]));
+    expect(filters.some(([column]) => column === "status")).toBe(false);
+    expect(props?.linkedRun?.status).toBe(status);
+    expect(mocks.reap).toHaveBeenCalledExactlyOnceWith([]);
+  });
+
+  it.each([null, { message: "permission denied" }])("withholds an unavailable older citation (%j)", async (error) => {
+    const older = "30000000-0000-4000-8000-000000000002";
+    let runReads = 0;
+    mocks.from.mockImplementation((table: string) => {
+      const query = builder(table);
+      if (table === "model_runs" && ++runReads === 2) {
+        query.then = (done: (result: Result) => unknown) => done({ data: null, error });
+      }
+      return query;
+    });
+    const page = await Page({ params: Promise.resolve({ modelId: model }), searchParams: Promise.resolve({ citedRunId: older }) });
+    expect(runReads).toBe(2);
+    expect(managerProps(page)?.linkedRun).toBeUndefined();
+    expect(managerProps(page)?.modelRuns.map(row => row.id)).toEqual([run]);
+    expect(mocks.rpc.mock.calls.some(([, args]) => args.p_run === older)).toBe(false);
+  });
+
   it("hands over the exact number of runs, not the number it loaded", async () => {
     results.set("model_runs", { ...results.get("model_runs")!, count: 15 });
     expect(managerProps(await load())?.runTotal).toBe(15);

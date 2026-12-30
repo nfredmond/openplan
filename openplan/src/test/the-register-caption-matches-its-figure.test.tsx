@@ -50,7 +50,7 @@ const invoicesSelectMock = vi.fn((_columns: string) => ({ eq: invoicesEqMock }))
 const noEvidence = pagingFake(async () => ({ data: [], error: null }));
 
 const fromMock = vi.fn((table: string) => {
-  if (["funding_award_handoff_fulfillment", "project_milestones", "project_submittals"].includes(table)) return noEvidence.chain;
+  if (["funding_award_handoff_fulfillment", "active_project_milestones", "project_submittals"].includes(table)) return noEvidence.chain;
   if (table === "workspace_members") return { select: membersSelectMock };
   if (table === "workspaces") return { select: workspaceSelectMock };
   if (table === "projects") return { select: projectsSelectMock };

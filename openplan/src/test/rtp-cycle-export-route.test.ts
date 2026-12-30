@@ -245,7 +245,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
 
       const lines = (await response.text()).trimEnd().split("\r\n");
       expect(lines).toHaveLength(2);
-      expect(lines[1]).toBe("Near term,2027-2035,Constrained,North Corridor Complete Street,Active,12000000,2026,,Closes a network gap.");
+      expect(lines[1]).toBe("Near term,2027-2035,Constrained,North Corridor Complete Street,Active,12000000,2026,,Closes a network gap.,");
     });
 
     it("lists the same projects the document does", async () => {

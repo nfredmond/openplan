@@ -33,7 +33,7 @@
 
 import { addDays } from "@/lib/dashboard/coming-up";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
-import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
+import { readEveryPageAsResult, readFirstListed, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { unsettledObligationFilter } from "@/lib/projects/award-obligation";
 import { calendarDayOf, instantFromWallClock, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -301,7 +301,7 @@ function applyDueBounds(
   column: string,
   bounds: DueBounds,
   keepUndated: boolean,
-  instant: { timeZone: string } | null
+  instant: { timeZone: string; listingDays: boolean } | null
 ): WorkQuery {
   const days: Array<["lt" | "gte" | "lte", string]> = [];
   if (bounds.dueBefore) days.push(["lt", bounds.dueBefore]);
@@ -312,9 +312,15 @@ function applyDueBounds(
   // calendar date is accepted. The throw becomes a reported failed read.
   if (!days.every(([, value]) => CALENDAR_DATE.test(value))) throw new Error("due-date bound is not a calendar date");
   const ranges: Array<["lt" | "gte" | "lte", string]> = instant
-    ? days.map(([op, day]) =>
-        op === "lte" ? ["lt", dayStartIn(addDays(day, 1), instant.timeZone)] : [op, dayStartIn(day, instant.timeZone)]
-      )
+    ? days.map(([op, day]) => {
+        const boundary = op === "lte" ? addDays(day, 1) : day;
+        const local = dayStartIn(boundary, instant.timeZone);
+        // A listing with no time is stored at 23:59:59 UTC on its named day.
+        // East of UTC that can be later than the end of the local day.
+        const utc = boundary + "T00:00:00.000Z";
+        if (op === "gte") return ["gte", local];
+        return ["lt", instant.listingDays && utc > local ? utc : local];
+      })
     : days;
   if (!keepUndated) {
     return ranges.reduce((next, [op, value]) => next[op](column, value), query);
@@ -503,7 +509,7 @@ type SourceReadOptions = {
 function filteredSourceQuery(client: WorkReadClient, source: MyWorkSource, options: SourceReadOptions) {
   const base = client
     .from(source.table)
-    .select(source.select)
+    .select(source.select, source.skipsUnlisted ? { count: "exact" } : undefined)
     .eq(source.workspaceFilterColumn, options.workspaceId);
   const scoped = applyScope(base, source, options);
   const dueColumn = dueDateColumn(source);
@@ -526,7 +532,7 @@ function filteredSourceQuery(client: WorkReadClient, source: MyWorkSource, optio
       dueColumn,
       options,
       (Boolean(source.dueColumn) || undatedToo) && !options.datedOnly,
-      source.dueIsInstant ? { timeZone: options.timeZone } : null
+      source.dueIsInstant ? { timeZone: options.timeZone, listingDays: source.id === "grant_application_due" } : null
     );
   }
   if (datedRead && dueColumn) query = query.not(dueColumn, "is", null);
@@ -536,21 +542,44 @@ function filteredSourceQuery(client: WorkReadClient, source: MyWorkSource, optio
 async function readSource(
   client: WorkReadClient,
   source: MyWorkSource,
-  options: SourceReadOptions & { limitPerSource: number }
+  options: SourceReadOptions & { limitPerSource: number; calendar: WorkspaceCalendar }
 ): Promise<{ result: WorkReadResult; departedIncluded: boolean }> {
   try {
     if (source.id === "stage_gate_holds") {
       return { result: await readStageGateHistory(client, source, options), departedIncluded: true };
     }
-    const { query, departedIncluded, dueColumn, datedRead } = filteredSourceQuery(client, source, options);
+    let departedIncluded = true;
+    const ordered = () => {
+      const read = filteredSourceQuery(client, source, options);
+      departedIncluded = read.departedIncluded;
+      return read.query.order(read.datedRead && read.dueColumn ? read.dueColumn : source.orderColumn, {
+        ascending: read.datedRead ? true : source.orderAscending,
+      });
+    };
+    if (source.skipsUnlisted) {
+      const result = await readFirstListed<Record<string, unknown>, { message?: string | null }>(
+        (from, to) =>
+          ordered().order("id", { ascending: true }).range(from, to) as PromiseLike<
+            PagedReadPage<Record<string, unknown>, { message?: string | null }>
+          >,
+        (row) => source.toItems([row], options).some(item => {
+          if (source.id !== "grant_application_due") return true;
+          // Check the displayed day before a timed closing can consume a place
+          // in the widened candidate window.
+          const day = calendarDayOf(item.dueOn, options.timeZone);
+          return !!day && (!options.dueBefore || day < options.dueBefore)
+            && (!options.dueOnOrAfter || day >= options.dueOnOrAfter)
+            && (!options.dueOnOrBefore || day <= options.dueOnOrBefore);
+        }),
+        options.limitPerSource,
+        `${source.readLabel} have more rows than could be read`
+      );
+      return { result, departedIncluded };
+    }
     const readLimit = source.readLimit
       ? source.readLimit(options.limitPerSource)
       : options.limitPerSource;
-    const result = await query
-      .order(datedRead && dueColumn ? dueColumn : source.orderColumn, {
-        ascending: datedRead ? true : source.orderAscending,
-      })
-      .limit(readLimit);
+    const result = await ordered().limit(readLimit);
     return { result, departedIncluded };
   } catch (error) {
     // A thrown read (network, malformed response) is still a failed read, not
@@ -658,6 +687,7 @@ export async function loadMyWork(
         datedOnly: options.datedOnly,
         now,
         timeZone,
+        calendar,
       })
     )
   );

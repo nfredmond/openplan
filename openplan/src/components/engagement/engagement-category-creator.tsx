@@ -86,12 +86,12 @@ export function EngagementCategoryCreator({ campaignId }: { campaignId: string }
 
         <FormField>
           <FormLabel htmlFor="engagement-category-description" optional>
-            Description
+            Description shown to residents
           </FormLabel>
           <Textarea
             id="engagement-category-description"
             rows={3}
-            placeholder="What kinds of comments should land in this category?"
+            placeholder="What should residents comment on here?"
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />

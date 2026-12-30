@@ -79,12 +79,12 @@ function emptyResult() {
     now: "2026-08-11T13:00:00.000Z",
     horizonDays: 7,
     perSource: {
-      deliverable_due: { scanned: 0, candidates: 0, pending: false, failed: false, message: null, truncated: false },
-      milestone_due: { scanned: 0, candidates: 0, pending: false, failed: true, message: "boom", truncated: false },
-      submittal_due: { scanned: 0, candidates: 0, pending: true, failed: false, message: "no column", truncated: false },
-      invoice_due: { scanned: 0, candidates: 0, pending: false, failed: false, message: null, truncated: true },
-      grant_decision_due: { scanned: 0, candidates: 0, pending: false, failed: false, message: null, truncated: false },
-      award_obligation_due: { scanned: 0, candidates: 0, pending: false, failed: false, message: null, truncated: false },
+      deliverable_due: { scanned: 0, candidates: 0, pending: false, failed: false, message: null },
+      milestone_due: { scanned: 0, candidates: 0, pending: false, failed: true, message: "boom" },
+      submittal_due: { scanned: 0, candidates: 0, pending: true, failed: false, message: "no column" },
+      invoice_due: { scanned: 0, candidates: 0, pending: false, failed: false, message: null },
+      grant_decision_due: { scanned: 0, candidates: 0, pending: false, failed: false, message: null },
+      award_obligation_due: { scanned: 0, candidates: 0, pending: false, failed: false, message: null },
       // Read fine, reminders sent — but the second read that carries the
       // amount at risk did not come back, which the operator hears about.
       award_expenditure_due: {
@@ -93,7 +93,6 @@ function emptyResult() {
         pending: false,
         failed: false,
         message: null,
-        truncated: false,
         contextUnavailable: true,
       },
     },
@@ -186,17 +185,6 @@ describe("the deadline sweep cron route", () => {
     expect(heartbeatUpsertMock.mock.calls[0][0]).toMatchObject({ job_name: "sweep-deadlines" });
   });
 
-  it("stamps the heartbeat when a very long backlog was cut short, and logs which source it was", async () => {
-    // Reminders ran. Holding the heartbeat back would email the site owner that they had stopped.
-    const { invoice_due } = emptyResult().perSource;
-    expect(invoice_due.truncated).toBe(true);
-    sweepMock.mockResolvedValue({ ...emptyResult(), perSource: { invoice_due } });
-    await GET(request({ authorization: `Bearer ${SECRET}` }));
-
-    expect(heartbeatUpsertMock).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(auditInfoMock.mock.calls.at(-1))).toContain("invoice_due");
-  });
-
   it("logs the application reminders it left for the next sweep, and still stamps the run", async () => {
     sweepMock.mockResolvedValue({ ...emptyResult(), perSource: {}, applicationRemindersLeftForNextSweep: 2 });
     await GET(request({ authorization: `Bearer ${SECRET}` }));
@@ -238,7 +226,7 @@ describe("the deadline sweep cron route", () => {
     const result = emptyResult();
     sweepMock.mockResolvedValue({ ...result, perSource: { ...result.perSource,
       grant_application_due: { scanned: 0, candidates: 0, pending: true, failed: false,
-        message: "Application reminders await the separate reminder-kind activation after older sweep writers retire.", truncated: false },
+        message: "Application reminders await the separate reminder-kind activation after older sweep writers retire." },
     } });
     const response = await GET(request({ authorization: `Bearer ${SECRET}` }));
     expect(response.status).toBe(200);

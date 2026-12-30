@@ -51,6 +51,7 @@ import {
 import {
   awardForNextObligation,
   buildProjectFundingStackSummary,
+  committedAwardTotals,
 } from "@/lib/projects/funding";
 import {
   buildLatestBcaScreeningByProjectId,
@@ -230,6 +231,7 @@ export default async function GrantsPage({
     );
   }
 
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
   const [
     opportunitiesRead,
     projectsRead,
@@ -317,9 +319,11 @@ export default async function GrantsPage({
       .maybeSingle(),
     loadWorkspaceOperationsSummaryForWorkspace(
       supabase as unknown as WorkspaceOperationsSupabaseLike,
-      membership.workspace_id
+      membership.workspace_id,
+      undefined,
+      calendarRead
     ),
-    loadWorkspaceCalendar(supabase, membership.workspace_id),
+    calendarRead,
     // Neither needs anything read above, so neither waits for it.
     loadReportPacketFreshness(supabase, { workspaceId: membership.workspace_id }),
     loadProjectCrashEvidence(supabase, membership.workspace_id),
@@ -602,7 +606,8 @@ export default async function GrantsPage({
   );
   const invoiceById = new Map(fundingInvoices.map((invoice) => [invoice.id, invoice]));
   const ordinaryAwards = fundingAwards.every(isOrdinaryUsdAward);
-  const committedAwardAmount = !ordinaryAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.awarded_amount ?? 0), 0);
+  const awardTotals = ordinaryAwards ? committedAwardTotals(fundingAwards) : null;
+  const committedAwardAmount = awardTotals?.committed ?? Number.NaN;
   const trackedMatchAmount = !ordinaryAwards ? Number.NaN
     : statedMatchTotal(fundingAwards, fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0));
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
@@ -746,7 +751,8 @@ export default async function GrantsPage({
   const trackedCount = opportunities.length;
   const openCount = opportunities.filter(isOpenFundingCall).length;
   const { pursue: pursueCount, monitor: monitorCount } = countFundingDecisions(opportunities);
-  const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity)).length;
+  const now = new Date();
+  const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity, now, workspaceCalendar)).length;
   const awardedOpportunities = opportunities.filter((opportunity) =>
     isAwardedFundingOpportunity({
       opportunityStatus: opportunity.opportunity_status,
@@ -1057,6 +1063,7 @@ export default async function GrantsPage({
                 fundingAwardsCount={fundingAwards.length}
                 fundingProjectStacks={fundingProjectStacks}
                 committedAwardAmount={committedAwardAmount}
+                committedReleasedAmount={awardTotals?.released}
                 trackedMatchAmount={trackedMatchAmount}
                 matchLeftOut={matchLeftOutText(fundingAwards)}
                 uninvoicedCommittedAmount={uninvoicedCommittedAmount}

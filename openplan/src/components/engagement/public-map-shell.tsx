@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ArrowRight, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { participantDeviceHeaders } from "@/lib/engagement/participant-device";
+import type { MapViewState } from "@/lib/maps/map-engine";
 import type { EngagementGeometry } from "@/lib/engagement/geometry";
 import type { EngagementDrawMode } from "@/lib/engagement/draw-state";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
@@ -167,8 +168,9 @@ export function PublicMapShell({
   */
   const canShowMap = mapAvailable && PARTICIPANT_MAP_CAN_DRAW;
   // Keep the same form mounted even when its directions switch to words only.
-  const [startupFailed, setStartupFailed] = useState(false);
-  const canDraw = canShowMap && !startupFailed;
+  const [mapView, setMapView] = useState<MapViewState>("loading");
+  const canFrame = canShowMap && mapView !== "failed" && mapView !== "switchFailed";
+  const canDraw = canShowMap && mapView === "loaded";
 
   /*
     SUPPORTING A COMMENT FROM THE MAP POPUP. Owned here rather than passed in
@@ -383,7 +385,7 @@ export function PublicMapShell({
     Comments are on the map now, so the door names what is only behind it: the
     survey first, then the team's published response, then everything else.
   */
-  const detailsView: PortalContextView | null = detailsContents.survey
+  const detailsView: PortalContextView | null = acceptingSubmissions && detailsContents.survey
     ? "survey"
     : detailsContents.closeLoop
       ? "closeloop"
@@ -479,7 +481,7 @@ export function PublicMapShell({
             testId="engagement-map-unavailable"
             className="mx-5 mt-4"
             title={t("portal.mapMissingTitle")}
-            residentMessage={t("portal.mapMissingBody")}
+            residentMessage={acceptingSubmissions ? t("portal.mapMissingBody") : ""}
           />
         ) : null}
 
@@ -489,7 +491,7 @@ export function PublicMapShell({
           framed it or the lookup failed, says so and asks the resident to zoom
           in. The agency's submission rule, when there is one, is always said.
         */}
-        {canDraw && (mapFraming.origin === "none" || mapFraming.submissionRule) ? (
+        {canFrame && (mapFraming.origin === "none" || mapFraming.submissionRule) ? (
           <div className="space-y-1 px-5 pt-3 text-xs text-muted-foreground" data-testid="portal-map-framing">
             {mapFraming.origin === "none" ? <p>{portalMapFramingSentence(mapFraming, translator)}</p> : null}
             {mapFraming.submissionRule ? <p lang="en">{mapFraming.submissionRule}</p> : null}
@@ -497,7 +499,7 @@ export function PublicMapShell({
         ) : null}
 
         <PublicMapSidebar
-          shareToken={shareToken} configurationVersionId={configurationVersionId}
+          shareToken={shareToken} campaignTitle={campaignTitle.text} configurationVersionId={configurationVersionId}
           acceptingSubmissions={acceptingSubmissions}
           categories={categories}
           demographicsEnabled={demographicsEnabled}
@@ -635,7 +637,7 @@ export function PublicMapShell({
           drawMode={drawMode}
           initialGeometry={restoredGeometry}
           onGeometryChange={setGeometry}
-          onStartupFailure={setStartupFailed}
+          onViewChange={setMapView}
           basemapChoices={basemapChoices}
           selectedBasemapId={selectedBasemapId}
           onBasemapSelect={(choice) => setBasemapId(choice.id)}

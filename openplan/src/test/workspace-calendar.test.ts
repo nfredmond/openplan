@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   calendarDayOf,
   dateTimeInputOf,
+  enteredDayOrTime,
   instantFromWallClock,
   isTimestampPast,
   latestTodayAnywhere,
@@ -271,6 +272,21 @@ describe("loadWorkspaceCalendar", () => {
     const fake = reader({ data: { time_zone: LA, home_country_code: null }, error: null });
     const result = await todayInWorkspace(fake.client, "workspace-1", new Date("2026-10-13T01:00:00Z"));
     expect(result.today).toBe("2026-10-12");
+  });
+});
+
+describe("a record saved with a day and no time", () => {
+  it.each([
+    [LA, "2026-12-02T08:00:00+00:00", "2026-12-02"],
+    ["America/Chicago", "2026-07-14T05:00:00.000Z", "2026-07-14"],
+    ["UTC", "2026-12-02T00:00:00Z", "2026-12-02"],
+    [LA, "2026-12-02", "2026-12-02"],
+  ])("is the day alone in %s", (zone, stored, day) => {
+    expect(enteredDayOrTime(stored, zone)).toBe(day);
+  });
+
+  it("keeps a real time, including an evening meeting that is midnight in UTC", () => {
+    for (const stored of ["2026-12-02T00:00:00Z", "2026-12-02T08:00:30Z", "unreadable"]) expect(enteredDayOrTime(stored, LA)).toBe(stored);
   });
 });
 

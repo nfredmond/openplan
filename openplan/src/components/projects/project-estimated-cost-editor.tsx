@@ -235,7 +235,7 @@ export function ProjectEstimatedCostEditor({
         <div className="module-section-heading">
           <h2 id="estimated-project-cost-heading" className="module-section-title">Planning-level cost estimate</h2>
           <p className="module-section-description">
-            Separate from the funding need, awards and project budget below.
+            Separate from the funding need, awards and project budget.
           </p>
         </div>
       </div>

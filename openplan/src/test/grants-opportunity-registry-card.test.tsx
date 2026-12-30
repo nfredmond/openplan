@@ -79,6 +79,27 @@ const decisionReadyEvidence: ProjectGrantModelingEvidence = {
 };
 
 describe("GrantsOpportunityRegistryCard", () => {
+  it("shows an overdue application only after its local closing day and only while pursued", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T09:00:00Z") });
+    try {
+      const card = (timeZone: string, awardRecorded = false) => <GrantsOpportunityRegistryCard
+        calendar={{ timeZone, source: "workspace_setting" }}
+        opportunity={{ ...baseOpportunity, decision_state: "pursue", closes_at: "2027-01-04T23:59:59Z", awardRecorded }}
+        activeFocusedOpportunityId={null} projectGrantModelingEvidence={null} projectLinkOptions={null} />;
+      const { rerender } = render(card("America/Los_Angeles"));
+      expect(screen.getByText("Application overdue")).toBeInTheDocument();
+      expect(screen.queryByText(/^(Open|Closing soon)$/)).toBeNull();
+      rerender(card("Pacific/Honolulu"));
+      expect(screen.queryByText("Application overdue")).toBeNull();
+      expect(screen.getByText("Closing soon")).toBeInTheDocument();
+      rerender(card("America/Los_Angeles", true));
+      expect(screen.getByText("Award linked")).toBeInTheDocument();
+      expect(screen.queryByText("Application overdue")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("renders the opportunity title, status badges, and chips", () => {
     render(
       <GrantsOpportunityRegistryCard

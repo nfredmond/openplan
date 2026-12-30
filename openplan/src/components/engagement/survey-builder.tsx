@@ -703,7 +703,7 @@ type QuestionMove = { number: number; onUp?: () => void; onDown?: () => void; pe
  * over the options this card was drawn with dropped any option added while the
  * save was on its way.
  */
-function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate, onRemove }: { campaignId: string; question: QuestionRow; earlier: QuestionRow[]; move: QuestionMove; canWrite: boolean; onUpdate: (update: (current: QuestionRow) => QuestionRow) => void; onRemove: (id: string) => void }) {
+function QuestionCard({ campaignId, question, earlier, move, canWrite, hasAnswers, onUpdate, onRemove }: { hasAnswers: boolean; campaignId: string; question: QuestionRow; earlier: QuestionRow[]; move: QuestionMove; canWrite: boolean; onUpdate: (update: (current: QuestionRow) => QuestionRow) => void; onRemove: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState(question.prompt);
   const [helpText, setHelpText] = useState(question.help_text ?? "");
@@ -791,7 +791,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
     const confirmed = await confirm({
       headline: "Delete this question?",
       prompt: `Delete “${question.prompt}”?`,
-      consequence: `${published && question.is_active ? "This question is live on the survey. " : ""}Archive keeps the question and its options for later.`,
+      consequence: `${published && question.is_active ? "This question is live on the survey. " : ""}${hasAnswers ? "This question has answers. Deleting it stops those answers from counting in the results." : "Deleting it stops any past answers from counting in the results."} Archive keeps the question and its options for later.`,
       confirmLabel: "Delete question",
       alternative: question.is_active ? { label: "Archive instead", onSelect: toggleArchive } : undefined,
     });
@@ -909,11 +909,13 @@ export function EngagementSurveyBuilder({
   campaignId,
   categories,
   initialQuestions,
+  answeredQuestionIds = [],
   canWrite,
 }: {
   campaignId: string;
   categories: Category[];
   initialQuestions: QuestionRow[];
+  answeredQuestionIds?: string[];
   /** The page's own engagement.write answer. Every write route asks the same question again. */
   canWrite: boolean;
 }) {
@@ -1077,6 +1079,7 @@ export function EngagementSurveyBuilder({
         ) : (
           questions.map((question, index) => (
             <QuestionCard
+              hasAnswers={answeredQuestionIds.includes(question.id)}
               key={question.id}
               campaignId={campaignId}
               question={question}

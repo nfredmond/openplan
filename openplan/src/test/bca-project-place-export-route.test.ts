@@ -33,7 +33,7 @@ it("exports server-read place comparison without changing retained inputs or acc
       projectUpdatedAt: "2026-10-19T01:02:03.123457+00:00",
     } },
   });
-  expect(mocks.pdf.mock.calls[0][0]).toContain("matched-at-read");
+  expect(mocks.pdf.mock.calls[0][0]).toContain("The analysis place matches the project.");
   expect((await POST(request({ ...doc, total: 999 }), context)).status).toBe(400);
 });
 it("exports a legacy analysis honestly even when current context is unreadable", async () => {

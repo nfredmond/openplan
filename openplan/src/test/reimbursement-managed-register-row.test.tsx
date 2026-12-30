@@ -435,7 +435,7 @@ describe("actual reimbursement register row",()=>{
   });
   it.each([null, undefined, ""])("keeps an unrecorded reimbursement process unknown: %s", async (posture) => {
     const item = await row({ reimbursement_profile_id: "us_ca_lapm_reimbursement_v1", reimbursement_posture: posture, caltrans_posture: null });
-    expect(item.getByText("Reimbursement process not recorded.")).toBeInTheDocument();
+    expect(item.getByText("No reimbursement process specified.")).toBeInTheDocument();
     expect(item.queryByText("Reimbursement process")).toBeNull();
   });
   it.each(["us_ca_lapm_reimbursement_v1", "retired_process_v1"])("shows staff notes and keeps the process explanation closed for %s", async (profileId) => {

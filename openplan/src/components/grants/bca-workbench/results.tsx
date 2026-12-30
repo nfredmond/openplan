@@ -1,4 +1,5 @@
 import type { BcaDocument } from "@/lib/bca/workbench/schema";
+import { bcaIssueLabel } from "@/lib/bca/workbench/labels";
 import {
   calculateBcaDocument,
   calculateBcaComponents,
@@ -104,9 +105,7 @@ export function BcaResults({ doc }: { doc: BcaDocument }) {
                 key={`${issue.code}-${i}`}
               >
                 <strong>
-                  {issue.severity === "error"
-                    ? "Missing or incompatible input. "
-                    : "Review. "}
+                  {`${bcaIssueLabel(issue.severity)}. `}
                 </strong>
                 {issue.message}
               </li>

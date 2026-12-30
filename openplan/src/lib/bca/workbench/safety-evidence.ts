@@ -1,6 +1,6 @@
 import type { BcaCountedSegment, BcaSafetyEvidenceRead, BcaSafetyPlanOffer, BcaSeriousInjuryCoverage } from "@/lib/safety/bca-evidence";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import type { BcaDocument, BcaEvidence } from "./schema";
+import type { BcaDocument, BcaEvidence, BcaFlow } from "./schema";
 import { newBcaFlow } from "./document";
 import { safetyQuantity } from "./quantities";
 
@@ -24,7 +24,12 @@ export const BCA_RECORDED_COUNTS_NOTE =
   "Recorded crashes in the requested years. They are not crashes avoided, and a year with no recorded crash does not show a safe road.";
 /** Why the stream counts persons. Keep in step with the USDOT values in profiles.ts. */
 export const BCA_PERSONS_NOTE =
-  "The USDOT values in this workbench are per person, so the stream counts people, not crashes. Stored records give people killed but not people seriously injured; enter serious injuries from the crash reports. [VERIFY] A USDOT per-crash value for fatal or injury crashes was not confirmed against the current guidance.";
+  "The USDOT values in this workbench are per person, so the stream counts people, not crashes. Stored records give people killed but not people seriously injured; enter serious injuries from the crash reports. OpenPlan has no confirmed USDOT value for a fatal or injury crash, so it offers none.";
+const EARLIER_PERSONS_NOTE = "[VERIFY] A USDOT per-crash value for fatal or injury crashes was not confirmed against the current guidance.";
+/** A stream's explanation as a reader sees it. Streams saved with the earlier note keep it; it prints in today's words. */
+export function bcaExplanation(rationale: string): string {
+  return rationale.replace(EARLIER_PERSONS_NOTE, "OpenPlan has no confirmed USDOT value for a fatal or injury crash, so it offers none.");
+}
 
 function cmfClearinghouseUrl(cmfId: number): string {
   return `https://cmfclearinghouse.fhwa.dot.gov/detail.php?facid=${cmfId}`;
@@ -35,9 +40,29 @@ function bcaSafetySourceId(reportId: string, segmentId: string, outcome: BcaSafe
   return `safety-${reportId.slice(0, 8)}-${segmentId}-${outcome}`;
 }
 
-/** Whether the analysis has a stream for this segment and outcome. A crash source left from a removed stream is not one. */
+function sourceOutcome(id: string): BcaSafetyOutcome | undefined {
+  return /^safety-.+-(fatality|serious-injury)$/.exec(id)?.[1] as BcaSafetyOutcome | undefined;
+}
+
+/** A renamed import keeps its quantity evidence. A removed source leaves the original stream ID. */
+export function importedSafetyOutcome(flow: BcaFlow): BcaSafetyOutcome | "mixed" | undefined {
+  let outcome = flow.id.endsWith("-stream") ? sourceOutcome(flow.id.slice(0, -7)) : undefined;
+  for (const id of flow.sourceIds) {
+    const linked = sourceOutcome(id);
+    if (linked && outcome && linked !== outcome) return "mixed";
+    outcome ??= linked;
+  }
+  return outcome;
+}
+
+function usesCount(flow: BcaFlow, sourceId: string) {
+  return flow.id === `${sourceId}-stream` || flow.sourceIds.includes(sourceId);
+}
+
+/** A crash source left from a removed stream does not count as a stream. */
 export function hasBcaSafetyStream(doc: BcaDocument, reportId: string, segmentId: string, outcome: BcaSafetyOutcome): boolean {
-  return doc.flows.some((flow) => flow.id === `${bcaSafetySourceId(reportId, segmentId, outcome)}-stream`);
+  const id = bcaSafetySourceId(reportId, segmentId, outcome);
+  return doc.flows.some((flow) => usesCount(flow, id));
 }
 
 const planRevisionText = (plan: BcaSafetyPlanOffer) => `acquisition ${plan.ingestId}, plan revision ${plan.planRevision}`;
@@ -58,7 +83,7 @@ function countText(plan: ReadyPlan, segment: BcaCountedSegment) {
 export function reviewBcaSafetySources(doc: BcaDocument, safety: BcaSafetyEvidenceRead): Array<{ source: BcaEvidence; changed: string | null }> {
   if (safety.status !== "read") return [];
   return doc.evidence.flatMap((source) => {
-    const outcome = /^safety-.*-(fatality|serious-injury)$/.exec(source.id)?.[1] as BcaSafetyOutcome | undefined;
+    const outcome = sourceOutcome(source.id);
     if (!outcome) return [];
     const plan = safety.plans.find((entry) => source.reference === `/reports/${entry.reportId}`);
     const change = () => {
@@ -107,9 +132,14 @@ export function addBcaSafetyStream(
       ? "Some fatal crashes here have no count of people killed. Enter fatalities from the crash reports; blank is not zero."
       : "Enter serious injuries, in persons, from the crash reports; blank is not zero.");
   const id = bcaSafetySourceId(plan.reportId, segment.segmentId, input.outcome);
-  if (!input.replace && hasBcaSafetyStream(doc, plan.reportId, segment.segmentId, input.outcome))
+  const matches = doc.flows.filter((flow) => usesCount(flow, id));
+  if (!input.replace && matches.length)
     throw new Error("This segment and outcome are already in the analysis. Review the existing stream.");
-  const held = doc.flows.find((flow) => flow.id === `${id}-stream`);
+  const [held] = matches;
+  if (matches.length > 1 || (held && importedSafetyOutcome(held) !== input.outcome))
+    throw new Error("Check the quantity evidence under Benefits and costs. Link this count to one matching stream before replacing it.");
+  if (held && held.unit !== input.outcome)
+    throw new Error("Correct the quantity unit under Benefits and costs before replacing this count.");
   if (held?.annualOverrides.length)
     throw new Error("This stream has values for single years, which a new count would not change. Clear them under Benefits and costs first.");
   const result = safetyQuantity({ events: persons, years: plan.years.length, cmf: input.cmf });
@@ -145,7 +175,7 @@ export function addBcaSafetyStream(
     dueDate: "",
   };
   const flow = {
-    ...newBcaFlow(doc, "benefit", `${id}-stream`),
+    ...newBcaFlow(doc, "benefit", held?.id ?? `${id}-stream`),
     label: `${segment.segmentLabel.slice(0, 150)}: ${outcomeWord}`,
     category: "safety" as const,
     unit: input.outcome,

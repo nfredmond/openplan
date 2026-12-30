@@ -17,16 +17,12 @@
  *   created recently before persisting it on the item.
  * - A photo no comment or survey answer took up within a day is removed by the
  *   scheduled sweep (photo-sweep.ts).
- * - Reads happen exclusively through short-TTL signed URLs minted
- *   server-side: the public portal only signs paths of APPROVED items; the
- *   staff moderation queue signs after an RLS-scoped campaign read proves
- *   workspace membership. Pending/rejected photos are never publicly
- *   reachable.
+ * - Photo routes check current access before serving private bytes. A public
+ *   request also requires an approved item and, for a reply, an approved parent.
  */
 
 export const ENGAGEMENT_PHOTO_BUCKET = "engagement-photos";
 export const ENGAGEMENT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
-export const ENGAGEMENT_PHOTO_SIGNED_URL_TTL_SECONDS = 15 * 60;
 // A photo path referenced by a submission must have been uploaded recently —
 // stale paths (scraped or replayed from an old session) are rejected.
 export const ENGAGEMENT_PHOTO_UPLOAD_LOOKBACK_MINUTES = 120;

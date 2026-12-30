@@ -2,6 +2,7 @@ import {
   PortalLanguageNotice,
   PortalLanguagePicker,
 } from "@/components/engagement/portal-language-picker";
+import { UnsentOnClosedPage } from "@/components/engagement/portal-not-sent";
 import type { ResolvedPortalLocale } from "@/lib/engagement/portal-i18n/locales";
 import { portalMessageView } from "@/lib/engagement/portal-i18n/provenance";
 import {
@@ -18,7 +19,7 @@ export function closedCampaignTitle(translator: PortalTranslator) {
 
 /**
  * What a resident reads after the comment period has ended: a notice, and
- * nothing else.
+ * anything their own browser kept and never sent.
  *
  * Both `/engage/<token>` and `/engage/<token>/about` render this when the
  * loader answers `closed`. It takes the reader's language and OpenPlan's own
@@ -29,11 +30,14 @@ export function closedCampaignTitle(translator: PortalTranslator) {
  * be.
  */
 export function ClosedCampaignPage({
+  shareToken,
   locale,
   messages,
   languagePickerPathname,
   languagePickerSearch,
 }: {
+  /** Only to find what this browser kept and never sent. */
+  shareToken: string;
   locale: ResolvedPortalLocale;
   messages: PortalMessageBundle;
   /** Where the `?lang=` links point. */
@@ -68,6 +72,10 @@ export function ClosedCampaignPage({
         <p className="text-base leading-7 text-muted-foreground" lang={body.lang} dir={body.dir}>
           {body.sentence}
         </p>
+      </div>
+
+      <div className="mt-8">
+        <UnsentOnClosedPage shareToken={shareToken} messages={messages} />
       </div>
     </div>
   );

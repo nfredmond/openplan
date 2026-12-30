@@ -33,7 +33,7 @@ describe("delivery records in Generated files", () => {
   it("keeps downloads on a failed read without claiming an empty history", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
     panel();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Delivery records could not be loaded");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Delivery history could not be loaded");
     expect(screen.queryByText("No delivery recorded")).toBeNull();
     expect(screen.getByRole("link", { name: "Download PDF" })).toBeInTheDocument();
   });

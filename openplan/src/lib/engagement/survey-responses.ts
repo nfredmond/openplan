@@ -207,7 +207,7 @@ const INCOMPLETE_SURVEY_READ = "The survey read stopped before its last page.";
 async function readPublishedQuestions(
   supabase: QueryClient,
   campaignId: string
-): Promise<{ data: SurveyQuestionRow[] | null; error: { message: string } | null }> {
+) {
   const read = (publishedOnly: boolean) =>
     readEveryPageAsResult<SurveyQuestionRow>(
       (from, toInclusive) => {
@@ -227,7 +227,9 @@ async function readPublishedQuestions(
     );
 
   const filtered = await read(true);
-  return looksLikePendingSurveyStatusColumn(filtered.error?.message) ? read(false) : filtered;
+  return looksLikePendingSurveyStatusColumn(filtered.error?.message)
+    ? { ...await read(false), hasStatus: false }
+    : { ...filtered, hasStatus: true };
 }
 
 /**
@@ -254,6 +256,26 @@ export function looksLikePendingSurveyStatusColumn(message: string | null | unde
   );
 }
 
+/** Service-role reads bypass RLS. Join the parent on every page so that a
+ * question moved to draft since the first read cannot release new labels. */
+export function publishedSurveyOptions(
+  supabase: QueryClient,
+  campaignId: string,
+  hasStatus: boolean,
+  forTranslation = false
+) {
+  const options = supabase.from("engagement_survey_question_options");
+  const selected = forTranslation
+    ? options.select("id, question_id, label, engagement_survey_questions!inner()")
+    : options.select("id, question_id, label, value, sort_order, metadata_json, engagement_survey_questions!inner()", { count: "exact" });
+  const active = selected
+    .eq("campaign_id", campaignId)
+    .eq("is_active", true)
+    .eq("engagement_survey_questions.campaign_id", campaignId)
+    .eq("engagement_survey_questions.is_active", true);
+  return hasStatus ? active.eq("engagement_survey_questions.status", "published") : active;
+}
+
 /** Active, PUBLISHED, answerable question definitions + options for a campaign
  * (definition tables), each read to its end. `error` is the first read that
  * failed or stopped short: a survey with no questions and a survey nobody could
@@ -273,11 +295,7 @@ export async function loadSurveyDefinition(
   const optionsResult = await readEveryPageByIds<SurveyOptionRow>(
     questions.filter((question) => SURVEY_QUESTION_TYPES[question.question_type].usesOptions).map((question) => question.id),
     (questionIds, from, toInclusive) =>
-      supabase
-        .from("engagement_survey_question_options")
-        .select("id, question_id, label, value, sort_order, metadata_json", { count: "exact" })
-        .eq("campaign_id", campaignId)
-        .eq("is_active", true)
+      publishedSurveyOptions(supabase, campaignId, questionsResult.hasStatus)
         .in("question_id", questionIds)
         // Position first, then the order the options were added. Options made
         // before the builder sent a position all hold 0, and a tie with no second
@@ -883,6 +901,37 @@ export async function insertSurveyDraft(
 }
 
 /**
+ * Older forms and an explicit discard with only a key lack a revision. Pin
+ * the live row before doing more work. A form that sent a revision must
+ * never be upgraded to one it has not seen.
+ */
+export async function surveyDraftRevision(
+  supabase: QueryClient,
+  campaignId: string,
+  resumeTokenHash: string,
+  savedAt?: string
+): Promise<{ ok: true; savedAt: string | null } | { ok: false; error: string }> {
+  if (savedAt) return { ok: true, savedAt };
+  const result = await supabase
+    .from("engagement_survey_response_drafts")
+    .select("updated_at")
+    .eq("campaign_id", campaignId)
+    .eq("resume_token_hash", resumeTokenHash)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+  if (result.error) return { ok: false, error: result.error.message };
+  if (result.data && !result.data.updated_at) return { ok: false, error: "Missing draft revision" };
+  return { ok: true, savedAt: result.data?.updated_at ?? null };
+}
+
+/** A missed conditional write can mean a newer save, expiry or a failed check. */
+async function missedDraftWrite(supabase: QueryClient, campaignId: string, resumeTokenHash: string) {
+  const current = await surveyDraftRevision(supabase, campaignId, resumeTokenHash);
+  if (!current.ok) return current;
+  return { ok: true, outcome: current.savedAt ? "changed" : "missing" } as const;
+}
+
+/**
  * Replace a draft's answers, and push its expiry out from NOW.
  *
  * The expiry moves with the last save rather than the first, because the promise
@@ -894,11 +943,12 @@ export async function updateSurveyDraft(
   input: {
     campaignId: string;
     resumeTokenHash: string;
+    savedAt: string;
     answersJson: unknown;
     answeredCount: number;
     expiresAt: string;
   }
-): Promise<{ ok: true; draft: SurveyDraftRow | null } | { ok: false; error: string }> {
+) {
   const result = await supabase
     .from("engagement_survey_response_drafts")
     .update({
@@ -908,38 +958,35 @@ export async function updateSurveyDraft(
     })
     .eq("campaign_id", input.campaignId)
     .eq("resume_token_hash", input.resumeTokenHash)
+    .eq("updated_at", input.savedAt)
+    .gt("expires_at", new Date().toISOString())
     .select(SURVEY_DRAFT_SELECT)
     .maybeSingle();
-  // ZERO ROWS IS ITS OWN OUTCOME, not a failure. The draft expired, or was
-  // discarded from another tab — a fact about the participant's own answers
-  // that the route turns into a 404 they are told about, while a genuine
-  // database error stays a 500. Folding the two together would report a
-  // transient outage as "your saved answers are gone".
   if (isWriteFailure(result.error)) {
-    return { ok: false, error: result.error?.message ?? "Failed to save your answers" };
+    return { ok: false, error: result.error?.message ?? "Failed to save your answers" } as const;
   }
-  if (writeMatchedNoRows(result)) return { ok: true, draft: null };
-  return { ok: true, draft: result.data as SurveyDraftRow };
+  if (writeMatchedNoRows(result)) return missedDraftWrite(supabase, input.campaignId, input.resumeTokenHash);
+  return { ok: true, outcome: "saved", draft: result.data as SurveyDraftRow } as const;
 }
 
-/** Discard a draft — on explicit request, and after a real submission. */
+/** Discard only the revision the resident opened or explicitly chose to clear. */
 export async function deleteSurveyDraftByTokenHash(
   supabase: QueryClient,
   campaignId: string,
-  resumeTokenHash: string
-): Promise<{ ok: true; removed: boolean } | { ok: false; error: string }> {
+  resumeTokenHash: string,
+  savedAt: string
+) {
   const result = await supabase
     .from("engagement_survey_response_drafts")
     .delete()
     .eq("campaign_id", campaignId)
     .eq("resume_token_hash", resumeTokenHash)
+    .eq("updated_at", savedAt)
+    .gt("expires_at", new Date().toISOString())
     .select("id");
-  if (result.error) return { ok: false, error: result.error.message };
-  // REMOVING NOTHING IS NOT AN ERROR — the draft may have expired, or been
-  // discarded from another tab, or (after a submission) never have existed. It
-  // is reported rather than swallowed so the audit trail can tell the two
-  // apart, but no caller turns it into a failure the participant has to read.
-  return { ok: true, removed: ((result.data ?? []) as { id: string }[]).length > 0 };
+  if (result.error) return { ok: false, error: result.error.message } as const;
+  if (!result.data?.length) return missedDraftWrite(supabase, campaignId, resumeTokenHash);
+  return { ok: true, outcome: "removed" } as const;
 }
 
 export type SurveyAnswerInsert = {

@@ -305,19 +305,35 @@ describe("normal-user recorded deadline editor", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("starts from refreshed current dates even when the opportunity id stays the same", async () => {
+  it("keeps an unsaved date and its starting value when the same opportunity refreshes, and takes the rest", async () => {
     const view = render(<FundingOpportunityDeadlineEditor {...props} />); await open();
-    fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
-    const next = { ...props, closesAt: "2026-10-23T00:00:11.111111Z" };
+    fireEvent.change(screen.getByLabelText(decision), { target: { value: "2026-10-28T09:00" } });
+    // A colleague moved both dates, and somebody changed the workspace time zone.
+    const next = { ...props, closesAt: "2026-10-23T00:00:11.111111Z", decisionDueAt: "2026-10-25T00:00:00Z", calendar: { timeZone: "America/Chicago", source: "workspace_setting" } as const };
     view.rerender(<FundingOpportunityDeadlineEditor {...next} />);
-    expect(screen.queryByLabelText(closing)).toBeNull(); expect(patches()).toEqual([]);
-    await open();
+    expect((screen.getByLabelText(decision) as HTMLInputElement).value).toBe("2026-10-28T09:00");
     expect((screen.getByLabelText(closing) as HTMLInputElement).value).toBe("2026-10-23T05:30");
-    patchReply = response({ opportunity: { ...saved(next), decision_due_at: null } });
-    fireEvent.change(screen.getByLabelText(decision), { target: { value: "" } });
+    expect(screen.getByLabelText(closing)).toBeEnabled();
+    expect(patches()).toEqual([]);
+
+    patchReply = response({ error: "The grant decision deadline was changed after you opened this form." }, 409);
     fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
-    await screen.findByText("Recorded dates saved.");
-    expect(sent(0)).toEqual({ decisionDueAt: null });
+    expect(await screen.findByRole("alert")).toHaveTextContent("was changed after you opened this form");
+    expect(sent(0)).toEqual({ decisionDueAt: "2026-10-28T03:30:00.000Z" });
+    expect(sentWithOpened(0).replaces).toEqual({ opensAt: props.opensAt, closesAt: next.closesAt, decisionDueAt: props.decisionDueAt });
+    expect((screen.getByLabelText(decision) as HTMLInputElement).value).toBe("2026-10-28T09:00");
+
+    // Putting the box back to the date it started from resolves the draft: the page's dates and clock take over.
+    fireEvent.change(screen.getByLabelText(decision), { target: { value: "2026-10-20T18:45" } });
+    expect((screen.getByLabelText("Grant decision deadline (America/Chicago)") as HTMLInputElement).value).toBe("2026-10-24T19:00");
+    expect(screen.getByRole("button", { name: "Save dates" })).toBeDisabled();
+  });
+
+  it("follows the refreshed dates in an open form nobody has typed in", async () => {
+    const view = render(<FundingOpportunityDeadlineEditor {...props} />); await open();
+    view.rerender(<FundingOpportunityDeadlineEditor {...props} closesAt="2026-10-23T00:00:11.111111Z" />);
+    expect((screen.getByLabelText(closing) as HTMLInputElement).value).toBe("2026-10-23T05:30");
+    expect(screen.getByRole("button", { name: "Save dates" })).toBeDisabled();
   });
 
   it("drops a stale editing session when current props change, including an in-flight old reply", async () => {

@@ -92,7 +92,7 @@ function renderShell(messages = COMPLETE, demographicsEnabled = true) {
 
 function renderPortal(messages = COMPLETE, locale = COMPLETE_LOCALE) {
   return render(
-    <PublicEngagementPortal
+    <PublicEngagementPortal campaignTitle={{ text: "Main Street" }}
       shareToken="share-token-12345"
       acceptingSubmissions
       engagementType="map_feedback"

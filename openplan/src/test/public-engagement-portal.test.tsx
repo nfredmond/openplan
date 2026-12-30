@@ -284,6 +284,7 @@ type PortalProps = Parameters<typeof PublicEngagementPortal>[0];
 
 function renderPortal(overrides: Partial<PortalProps> = {}) {
   const props: PortalProps = {
+    campaignTitle: { text: "Main Street" },
     mapFraming: UNFRAMED_MAP,
     shareToken: "share-token-123",
     acceptingSubmissions: true,

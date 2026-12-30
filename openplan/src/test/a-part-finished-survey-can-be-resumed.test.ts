@@ -37,6 +37,7 @@ vi.mock("@/lib/supabase/server", () => ({
 const { POST: saveDraft, DELETE: discardDraft } = await import(
   "@/app/api/engage/[shareToken]/survey/draft/route"
 );
+const { POST: submitSurvey } = await import("@/app/api/engage/[shareToken]/survey/submit/route");
 const { POST: resumeDraft } = await import("@/app/api/engage/[shareToken]/survey/draft/resume/route");
 
 // ── A recording Supabase stand-in ────────────────────────────────────────────
@@ -54,7 +55,7 @@ type RecordedOp = {
 
 type Answer = { data: unknown; error: { message: string } | null };
 
-function makeClient(respond: (op: RecordedOp) => Answer) {
+function makeClient(respond: (op: RecordedOp) => Answer, beforeQuery?: (op: RecordedOp) => Promise<void>) {
   const ops: RecordedOp[] = [];
 
   function builder(op: RecordedOp) {
@@ -76,17 +77,20 @@ function makeClient(respond: (op: RecordedOp) => Answer) {
         op.filters.push([`lt:${column}`, value]);
         return chain;
       },
-      in: () => chain,
+      in: (column: string, values: unknown[]) => {
+        op.filters.push(["in:" + column, values]);
+        return chain;
+      },
       order: () => chain,
       limit: () => chain,
       range: async (start: number, end: number) => {
         const { data, error } = answer();
         return { data: Array.isArray(data) ? data.slice(start, end + 1) : data, error };
       },
-      maybeSingle: async () => answer(),
+      maybeSingle: async () => { await beforeQuery?.(op); return answer(); },
       single: async () => answer(),
       then: (resolve: (value: Answer) => unknown, reject?: (reason: unknown) => unknown) =>
-        Promise.resolve(answer()).then(resolve, reject),
+        Promise.resolve(beforeQuery?.(op)).then(answer).then(resolve, reject),
     };
     return chain;
   }
@@ -145,7 +149,7 @@ type DraftFixture = {
   updated_at?: string;
 } | null;
 
-function standardClient(options: { draft?: DraftFixture; draftReadError?: string; liveDrafts?: number } = {}) {
+function standardClient(options: { closed?: boolean; draft?: DraftFixture; draftReadError?: string; liveDrafts?: number } = {}) {
   const draftRow =
     options.draft === undefined
       ? null
@@ -161,7 +165,8 @@ function standardClient(options: { draft?: DraftFixture; draftReadError?: string
           };
 
   return makeClient((op) => {
-    if (op.table === "engagement_campaigns") return { data: CAMPAIGN, error: null };
+    if (op.table === "engagement_campaigns") return { data: { ...CAMPAIGN, status: "active", ...(options.closed && { submissions_closed_at: "2026-12-28" }) }, error: null };
+    if (op.table === "engagement_survey_response_sessions") return { data: [], error: null };
     if (op.table === "engagement_survey_questions") return { data: QUESTIONS, error: null };
     if (op.table === "engagement_survey_question_options") return { data: OPTIONS, error: null };
     if (op.table === "engagement_survey_response_drafts") {
@@ -191,6 +196,9 @@ function standardClient(options: { draft?: DraftFixture; draftReadError?: string
         };
       }
       if (op.kind === "update") return { data: draftRow, error: null };
+      if (op.kind === "delete" && op.filters.some(([column]) => column === "resume_token_hash")) {
+        return { data: draftRow && op.columns === "id" ? [{ id: draftRow.id }] : [], error: null };
+      }
       return { data: null, error: null };
     }
     throw new Error(`Unexpected table: ${op.table}`);
@@ -242,10 +250,12 @@ describe("saving a part-finished survey", () => {
     const body = (await response.json()) as { resumeToken: string; expiresAt: string };
 
     // 32 random bytes, base64url. Not an id, not a counter, not a fingerprint.
+    expect(body).toHaveProperty("savedAt", expect.any(String));
     expect(body.resumeToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
     const insert = ops.find((op) => op.table === "engagement_survey_response_drafts" && op.kind === "insert");
     const payload = insert?.payload as Record<string, unknown>;
+    expect(insert?.columns?.split(",").map((field) => field.trim())).toEqual(expect.arrayContaining(["updated_at", "expires_at"]));
     expect(payload.resume_token_hash).toBe(createHash("sha256").update(body.resumeToken).digest("hex"));
     // THE TOKEN ITSELF IS NOWHERE IN THE ROW. A database backup must not be a
     // working key to every part-finished response in it.
@@ -366,7 +376,49 @@ describe("coming back to a part-finished survey", () => {
     const resuming = standardClient({ draft: { answers_json: { version: 1, answers: [saved] } } });
     createServiceRoleClientMock.mockReturnValue(resuming.supabase);
     const response = await resumeDraft(draftRequest("POST", { resumeToken: "a".repeat(43) }, "draft/resume"), CONTEXT);
-    expect(((await response.json()) as { answers: unknown }).answers).toEqual([saved]);
+    const body = (await response.json()) as { answers: unknown };
+    expect(body.answers).toEqual([saved]);
+  });
+
+  it("returns the resident's saved words and never reads later edits, draft settings or inactive labels", async () => {
+    const answer = { questionId: Q_MODE, answer: { option_id: OPTIONS[0].id }, asked: "0a1b2c3d", words: "How do you travel?\nBus" };
+    const saving = standardClient();
+    createServiceRoleClientMock.mockReturnValue(saving.supabase);
+    const save = await saveDraft(draftRequest("POST", { answers: [answer] }), CONTEXT);
+    expect(save.status).toBe(201);
+    const stored = saving.ops.find((op) => op.kind === "insert")?.payload;
+    expect(stored).toMatchObject({ answers_json: { version: 1, answers: [answer] } });
+    for (const status of ["draft", "published"]) {
+      const { supabase, ops } = makeClient((op) => {
+        if (op.table === "engagement_campaigns") return { data: CAMPAIGN, error: null };
+        if (op.table === "engagement_survey_response_drafts") return { data: stored, error: null };
+        if (op.table === "engagement_survey_questions") return { data: [{ ...QUESTIONS[0], status, prompt: "Later edit", config_json: { note: "Internal" } }], error: null };
+        return { data: [{ ...OPTIONS[0], is_active: false, label: "Private" }, { ...OPTIONS[0], id: "new", label: "Added later" }], error: null };
+      });
+      createServiceRoleClientMock.mockReturnValue(supabase);
+      const response = await resumeDraft(draftRequest("POST", { resumeToken: "a".repeat(43) }, "draft/resume"), CONTEXT);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.answers).toEqual([answer]);
+      expect(JSON.stringify(body)).not.toMatch(/Later edit|Internal|Private|Added later/);
+      expect(ops.map((op) => op.table)).toEqual(["engagement_campaigns", "engagement_survey_response_drafts"]);
+    }
+  });
+
+  it("returns older answers without guessing their prompt, even after comments close, and refuses saves", async () => {
+    const answers = [{ questionId: Q_WHY, answer: { text: "Trees" } }];
+    const { supabase, ops } = standardClient({ closed: true, draft: { answers_json: { version: 1, answers } } });
+    createServiceRoleClientMock.mockReturnValue(supabase);
+    const response = await resumeDraft(draftRequest("POST", { resumeToken: "a".repeat(43) }, "draft/resume"), CONTEXT);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.answers).toEqual(answers);
+    expect(body).not.toHaveProperty("wording");
+    expect(ops[0].filters).toContainEqual(["status", "active"]);
+    expect(ops[0].filters).toContainEqual(["share_token", "share-token-123"]);
+    expect(ops[0].columns).toBe("id, workspace_id, allow_public_submissions, submissions_closed_at");
+    expect((await saveDraft(draftRequest("POST", { answers }), CONTEXT)).status).toBe(403);
+    expect(ops.every((op) => op.kind === "select")).toBe(true);
   });
 
   it("asks the database for the columns it hands back to the participant", async () => {
@@ -442,13 +494,16 @@ describe("coming back to a part-finished survey", () => {
   });
 
   it("lets a participant discard their own saved answers", async () => {
-    const { supabase, ops } = standardClient();
+    const updated_at = "2026-12-29T00:00:00.000031+00:00";
+    const { supabase, ops } = standardClient({ draft: { updated_at } });
     createServiceRoleClientMock.mockReturnValue(supabase);
 
     const token = "d".repeat(43);
     const response = await discardDraft(draftRequest("DELETE", { resumeToken: token }), CONTEXT);
     expect(response.status).toBe(200);
 
+    // The closed notice still lets the resident clear this copy. No draft or archived campaign.
+    expect(ops[0].filters).toEqual([["share_token", "share-token-123"], ["in:status", ["active", "closed"]]]);
     const del = ops.find(
       (op) =>
         op.table === "engagement_survey_response_drafts" &&
@@ -456,7 +511,96 @@ describe("coming back to a part-finished survey", () => {
         op.filters.some(([column]) => column === "resume_token_hash")
     );
     expect(del?.filters).toContainEqual(["campaign_id", CAMPAIGN.id]);
+    expect(del?.filters).toContainEqual(["updated_at", updated_at]);
     expect(del?.filters).toContainEqual(["resume_token_hash", createHash("sha256").update(token).digest("hex")]);
+  });
+});
+
+describe("the revision a resident saw", () => {
+  const resumeToken = "f".repeat(43);
+  const savedAt = "2026-12-29T12:00:00.123456+00:00";
+  const newer = "2026-12-29T12:00:00.123457+00:00";
+  const answers = (text: string) => [{ questionId: Q_WHY, answer: { text } }];
+  const post = (text: string) => draftRequest("POST", { resumeToken, savedAt, answers: answers(text) });
+  const scope = [
+    ["campaign_id", CAMPAIGN.id],
+    ["resume_token_hash", createHash("sha256").update(resumeToken).digest("hex")],
+  ];
+
+  /** Pause the first mutation just before its predicates run. Only selected columns come back. */
+  function racingClient() {
+    let release!: () => void;
+    let paused!: () => void;
+    const waiting = new Promise<void>((resolve) => { paused = resolve; });
+    const resume = new Promise<void>((resolve) => { release = resolve; });
+    let first = true;
+    let row: Record<string, unknown> | null = { id: "draft-1", updated_at: savedAt };
+    const { supabase, ops } = makeClient((op) => {
+      if (op.table === "engagement_campaigns") return { data: { ...CAMPAIGN, status: "active" }, error: null };
+      if (op.table === "engagement_survey_questions") return { data: QUESTIONS, error: null };
+      if (op.table === "engagement_survey_question_options") return { data: OPTIONS, error: null };
+      if (op.table === "engagement_survey_response_sessions") return { data: [], error: null };
+      if (op.table !== "engagement_survey_response_drafts") throw new Error(op.table);
+      if (op.filters.some(([key]) => key === "lt:expires_at")) return { data: [], error: null };
+      if (!row || op.filters.some(([key, value]) => key === "updated_at" && value !== row?.updated_at)) {
+        return { data: op.kind === "delete" ? [] : null, error: null };
+      }
+      if (op.kind === "update") row = { ...row, ...op.payload as object, updated_at: newer };
+      const data = Object.fromEntries((op.columns ?? "").split(",").map((name) => [name.trim(), row?.[name.trim()]]));
+      if (op.kind === "delete") row = null;
+      return { data: op.kind === "delete" ? [data] : data, error: null };
+    }, async (op) => {
+      if (first && (op.kind === "update" || op.kind === "delete") && op.filters.some(([key]) => key === "resume_token_hash")) {
+        first = false;
+        paused();
+        await resume;
+      }
+    });
+    createServiceRoleClientMock.mockReturnValue({ ...supabase, rpc: async () => ({ data: "session-1", error: null }) });
+    return { ops, release, waiting, current: () => row };
+  }
+
+  it.each(["save", "discard", "submit"])("keeps the winning save when an earlier %s completes last", async (action) => {
+    const { ops, waiting, release, current } = racingClient();
+    const early = action === "submit" ? submitSurvey(post("Trees"), CONTEXT)
+      : action === "save" ? saveDraft(post("Trees"), CONTEXT)
+      : discardDraft(draftRequest("DELETE", { resumeToken, savedAt }), CONTEXT);
+    // An invalid request should fail here instead of hanging the test.
+    expect(await Promise.race([waiting, early.then((response) => response.status)])).toBeUndefined();
+    const winner = await saveDraft(post("Buses"), CONTEXT);
+    release();
+    const last = await early;
+    expect(winner.status).toBe(200);
+    expect(await winner.json()).toMatchObject({ savedAt: newer, expiresAt: expect.any(String) });
+    expect(current()?.answers_json).toMatchObject({ answers: answers("Buses") });
+    expect(last.status).toBe(action === "submit" ? 201 : 409);
+    expect(await last.json()).toMatchObject(action === "submit"
+      ? { sessionId: "session-1", draftCleanup: "changed" } : { code: "DRAFT_CHANGED" });
+    const scoped = ops.filter((op) => op.table === "engagement_survey_response_drafts" && op.filters.some(([key]) => key === "resume_token_hash"));
+    expect(scoped.map((op) => op.kind)).toEqual([action === "save" ? "update" : "delete", "update", "select"]);
+    for (const op of scoped) {
+      expect(op.filters).toEqual(expect.arrayContaining([...scope, ["gt:expires_at", expect.any(String)]]));
+      if (op.kind !== "select") expect(op.filters).toContainEqual(["updated_at", savedAt]);
+      const fields = op.columns?.split(",").map((field) => field.trim());
+      if (op.kind === "delete") expect(fields).toEqual(["id"]);
+      else expect(fields).toEqual(expect.arrayContaining(op.kind === "select" ? ["updated_at"] : ["updated_at", "expires_at"]));
+    }
+  });
+
+  it.each(["save", "discard", "submit"])("distinguishes absence from a failed recheck after %s", async (action) => {
+    for (const failed of [false, true]) {
+      const { supabase } = standardClient({ draftReadError: failed ? "Unavailable" : undefined });
+      createServiceRoleClientMock.mockReturnValue({ ...supabase, rpc: async () => ({ data: "session-1", error: null }) });
+      const response = await (action === "save" ? saveDraft(post("Trees"), CONTEXT)
+        : action === "discard" ? discardDraft(draftRequest("DELETE", { resumeToken, savedAt }), CONTEXT)
+        : submitSurvey(post("Trees"), CONTEXT));
+      expect(response.status).toBe(action === "submit" ? 201 : failed ? 500 : action === "save" ? 404 : 200);
+      const body = await response.json();
+      if (action === "submit") expect(body.draftCleanup).toBe(failed ? "failed" : "missing");
+      else if (!failed && action === "save") expect(body.code).toBe("DRAFT_NOT_FOUND");
+      else if (!failed) expect(body.discarded).toBe(true);
+      else expect(body).not.toHaveProperty("code");
+    }
   });
 });
 

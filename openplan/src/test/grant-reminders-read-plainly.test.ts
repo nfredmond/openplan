@@ -24,13 +24,13 @@ const row = (id: string, body: string, extra: Record<string, unknown> = {}) => (
 
 async function inbox(
   rows: Array<Record<string, unknown>>,
-  options: { changes?: Array<Record<string, unknown>>; roster?: WorkspaceRosterResult; grants?: Array<Record<string, unknown>>; errors?: Record<string, { message: string }>; limit?: number } = {}
+  options: { changes?: Array<Record<string, unknown>>; roster?: WorkspaceRosterResult; grants?: Array<Record<string, unknown>>; errors?: Record<string, { message: string }>; limit?: number; zone?: string } = {}
 ) {
   const db = new FakeWorkDb({
     tables: {
       work_notifications: rows,
       funding_opportunity_deadline_changes: options.changes ?? [],
-      workspaces: [{ id: WS, time_zone: "America/Chicago" }],
+      workspaces: [{ id: WS, time_zone: options.zone ?? "America/Chicago" }],
       funding_opportunities: options.grants ?? [{ id: "grant", created_at: "2026-12-24T20:00:00Z" }],
     },
     errors: options.errors,
@@ -101,6 +101,24 @@ describe("a recorded grant deadline change", () => {
       .toBe("Grant decision due Jan 5, 2027, 8:00 PM UTC. Who made the change is not recorded.");
   });
 
+  it("says a listing's closing day as that day in Guam, and keeps a time somebody entered exact", async () => {
+    const listing = "2027-01-04T23:59:59.000000Z";
+    const typed = "2027-01-05T02:00:00.000000Z";
+    const guam = async (previous: string, next: string, label?: string) =>
+      (await inbox([row("changed", notice(previous, next, `Recorded actor: ${ME}.`, label))], { zone: "Pacific/Guam" })).bodies[0];
+
+    expect(await guam("not recorded", listing)).toBe("Application closes January 4, 2027. Recorded by you. Check the official notice.");
+    expect(await guam(listing, typed)).toBe("Application closes Jan 5, 2027, 12:00 PM GMT+10. It was January 4, 2027. Changed by you. Check the official notice.");
+    expect(await guam(typed, listing)).toBe("Application closes January 4, 2027. It was Jan 5, 2027, 12:00 PM GMT+10. Changed by you. Check the official notice.");
+    // A decision is never a listing's day, so its time is always said.
+    expect(await guam("not recorded", listing, "Pursue-or-skip decision")).toBe("Grant decision due Jan 5, 2027, 9:59 AM GMT+10. Recorded by you.");
+  });
+
+  it("says a listing's day in an older reminder too", async () => {
+    const { bodies } = await inbox([row("old", "Application closing deadline recorded in OpenPlan: 2027-01-04T23:59:59+00:00. Check the official notice before submitting.", { kind: "grant_application_due", due_on: "2027-01-04" })], { zone: "Pacific/Guam" });
+    expect(bodies[0]).toBe("Application closing deadline recorded in OpenPlan: January 4, 2027. Check the official notice before submitting.");
+  });
+
   it("puts the timestamps in older reminders into the same words", async () => {
     const { bodies } = await inbox([row("old", "Application closing deadline recorded in OpenPlan: 2027-01-05T20:00:00+00:00. Check the official notice before submitting.", { kind: "grant_application_due", due_on: "2027-01-05" })]);
     expect(bodies[0]).toBe("Application closing deadline recorded in OpenPlan: Jan 5, 2027, 2:00 PM CST. Check the official notice before submitting.");
@@ -119,6 +137,15 @@ describe("a grant entered after its deadline had passed", () => {
 
   it("leaves out only the dates that were past from the start", async () => {
     expect((await inbox(rows)).titles.sort()).toEqual(["corrected-to-past", "due-that-day", "upcoming"]);
+  });
+
+  it("keeps a listing entered on its closing day, after midnight UTC", async () => {
+    const grants = [{ id: "grant", created_at: "2027-01-05T03:00:00Z" }];
+    const entered = (at: string) => row("listed", notice("not recorded", at, `Recorded actor: ${ME}.`));
+    expect((await inbox([entered("2027-01-04T23:59:59.000000Z")], { grants, zone: "Pacific/Honolulu" })).titles).toEqual(["listed"]);
+    const nextDay = [{ id: "grant", created_at: "2027-01-05T09:00:00Z" }];
+    expect((await inbox([entered("2027-01-04T23:59:59.000000Z")], { grants: nextDay, zone: "America/Los_Angeles" })).titles).toEqual([]);
+    expect((await inbox([entered("2027-01-04T23:59:00.000000Z")], { grants, zone: "Pacific/Honolulu" })).titles).toEqual([]);
   });
 
   it("keeps the missed deadline of a grant that was entered in time", async () => {

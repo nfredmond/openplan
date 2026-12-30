@@ -200,3 +200,20 @@ of the others.
   `buildPlannerReadableModelingEvidenceSummary` in `lib/reports`,
   `deleteVersionRows` in `lib/gtfs/persist.ts`, and the other three functions
   in `operator-controls.ts`.
+
+## December 29, 2026 cleanup
+
+Removed the obsolete survey draft and portal helpers, unused GIS and report
+types, unused translation rate constants and an extra photo lookup. Photos
+still go through the authenticated route. The database still enforces metering.
+Checked tracked references, including paths ignored by default file searches.
+
+Eight guard suites now reuse their source inventories. The Explore tests
+share a fixture and the county application checks reuse one PDF. Pagination
+trials still render every document and inspect its last physical page. Kept
+the full date check and the live database tests. A skipped database test in
+the ordinary unit run needs its separate isolated run.
+
+Knip found no unused files or dependency failures in this pass. Its remaining
+export warnings still need individual review for registry access, generated
+code, external callers and unfinished capabilities.

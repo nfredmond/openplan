@@ -1,6 +1,7 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { buildMapPackageBrief } from "@/lib/map-packages/brief";
 
 // The workspace storage limit (storage-quota.ts). Room by default; a test that
 // is about the limit sets the answer and checks what the route asked.
@@ -385,5 +386,19 @@ describe("map packages and the workspace storage limit", () => {
     checkWorkspaceStorageRoomMock.mockResolvedValue({ status: "room", usedBytes: 0, quotaBytes: 5 * 1024 ** 3 });
     expect((await connector.POST(agentUpload())).status).toBe(200);
     expect(mocks.signUpload).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a map package brief for a grant", () => {
+  it.each([
+    ["a listing's closing day", "2027-01-04T23:59:59+00:00", "2027-01-04"],
+    ["a time somebody entered", "2027-01-05T02:00:00+00:00", "2027-01-05T02:00:00+00:00"],
+  ])("gives the agent %s as it was given", (_what, closes_at, closesAt) => {
+    const { brief } = buildMapPackageBrief({
+      project: { id: randomUUID(), workspace_id: randomUUID(), name: "Main Street", summary: null, status: null, plan_type: null, delivery_phase: null, latitude: null, longitude: null },
+      corridors: [], client: "SYNTHETIC Agency", deliverable: "grant_application", request: "Figures", practice: true, capturedAt: "2026-12-29T00:00:00.000Z",
+      fundingOpportunity: { id: randomUUID(), title: "Call", agency_name: null, program_id: null, closes_at },
+    });
+    expect(brief.fundingOpportunity?.closesAt).toBe(closesAt);
   });
 });

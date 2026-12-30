@@ -109,8 +109,12 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
   const { listed, released, unlisted } = record ? listedCosts(record) : { listed: new Map() as ReturnType<typeof listedCosts>["listed"], released: null, unlisted: BigInt(0) };
   const edit = canWrite && record?.canEdit;
   const release = canWrite && record?.canRelease && listed.size > 0 && !released;
-  const available = record?.costs.filter(cost => !cost.unavailable || Object.hasOwn(draft, cost.id)) ?? [];
-  const unavailable = record?.costs.filter(cost => !available.includes(cost)) ?? [];
+  const available: CostRecord["costs"] = [];
+  const unavailable: CostRecord["costs"] = [];
+  for (const cost of record?.costs ?? []) {
+    if (cost.unavailable && !Object.hasOwn(draft, cost.id)) unavailable.push(cost);
+    else available.push(cost);
+  }
   const lines = Object.entries(draft).map(([spendEntryId, raw]) => ({ spendEntryId, amount: typedCost(raw) ?? "" }));
   const remaining = record && lines.every(line => line.amount)
     ? lines.reduce((balance, line) => balance - moneyCents(line.amount), moneyCents(record.gross)) : null;
@@ -132,8 +136,8 @@ export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { inv
     await save({ seen: record.seen, requestId: crypto.randomUUID(), entry: release ? { release: reason.trim() } : { lines } });
   }
 
-  return <details className="my-3 min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]" {...refusal.pressed} onInputCapture={undefined}
-    onChangeCapture={() => { refusal.pressed.onChangeCapture(); setDone(""); }}
+  return <details className="my-3 min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]" {...refusal.pressed}
+    onChangeCapture={event => { refusal.pressed.onChangeCapture(event); setDone(""); }}
     onToggle={event => { if (event.currentTarget.open && !record && !pending) void load(); }}>
     <summary className="cursor-pointer font-medium">Costs in this request</summary>
     <div ref={notice.ref} tabIndex={-1}>{done && <p role="status">{done}</p>}</div>

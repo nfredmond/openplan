@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { usePortalReady } from "./use-portal-ready";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, MapPin, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PortalRecoveryCopy, PortalPriorReceipt, type PriorReceipt, type RecoveryMessage } from "./portal-recovery-copy";
+import { PortalRecoveryCopy, PortalPriorReceipt, receiptText, SaveReceipt, type PriorReceipt, type RecoveryMessage } from "./portal-recovery-copy";
+import { commentWords, UnsentInBrowser, WordsNotSent } from "./portal-not-sent";
 import { Textarea } from "@/components/ui/textarea";
 import { PublicSubscribeForm } from "./public-subscribe-form";
 import { cn } from "@/lib/utils";
@@ -21,7 +24,7 @@ import type { EngagementGeometry } from "@/lib/engagement/geometry";
 import type { EngagementDrawMode } from "@/lib/engagement/draw-state";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import type { PortalMapFraming } from "@/lib/engagement/public-portal-data";
-import { replaceHeld, type HeldText } from "@/lib/engagement/held-text";
+import { commentDraftKey, photoUploadKey, replaceHeld, type HeldText } from "@/lib/engagement/held-text";
 import { submitPortalInput } from "@/lib/engagement/submit-portal-input";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { PORTAL_DEFAULT_LOCALE, PORTAL_LOCALE_DIRECTION } from "@/lib/engagement/portal-i18n/locales";
@@ -95,14 +98,15 @@ export type PortalFormPlace =
       contextLayers: ParticipantContextLayerSet | null;
     };
 
-/** The steps, in the order a person is walked through them. */
 /**
- * A store that never changes, used only to tell the server render apart from the
- * hydrated client. `useSyncExternalStore` is React's own hydration-safe way to
- * ask that question; setting state in an effect would do the same thing and is
- * forbidden by lint here, for good reasons that happen not to apply.
+ * Fetches the campaign as it is now, under words already typed. Mounted only
+ * when a send was refused because the campaign changed or stopped taking comments.
  */
-const subscribeToNothing = () => () => {};
+function CampaignRefresh() {
+  const router = useRouter();
+  useEffect(() => router.refresh(), [router]);
+  return null;
+}
 
 type StepId = "where" | "what" | "extras" | "you" | "send";
 
@@ -147,6 +151,7 @@ type StepId = "where" | "what" | "extras" | "you" | "send";
  */
 export function PortalSubmissionForm({
   shareToken,
+  campaignTitle,
   configurationVersionId,
   acceptingSubmissions,
   categories,
@@ -163,6 +168,8 @@ export function PortalSubmissionForm({
   className,
 }: {
   shareToken: string;
+  /** Names the campaign on the receipt a resident keeps. */
+  campaignTitle: string;
   configurationVersionId?: string | null;
   acceptingSubmissions: boolean;
   categories: PortalFormCategory[];
@@ -200,34 +207,6 @@ export function PortalSubmissionForm({
     remaining way to say where, from exactly the residents whose page was already
     degraded.
   */
-  /**
-   * WHETHER THIS FORM CAN ACTUALLY ANSWER A CLICK YET.
-   *
-   * The step machine is React state, so before hydration the buttons are
-   * server-rendered markup with no handler attached. A click that lands in that
-   * window does nothing at all, and the button gives no sign of it — which on a
-   * slow phone, or against a struggling server, reads exactly like a broken
-   * product.
-   *
-   * A tester hit precisely this on 2026-08-14 and filed it as a blocker: "Next"
-   * never advanced past step 1, by mouse, by forced click, and by keyboard, on
-   * desktop and on mobile. It did not reproduce afterwards on a healthy server,
-   * and the reason it looked total is that every one of those attempts landed
-   * before the page could respond. The sibling stage-gate regression script
-   * records the same mechanism on a different control and calls it "a real thing
-   * a fast planner can hit, not just a test problem".
-   *
-   * So the button says so instead of lying. It is disabled until this effect
-   * runs, which is the first moment a click can be heard. This form needs
-   * JavaScript regardless — the whole step machine is state — so a disabled
-   * moment is honest rather than a capability lost.
-   */
-  const canRespond = useSyncExternalStore(
-    subscribeToNothing,
-    () => true, // client, once hydrated
-    () => false // server render, and the hydration pass that must match it
-  );
-
   const [step, setStep] = useState<StepId>("where");
   const [body, setBody] = useState("");
   const [whereWords, setWhereWords] = useState("");
@@ -239,6 +218,7 @@ export function PortalSubmissionForm({
   const [uploadedPhotoName, setUploadedPhotoName] = useState<string | null>(null);
   const photoName = photoFile?.name ?? uploadedPhotoName;
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [checkingPhoto, setCheckingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<PortalDisclosureView | null>(null);
   const [website, setWebsite] = useState("");
   const [ageBand, setAgeBand] = useState("");
@@ -252,12 +232,13 @@ export function PortalSubmissionForm({
   const [receipt, setReceipt] = useState<{ submissionId: string; receivedAt: string | null; body?: string; title?: string } | null>(null);
   const [priorReceipt, setPriorReceipt] = useState<PriorReceipt | null>(null);
   const [draftWarning, setDraftWarning] = useState<RecoveryMessage | null>(null);
-  const draftKey = `openplan-engagement-draft:${shareToken}:${parentItemId ?? "new"}`;
+  const draftKey = commentDraftKey(shareToken, parentItemId ?? "new");
   // Nothing is written under a key until that key has been read. Cancelling a
   // reply changes the key while the form is open, and a second unsent comment
   // may be saved under the new one.
   const [restoredKey, setRestoredKey] = useState<string | null>(null);
   const draftReady = restoredKey === draftKey;
+  const canRespond = usePortalReady() && (previewMode || draftReady);
   // Counts reads of the same key again, after another tab wrote to it.
   const [rereads, setRereads] = useState(0);
   const heldDraft = useRef<HeldText>({ key: draftKey, text: null });
@@ -265,8 +246,14 @@ export function PortalSubmissionForm({
   const movedFrom = useRef<HeldText | null>(null);
   // What the resident had here when it was last kept. Null while a read draft goes on screen.
   const keptWords = useRef<string | null>(null);
+  // Comments closed while this was being written, as the refusal of a send said.
+  const [closed, setClosed] = useState<"comments" | "campaign" | null>(null);
+  // How many sends the campaign refused because it had changed.
+  const [refreshes, setRefreshes] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<PortalDisclosureView | null>(null);
+  // The mark the campaign refused as outside its area. The refusal stands until it moves or goes.
+  const [refusedPlace, setRefusedPlace] = useState<EngagementGeometry | null>(null);
   /*
     THE SERVER'S OWN ENGLISH SENTENCE, kept for whoever runs the deployment and
     never shown to the resident as prose. The stacked form used to render it
@@ -281,11 +268,7 @@ export function PortalSubmissionForm({
     without typing, press Send, and post an empty body.
   */
   const [needsBody, setNeedsBody] = useState(false);
-  /*
-    THE GEOMETRY THIS FORM OWNS — only in `inline` mode. In `stage` mode the
-    shell owns it, because the map is not inside this component and two owners of
-    one pin is a pin that disagrees with itself.
-  */
+  // The form keeps the drawing for an inline map or a sidebar without a restore callback.
   const [inlineGeometry, setInlineGeometry] = useState<EngagementGeometry | null>(null);
   // Raised whenever the form, not the resident's drawing, sets the place, so the map redraws.
   const [redrawCount, setRedrawCount] = useState(0);
@@ -314,7 +297,7 @@ export function PortalSubmissionForm({
     if (previewMode || draftReady) return;
     // Browser storage is an external system. Restore once per campaign/thread,
     // before enabling writes, so an empty hydration state cannot erase a draft.
-    queueMicrotask(() => {
+    function restore() {
       try {
         let raw: string | null;
         try { raw = localStorage.getItem(draftKey); }
@@ -337,12 +320,15 @@ export function PortalSubmissionForm({
           setAgeBand(saved.ageBand ?? ""); setZip5(saved.zip5 ?? ""); setPrimaryLanguage(saved.primaryLanguage ?? ""); setRaceEthnicity(saved.raceEthnicity ?? []); setHouseholdTenure(saved.householdTenure ?? ""); setPriorReceipt(saved.priorReceipt ?? null);
           const parsedGeometry = saved.geometry ? parseEngagementGeometry(saved.geometry) : null;
           if (parsedGeometry && !parsedGeometry.ok && !saved.receipt) throw new Error("Unreadable drawing");
-          setInlineGeometry(parsedGeometry?.ok ? parsedGeometry.geometry : null);
+          const restored = parsedGeometry?.ok ? parsedGeometry.geometry : null;
+          // A cleared or unfinished drawing comes back from the stage as null.
+          // Keeping a second copy here would put the old location back on the comment.
+          setInlineGeometry(restoreStage.current ? null : restored);
+          if (restored) restoreStage.current?.(restored);
           setRedrawCount((count) => count + 1);
-          if(parsedGeometry?.ok && parsedGeometry.geometry)restoreStage.current?.(parsedGeometry.geometry);
           if (saved.receipt) { setReceipt(saved.receipt); setSubmitted(true); }
           // A photo that reached the server before the reload is shown as attached, with a way to remove it.
-          const uploaded = !saved.receipt && localStorage.getItem(`openplan-engagement-photo:${shareToken}:${saved.requestId}`);
+          const uploaded = !saved.receipt && localStorage.getItem(photoUploadKey(shareToken, saved.requestId));
           setUploadedPhotoName(uploaded ? (typeof saved.photoName === "string" ? saved.photoName : "") : null);
           if (unsent && saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId) setDraftWarning("recovery.changed");
           else if (saved.hadPhoto && !uploaded && !saved.receipt) setDraftWarning("recovery.photoRestored");
@@ -353,7 +339,8 @@ export function PortalSubmissionForm({
       } catch {
         setDraftWarning("recovery.unreadable");
       }
-    });
+    }
+    restore();
   }, [draftKey, draftReady, restoredKey, rereads, previewMode, configurationVersionId, shareToken]);
 
   useEffect(() => {
@@ -378,6 +365,8 @@ export function PortalSubmissionForm({
 
   const photoLimit = formatPortalMegabytes(PORTAL_PHOTO_BYTES, bcp47);
   const optionalHint = t("survey.optional");
+  // A topic the team removed since is neither shown nor sent.
+  const topicId = categories.some((category) => category.id === categoryId) ? categoryId : "";
 
   /*
     CAN A RESIDENT DRAW AT ALL, on this route, on this deployment? The two
@@ -389,6 +378,8 @@ export function PortalSubmissionForm({
   const [inlineMapFailed, setInlineMapFailed] = useState(false);
   const canDraw = place.source === "stage" ? place.mapAvailable : GEOMETRY_PICKER_CAN_DRAW && !inlineMapFailed;
   const geometry = place.source === "stage" ? place.geometry ?? inlineGeometry : inlineGeometry;
+  const placeOutside = refusedPlace !== null && refusedPlace === geometry;
+  const problem = placeOutside ? portalMessageView(translator, "portal.placeOutside") : error;
 
   const clearGeometry = () => {
     if (place.source === "stage") place.onClearGeometry();
@@ -434,14 +425,14 @@ export function PortalSubmissionForm({
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const replyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (parentItemId) replyRef.current?.focus();
-  }, [parentItemId]);
+    if (parentItemId && canRespond) replyRef.current?.focus();
+  }, [parentItemId, canRespond]);
   const [focusStepHeading, setFocusStepHeading] = useState(false);
   useEffect(() => {
-    if (!focusStepHeading) return;
+    if (!focusStepHeading || !canRespond) return;
     stepHeadingRef.current?.focus();
     setFocusStepHeading(false);
-  }, [step, focusStepHeading]);
+  }, [step, focusStepHeading, canRespond]);
 
   /*
     The topic caveat, said ONCE under the control. A `<select>` cannot put a
@@ -465,7 +456,7 @@ export function PortalSubmissionForm({
   function forgetUploadedPhoto() {
     setUploadedPhotoName(null);
     setDraftWarning((current) => (current === "recovery.photoRestored" ? "recovery.restored" : current));
-    try { localStorage.removeItem(`openplan-engagement-photo:${shareToken}:${requestId}`); } catch { /* Storage may be disabled. */ }
+    try { localStorage.removeItem(photoUploadKey(shareToken, requestId)); } catch { /* Storage may be disabled. */ }
   }
 
   function clearPhoto() {
@@ -479,7 +470,7 @@ export function PortalSubmissionForm({
     if (photoInputRef.current) photoInputRef.current.value = "";
   }
 
-  function handlePhotoChange(file: File | null) {
+  async function handlePhotoChange(file: File | null) {
     setPhotoError(null);
     if (!file) {
       clearPhoto();
@@ -491,12 +482,29 @@ export function PortalSubmissionForm({
       setPhotoError(portalMessageView(translator, "portal.photoWrongType"));
       return;
     }
-    forgetUploadedPhoto();
-    setPhotoFile(file);
-    setPhotoPreviewUrl((previous) => {
-      if (previous) URL.revokeObjectURL(previous);
-      return URL.createObjectURL(file);
-    });
+    const input = photoInputRef.current;
+    const url = URL.createObjectURL(file);
+    setCheckingPhoto(true);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (input !== photoInputRef.current) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      forgetUploadedPhoto();
+      setPhotoFile(file);
+      setPhotoPreviewUrl(url);
+    } catch {
+      URL.revokeObjectURL(url);
+      if (input && input === photoInputRef.current) {
+        input.value = "";
+        setPhotoError(portalMessageView(translator, "portal.photoUnreadable"));
+      }
+    } finally {
+      setCheckingPhoto(false);
+    }
   }
 
   /**
@@ -551,7 +559,7 @@ export function PortalSubmissionForm({
     event.preventDefault();
     // Belt behind the disabled button: a preview must never write to the public
     // record, however the submit was triggered.
-    if (previewMode) return;
+    if (previewMode || !canRespond) return;
 
     /*
       A SUBMIT FROM ANYWHERE BUT THE REVIEW STEP IS NOT A DECISION TO SEND.
@@ -590,7 +598,12 @@ export function PortalSubmissionForm({
       return;
     }
 
+    await send(geometry);
+  }
+
+  async function send(marked: EngagementGeometry | null) {
     setError(null);
+    setRefusedPlace(null);
     setOperatorErrorDetail(null);
     setIsSubmitting(true);
 
@@ -600,10 +613,10 @@ export function PortalSubmissionForm({
       configurationVersionId,
       requestId: requestId || undefined,
       ...sent,
-      categoryId,
+      categoryId: topicId,
       parentItemId,
       submittedBy,
-      geometry,
+      geometry: marked,
       photoFile,
       keepUploadedPhoto: uploadedPhotoName !== null,
       website,
@@ -622,6 +635,26 @@ export function PortalSubmissionForm({
       setReceipt(received);
       setSubmitted(true);
       setFocusReceipt(true);
+      return;
+    }
+
+    if (result.campaignChanged) {
+      // Said by the button that was pressed, and only there.
+      setError(portalMessageView(translator, "recovery.changed"));
+      setDraftWarning((current) => (current === "recovery.changed" ? "recovery.restored" : current));
+      setRefreshes((count) => count + 1);
+      return;
+    }
+
+    if (result.closed) {
+      setClosed(result.closed);
+      setFocusStepHeading(true);
+      return;
+    }
+
+    if (result.outsideArea) {
+      // Sending the same mark again can never work, so the way on is beside the reason.
+      setRefusedPlace(marked);
       return;
     }
 
@@ -669,13 +702,15 @@ export function PortalSubmissionForm({
               <span className="break-all font-mono">{receipt.submissionId.slice(0, 8)}</span>
               {receipt.receivedAt ? <> · {formatPortalDateTime(receipt.receivedAt, bcp47, timeZone)}</> : null}
             </p>
-            <a
-              download={`engagement-receipt-${receipt.submissionId}.json`}
-              href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({ body: composeBody(), title, ...receipt, campaign: shareToken }, null, 2))}`}
-              className="font-medium text-foreground underline"
-            >
-              <PortalRecoveryCopy translator={translator} message="recovery.saveReceipt" />
-            </a>
+            <SaveReceipt
+              translator={translator}
+              id={receipt.submissionId}
+              text={receiptText(
+                { campaign: campaignTitle, id: receipt.submissionId, receivedAt: receipt.receivedAt, timeZone },
+                translator,
+                [receipt.title ?? title.trim(), receipt.body ?? composeBody()]
+              )}
+            />
           </div>
         ) : null}
         {draftWarning === "recovery.storageUnavailable" || previewMode ? null : (
@@ -684,7 +719,11 @@ export function PortalSubmissionForm({
           </p>
         )}
         <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" onClick={resetForm}>
-          {t("portal.shareAnother")}
+          {draftWarning === "recovery.storageUnavailable" || previewMode ? t("portal.shareAnother") : (
+            <span><PortalRecoveryCopy translator={translator} message="recovery.clearSaved" />
+              {acceptingSubmissions && !closed ? " · " + t("portal.shareAnother") : null}
+            </span>
+          )}
         </Button>
         {emailUpdatesAvailable && !previewMode ? (
           <div className="border-t border-border/60 pt-4 text-start">
@@ -695,19 +734,24 @@ export function PortalSubmissionForm({
     );
   }
 
-  if (!acceptingSubmissions) {
+  if (!acceptingSubmissions || closed) {
+    const unsent = commentWords({ title, body, whereWords, submittedBy, zip5, primaryLanguage }, translator);
     return (
       <div className={cn("space-y-3 p-5", className)} data-testid="portal-sidebar-closed">
-        <h2 className="text-lg font-semibold text-foreground">{t("page.submissionsClosed")}</h2>
+        {/* A campaign taken offline has no page to fetch, and fetching it would take these words away. */}
+        {closed === "comments" ? <CampaignRefresh /> : null}
+        <h2 ref={stepHeadingRef} tabIndex={-1} className="text-lg font-semibold text-foreground focus:outline-none">{t("page.submissionsClosed")}</h2>
+        {unsent ? <WordsNotSent heading="portal.notSent" entries={[unsent]} translator={translator} onClear={resetForm} /> : null}
+        {previewMode ? null : <UnsentInBrowser shareToken={shareToken} translator={translator} except={draftKey} />}
         <p className="text-sm text-muted-foreground">{t("page.publishedFeedbackDetail")}</p>
       </div>
     );
   }
 
-  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} focus={focusReceipt} onContinue={() => {
+  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} campaign={campaignTitle} timeZone={timeZone} focus={focusReceipt} onContinue={() => {
     setFocusReceipt(false);
     const next = crypto.randomUUID();
-    try { const photo = localStorage.getItem(`openplan-engagement-photo:${shareToken}:${requestId}`); if(photo)localStorage.setItem(`openplan-engagement-photo:${shareToken}:${next}`,photo); } catch { /* The selected file can still be uploaded. */ }
+    try { const photo = localStorage.getItem(photoUploadKey(shareToken, requestId)); if(photo)localStorage.setItem(photoUploadKey(shareToken, next),photo); } catch { /* The selected file can still be uploaded. */ }
     setRequestId(next); setPriorReceipt(null); setError(null); setStep("send");
   }}/>;
 
@@ -764,13 +808,15 @@ export function PortalSubmissionForm({
       absence — and its sentence ends "describe the place in your own words",
       which until this field existed was a promise nothing on the page kept.
     */
+    // Preserve the focused field when drawing controls appear or disappear.
     const wordsField = (
-      <div className="space-y-1.5">
+      <div key="where-words" className="space-y-1.5">
         <label htmlFor="portal-where-words" className="text-sm font-medium">
           {t("portal.whereInWords")} <span className="text-xs text-muted-foreground">({optionalHint})</span>
         </label>
         <Input
           id="portal-where-words"
+          disabled={!canRespond}
           value={whereWords}
           onChange={(event) => setWhereWords(event.target.value)}
           maxLength={200}
@@ -914,7 +960,10 @@ export function PortalSubmissionForm({
       className={cn("flex flex-col gap-4 p-5", className)}
       onSubmit={handleSubmit}
       data-testid="portal-guided-form"
+      inert={!canRespond}
+      aria-busy={!canRespond}
     >
+      {refreshes > 0 ? <CampaignRefresh key={refreshes} /> : null}
       {/* Drafts save quietly. A draft that came back, or cannot be kept, is worth a sentence. */}
       {draftWarning ? (
         <div className="text-xs text-muted-foreground">
@@ -924,7 +973,7 @@ export function PortalSubmissionForm({
           {draftWarning === "recovery.storageUnavailable" ? null : (
             <button
               type="button"
-              disabled={isSubmitting}
+              disabled={isSubmitting || checkingPhoto}
               onClick={resetForm}
               className="min-h-11 font-medium text-foreground underline underline-offset-2 disabled:opacity-60"
             >
@@ -954,7 +1003,7 @@ export function PortalSubmissionForm({
           {onCancelReply ? (
             <button
               type="button"
-              disabled={isSubmitting}
+              disabled={isSubmitting || checkingPhoto}
               onClick={() => {
                 onCancelReply();
                 setFocusStepHeading(true);
@@ -980,7 +1029,7 @@ export function PortalSubmissionForm({
             <li key={id} className="flex-1">
               <button
                 type="button"
-                disabled={isSubmitting}
+                disabled={isSubmitting || checkingPhoto}
                 onClick={() => goToStep(id)}
                 aria-current={id === step ? "step" : undefined}
                 aria-label={`${formatPortalNumber(index + 1, bcp47)}. ${stepTitle[id]}`}
@@ -1073,7 +1122,7 @@ export function PortalSubmissionForm({
                 <select
                   id="portal-category"
                   className={PUBLIC_SELECT_CLASS}
-                  value={categoryId}
+                  value={topicId}
                   onChange={(event) => setCategoryId(event.target.value)}
                 >
                   <option value="">{t("portal.selectTopic")}</option>
@@ -1126,13 +1175,15 @@ export function PortalSubmissionForm({
               <input
                 id="portal-photo"
                 ref={photoInputRef}
+                disabled={checkingPhoto}
+                aria-busy={checkingPhoto}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 className="block w-full text-sm text-muted-foreground file:me-3 file:rounded-lg file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-foreground"
                 onChange={(event) => handlePhotoChange(event.target.files?.[0] ?? null)}
               />
               {photoError ? (
-                <p className="text-xs text-destructive" lang={photoError.lang} dir={photoError.dir}>
+                <p role="alert" className="text-xs text-destructive" lang={photoError.lang} dir={photoError.dir}>
                   {photoError.sentence}
                 </p>
               ) : null}
@@ -1159,6 +1210,7 @@ export function PortalSubmissionForm({
                   <button
                     type="button"
                     className="min-h-11 text-xs font-medium text-destructive hover:underline"
+                    disabled={checkingPhoto}
                     onClick={clearPhoto}
                   >
                     {t("portal.removePhoto")}
@@ -1346,15 +1398,37 @@ export function PortalSubmissionForm({
         ) : null}
       </div>
 
-      {error ? (
+      {problem ? (
         <div
           className="rounded-xl border border-red-300/80 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
           role="alert"
           data-testid="portal-submit-error"
         >
-          <p lang={error.lang} dir={error.dir}>
-            {error.sentence}
+          <p lang={problem.lang} dir={problem.dir}>
+            {problem.sentence}
           </p>
+          {placeOutside && step === "send" ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {canDraw ? (
+                <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => goToStep("where")}>
+                  {t("portal.movePlace")}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                className="h-auto min-h-11 whitespace-normal"
+                onClick={() => {
+                  clearGeometry();
+                  // The button that was pressed goes with the mark.
+                  setFocusStepHeading(true);
+                  void send(null);
+                }}
+              >
+                {t("portal.sendWithoutPlace")}
+              </Button>
+            </div>
+          ) : null}
           {operatorErrorDetail ? (
             <OperatorDetail testId="portal-submit-error-operator-detail">
               {/* The API's own words, unchanged, and marked as the English they are. */}
@@ -1368,7 +1442,7 @@ export function PortalSubmissionForm({
 
       <div className="flex flex-wrap items-center gap-2">
         {stepIndex > 0 ? (
-          <Button type="button" variant="outline" className="min-h-11" disabled={isSubmitting} onClick={goBack}>
+          <Button type="button" variant="outline" className="min-h-11" disabled={isSubmitting || checkingPhoto} onClick={goBack}>
             {t("portal.back")}
           </Button>
         ) : null}
@@ -1405,8 +1479,9 @@ export function PortalSubmissionForm({
             type="button"
             className="h-auto min-h-11 min-w-0 flex-auto justify-center whitespace-normal [overflow-wrap:anywhere]"
             onClick={goNext}
-            disabled={!canRespond}
+            disabled={!canRespond || checkingPhoto}
           >
+            {checkingPhoto ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
             {t("portal.next")}
           </Button>
         )}
@@ -1422,6 +1497,7 @@ export function PortalSubmissionForm({
         <label htmlFor="portal-website">Website</label>
         <input
           id="portal-website"
+          disabled={!canRespond}
           name="website"
           type="text"
           tabIndex={-1}

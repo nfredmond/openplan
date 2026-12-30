@@ -12,6 +12,18 @@ The rules for the register are in that file.
 
 ## Closed by the December 29, 2026 database work
 
+- KL-2026-12-29-016: Migration `20261229050000` checks the confirmed baseline, entry versions and total inside the billing transaction. A conflict leaves no invoice. [Database tests](../../openplan/src/test/contract-money-integrity-rls.test.ts) also exercise the previous writer and a retry.
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KL-2026-12-29-016 | Limit | Accepted | A contract entry corrected in the moment between the total check and the save is billed at the newer amount. The draft is saved and the page says both amounts. | Refusing it needs a change inside the database's billing function. |
+
+- KI-2026-12-29-018: The daily run now reads every source to the end, so nothing is left out, and a read that cannot finish is not counted as success. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-018 | Low | Open | The daily reminder run stops at 100,000 due items of one kind across the installation and leaves out the oldest overdue ones. The server log says so. | Read them in parts. |
+
 - KI-2026-12-29-050: A settlement correction saved by Retry closes its form when it matches, and figures typed into a returned consultant invoice are kept. Proof: contract-review-layout.test.tsx. The row as it stood:
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |

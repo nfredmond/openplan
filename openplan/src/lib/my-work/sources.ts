@@ -66,7 +66,7 @@ import {
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
 } from "@/lib/work/deadlines";
-import { isTimestampPast, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
 import { recordCodeLabel } from "@/lib/projects/project-record-fields";
@@ -149,6 +149,12 @@ export type MyWorkSource = {
    */
   dueIsInstant?: boolean;
   staticFilters: readonly MyWorkStaticFilter[];
+  /**
+   * True when `toItems` leaves out rows the filters above cannot, such as an
+   * obligation already met. The read goes on past them, so they take no place
+   * under the cap. `toItems` must then judge each row by itself.
+   */
+  skipsUnlisted?: boolean;
   /**
    * How deep to read before a source applies its item eligibility rules.
    * The stage-gate log instead uses the reader's counted, bounded paging.
@@ -340,6 +346,7 @@ const milestonesSource: MyWorkSource = {
   assigneeColumn: "assignee_user_id",
   orderColumn: "target_date",
   orderAscending: true,
+  skipsUnlisted: true,
   staticFilters: [
     { kind: "neq", column: "status", value: CLOSED_MILESTONE_STATUS },
     { kind: "notNull", column: "target_date" },
@@ -748,6 +755,7 @@ const stalledModelRunsSource: MyWorkSource = {
   // Least recent progress first: the longest-silent run is the likeliest stop.
   orderColumn: "updated_at",
   orderAscending: true,
+  skipsUnlisted: true,
   staticFilters: [{ kind: "eq", column: "status", value: RUNNING_RUN_STATUS }],
   toItems: (rows, { now }) =>
     rows.flatMap((row) => {
@@ -1174,6 +1182,7 @@ const grantDecisionsSource: MyWorkSource = {
   orderColumn: "decision_due_at",
   orderAscending: true,
   dueIsInstant: true,
+  skipsUnlisted: true,
   staticFilters: [
     { kind: "notNull", column: "decision_due_at" },
     { kind: "in", column: "decision_state", values: UNDECIDED_FUNDING_STATES },
@@ -1190,7 +1199,7 @@ const grantDecisionsSource: MyWorkSource = {
         if (!isFundingDecisionOutstanding(facts)) return null as MyWorkItem | null;
         const project = embedded(row.projects);
         const overdue = isDeadlinePast(facts.decisionDueAt, now, calendar);
-        const closing = fundingClosingText(facts, now, timeZone);
+        const closing = fundingClosingText(facts, now, timeZone, calendar);
         return {
           sourceId: "grant_decisions",
           block: "workspace_deadlines",
@@ -1251,19 +1260,19 @@ const grantApplicationDueSource: MyWorkSource = {
   orderColumn: "closes_at",
   orderAscending: true,
   dueIsInstant: true,
+  skipsUnlisted: true,
   staticFilters: [
     { kind: "notNull", column: "closes_at" },
     { kind: "eq", column: "decision_state", value: PURSUED_DECISION_STATE },
     { kind: "notIn", column: "opportunity_status", values: PURSUIT_ENDED_OPPORTUNITY_STATUSES },
   ],
-  toItems: (rows, { now, timeZone }) =>
+  toItems: (rows, { now, timeZone, calendar }) =>
     rows.filter((row) => !fundingAwardEndsWork(fundingDeadlineFacts(row))).map((row) => {
       const project = embedded(row.projects);
       const id = String(row.id);
       // A moment somebody entered, or the plain day of a listing with no time.
-      // That day is the funder's, so it is past once it has ended everywhere.
       const closesAt = fundingClosing(asString(row.closes_at));
-      const overdue = isTimestampPast(closesAt, now);
+      const overdue = isDeadlinePast(closesAt, now, calendar);
       const closes = formatWorkDeadlineDate(closesAt, timeZone);
       return {
         sourceId: "grant_application_due",
@@ -1301,9 +1310,10 @@ const proposalQuestionsDueSource: MyWorkSource = {
   orderColumn: "questions_due_at",
   orderAscending: true,
   dueIsInstant: true,
+  skipsUnlisted: true,
   staticFilters: [{ kind: "eq", column: "pursuit_kind", value: "proposal" }],
-  toItems: (rows, { now, timeZone }) =>
-    rows.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now)).map((row) => {
+  toItems: (rows, { now, timeZone, calendar }) =>
+    rows.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now, calendar)).map((row) => {
       const id = String(row.id);
       const dueOn = asString(row.questions_due_at);
       return {
@@ -1342,6 +1352,7 @@ const awardObligationsSource: MyWorkSource = {
   orderColumn: "obligation_due_at",
   orderAscending: true,
   dueIsInstant: true,
+  skipsUnlisted: true,
   staticFilters: [
     { kind: "isNull", column: "current_handoff_revision_id" },
     { kind: "notNull", column: "obligation_due_at" },

@@ -133,7 +133,10 @@ export function resolveKbUploadType(
   declaredContentType: string,
   filename: string | undefined
 ): { ok: true; type: KbUploadType } | { ok: false; response: NextResponse } {
-  const extractableKind = resolveSourceKind(declaredContentType, filename);
+  // A browser may report text/plain for a renamed PDF. Check the bytes either way.
+  const extractableKind = filename?.toLowerCase().endsWith(".pdf")
+    ? "uploaded_pdf"
+    : resolveSourceKind(declaredContentType, filename);
   const storedResolution =
     !extractableKind || extractableKind === "pasted_text"
       ? resolveStoredSourceKind(declaredContentType, filename)
@@ -174,6 +177,20 @@ export function kbDocumentEmptyResponse(): NextResponse {
   return NextResponse.json({ error: "The uploaded document is empty" }, { status: 400 });
 }
 
+// Check the final cross-reference pointer without parsing untrusted page content
+// in the upload process. The worker still owns PDF parsing and text extraction.
+function hasPdfCrossReference(bytes: Uint8Array): boolean {
+  const tail = Buffer.from(bytes.subarray(-1024)).toString("latin1");
+  const pointer = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(tail);
+  if (!pointer) return false;
+  const offset = Number(pointer[1]);
+  if (!Number.isSafeInteger(offset) || offset < 9 || offset >= bytes.length) return false;
+  const target = Buffer.from(bytes.subarray(offset, offset + 4096)).toString("latin1");
+  // Traditional table, or a PDF 1.5+ cross-reference stream object.
+  return /^xref\s+\d+\s+\d+\s/.test(target) ||
+    (/^\d+\s+\d+\s+obj\s*<</.test(target) && /\/Type\s*\/XRef\b/.test(target.split("stream", 1)[0]));
+}
+
 /**
  * Validate, dedupe, store, record and (for text formats) extract one document
  * whose bytes are already in memory and already within the per-file ceiling.
@@ -198,6 +215,25 @@ export async function storeKbDocument(input: {
   const { extractableKind, storedResolution } = input.type;
 
   if (bytes.byteLength === 0) return kbDocumentEmptyResponse();
+
+  // Reject a renamed or truncated file before storing it or scheduling a read.
+  // The worker still decides whether the document contains extractable text.
+  const header = Buffer.from(bytes.subarray(0, 10)).toString("latin1");
+  if (extractableKind === "uploaded_pdf") {
+    if (!/^%PDF-\d\.\d[\r\n]/.test(header) || !hasPdfCrossReference(bytes)) {
+      return NextResponse.json({ error: "This file is not a readable PDF. Choose another file." }, { status: 415 });
+    }
+  }
+
+  // Modern Office and OpenDocument files use ZIP. Encrypted Office files
+  // may instead use a compound document container. This only checks the envelope.
+  const office = extractableKind === "uploaded_docx" || storedResolution?.contentType.startsWith("application/vnd.openxmlformats-");
+  const openDocument = storedResolution?.contentType.startsWith("application/vnd.oasis.opendocument.");
+  const compound = header.startsWith("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1");
+  if (((office || openDocument) && !header.startsWith("PK\x03\x04") && !(office && compound)) ||
+      (storedResolution?.contentType === "application/rtf" && !header.startsWith("{\\rtf"))) {
+    return NextResponse.json({ error: "The file contents do not match its format. Choose another file." }, { status: 415 });
+  }
 
   // For an image, the BYTES decide — cameras and transfer tools mislabel
   // routinely, and a "photo" no viewer can open is worth catching at the door.
@@ -242,7 +278,11 @@ export async function storeKbDocument(input: {
     audit.warn("kb_document_dedup_probe_failed", { message: existingResult.error.message });
   }
   if (existingResult.data) {
-    return NextResponse.json({ document: existingResult.data, deduped: true }, { status: 200 });
+    const document = existingResult.data;
+    const notice = document.source_kind === "uploaded_pdf" && document.status === "stored"
+      ? "Already saved. This PDF cannot be cited yet. Check reading status in the document list."
+      : undefined;
+    return NextResponse.json({ document, deduped: true, notice }, { status: 200 });
   }
 
   // The workspace's total, after dedup (a returned duplicate stores nothing)
@@ -265,7 +305,7 @@ export async function storeKbDocument(input: {
   const { error: uploadError } = await service.storage.from(KB_DOCUMENTS_BUCKET).upload(storagePath, bytes, {
     // Stored kinds are recorded and served under the canonical type the
     // accept list (or the image sniff) resolved, never the raw header.
-    contentType: storedResolution ? (storedContentType ?? declaredContentType) : declaredContentType,
+    contentType: extractableKind === "uploaded_pdf" ? "application/pdf" : (storedContentType ?? declaredContentType),
     upsert: false,
   });
   if (uploadError) {
@@ -344,9 +384,9 @@ export async function storeKbDocument(input: {
     if (inserted.error || !inserted.data) return NextResponse.json({ error: "The original bytes were stored but the document record could not be confirmed. Retry the same upload." }, { status: 503 });
     try {
       const job = await enqueueExtraction(documentId, userId, "text", input.origin);
-      return NextResponse.json({ document: inserted.data, job, notice: "Original retained. Text extraction is queued; you can review the original while processing runs." }, { status: 202 });
+      return NextResponse.json({ document: inserted.data, job, notice: "Waiting to read the PDF text. It cannot be cited yet." }, { status: 202 });
     } catch {
-      return NextResponse.json({ document: inserted.data, warning: "Original retained. Text extraction could not be queued. Use Retry reading in the source controls." }, { status: 201 });
+      return NextResponse.json({ document: inserted.data, warning: "Text reading could not be queued. Use Retry reading in the document list." }, { status: 201 });
     }
   }
 

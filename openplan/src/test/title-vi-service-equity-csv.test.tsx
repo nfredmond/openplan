@@ -153,7 +153,8 @@ describe("downloading it from the panel", () => {
     await answerNext(0, { serviceDay: "saturday", policy, result: { ok: true, comparison: compare(policy) } });
     expect(screen.getByText("-100 percentage points")).toBeInTheDocument();
     expect(screen.getAllByText(/points do not apply/i)).toHaveLength(4);
-    expect(screen.getByText(/confirm.*disproportionate-burden/i)).toBeInTheDocument();
+    // Beside the policy, as the policy read has always said it, and among the limits of the results.
+    expect(screen.getAllByText(/confirm.*disproportionate-burden/i)).toHaveLength(2);
     fireEvent.click(button()!);
     const csv = await blobs[0].text();
     expect(csv).toContain("Disparate-impact threshold (percentage points)");

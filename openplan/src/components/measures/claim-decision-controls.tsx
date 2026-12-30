@@ -16,6 +16,7 @@ import {
 } from "@/lib/measures/claims";
 import { RetentionPayments, type RetentionRecord } from "./retention-payments";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useClaimActivity } from "./claim-activity";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
 import { useReimbursementCalendarDay } from "@/components/invoicing/use-reimbursement-calendar-day";
 import { formatMoney } from "@/lib/money/format";
@@ -107,6 +108,7 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
     measureId: string; claimId: string; updatedAt: string | null; previousStatus: string; next: MeasureClaimStatus;
   } | null>(null);
   const [paymentReceipt, setPaymentReceipt] = useState<{ claimId: string; message: string } | null>(null);
+  const { report } = useClaimActivity();
   const { claim } = props;
   const feedbackId = `claim-saved-${claim.id}`;
   const receiptMatches = receipt && receipt.measureId === props.measureId && receipt.claimId === claim.id && (
@@ -142,6 +144,7 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
     document.addEventListener("pointerdown", movedOutside);
     stopWatching.current = finish;
     clearReceipts();
+    report({ by: "list", text: null });
 
     function onSaved() {
       showReceipt();
@@ -158,6 +161,16 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
     setReceipt({ measureId: props.measureId, claimId: claim.id, updatedAt: claim.updatedAt, previousStatus: claim.status, next }));
   const beginPayment = (message: string) => beginSave(() => setPaymentReceipt({ claimId: claim.id, message }));
 
+  // This card goes away with the claim, so the list says what happened and takes the focus the card held.
+  function reportDiscarded() {
+    const active = document.activeElement;
+    report({
+      by: "list",
+      text: `Draft claim ${claim.claimReference ? `${claim.claimReference} ` : ""}for ${claim.recipientName} discarded.`,
+      takeFocus: active === document.body || Boolean(article.current?.contains(active)),
+    });
+  }
+
   return (
     <article
       ref={article}
@@ -171,7 +184,7 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
       className="rounded-[0.5rem] border border-border/70 p-4 focus:outline focus:outline-2 focus:outline-primary"
     >
       <ClaimVersionControls key={JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])}
-        {...props} beginTransition={beginTransition} clearReceipt={clearReceipts} />
+        {...props} beginTransition={beginTransition} reportDiscarded={reportDiscarded} clearReceipt={clearReceipts} />
       {props.retention && <RetentionPayments key={JSON.stringify([props.retention.userId, claim.id, claim.updatedAt, props.retention.payments?.length, props.canDecide])}
         record={props.retention} claim={claim} currency={props.currencyCode} calendar={props.workspaceCalendar}
         measureId={props.measureId} canDecide={props.canDecide} beginSave={beginPayment} clearReceipt={clearReceipts} />}
@@ -191,15 +204,18 @@ function ClaimVersionControls({
   attachableDocuments,
   workspaceCalendar = null,
   beginTransition,
+  reportDiscarded,
   clearReceipt,
 }: ClaimDecisionControlsProps & {
   beginTransition: (next: MeasureClaimStatus) => { onSaved: () => void; finish: () => void };
+  reportDiscarded: () => void;
   clearReceipt: () => void;
 }) {
   const { state, submit } = useMeasureSubmit();
   const {confirm,confirmDialog}=useConfirmDialog();
   const [pending, setPending] = useState<MeasureClaimStatus | null>(null);
   const [transitionSaved, setTransitionSaved] = useState(false);
+  const [claimGone, setClaimGone] = useState(false);
   const pendingAction = useRef<MeasureClaimStatus | null>(null);
   const transitionInFlight = useRef(false);
   const actionTrigger = useRef<HTMLButtonElement | null>(null);
@@ -338,11 +354,12 @@ function ClaimVersionControls({
       confirmLabel: "Discard draft",
       cancelLabel: "Keep draft",
     })) return;
-    await submit({
+    const discarded = await submit({
       url: `/api/measures/${measureId}/claims/${claim.id}`,
       method: "DELETE",
-      successMessage: "Draft discarded.",
-    });
+      successMessage: "",
+    }, reportDiscarded);
+    if (discarded) setClaimGone(true);
   }
 
   return (
@@ -393,7 +410,7 @@ function ClaimVersionControls({
                   type="button"
                   size="sm"
                   variant={next === "denied" ? "outline" : "default"}
-                  disabled={state.busy || transitionSaved}
+                  disabled={state.busy || transitionSaved || claimGone}
                   aria-expanded={pending === next}
                   aria-controls={pending === next ? confirmationId : undefined}
                   onKeyDown={(event) => {
@@ -414,7 +431,7 @@ function ClaimVersionControls({
             </Button>
           ) : null}
           {canWrite && claim.status === "draft" ? (
-            <Button type="button" size="sm" variant="ghost" disabled={state.busy} onClick={discardDraft}>
+            <Button type="button" size="sm" variant="ghost" disabled={state.busy || claimGone} onClick={discardDraft}>
               Discard draft
             </Button>
           ) : null}

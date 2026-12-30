@@ -65,13 +65,28 @@ function buildFundingSnapshot(overrides: Partial<NonNullable<Parameters<typeof R
 }
 
 describe("RtpReportDetail", () => {
-  it("shows one review status and one next step before review opens", () => {
-    const plan = { status: "public_review", public_review_open_at: "2099-03-01T00:00:00Z", public_review_close_at: "2099-04-01T00:00:00Z" };
-    const reviewNow = planReviewNow(plan, { calendar: null, campaigns: [{ status: "draft" }] });
-    const publicReview = buildRtpPublicReviewSummary({
+  it.each([
+    ["public_review", "2026-04-01", true, "Set the campaign to Active when review opens"],
+    ["draft", "2026-04-01", false, "Link a campaign to this plan"],
+    ["draft", "2026-05-15", false, "Start public review when you are ready to take comments"],
+    ["draft", "2026-06-02", false, "Review the packet for release"],
+    ["draft", "2026-06-02", true, "Review the packet for release"],
+    ["draft", "2026-05-15", true, "Review 1 waiting public comment before finalizing the packet", "waiting"],
+    ["draft", "2026-06-02", true, "Review 1 waiting public comment before finalizing the packet", "waiting"],
+    ["draft", "2026-06-02", false, "Check the waiting comments before finalizing the packet", "unreadable"],
+    ["draft", "2026-06-02", true, "Review the packet for release", "cleared"],
+    ["draft", "2026-06-02", true, "Review 1 waiting public comment before finalizing the packet", "new waiting"],
+    ["draft", "2026-06-02", false, "Check the waiting comments before finalizing the packet", "new unreadable"],
+    ["draft", "2026-06-02", true, "Review the packet for release", "new cleared"],
+  ] as const)("shows the current %s task on %s with counts read %s (%s)", (status, day, counted, task, moderation?: string) => {
+    const plan = { status, public_review_open_at: "2026-05-01T00:00:00Z", public_review_close_at: "2026-06-01T00:00:00Z" };
+    const campaigns = moderation ? [{ status: "active" }] : status === "draft" ? [] : [{ status: "draft" }];
+    const flagged = moderation?.endsWith("waiting") ? 1 : 0;
+    const reviewNow = planReviewNow(plan, { calendar: null, campaigns, now: new Date(day) });
+    const publicReview = !counted ? null : buildRtpPublicReviewSummary({
       status: plan.status, publicReviewOpenAt: plan.public_review_open_at, publicReviewCloseAt: plan.public_review_close_at,
-      cycleLevelCampaignCount: 1, chapterCampaignCount: 0, reviewNow, packets: { examined: true, recordCount: 1, generatedCount: 1 },
-      waitingCommentCount: 0, approvedCommentCount: 0, readyCommentCount: 0,
+      cycleLevelCampaignCount: campaigns.length, chapterCampaignCount: 0, reviewNow, packets: { examined: true, recordCount: 1, generatedCount: 1 },
+      waitingCommentCount: flagged, approvedCommentCount: 0, readyCommentCount: 0,
     });
     render(
       <RtpReportDetail
@@ -80,10 +95,10 @@ describe("RtpReportDetail", () => {
           generated_at: "2026-03-28T18:00:00.000Z", updated_at: "2026-03-28T18:00:00.000Z", rtp_basis_stale: false, rtp_basis_stale_reason: null,
           rtp_basis_stale_run_id: null, rtp_basis_stale_marked_at: null }}
         workspace={{ id: "workspace-1", name: "OpenPlan QA", slug: "openplan-qa" }}
-        cycle={{ id: "cycle-1", title: "2027 RTP", status: "public_review", summary: null, geography_label: null, horizon_start_year: 2027,
+        cycle={{ id: "cycle-1", title: "2027 RTP", status, summary: null, geography_label: null, horizon_start_year: 2027,
           horizon_end_year: 2050, updated_at: "2026-03-28T17:30:00.000Z" }}
         sections={[]}
-        artifacts={[{ id: "artifact-1", artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z" }]}
+        artifacts={[{ id: "artifact-1", artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z", metadata_json: { sourceContext: { engagementFlaggedCommentCount: moderation && !moderation.startsWith("new ") ? 1 : 0 } } }]}
         comparisonDigest={null}
         latestHtml={null}
         packetFreshness={CURRENT}
@@ -91,17 +106,18 @@ describe("RtpReportDetail", () => {
         generationContext={{
           generatedAt: "2026-03-28T18:00:00.000Z", enabledSectionKeys: [], readinessLabel: null, readinessReason: null,
           workflowLabel: "Public review active", workflowDetail: "This plan is in public review.", chapterCount: 0, chapterCompleteCount: 0,
-          chapterReadyForReviewCount: 0, linkedProjectCount: 0, engagementCampaignCount: 1, presetLabel: null, presetStatusLabel: null,
-          presetDetail: null, fundingSnapshot: null, publicReviewLabel: null, publicReviewDetail: null, publicReviewTone: null,
+          chapterReadyForReviewCount: 0, linkedProjectCount: 0, engagementCampaignCount: campaigns.length, presetLabel: null, presetStatusLabel: null,
+          presetDetail: null, fundingSnapshot: null, publicReviewLabel: "Public review not set up", publicReviewDetail: "Link a campaign to this plan.", publicReviewTone: "warning",
         }}
         currentContext={{ enabledSectionKeys: [], cycleUpdatedAt: "2026-03-28T17:30:00.000Z", presetLabel: null, presetStatusLabel: null, presetDetail: null,
-          fundingSnapshot: null, reviewNow, publicReview, campaignCounts: { wholePlan: 1, oneChapter: 0 }, comments: { pending: 0, flagged: 0, ready: 0 } }}
+          fundingSnapshot: null, reviewNow, publicReview, campaignCounts: { wholePlan: campaigns.length, oneChapter: 0 }, comments: counted ? { pending: 0, flagged, ready: 0 } : null }}
       />
     );
     // The page header and the review card carry the same status.
-    expect(reviewNow.label).toMatch(/^Public review opens /);
-    expect(screen.getAllByText(reviewNow.label).length).toBeGreaterThanOrEqual(2);
-    expect(document.body.textContent?.match(/Next step: [^.]*\./g)).toEqual(["Next step: Set the campaign to Active when review opens."]);
+    if (day === "2026-04-01") expect(reviewNow.label).toMatch(/^Public review opens /);
+    if (day === "2026-06-02") expect(document.body).not.toHaveTextContent(/Link a campaign/i);
+    expect(screen.getAllByText(moderation?.endsWith("unreadable") ? "Check pending comments" : reviewNow.label).length).toBeGreaterThanOrEqual(2);
+    expect(document.body.textContent?.match(/Next step: [^.]*\./g)).toEqual(["Next step: " + task + "."]);
     expect(document.body).not.toHaveTextContent(/Comments still under review|Close pending comment review|Public review active|in public review\.|No comments ready/);
   });
 
@@ -274,15 +290,18 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();
   });
 
-  it.each([true, false, "ceiling", "possible", "older", "setup"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
+  it.each([true, false, "ceiling", "partial", "full", "possible", "older", "setup"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
     const setup = variant === "setup";
-    const task = "Create a campaign for comments on the whole plan.";
+    const task = "Link a campaign to this plan.";
     const possible = variant === "possible" || variant === "older";
     const changed = variant === true || possible;
     // Awards with managed terms carry a recorded ceiling and no assessed dollars.
-    const ceiling = (amount: string) => variant === "ceiling" ? {
+    const release = variant === "partial" ? 50 : variant === "full" ? 100 : 0;
+    const ceiling = (amount: string) => variant === "ceiling" || release ? {
       unfundedAfterLikelyAmount: null, outstandingReimbursementAmount: null,
-      comparableFunding: { state: "exact" as const, amountMeaning: "recorded_award_ceiling" as const, currency: "USD", ceiling: amount, match: "0.00", reasons: [], versions: [] },
+      comparableFunding: { state: "exact" as const, amountMeaning: "recorded_award_ceiling" as const, currency: "USD", ceiling: amount, match: "0.00", reasons: [], versions: [],
+        ...(release && amount !== "100.00" ? { ceiling: 100 - release, released: [{ currency: "USD", amount: release }],
+          reasons: [`$${release}.00 released at closeout.`] } : {}) },
     } : {};
     const savedFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
             ...(changed ? { unfundedAfterLikelyAmount: 3975000.50 } : {}),
@@ -377,7 +396,7 @@ describe("RtpReportDetail", () => {
           presetDetail: null,
           fundingSnapshot: liveFunding,
           reviewNow: OPEN_REVIEW,
-          publicReview: setup ? { label: "Public review not set up", detail: task, tone: "warning", actionItems: [task] } : { label: "Public review active", detail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.", tone: "warning", actionItems: [] },
+          publicReview: setup ? { label: "Public review not set up", detail: "No campaign is linked to this plan.", tone: "warning", actionItems: [task] } : { label: "Public review active", detail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.", tone: "warning", actionItems: [] },
           campaignCounts: { wholePlan: 1, oneChapter: 1 },
           comments: { pending: 1, flagged: 3, ready: 2, held: 1 },
         }}
@@ -386,8 +405,8 @@ describe("RtpReportDetail", () => {
 
     if (setup) {
       expect(document.body.textContent?.split(task)).toHaveLength(2);
-      expect(document.body).toHaveTextContent("No campaign was linked for the whole plan.");
-      expect(document.body).not.toHaveTextContent(/plan\.\.|single RTP review target/);
+      // A task saved in an older packet is not where review stands.
+      expect(document.body).not.toHaveTextContent(/plan\.\.|single RTP review target|Review at generation|not set up/);
       return;
     }
     // The "refresh this report" links name the change list.
@@ -399,7 +418,12 @@ describe("RtpReportDetail", () => {
       // Changed amounts read as money, and a changed award ceiling is a change.
       expect(document.body).toHaveTextContent(changed
         ? `Uncovered, not counting local match: ${possible ? "at most " : ""}$3,975,000.50 to $2,500,000.`
+        : release ? `Committed: $100 to $${100 - release} ($${release}.00 released at closeout).`
         : "Recorded award ceilings: $100 to $250.");
+      if (release) {
+        expect(document.body).toHaveTextContent(`$${100 - release} committed`);
+        expect(document.body).toHaveTextContent("$100 in recorded award limits before releases");
+      }
     } else {
       expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
@@ -427,7 +451,7 @@ describe("RtpReportDetail", () => {
     expect(document.body).not.toHaveTextContent("Public review active");
     if (variant === false) expect(screen.getByText(/1 comment is still waiting for operator review/i)).toBeInTheDocument();
     // Awards with managed terms have no assessed gap to resolve.
-    if (variant === "ceiling") {
+    if (variant === "ceiling" || release) {
       expect(screen.getByText("Outstanding reimbursement").parentElement).toHaveTextContent("Not assessed");
       return;
     }

@@ -16,6 +16,7 @@ import { parseOptionalAmount } from "@/lib/money/optional-amount";
 import { formatRtpPortfolioRoleLabel, projectListPeriodOrder, projectListRoleRank, titleizeRtpValue } from "@/lib/rtp/catalog";
 import type { RtpExportDocumentInput } from "@/lib/rtp/export";
 import { exportProvenanceLine } from "@/lib/rtp/extraction/display";
+import { projectsPricedAfterSpending } from "@/lib/rtp/fiscal-constraint";
 import { todayIn, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 
 export const RTP_PROJECT_LIST_CSV_COLUMNS = [
@@ -28,6 +29,7 @@ export const RTP_PROJECT_LIST_CSV_COLUMNS = [
   "Price year",
   "Cost source",
   "Priority rationale",
+  "Cost note",
 ] as const;
 
 /** Printed in every priced row when the page citations could not be read. A blank would mean "typed by hand". */
@@ -37,13 +39,14 @@ export const RTP_PROJECT_LIST_CSV_SOURCE_UNREAD = "Source could not be read";
 const UTF8_BOM = "\uFEFF";
 
 type ProjectListDocument = Pick<RtpExportDocumentInput, "cycle" | "linkedProjects"> & {
-  options: Pick<RtpExportDocumentInput["options"], "horizonBands" | "transcriptions" | "calendar">;
+  options: Pick<RtpExportDocumentInput["options"], "horizonBands" | "transcriptions" | "calendar" | "fiscalConstraint">;
 };
 
 export function buildRtpProjectListCsv(document: ProjectListDocument): string {
   const bands = document.options.horizonBands ?? [];
   const transcriptions = document.options.transcriptions;
   const bandById = projectListPeriodOrder(bands);
+  const notCounted = projectsPricedAfterSpending(document.options.fiscalConstraint);
 
   const rows = document.linkedProjects
     .map((link) => {
@@ -70,6 +73,7 @@ export function buildRtpProjectListCsv(document: ProjectListDocument): string {
                 ? exportProvenanceLine(transcription)
                 : "",
           link.priority_rationale?.trim() ?? "",
+          notCounted.get(link.id) ?? "",
         ],
       };
     })

@@ -1,3 +1,4 @@
+import { renderToString } from "react-dom/server";
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {submitPortalInput} from '@/lib/engagement/submit-portal-input';
@@ -7,11 +8,32 @@ import {PortalSubmissionForm} from '@/components/engagement/portal-submission-fo
 import {createPortalTranslator} from '@/lib/engagement/portal-i18n/translator';
 import {buildPortalMessageBundle} from '@/lib/engagement/portal-i18n/messages';
 import {resolvePortalLocale} from '@/lib/engagement/portal-i18n/locales';
+import type {PortalText} from '@/lib/engagement/portal-i18n/operator-text';
+const {refresh}=vi.hoisted(()=>({refresh:vi.fn()}));
+vi.mock('next/navigation',()=>({useRouter:()=>({refresh})}));
 const translator=createPortalTranslator(buildPortalMessageBundle(resolvePortalLocale({requested:'en',acceptLanguage:null})));
-function setup(){render(<PublicMapSidebar shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator} geometry={null} onClearGeometry={()=>{}} drawMode="point" onDrawModeChange={()=>{}} mapAvailable={false}/>);}
+function setup(){render(<PublicMapSidebar campaignTitle="Main Street" shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator} geometry={null} onClearGeometry={()=>{}} drawMode="point" onDrawModeChange={()=>{}} mapAvailable={false}/>);}
 const next=()=>fireEvent.click(screen.getByRole('button',{name:'Next'}));
-beforeEach(()=>{localStorage.clear();vi.stubGlobal('URL',Object.assign(URL,{createObjectURL:vi.fn(()=> 'blob:photo'),revokeObjectURL:vi.fn()}));});
+beforeEach(()=>{localStorage.clear();vi.stubGlobal("Image", class { async decode() {} });vi.stubGlobal('URL',Object.assign(URL,{createObjectURL:vi.fn(()=> 'blob:photo'),revokeObjectURL:vi.fn()}));});
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
+it("waits for hydration before accepting the place in a public comment", async () => {
+  const form = <PortalSubmissionForm campaignTitle="Main Street" shareToken="retry-photo-test" acceptingSubmissions categories={[]}
+    demographicsEnabled={false} translator={translator}
+    place={{ source: "stage", mapAvailable: false, geometry: null, drawMode: "point", onDrawModeChange: vi.fn(), onClearGeometry: vi.fn() }} />;
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(form);
+  const place = container.querySelector("#portal-where-words")!;
+  expect(place).toBeDisabled();
+  const view = render(form, { container, hydrate: true });
+  await waitFor(() => expect(place).toBeEnabled());
+  fireEvent.change(place, { target: { value: "At the library" } });
+  fireEvent.click(view.getByRole("button", { name: "Next" }));
+  expect(view.getByTestId("portal-step-what")).toBeTruthy();
+  await waitFor(() => expect(JSON.parse(localStorage.getItem("openplan-engagement-draft:retry-photo-test:new")!)).toMatchObject({
+    whereWords: "At the library",
+  }));
+});
+
 function mockPhotoCanvas() {
  const bitmap = { width: 3000, height: 4000, close: vi.fn() };
  const decode = vi.fn(async () => bitmap);
@@ -82,7 +104,7 @@ it("keeps the typed comment when an oversized photo cannot be resized, and sends
  vi.stubGlobal("fetch", send);
  setup();await waitFor(()=>expect(localStorage.length).toBeGreaterThan(0));next();
  fireEvent.change(document.querySelector("#portal-body")!,{target:{value:"The crossing is too wide"}});next();
- fireEvent.change(document.querySelector("#portal-photo")!,{target:{files:[new File([new Uint8Array(PORTAL_PHOTO_BYTES + 1)],"phone.jpg",{type:"image/jpeg"})]}});next();next();
+ fireEvent.change(document.querySelector("#portal-photo")!,{target:{files:[new File([new Uint8Array(PORTAL_PHOTO_BYTES + 1)],"phone.jpg",{type:"image/jpeg"})]}});await waitFor(() => expect(screen.getByRole("button", {name: "Next"})).toBeEnabled());next();next();
  fireEvent.click(screen.getByRole("button",{name:"Send what I wrote"}));
  await screen.findAllByText(/Photo is too large/);
  expect(send).not.toHaveBeenCalled();
@@ -104,6 +126,69 @@ it("does not send an unreadable photo or its comment", async () => {
  expect(send).not.toHaveBeenCalled();
 });
 
+it("rejects an image that cannot open before leaving the photo step and keeps the previous photo", async () => {
+  const decode = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Damaged PNG"));
+  vi.stubGlobal("Image", class { decode = decode; });
+  setup();
+  await waitFor(() => expect(localStorage.length).toBeGreaterThan(0));
+  next();
+  fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "A crossing" } });
+  next();
+  const choose = (name: string) => fireEvent.change(document.querySelector("#portal-photo")!, { target: { files: [new File(["image"], name, { type: "image/png" })] } });
+  choose("one.png");
+  expect(await screen.findByAltText("Preview of the attached photo")).toBeInTheDocument();
+  choose("bad.png");
+  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  expect(await screen.findByRole("alert")).toHaveTextContent("We could not read this photo.");
+  next(); next();
+  expect(screen.getByTestId("portal-step-send")).toHaveTextContent("one.png");
+  expect(screen.getByTestId("portal-step-send")).not.toHaveTextContent("bad.png");
+});
+
+it("replays one committed photo comment after a lost reply with storage blocked", async () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Blocked"); });
+  const committed = new Map<string, string>();
+  const requests: string[] = [];
+  const receipt = { submissionId: "original-receipt", receivedAt: "2026-12-29T18:30:00Z" };
+  let uploads = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/photo-upload")) return Response.json({ photoPath: "campaign/" + ++uploads + ".png" });
+    const body = String(init.body);
+    const { requestId } = JSON.parse(body);
+    requests.push(body);
+    const saved = committed.get(requestId);
+    if (!saved) {
+      committed.set(requestId, body);
+      throw new Error("Reply lost after commit");
+    }
+    if (saved !== body) return Response.json({ previousReceipt: receipt }, { status: 409 });
+    return Response.json({ success: true, ...receipt, replayed: true });
+  }));
+  setup();
+  await screen.findByText(/Browser storage is unavailable/);
+  next();
+  fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "Fix this crossing" } });
+  next();
+  fireEvent.change(document.querySelector("#portal-photo")!, { target: { files: [new File(["image"], "walk.png", { type: "image/png" })] } });
+  await screen.findByAltText("Preview of the attached photo");
+  next();
+  next();
+  const send = screen.getByRole("button", { name: "Send what I wrote" });
+  fireEvent.click(send);
+  await waitFor(() => expect(requests).toHaveLength(1));
+  await waitFor(() => expect(send).toBeEnabled());
+  expect(JSON.parse(requests[0])).toMatchObject({ requestId: expect.any(String), photoPath: "campaign/1.png" });
+  fireEvent.click(send);
+  await waitFor(() => expect(requests).toHaveLength(2));
+  expect(requests[1]).toBe(requests[0]);
+  expect(uploads).toBe(1);
+  expect(committed.size).toBe(1);
+  expect(await screen.findByTestId("portal-sidebar-received")).toHaveTextContent(receipt.submissionId.slice(0, 8));
+  const href = screen.getByRole("link", { name: "Save receipt" }).getAttribute("href")!;
+  expect(decodeURIComponent(href)).toContain("Receipt " + receipt.submissionId + "\n");
+  expect(decodeURIComponent(href)).toContain("Fix this crossing");
+});
+
 describe('photograph choices after an interrupted submission',()=>{
  for(const action of ['remove','replace'])it.each([false,true])(`honors ${action} after upload succeeds but submission fails (reload %s)`,async(reload)=>{
   const bodies:Record<string,unknown>[]=[],uploads:string[]=[];
@@ -112,7 +197,7 @@ describe('photograph choices after an interrupted submission',()=>{
    bodies.push(JSON.parse(init.body as string));return new Response(JSON.stringify(bodies.length===1?{error:'Interrupted'}:{success:true,submissionId:'received-id'}),{status:bodies.length===1?503:201});
   }));
   setup();await waitFor(()=>expect(localStorage.length).toBeGreaterThan(0));next();fireEvent.change(document.querySelector('#portal-body')!,{target:{value:'A demonstration photo report'}});next();
-  fireEvent.change(document.querySelector('#portal-photo')!,{target:{files:[new File(['first'],'first.png',{type:'image/png'})]}});next();next();
+  fireEvent.change(document.querySelector('#portal-photo')!,{target:{files:[new File(['first'],'first.png',{type:'image/png'})]}});await waitFor(() => expect(screen.getByRole("button", {name: "Next"})).toBeEnabled());next();next();
   expect(screen.getByTestId('portal-step-send')).toHaveTextContent('first.png');
   fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(1));
   if (reload) {
@@ -123,6 +208,7 @@ describe('photograph choices after an interrupted submission',()=>{
   }
   fireEvent.click(screen.getByRole('button',{name:/3\.\s*Photo and details/}));
   if(action==='remove')fireEvent.click(screen.getByRole('button',{name:/Remove photo/i}));else fireEvent.change(document.querySelector('#portal-photo')!,{target:{files:[new File(['second'],'second.png',{type:'image/png'})]}});
+  await waitFor(() => expect(screen.getByRole("button", {name: "Next"})).toBeEnabled());
   next();next();
   const review=screen.getByTestId('portal-step-send');
   expect(review).not.toHaveTextContent('first.png');
@@ -147,7 +233,7 @@ describe('photograph choices after an interrupted submission',()=>{
    bodies.push(JSON.parse(init.body as string));return new Response(JSON.stringify(bodies.length===1?{error:'Interrupted'}:{success:true,submissionId:'received-id'}),{status:bodies.length===1?503:201});
   }));
   setup();await waitFor(()=>expect(localStorage.length).toBeGreaterThan(0));next();fireEvent.change(document.querySelector('#portal-body')!,{target:{value:'A demonstration photo report'}});next();
-  fireEvent.change(document.querySelector('#portal-photo')!,{target:{files:[new File(['first'],'first.png',{type:'image/png'})]}});next();next();fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(1));
+  fireEvent.change(document.querySelector('#portal-photo')!,{target:{files:[new File(['first'],'first.png',{type:'image/png'})]}});await waitFor(() => expect(screen.getByRole("button", {name: "Next"})).toBeEnabled());next();next();fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(1));
   // Two reloads: the file and its preview are gone, the upload is not.
   for(let reload=0;reload<2;reload+=1){
    cleanup();setup();await waitFor(()=>expect((document.querySelector('#portal-body') as HTMLTextAreaElement|null)?.value??screen.queryByRole('button',{name:'Next'})).toBeTruthy());
@@ -170,17 +256,49 @@ describe('photograph choices after an interrupted submission',()=>{
  it('keeps participation available when browser storage cannot be read',async()=>{vi.spyOn(Storage.prototype,'getItem').mockImplementation(()=>{throw new Error('Storage disabled');});setup();await screen.findByText(/Browser storage is unavailable/);next();expect(document.querySelector('#portal-body')).toBeTruthy();});
 });
 
+describe("a campaign the team changed under a draft", () => {
+  const KEY = "openplan-engagement-draft:retry-photo-test:new";
+  const TOPIC = "22222222-2222-4222-8222-222222222222";
+  const form = (configurationVersionId: string, categories: { id: string; labelText: PortalText }[] = []) => (
+    <PublicMapSidebar campaignTitle="Main Street" shareToken="retry-photo-test" configurationVersionId={configurationVersionId} acceptingSubmissions categories={categories} demographicsEnabled={false} translator={translator} geometry={null} onClearGeometry={() => {}} drawMode="point" onDrawModeChange={() => {}} mapAvailable={false} />
+  );
+
+  // The draft was kept under "a" or, already warned about at the top of the form, an older version.
+  it.each(["a", "older"])("says so by the send button, keeps the words, and does not send a topic that is gone (draft %s)", async (version) => {
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, configurationVersionId: version, requestId: "11111111-1111-4111-8111-111111111111", body: "A crossing", categoryId: TOPIC }));
+    const send = vi.fn(async (_url: string, _init: RequestInit) => send.mock.calls.length === 1
+      ? new Response(JSON.stringify({ error: "Changed", code: "CAMPAIGN_CHANGED" }), { status: 409 })
+      : new Response(JSON.stringify({ success: true, submissionId: "sent-id" }), { status: 201 }));
+    vi.stubGlobal("fetch", send);
+    const view = render(form("a"));
+    await screen.findByText(version === "a" ? /We brought back a comment/ : /questions or categories changed/);
+    next(); next(); next(); next();
+    fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/questions or categories changed/);
+    expect(refresh).toHaveBeenCalledOnce();
+    view.rerender(form("b"));
+    // Once, by the button, and still there when the campaign has loaded again.
+    expect(screen.getByText(/questions or categories changed/).closest("[data-testid]")).toBe(screen.getByTestId("portal-submit-error"));
+    expect(screen.getByTestId("portal-review-body")).toHaveTextContent("A crossing");
+    fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
+    await screen.findByTestId("portal-sidebar-received");
+    const body = JSON.parse(send.mock.calls[1][1].body as string);
+    expect(body).toMatchObject({ body: "A crossing", configurationVersionId: "b" });
+    expect(body).not.toHaveProperty("categoryId");
+  });
+});
+
 describe('retained receipt and edited draft have separate meaning',()=>{
  it('keeps the earlier receipt free of the edited text and uses a new identifier only after the participant chooses it',async()=>{
   const bodies:Record<string,unknown>[]=[];
   vi.stubGlobal('fetch',vi.fn(async(_url:string,init:RequestInit)=>{bodies.push(JSON.parse(init.body as string));return new Response(JSON.stringify(bodies.length===1?{error:'Already received',previousReceipt:{submissionId:'earlier-id',receivedAt:'2026-09-01'}}:{success:true,submissionId:'new-id'}),{status:bodies.length===1?409:201});}));
   setup();await waitFor(()=>expect(localStorage.length).toBeGreaterThan(0));next();fireEvent.change(document.querySelector('#portal-body')!,{target:{value:'Edited and still unsent'}});next();next();next();fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));
-  await screen.findByText(/An earlier version was received/);expect(screen.getByRole('alert')).toHaveFocus();const href=screen.getByRole('link',{name:'Save receipt'}).getAttribute('href')!;expect(decodeURIComponent(href)).toContain('earlier-id');expect(decodeURIComponent(href)).not.toContain('Edited and still unsent');
+  await screen.findByText(/An earlier version was received/);expect(screen.getByRole('alert')).toHaveFocus();const href=screen.getByRole('link',{name:'Save receipt'}).getAttribute('href')!;expect(decodeURIComponent(href)).toMatch(/Main Street\nReceipt earlier-id\nSep 1, 2026/);expect(decodeURIComponent(href)).not.toContain('Edited and still unsent');
   fireEvent.click(screen.getByRole('button',{name:'Keep this edited draft as a new contribution'}));fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(2));expect(bodies[1].requestId).not.toBe(bodies[0].requestId);expect(bodies[1].body).toBe('Edited and still unsent');await screen.findByTestId('portal-sidebar-received');
  });
  it('restores optional participant details and keeps an existing receipt accessible after closing',async()=>{
   localStorage.setItem('openplan-engagement-draft:retry-photo-test:new',JSON.stringify({version:1,body:'Original',geometry:{type:'LineString',coordinates:[[1,2],[1,2]]},requestId:'11111111-1111-4111-8111-111111111111',ageBand:'35_44',zip5:'95945',primaryLanguage:'en',raceEthnicity:['white'],householdTenure:'rent',receipt:{submissionId:'saved-id',receivedAt:'2026-09-01'}}));
-  render(<PublicMapSidebar shareToken="retry-photo-test" acceptingSubmissions={false} categories={[]} demographicsEnabled translator={translator} geometry={null} onClearGeometry={()=>{}} drawMode="point" onDrawModeChange={()=>{}} mapAvailable={false}/>);
+  render(<PublicMapSidebar campaignTitle="Main Street" shareToken="retry-photo-test" acceptingSubmissions={false} categories={[]} demographicsEnabled translator={translator} geometry={null} onClearGeometry={()=>{}} drawMode="point" onDrawModeChange={()=>{}} mapAvailable={false}/>);
   await screen.findByTestId('portal-sidebar-received');await waitFor(()=>{const saved=JSON.parse(localStorage.getItem('openplan-engagement-draft:retry-photo-test:new')!);expect(saved).toMatchObject({ageBand:'35_44',zip5:'95945',primaryLanguage:'en',raceEthnicity:['white'],householdTenure:'rent'});});
  });
 });
@@ -199,6 +317,7 @@ it("keeps the attached photo when a wrong file is refused", async () => {
   next();
   const choose = (file: File) => fireEvent.change(document.querySelector("#portal-photo")!, { target: { files: [file] } });
   choose(new File(["first"], "first.png", { type: "image/png" }));
+  await screen.findByAltText("Preview of the attached photo");
   choose(new File(["notes"], "notes.txt", { type: "text/plain" }));
   expect(screen.getByText("Please choose a JPEG, PNG, or WebP image.")).toBeInTheDocument();
   expect(screen.getByAltText("Preview of the attached photo")).toBeInTheDocument();
@@ -236,7 +355,7 @@ describe("a comment kept in the browser of a shared phone", () => {
     localStorage.setItem(KEY, JSON.stringify({ ...base, body: "First resident's words", receipt: { submissionId: "sent-id", receivedAt: null } }));
     setup();
     expect(await screen.findByText(/On a shared computer, use the button below to clear it/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Share another response" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear the saved copy · Share another response" }));
     await waitFor(() => expect(kept().body).toBe(""));
     expect(localStorage.getItem(KEY)).not.toContain("First resident");
   });
@@ -269,7 +388,7 @@ describe("a comment kept in the browser of a shared phone", () => {
       await arrive();
       await screen.findByTestId("portal-sidebar-received");
       expect(localStorage.getItem(KEY)).toBe(newer);
-      fireEvent.click(screen.getByRole("button", { name: "Share another response" }));
+      fireEvent.click(screen.getByRole("button", { name: "Clear the saved copy · Share another response" }));
       expect(await screen.findByText(/We brought back a comment/)).toBeInTheDocument();
       next();
       expect(document.querySelector("#portal-body")).toHaveValue("A crossing and a bench");
@@ -287,7 +406,7 @@ describe("a comment kept in the browser of a shared phone", () => {
   describe("while replying to somebody", () => {
     const REPLY_KEY = "openplan-engagement-draft:retry-photo-test:parent-1";
     const rail = (parentItemId: string | null, onCancelReply: () => void) => (
-      <PortalSubmissionForm shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator}
+      <PortalSubmissionForm campaignTitle="Main Street" shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator}
         place={{ source: "stage", geometry: null, onClearGeometry: () => {}, drawMode: "point", onDrawModeChange: () => {}, mapAvailable: false }}
         parentItemId={parentItemId} replyingToLabel={parentItemId ? "Another resident" : null} onCancelReply={onCancelReply} />
     );
@@ -340,7 +459,7 @@ describe("a comment kept in the browser of a shared phone", () => {
       fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "A reply" } });
       next();
       fireEvent.change(document.querySelector("#portal-photo")!, { target: { files: [new File(["first"], "first.png", { type: "image/png" })] } });
-      expect(screen.getByAltText("Preview of the attached photo")).toBeInTheDocument();
+      expect(await screen.findByAltText("Preview of the attached photo")).toBeInTheDocument();
       cancelReply();
       await settled("My separate comment");
       expect(screen.queryByAltText("Preview of the attached photo")).toBeNull();
@@ -410,7 +529,7 @@ describe("a comment kept in the browser of a shared phone", () => {
       fireEvent.click(screen.getByRole("button", { name: "Start a new draft" }));
       arrive(new Response(JSON.stringify({ success: true, submissionId: "reply-id" }), { status: 201 }));
       const save = await screen.findByRole("link", { name: "Save receipt" });
-      expect(JSON.parse(decodeURIComponent(save.getAttribute("href")!.split(",").slice(1).join(",")))).toMatchObject({ submissionId: "reply-id", body: "Reply only" });
+      expect(decodeURIComponent(save.getAttribute("href")!.split(",").slice(1).join(","))).toBe("Main Street\nReceipt reply-id\n\nReply only");
       await waitFor(() => expect(JSON.parse(localStorage.getItem(REPLY_KEY)!).receipt).toMatchObject({ submissionId: "reply-id", body: "Reply only" }));
       // Nobody sent the standalone comment, so it has no receipt.
       expect(kept()).toEqual(separate);

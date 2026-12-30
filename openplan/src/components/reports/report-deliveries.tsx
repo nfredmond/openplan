@@ -79,8 +79,8 @@ export function DeliveryHistory({ reportId, files, calendar, children }: {
   useEffect(() => { if (files.length) void reload(); }, [files, reload]);
   if (!files.length) return children;
   return <Deliveries.Provider value={{ url, data, calendar, reload }}>
-    {!data && !failed && <p role="status" className="text-sm print:hidden">Loading delivery records…</p>}
-    {failed && <p role="alert" className="text-sm print:hidden">Delivery records could not be loaded. Reload this page to try again.</p>}
+    {!data && !failed && <p role="status" className="text-sm print:hidden">Loading delivery history…</p>}
+    {failed && <p role="alert" className="text-sm print:hidden">Delivery history could not be loaded. Reload this page to try again.</p>}
     {children}
   </Deliveries.Provider>;
 }

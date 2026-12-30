@@ -50,6 +50,63 @@ it("holds a dollar edit through other changes and saves only unambiguous amounts
   expect(draft.qualitativeBenefits).toBe("Review pending");
   expect(save).toBeEnabled();
 });
+it("marks the box a refusal is about and says why beneath it", () => {
+  const doc = reviewBcaProjectPlace(exampleBcaDocument(project), bcaProjectPlace());
+  sessionStorage.setItem(key, JSON.stringify({document:doc,pending:null}));
+  render(<BcaWorkbench {...props}/>);
+  const box = () => screen.getByRole("spinbutton", {name:"Opening year"});
+  const typed = box();
+  typed.focus();
+  fireEvent.change(typed, {target:{value:"2090"}});
+  // The same box, still focused: showing the reason must not replace it mid-typing.
+  expect(box()).toBe(typed);
+  expect(typed).toHaveFocus();
+  expect(typed).toBeInvalid();
+  const reason = `Choose a year from ${doc.startYear} to ${doc.endYear}, the analysis years.`;
+  expect(typed).toHaveAccessibleDescription(reason);
+  expect(screen.getByRole("spinbutton", {name:"First analysis year"})).toBeValid();
+  expect(screen.getByRole("spinbutton", {name:"Last analysis year"})).toBeValid();
+  expect(screen.getByRole("alert")).toHaveTextContent(`Opening year: ${reason}`);
+  expect(screen.getByRole("button", {name:"Save a version"})).toBeDisabled();
+  fireEvent.change(typed, {target:{value:String(doc.openingYear)}});
+  expect(typed).toBeValid();
+  expect(screen.getByRole("button", {name:"Save a version"})).toBeEnabled();
+  fireEvent.change(screen.getByRole("textbox", {name:"Analysis title"}), {target:{value:""}});
+  expect(screen.getByRole("textbox", {name:"Analysis title"})).toHaveAccessibleDescription("Enter a title.");
+});
+it("marks the stream and year a refusal is about", () => {
+  const doc = reviewBcaProjectPlace(exampleBcaDocument(project), bcaProjectPlace());
+  sessionStorage.setItem(key, JSON.stringify({document:doc,pending:null}));
+  render(<BcaWorkbench {...props}/>);
+  fireEvent.click(screen.getByRole("button", {name:"Benefits and costs"}));
+  const last = screen.getAllByRole("spinbutton", {name:"Last flow year"});
+  fireEvent.change(last[1], {target:{value:String(doc.endYear + 1)}});
+  expect(last[0]).toBeValid();
+  expect(last[1]).toHaveAccessibleDescription(`“${doc.flows[1].label}” ends after the last analysis year, ${doc.endYear}. Costs must not be clipped.`);
+  fireEvent.click(screen.getByRole("button", {name:"Scope and method"}));
+  expect(screen.getByRole("alert")).toHaveTextContent(`Benefit or cost 2 end year: “${doc.flows[1].label}” ends after`);
+});
+it("lists its choices in words and keeps the stored values behind them", () => {
+  const doc = reviewBcaProjectPlace(exampleBcaDocument(project), bcaProjectPlace());
+  doc.flows[0].rationale = "Counted. [VERIFY] A USDOT per-crash value for fatal or injury crashes was not confirmed against the current guidance.";
+  sessionStorage.setItem(key, JSON.stringify({document:doc,pending:null}));
+  render(<BcaWorkbench {...props}/>);
+  fireEvent.click(screen.getByRole("button", {name:"Evidence"}));
+  expect(document.body).not.toHaveTextContent("[VERIFY]");
+  const status = screen.getAllByRole("combobox", {name:"Evidence status"})[0];
+  fireEvent.change(status, {target:{value:"model-screening"}});
+  expect(status).toHaveDisplayValue("Model screening");
+  fireEvent.click(screen.getByRole("button", {name:"Benefits and costs"}));
+  const unit = screen.getAllByRole("combobox", {name:"Quantity unit"})[0];
+  fireEvent.change(unit, {target:{value:"metric-ton"}});
+  expect(unit).toHaveDisplayValue("Metric ton");
+  expect(screen.getAllByRole("combobox", {name:"Category"})[1]).toHaveDisplayValue("Travel time");
+  expect(screen.getAllByRole("textbox", {name:"Calculation and causal explanation"})[0])
+    .toHaveValue("Counted. OpenPlan has no confirmed USDOT value for a fatal or injury crash, so it offers none.");
+  const saved = JSON.parse(sessionStorage.getItem(key)!).document;
+  expect(saved.evidence[0].status).toBe("model-screening");
+  expect(saved.flows[0]).toMatchObject({unit:"metric-ton", category:"capital", rationale:doc.flows[0].rationale});
+});
 it("retains invalid year edits but rejects malformed nested shapes", () => {
   const doc = exampleBcaDocument(project);
   doc.endYear = 1900;
@@ -113,7 +170,7 @@ it("releases a save whose id already belongs to another analysis, and names the 
   expect(await screen.findByText("Already used. Check Saved versions.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Save a version" })).toBeEnabled();
   fireEvent.change(screen.getByLabelText("Analysis title"), { target: { value: "" } });
-  expect(screen.getByRole("alert")).toHaveTextContent("Analysis title: check this entry.");
+  expect(screen.getByRole("alert")).toHaveTextContent("Analysis title: Enter a title.");
   expect(screen.getByRole("alert")).not.toHaveTextContent(/too small|expected/i);
 });
 const moved = {

@@ -30,7 +30,8 @@ function labelOf(box: Box): string {
  * button that was pressed, and takes focus. `say` puts good news by the button. Spread `pressed` on the
  * element that holds the forms. When there is no place left to say it, `refuse` answers false and `say`
  * calls `atTop`, so the caller can say it at the top. Good news goes away when the next entry is started,
- * or stopped by the browser, so "Saved." never sits beside something unsaved.
+ * or stopped by the browser, so "Saved." never sits beside something unsaved. A refusal goes away once its
+ * own box is changed.
  */
 export function useEntryRefusal() {
   const last = useRef<{ pressed: HTMLElement; root: HTMLElement } | null>(null);
@@ -63,7 +64,7 @@ export function useEntryRefusal() {
       box?.removeAttribute("aria-describedby");
     };
   }, [shown]);
-  const nextEntry = () => setShown(now => (now?.atTop ? null : now));
+  const nextEntry = (event: FormEvent<HTMLElement>) => { const box = event.target; setShown(now => (now?.atTop || (now?.box === box && event.type !== "invalid") ? null : now)); };
   return {
     pressed: {
       ...clearSuccessOnEdit(nextEntry),
@@ -94,7 +95,10 @@ export function useEntryRefusal() {
   };
 }
 
-/** Native validation may stop a new attempt before submit fires. */
-export function clearSuccessOnEdit(clear: () => void) {
-  return { onInputCapture: clear, onChangeCapture: clear, onInvalidCapture: clear };
+/**
+ * Native validation may stop a new attempt before submit fires. Never add onInputCapture here: the browser
+ * lets React redraw after it and before onChange, which puts the old value back over what was just typed.
+ */
+export function clearSuccessOnEdit(clear: (event: FormEvent<HTMLElement>) => void) {
+  return { onChangeCapture: clear, onInvalidCapture: clear };
 }

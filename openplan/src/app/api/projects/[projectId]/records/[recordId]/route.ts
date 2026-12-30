@@ -9,7 +9,8 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows, saveFailedResponse } from "@/lib/http/write-outcome";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
-import { instantFromWallClock, isAfterToday, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { instantFromWallClock, isAfterToday, isDateOnly, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { decisionImpact, meetingNotes, readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { futureOutcomeRefusal, recordDaySchema } from "@/lib/projects/record-outcome-day";
 
 const paramsSchema = z.object({
@@ -145,7 +146,7 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     recordType: z.literal("meeting"),
     title: z.string().trim().min(1).max(160).optional(),
     notes: z.string().trim().max(4000).optional(),
-    meetingAt: z.string().datetime({ offset: true }).nullable().optional(),
+    meetingAt: recordDaySchema.or(z.string().datetime({ offset: true })).nullable().optional(),
     attendeesSummary: z.string().trim().max(500).optional(),
   }),
 ]).superRefine((value, ctx) => {
@@ -565,7 +566,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.recordType === "decision") {
       const current = await supabase
         .from("project_decisions")
-        .select("id, status")
+        .select("id, status, impact_summary, decided_at, updated_at")
         .eq("id", parsedParams.data.recordId)
         .eq("project_id", project.id)
         .maybeSingle();
@@ -581,19 +582,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: "Enter the date it was decided, today or earlier." }, { status: 400 });
       }
 
+      const existing = readDecision(current.data);
+      const impact = parsed.data.impactSummary === undefined ? existing.impact_summary : parsed.data.impactSummary || null;
       const { data, error } = await supabase
         .from("project_decisions")
         .update({
           status: parsed.data.status,
           decided_at: decidedAt,
           ...(parsed.data.rationale !== undefined ? { rationale: parsed.data.rationale } : {}),
-          ...(parsed.data.impactSummary !== undefined ? { impact_summary: parsed.data.impactSummary || null } : {}),
+          impact_summary: decisionImpact(existing.id, impact, parsed.data.decidedOn, decidedAt),
           updated_at: updatedAt,
         })
         .eq("id", parsedParams.data.recordId)
         .eq("project_id", project.id)
         // Only the first outcome lands when two people save at once.
         .eq("status", "proposed")
+        .eq("updated_at", current.data.updated_at)
         .select("id, title, rationale, status, impact_summary, decided_at, created_at")
         .maybeSingle();
 
@@ -613,7 +617,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           recordId: parsedParams.data.recordId,
           recordType: "decision",
         });
-        return alreadyDecided();
+        return NextResponse.json({ error: "This decision changed. Reload it before saving the outcome." }, { status: 409 });
       }
 
       audit.info("project_record_updated", {
@@ -625,21 +629,41 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         durationMs: Date.now() - startedAt,
       });
 
-      return NextResponse.json({ recordType: "decision", record: data });
+      return NextResponse.json({ recordType: "decision", record: readDecision(data) });
     }
 
     if (parsed.data.recordType === "meeting") {
+      // A day and its notes share a row. Keep the other field, and refuse a
+      // concurrent change instead of writing back a stale copy.
+      const { data: stored, error: readError } = await supabase.from("project_meetings")
+        .select("id, notes, meeting_at, updated_at")
+        .eq("id", parsedParams.data.recordId)
+        .eq("project_id", project.id)
+        .maybeSingle();
+      if (readError) return NextResponse.json({ error: "The meeting could not be read. Try again." }, { status: 500 });
+      if (!stored) return noRowsMatchedResponse({ subject: "meeting", targetWasVerified: false });
+      const existing = readMeeting(stored);
+      const { meetingAt, notes } = parsed.data;
+      const when = meetingAt === undefined ? existing.meeting_at : meetingAt;
+      let instant = meetingAt === undefined ? stored.meeting_at : meetingAt;
+      if (meetingAt && isDateOnly(meetingAt)) {
+        const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
+        instant = instantFromWallClock(meetingAt + "T00:00", calendar.timeZone);
+        if (!instant) return NextResponse.json({ error: "Enter a valid meeting date." }, { status: 400 });
+      }
+      const savedNotes = meetingNotes(stored.id, notes === undefined ? existing.notes : notes || null, when, instant);
       const { data, error } = await supabase
         .from("project_meetings")
         .update({
           ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
-          ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes || null } : {}),
-          ...(parsed.data.meetingAt !== undefined ? { meeting_at: parsed.data.meetingAt } : {}),
+          ...(savedNotes !== stored.notes ? { notes: savedNotes } : {}),
+          ...(meetingAt !== undefined ? { meeting_at: instant } : {}),
           ...(parsed.data.attendeesSummary !== undefined ? { attendees_summary: parsed.data.attendeesSummary || null } : {}),
           updated_at: updatedAt,
         })
         .eq("id", parsedParams.data.recordId)
         .eq("project_id", project.id)
+        .eq("updated_at", stored.updated_at)
         .select("id, title, notes, meeting_at, attendees_summary, created_at")
         .maybeSingle();
 
@@ -659,7 +683,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           recordId: parsedParams.data.recordId,
           recordType: "meeting",
         });
-        return noRowsMatchedResponse({ subject: "meeting", targetWasVerified: false });
+        return noRowsMatchedResponse({ subject: "meeting", targetWasVerified: true });
       }
 
       audit.info("project_record_updated", {
@@ -671,7 +695,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         durationMs: Date.now() - startedAt,
       });
 
-      return NextResponse.json({ recordType: "meeting", record: data });
+      return NextResponse.json({ recordType: "meeting", record: readMeeting(data) });
     }
 
     // A day becomes an instant on the workspace's calendar. A calendar that

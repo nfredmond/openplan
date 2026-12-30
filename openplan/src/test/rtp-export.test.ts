@@ -27,6 +27,20 @@ describe("buildRtpExportHtml", () => {
     expect(html).not.toMatch(/award-version|unbound invoice|0.03 USD/);
     expect(html).toContain("Reimbursements not assessed");
     expect(html).toContain('<strong>Not assessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
+    for (const [release, net] of [[50, "$50"], [100, "$0"]] as const) {
+      const closed = { ...award, awarded_amount: 100, spending_status: "fully_spent",
+        closure_basis: "reconciled_with_balance", closure_released_amount: release };
+      const plan = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [closed] }] });
+      const exported = render(JSON.parse(JSON.stringify(plan)));
+      const legacy = render(buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [{
+        awarded_amount: 100, spending_status: "fully_spent", closure_basis: "reconciled_with_balance", closure_released_amount: release,
+      }] }] }));
+      expect(legacy).toContain("Committed ($" + release + ".00 released at closeout)");
+      expect(legacy).toContain("$100 in recorded award limits before releases");
+      expect(exported).toContain(net + " committed");
+      expect(exported).toContain("$100 in recorded award limits before releases");
+      expect(exported).toContain("$" + release + ".00 released at closeout");
+    }
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
     expect(render(unset)).toContain('uncovered after likely dollars, not counting local match or 1 project with no funding need set</span>');
     const none=render(buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[]},{profile:null,awards:[]}]}));
@@ -696,6 +710,26 @@ describe("the document a board reads", () => {
       lines: financialLines, projects: [],
     });
     expect(render({ fiscalConstraint: inflated, financialLines })).toContain("Recorded amounts before escalation. Expenditure year 2029.");
+  });
+
+  it("says which project is not counted because it is priced after its period spends the money", () => {
+    const fiscalConstraint = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026, annualInflationRate: 0.03,
+      bands: [{ ...bands[0], escalationTargetYear: 2027, costEstimateBasis: "itemized", sortOrder: 0 }], lines: [],
+      projects: [["a", "Trail", 2030], ["b", "Bridge", 2026]].map(([id, projectName, costBasisYear]) => ({ linkId: `link-${id}`, projectId: String(id),
+        projectName: String(projectName), portfolioRole: "constrained", horizonBandId: "near", estimatedCost: 30, costBasisYear: Number(costBasisYear) })),
+    });
+    const html = buildRtpExportHtml({
+      priorityCriteria: CA_CRITERIA, chapters: [], campaigns: [], cycle,
+      linkedProjects: normalizeRtpLinkedProjects([
+        { ...project("a", "constrained", "near", 30), cost_basis_year: 2030 }, { ...project("b", "constrained", "near", 30), cost_basis_year: 2026 },
+      ]),
+      options: { horizonBands: bands, fiscalConstraint, sectionKeys: ["financial_element", "project_lists"] },
+    });
+    expect(html).toContain("Trail (2030 dollars, spent in 2027) is priced in dollars of a later year");
+    expect(html).toContain('<td class="words">Not comparable</td>');
+    expect(html).toContain("(2030 dollars), not counted, because it is priced in 2030 dollars and spent in 2027</li>");
+    expect(html).toContain("(2026 dollars)</li>");
   });
 
   it("keeps the period column readable and scrolls the money table inside its own box", () => {

@@ -1,5 +1,5 @@
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
-import { CURRENT_TERMS_SELECT, assertCompleteFundingRead, comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, assertCompleteFundingRead, comparableFundingDisclosure, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { counted } from "@/lib/text/words";
 /**
  * Opportunity evidence assembly for grounded grant drafting.
@@ -272,7 +272,7 @@ function fundingSummaryClaims(
     summary.localMatchNeedAmount > 0
       ? `${projectLabel} local match need: ${formatAmount(summary.localMatchNeedAmount)}`
       : null,
-    `${projectLabel} committed award dollars: ${formatAmount(summary.committedFundingAmount)} across ${counted(summary.awardCount, "award")}`,
+    `${projectLabel} committed award dollars: ${formatAmount(summary.committedFundingAmount)}${releasedAtCloseoutAside(summary)} across ${counted(summary.awardCount, "award")}`,
     `${projectLabel} pursued (likely) opportunity dollars: ${likelyFundingText(formatAmount(summary.likelyFundingAmount), summary)} across ${counted(summary.pursuedOpportunityCount, "pursued opportunity", "pursued opportunities")}`,
     summary.hasTargetNeed
       ? `${projectLabel} remaining gap after committed + pursued dollars, ${GAP_LEAVES_OUT}: ${fundingGapText(formatAmount(summary.unfundedAfterLikelyAmount), summary)}`

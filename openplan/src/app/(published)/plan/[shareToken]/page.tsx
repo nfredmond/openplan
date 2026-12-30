@@ -33,8 +33,15 @@ import {
   type RtpModelingEvidenceKpiRow,
 } from "@/lib/rtp/modeling-evidence";
 import { formatMoney } from "@/lib/money/format";
+import { describePublicReviewWindow, isSettledPlanStatus } from "@/lib/rtp/public-review-window";
+import { formatRtpCycleStatusLabel } from "@/lib/rtp/catalog";
+import { formatRecordedMoment, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
-import { awardLeftOutReason, awardMoneyCurrency, CURRENT_TERMS_SELECT, type ComparableAward } from "@/lib/grants/award-handoff";
+import {
+  awardLeftOutReason, awardMoneyCurrency, CURRENT_TERMS_SELECT, releasedAtCloseoutAside, releasedByCurrency, type ComparableAward,
+} from "@/lib/grants/award-handoff";
+import { awardLimitsBeforeReleaseText } from "@/lib/grants/award-currency";
+import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { groupByCurrency } from "@/lib/money/currency-mix";
 
 export const metadata = {
@@ -98,7 +105,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
     // `workspace_id` is here so the page can resolve which jurisdiction's law
     // this plan may cite. Without it every reader was shown California
     // statutes, whatever state the agency is in.
-    .select("id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year, summary")
+    .select("id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year, summary, public_review_open_at, public_review_close_at")
     .eq("public_share_token", shareToken)
     .eq("public_share_enabled", true)
     .maybeSingle();
@@ -157,6 +164,8 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
     horizon_start_year: number | null;
     horizon_end_year: number | null;
     summary: string | null;
+    public_review_open_at: string | null;
+    public_review_close_at: string | null;
   };
 
   // On a service-role page the filters ARE the access control. The map read
@@ -229,7 +238,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
     (ids, from, to) =>
       supabase
         .from("funding_awards")
-        .select(`project_id, title, awarded_amount, currency_code, latest_handoff_revision_id, current_handoff_revision_id, ${CURRENT_TERMS_SELECT}`)
+        .select(`project_id, title, awarded_amount, currency_code, latest_handoff_revision_id, current_handoff_revision_id, spending_status, closure_basis, closure_released_amount, ${CURRENT_TERMS_SELECT}`)
         .in("project_id", ids)
         .eq("workspace_id", cycle.workspace_id)
         .order("id", { ascending: true })
@@ -237,14 +246,13 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
     "the plan's awards have more rows than could be read"
   );
   reads.check("committed funding for these projects", awardsResult);
-  const awardsByProject = new Map<string, Array<{ title: string; amount: number; currency: string }>>();
+  const awardsByProject = new Map<string, Array<ComparableAward & { title: string; currency: string }>>();
   for (const row of awardsResult.data ?? []) {
-    const amount = Number(row.awarded_amount ?? 0);
     // A rescinded award, or one whose current terms name no currency, is not committed money.
     const currency = awardMoneyCurrency(row);
-    if (!Number.isFinite(amount) || !currency || awardLeftOutReason(row)) continue;
+    if (!Number.isFinite(Number(row.awarded_amount)) || !currency || awardLeftOutReason(row)) continue;
     const list = awardsByProject.get(row.project_id) ?? [];
-    list.push({ title: row.title, amount, currency });
+    list.push({ ...row, currency });
     awardsByProject.set(row.project_id, list);
   }
   
@@ -307,6 +315,20 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
       ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
       : null;
 
+  // An adopted or archived plan is no longer a draft anyone comments on.
+  const settled = isSettledPlanStatus(cycle.status);
+  const calendar = await loadWorkspaceCalendar(supabase, cycle.workspace_id);
+  const reviewWindow = describePublicReviewWindow({
+    status: cycle.status,
+    openAt: cycle.public_review_open_at,
+    closeAt: cycle.public_review_close_at,
+    now: new Date(),
+    calendar,
+  });
+  const reviewClosedLabel = settled && reviewWindow.state === "closed"
+    ? formatRecordedMoment(cycle.public_review_close_at, calendar.timeZone)
+    : null;
+
   return (
     <main className={PAGE_COLUMN}>
       <header className="border-b border-border pb-6">
@@ -318,11 +340,34 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
         </h1>
         <p className="mt-2 text-[0.95rem] text-muted-foreground">
           Project funding priorities
+          {settled ? ` · Recorded stage: ${formatRtpCycleStatusLabel(cycle.status)}` : ""}
           {cycle.geography_label ? ` · ${cycle.geography_label}` : ""}
           {horizon ? ` · Horizon ${horizon}` : ""}
         </p>
+        {reviewClosedLabel ? <p className="mt-2 text-muted-foreground">Public review closed {reviewClosedLabel}</p> : null}
         {cycle.summary ? <p className={`mt-4 ${PROSE} text-foreground/90`}>{cycle.summary}</p> : null}
       </header>
+
+      {!settled ? (
+        <section className="mt-6 rounded-lg border border-border bg-muted/30 p-4">
+          <h2 className={`${NOTICE_HEADING} text-foreground`}>{reviewWindow.headline}</h2>
+          <p className={`mt-2 ${PROSE} text-muted-foreground`}>{reviewWindow.detail}</p>
+          {reviewWindow.state === "open" ? (
+            <p className={`mt-2 ${PROSE}`}>
+              <a href={`/plan/${shareToken}/document#public-review`} className="font-semibold text-foreground underline underline-offset-4">
+                How to comment
+              </a>
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
+      {reviewWindow.conflict ? (
+        <section className="mt-4 rounded-lg border border-amber-500/50 p-4">
+          <h2 className={NOTICE_HEADING}>Conflicting public review information</h2>
+          <p className={`mt-2 ${PROSE}`}>{reviewWindow.conflict}</p>
+        </section>
+      ) : null}
 
       {/*
         Disclosed to the reader, not just logged. The database's own message is
@@ -459,7 +504,16 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
                   <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground">
                     <span className="font-semibold text-foreground">Committed funding</span>:{" "}
                     {groupByCurrency(entry.awards, (award) => award.currency)
-                      .map(({ currency, rows }) => formatMoney(rows.reduce((sum, award) => sum + award.amount, 0), { precision: "auto", currency }))
+                      .map(({ rows }) => {
+                        const currency = rows[0].currency;
+                        const limits = rows.reduce((sum, award) => sum + moneyCents(award.awarded_amount ?? 0), BigInt(0));
+                        const releases = releasedByCurrency(rows);
+                        const released = moneyCents(releases[0]?.amount ?? 0);
+                        const committed = moneyFromCents(limits - released);
+                        return formatMoney(committed, { precision: "auto", currency }) + (released > BigInt(0)
+                          ? releasedAtCloseoutAside({ released: releases }) + ", " + awardLimitsBeforeReleaseText(committed, moneyFromCents(released), currency)
+                          : "");
+                      })
                       .join(" and ")} across{" "}
                     {entry.awards.length === 1 ? "1 award" : `${entry.awards.length} awards`} ·{" "}
                     {entry.awards.map((award) => award.title).join(" · ")}
@@ -474,8 +528,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
       <footer className="mt-14 border-t border-border pt-5 text-[0.95rem] leading-[1.6] text-muted-foreground">
         <p>
           This is a read-only public view published by the agency. Modeling figures are screening-grade and cited to a
-          specific model run; committed funding reflects the awards the agency has entered, and the full documentation
-          is in the adopted plan document. Priorities reflect local, county, state, and federal goals (VMT/GHG
+          specific model run; committed funding reflects the awards the agency has entered. Priorities reflect local, county, state, and federal goals (VMT/GHG
           reduction, safety, equity, and multimodal access).
         </p>
       </footer>

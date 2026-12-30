@@ -27,14 +27,15 @@ export async function loadPortalForPage(
   localeRequest: PublicPortalLocaleRequest
 ): Promise<
   | { closed: false; bundle: PublicPortalBundle }
-  | { closed: true; locale: ResolvedPortalLocale; messages: PortalMessageBundle }
+  | { closed: true; shareToken: string; locale: ResolvedPortalLocale; messages: PortalMessageBundle }
   | null
 > {
   // Resolved once per request and shared with `layout.tsx`, which answers 404
   // for an address that reaches nothing.
-  const result = await finishPublicPortalResult(await resolvePortalForRequest(shareToken), localeRequest);
+  const resolution = await resolvePortalForRequest(shareToken);
+  const result = await finishPublicPortalResult(resolution, localeRequest);
   if (result.status === "unreadable") throw new PortalReadUnavailableError(result.error.message);
   if (result.status === "ok") return { closed: false, bundle: result.bundle };
-  if (result.status === "closed") return { closed: true, locale: result.locale, messages: result.messages };
+  if (result.status === "closed" && resolution.status === "closed") return { closed: true, shareToken: resolution.shareToken, locale: result.locale, messages: result.messages };
   return null;
 }

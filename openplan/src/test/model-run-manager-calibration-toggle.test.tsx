@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ModelRunManager, type ModelRunStage, type ModelRunArtifact } from "@/components/models/model-run-manager";
@@ -15,7 +16,7 @@ vi.mock("@/components/models/study-area-picker", () => ({
 
 const MODEL_ID = "11111111-1111-4111-8111-111111111111";
 
-function renderManager() {
+function renderManager(props: Partial<ComponentProps<typeof ModelRunManager>> = {}) {
   return render(
     <ModelRunManager canWrite
       modelId={MODEL_ID}
@@ -25,6 +26,7 @@ function renderManager() {
       scenarioEntries={[]}
       modelRuns={[]}
       schemaPending={false}
+      {...props}
     />
   );
 }
@@ -50,6 +52,105 @@ describe("ModelRunManager per-run calibration toggle", () => {
     selectRunMode("aequilibrae");
     expect(screen.getByTestId("study-area-picker")).toBeInTheDocument();
     expect(document.getElementById("managed-run-query")).toHaveValue("Screening run");
+  });
+
+  it("offers to attach the result only for the method that attaches it", () => {
+    renderManager();
+    const attach = () => screen.queryByRole("checkbox", { name: /Attach completed run/i });
+    expect(attach()).toBeInTheDocument();
+    for (const method of ["ite_trip_generation", "sketch_abm", "aequilibrae", "behavioral_demand"]) {
+      selectRunMode(method);
+      expect(attach(), method).toBeNull();
+    }
+  });
+
+  it("distinguishes launch provenance from the evidence still attached after refresh", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    const attachment = { kind: "model" as const, id: "old" };
+    renderManager({
+      scenarioEntries: [{ id: "first", label: "First", entryType: "alternative", status: "ready", assumptionCount: 0, attachment }],
+      modelRuns: [{
+        id: "run", status: "succeeded", run_title: "Saved analysis", engine_key: "deterministic_corridor_v1",
+        scenario_entry_id: "first", source_analysis_run_id: "new", result_summary_json: null, error_message: null,
+        started_at: null, completed_at: null, created_at: null, stages: [], artifacts: [],
+      }],
+    });
+    expect(screen.queryByText("Attached: First")).toBeNull();
+    expect(screen.getByText("Launched from First")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Replace attached evidence" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ scenarioEntryId: "first", replaceAttachment: attachment });
+  });
+
+  it("shows all confirmed attachments separately from the launch and ignores a missing launch option", () => {
+    renderManager({
+      scenarioEntries: ["B", "C"].map(label => ({
+        id: label, label, entryType: "alternative", status: "ready", assumptionCount: 0,
+        attachment: { kind: "analysis" as const, id: "analysis" },
+      })),
+      modelRuns: [{
+        id: "run", status: "succeeded", run_title: "Saved analysis", engine_key: "deterministic_corridor_v1",
+        scenario_entry_id: "A", source_analysis_run_id: "analysis", result_summary_json: null, error_message: null,
+        started_at: null, completed_at: null, created_at: null, stages: [], artifacts: [],
+      }],
+    });
+    expect(screen.getByText("Attached: B")).toBeInTheDocument();
+    expect(screen.getByText("Attached: C")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Attach to scenario" })).toBeDisabled();
+  });
+
+  it("does not replace existing evidence by default or reuse permission for another entry", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => Response.json({ notice: "Could not confirm the attachment." }));
+    vi.stubGlobal("fetch", fetchMock);
+    const entry = { entryType: "alternative", status: "draft", assumptionCount: 0, attachment: { kind: "model" as const, id: "old" } };
+    renderManager({ initialScenarioEntryId: "first", scenarioEntries: [
+      { ...entry, id: "first", label: "First" }, { ...entry, id: "second", label: "Second" },
+    ] });
+    const replace = () => screen.getByRole("checkbox", { name: /Replace attached evidence/ });
+    expect(replace()).not.toBeChecked();
+    fireEvent.click(replace());
+    fireEvent.click(screen.getByRole("button", { name: /Launch run/i }));
+    expect(await screen.findByText("Could not confirm the attachment.")).toBeInTheDocument();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ attachToScenarioEntry: true, replaceAttachment: entry.attachment });
+    fireEvent.change(screen.getByRole("combobox", { name: /Scenario entry/ }), { target: { value: "second" } });
+    expect(replace()).not.toBeChecked();
+  });
+
+  it("stops a Trip Generation launch beside the scenario entry until one with land uses is chosen", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => ({ ok: true, json: async () => ({ modelRunId: "r" }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    const entry = { entryType: "alternative", status: "draft", assumptionCount: 0 };
+    renderManager({
+      scenarioEntries: [
+        { ...entry, id: "bare", label: "No land uses", hasTripGeneration: false },
+        { ...entry, id: "shops", label: "Shops", hasTripGeneration: true },
+      ],
+    });
+    selectRunMode("ite_trip_generation");
+    const field = screen.getByRole("combobox", { name: "Scenario entry (required)" });
+    const launch = () => fireEvent.click(screen.getByRole("button", { name: /Launch run/i }));
+
+    launch();
+    expect(field).toHaveFocus();
+    expect(field).toHaveAccessibleDescription(/Choose the scenario entry/);
+    fireEvent.change(field, { target: { value: "bare" } });
+    launch();
+    expect(field).toHaveAccessibleDescription(/no trip generation land uses/);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(field, { target: { value: "shops" } });
+    launch();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ scenarioEntryId: "shops", attachToScenarioEntry: false });
+  });
+
+  it("says where Trip Generation gets its entries when there are none", () => {
+    const { unmount } = renderManager({ initialEngineKey: "ite_trip_generation" });
+    expect(screen.getByRole("link", { name: /Choose a scenario set/ })).toHaveAttribute("href", `/models/${MODEL_ID}?tab=edit`);
+    unmount();
+    renderManager({ initialEngineKey: "ite_trip_generation", scenarioSetId: "set-1" });
+    expect(screen.getByRole("link", { name: /Open the scenario set/ })).toHaveAttribute("href", "/scenarios/set-1");
   });
 
   it("hides the calibration checkbox for engines that cannot calibrate", () => {

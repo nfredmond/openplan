@@ -38,11 +38,11 @@ function run(id: string, title: string, completedAt: string, overrides: Partial<
 const BUILD = run("build", "Build", "2026-12-20T18:00:00Z");
 const BASELINE = run("baseline", "Baseline", "2026-12-01T18:00:00Z");
 
-function show(modelRuns: Runs, runTotal?: number | null) {
+function show(modelRuns: Runs, runTotal?: number | null, linkedRun?: Runs[number]) {
   return render(
     <ModelRunManager canWrite
       modelId="model-1" modelTitle="Corridor model" defaultQueryText="" defaultCorridorText=""
-      scenarioEntries={[]} modelRuns={modelRuns} runTotal={runTotal} schemaPending={false}
+      scenarioEntries={[]} modelRuns={modelRuns} linkedRun={linkedRun} runTotal={runTotal} schemaPending={false}
     />,
   );
 }
@@ -77,6 +77,13 @@ describe("the traffic run on the volume map", () => {
     expect(screen.queryByRole("combobox", { name: "Run on the map" })).toBeNull();
     expect(screen.queryByText("Download volumes")).toBeNull();
     expect(screen.getByTestId("volume-map")).toHaveTextContent(/^Only run/);
+  });
+
+  it("shows an older citation without calling it one of the latest runs", () => {
+    show([BUILD], 15, BASELINE);
+    expect(document.getElementById("model-run-baseline")).toHaveTextContent("Baseline");
+    expect(screen.getByText(/plus the linked run/i)).toBeInTheDocument();
+    expect(screen.getByTestId("volume-map")).toHaveTextContent(/^Build/);
   });
 
   it("counts every run, not only the ones loaded", () => {

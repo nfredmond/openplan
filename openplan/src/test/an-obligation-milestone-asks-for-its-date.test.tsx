@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
+import { buildProjectTimelineItems } from "@/app/(app)/projects/[projectId]/_components/_timeline";
 import { ProjectDeliveryBoard } from "@/app/(app)/projects/[projectId]/_components/project-delivery-board";
 import { loadProjectScheduleLanes } from "@/app/(app)/projects/[projectId]/_components/_record-lanes";
 import { RecordStatusAdvanceButton } from "@/components/projects/record-status-advance-button";
@@ -258,7 +259,7 @@ describe("the submittal status control", () => {
 describe("the obligation milestone on the Delivery tab once its award is obligated", () => {
   async function renderBoard(obligatedOn: string | null, milestone: Record<string, unknown> = {}, canWrite = true) {
     const db = buildDb();
-    db.funding_awards.find((row) => row.id === AWARD_MIRRORED)!.obligated_on = obligatedOn;
+    Object.assign(db.funding_awards.find((row) => row.id === AWARD_MIRRORED)!, { obligated_on: obligatedOn, title: "Bridge award (state)" });
     db.project_milestones = db.project_milestones
       .filter((row) => row.id === "m-obligation")
       .map((row) => ({ ...row, status: "scheduled", actual_date: null, phase_code: "programming", handoff_origin_revision_id: null, ...milestone }));
@@ -292,7 +293,17 @@ describe("the obligation milestone on the Delivery tab once its award is obligat
         canWrite={canWrite}
       />
     );
+    return milestones;
   }
+
+  it("keeps a custom milestone title beside the current award name on Delivery and Record", async () => {
+    const milestones = await renderBoard(null, { title: "File the signed agreement", summary: "Send to finance" });
+    expect(screen.getByRole("heading", { name: "File the signed agreement" })).toBeInTheDocument();
+    expect(screen.getByText("Award Bridge award (state)")).toBeInTheDocument();
+    const [entry] = buildProjectTimelineItems({ milestones, submittals: [], projectInvoices: [], deliverables: [], risks: [],
+      issues: [], decisions: [], meetings: [], recentRuns: [], citedModelRuns: [], citedCountyRuns: [], recentGateDecisions: [] });
+    expect(entry).toMatchObject({ title: "File the signed agreement", description: "Send to finance · Award Bridge award (state)" });
+  });
 
   it.each([null, "2026-04-10"])("shows a read-only member the milestone without a control (obligated %s)", async (obligatedOn) => {
     await renderBoard(obligatedOn, {}, false);

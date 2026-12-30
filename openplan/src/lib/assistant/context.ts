@@ -21,7 +21,7 @@ import {
 } from "@/lib/plans/catalog";
 import {
   CURRENT_TERMS_SELECT, checkedFundingRead, comparableAwardFunding, comparableFundingTotals, isRescindedAward,
-  type AwardsLeftOut, type ComparableAward,
+  type AwardsLeftOut, type ComparableAward, type ComparableFunding,
 } from "@/lib/grants/award-handoff";
 import type { RequestAward } from "@/lib/grants/award-currency";
 import { requestTotals } from "@/lib/grants/reimbursement-summary";
@@ -365,6 +365,8 @@ export type GrantsAssistantLaneSummary = {
     total: number;
     /** One total for each currency, never added together. */
     awarded: Array<{ amount: ExactMoneyAmount; currency: string }>;
+    /** What closeouts took off those totals. */
+    released?: ComparableFunding["released"];
     /** The awards in none of those totals, such as one the funder rescinded. */
     leftOut: AwardsLeftOut[];
     activeSpending: number;
@@ -543,7 +545,7 @@ export type AssistantModuleLaneSummary =
 export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
   "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)";
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
-  `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
+  `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, closure_basis, closure_released_amount, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
   `id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id), ${REQUEST_RECEIPT_COLUMNS}`;
 export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, currency_code, due_date";
@@ -1205,8 +1207,8 @@ type AssistantFundingOpportunity = {
 };
 
 // Keep historical decisions in the register. A new decision needs an unissued call whose window has not closed.
-function currentFundingCalls(opportunities: AssistantFundingOpportunity[], now: Date) {
-  return opportunities.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now));
+function currentFundingCalls(opportunities: AssistantFundingOpportunity[], now: Date, calendar: WorkspaceCalendar | null) {
+  return opportunities.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now, calendar));
 }
 
 function isAwardedCall(row: AssistantFundingOpportunity) {
@@ -1653,9 +1655,10 @@ function readEveryLaneRow(
 async function loadGrantsLaneSummary(
   supabase: SupabaseLike,
   reads: ReadFailureLog,
-  workspaceId: string
+  workspaceId: string,
+  grantCalendar: WorkspaceCalendar | null
 ): Promise<GrantsAssistantLaneSummary> {
-  const [rawOpportunities, awardsResult, calendar] = await Promise.all([
+  const [rawOpportunities, awardsResult] = await Promise.all([
     readEveryLaneRow((from, to) =>
       supabase
         .from("funding_opportunities")
@@ -1672,7 +1675,6 @@ async function loadGrantsLaneSummary(
         .order("id", { ascending: true })
         .range(from, to)
     ),
-    loadWorkspaceCalendar(supabase, workspaceId),
   ]);
 
   const opportunitiesResult = checkedAssistantOpportunities({
@@ -1694,11 +1696,11 @@ async function loadGrantsLaneSummary(
   const awardFunding = comparableAwardFunding(awardRows);
 
   const now = new Date();
-  const currentCalls = currentFundingCalls(opportunityRows, now);
-  const closing = currentCalls.filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now));
+  const currentCalls = currentFundingCalls(opportunityRows, now, grantCalendar);
+  const closing = currentCalls.filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now, grantCalendar));
   // A call under review has usually closed, and the funder's answer is still to come.
   const decisionsToCome = opportunityRows.filter((row) => isFundingDecisionOutstanding(fundingDeadlineFacts(row)));
-  const { lead, upcoming, overdueCount } = fundingDeadlineQueue(opportunityRows, fundingDeadlineFacts, now);
+  const { lead, upcoming, overdueCount } = fundingDeadlineQueue(opportunityRows, fundingDeadlineFacts, now, grantCalendar);
   const deadline = (entry: typeof lead): GrantDeadline | null => entry && {
     id: entry.call.id,
     title: entry.call.title,
@@ -1732,11 +1734,12 @@ async function loadGrantsLaneSummary(
       : {
           total: awardRows.length,
           awarded: comparableFundingTotals(awardFunding, "ceiling"),
+          ...(awardFunding.released ? { released: awardFunding.released } : {}),
           leftOut: awardFunding.leftOut ?? [],
           activeSpending: awardRows.filter((row) => row.spending_status === "active" && !isRescindedAward(row)).length,
           riskFlagged: awardRows.filter((row) => Boolean(row.risk_flag) && row.risk_flag !== "none").length,
         },
-    calendar: verifiedCalendar(calendar),
+    calendar: grantCalendar,
   };
 }
 
@@ -2234,7 +2237,7 @@ async function loadModuleLaneContext(
   const moduleLane = await (() => {
     switch (kind) {
       case "grants":
-        return loadGrantsLaneSummary(supabase, reads, workspaceId);
+        return loadGrantsLaneSummary(supabase, reads, workspaceId, base.operationsSummary.calendar ?? null);
       case "invoicing":
         return loadInvoicingLaneSummary(supabase, reads, workspaceId);
       case "engagement":
@@ -2352,6 +2355,7 @@ async function loadProjectContext(
     rawInvoices,
     reimbursementSubmittalsResult,
     projectReportsResult,
+    calendar,
   ] = await Promise.all([
     supabase.from("project_deliverables").select("id").eq("project_id", project.id),
     supabase.from("project_risks").select("id, status, severity").eq("project_id", project.id),
@@ -2404,6 +2408,7 @@ async function loadProjectContext(
       .eq("project_id", project.id),
     supabase.from("project_submittals").select("id").eq("project_id", project.id).eq("submittal_type", "reimbursement"),
     assistantPackets(readPackets, workspace.id, reads, ASSISTANT_READ_SUBJECTS.linkedReports),
+    loadWorkspaceCalendar(supabase, workspace.id),
   ]);
 
   const fundingOpportunitiesResult = checkedAssistantOpportunities(rawOpportunities);
@@ -2482,7 +2487,8 @@ async function loadProjectContext(
       ? "Review currencies separately before reporting a dollar balance." : null,
   });
   const nowForDecisions = new Date();
-  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);
+  const grantCalendar = verifiedCalendar(calendar);
+  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions, grantCalendar);
   const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);
   const leadAwardOpportunity = [...fundingOpportunities]
     .filter(
@@ -2502,7 +2508,7 @@ async function loadProjectContext(
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
   const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
-    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions)
+    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions, grantCalendar)
   );
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {
     const leftDueRaw = left.closes_at ?? left.decision_due_at;
@@ -3351,9 +3357,10 @@ async function loadProgramContext(
     ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")
   ).length;
   const nowForDecisions = new Date();
-  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);
+  const grantCalendar = operationsSummary.calendar ?? null;
+  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions, grantCalendar);
   const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
-    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions)
+    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions, grantCalendar)
   );
   const fundingClosingSoonCount = closingSoonFundingOpportunities.length;
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {

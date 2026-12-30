@@ -2,7 +2,13 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProjectStageGateBoard } from "@/components/projects/project-stage-gate-board";
+import type { CitedRuns } from "@/lib/stage-gates/project-runs";
 import { buildProjectStageGateSummary, type StageGateDecisionRow } from "@/lib/stage-gates/summary";
+
+vi.mock("next/link", () => ({
+  default: ({ href, prefetch, children }: { href: string; prefetch?: boolean; children: React.ReactNode }) =>
+    <a href={href} data-prefetch={String(prefetch)}>{children}</a>,
+}));
 
 const refreshMock = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) }));
@@ -11,9 +17,9 @@ const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
 const PROJECT_ID = "44444444-4444-4444-8444-444444444444";
 
 function renderBoard(
-  options: Partial<Parameters<typeof buildProjectStageGateSummary>[1]> & { canRecordDecision?: boolean; decisions?: StageGateDecisionRow[] } = {}
+  options: Partial<Parameters<typeof buildProjectStageGateSummary>[1]> & { canRecordDecision?: boolean; decisions?: StageGateDecisionRow[]; citedRuns?: CitedRuns } = {}
 ) {
-  const { canRecordDecision = true, decisions = [], ...summaryOptions } = options;
+  const { canRecordDecision = true, decisions = [], citedRuns, ...summaryOptions } = options;
   // Pinned to the CA template: these assertions count its nine gates, and the
   // builder no longer has a registry-default fallback to lean on.
   return render(
@@ -23,6 +29,7 @@ function renderBoard(
       projectId={PROJECT_ID}
       runOptions={{ modelRunId: [{ id: "run", title: "Test run" }] }}
       canRecordDecision={canRecordDecision}
+      citedRuns={citedRuns}
     />
   );
 }
@@ -40,6 +47,50 @@ describe("the project review tells an unread log apart from an empty one", () =>
     expect(screen.getAllByText("9").length).toBeGreaterThan(0);
     expect(screen.queryByText(/Gate decisions unavailable/i)).not.toBeInTheDocument();
     expect(screen.queryByText("—")).not.toBeInTheDocument();
+  });
+
+  it("waits for a click before visiting a model page that reconciles runs", () => {
+    renderBoard({
+      decisions: [{ gate_id: "G01_INITIATION_AUTHORIZATION", decision: "HOLD", rationale: "Review.",
+        decided_at: "2026-12-29T00:00:00Z", project_id: PROJECT_ID, model_run_id: "run" }],
+      citedRuns: { "modelRunId:run": { title: "Saved run", href: "/models/model?citedRunId=run" } },
+    });
+    for (const link of screen.getAllByText("Saved run")) expect(link).toHaveAttribute("data-prefetch", "false");
+  });
+
+  it("names and links the run the latest decision cites, on the card and in its evidence", () => {
+    const decision = {
+      gate_id: "G01_INITIATION_AUTHORIZATION", decision: "PASS", rationale: "Counts agree.",
+      decided_at: "2026-12-29T00:00:00Z", project_id: PROJECT_ID, county_run_id: "county-1",
+    };
+    const older = { ...decision, decided_at: "2026-12-01T00:00:00Z", county_run_id: "county-0" };
+    renderBoard({
+      decisions: [decision, older],
+      citedRuns: {
+        "countyRunId:county-1": { title: "County check", href: "/county-runs/county-1" },
+        "countyRunId:county-0": { title: "Older check", href: "/county-runs/county-0" },
+      },
+    });
+    const links = screen.getAllByText("County check");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/county-runs/county-1", "/county-runs/county-1"]);
+    expect(links[1].closest("details")).toHaveTextContent("Gate 1 evidence");
+    expect(screen.queryByText("Older check")).not.toBeInTheDocument();
+  });
+
+  it("says a cited run is unavailable without showing its id, and nothing when none is cited", () => {
+    const decision = {
+      gate_id: "G01_INITIATION_AUTHORIZATION", decision: "HOLD", rationale: "Waiting.",
+      decided_at: "2026-12-29T00:00:00Z", project_id: PROJECT_ID, model_run_id: "secret-run",
+    };
+    const { container, unmount } = renderBoard({
+      decisions: [decision],
+      citedRuns: { "runId:secret-run": { title: "Other run with the same id", href: "/explore" } },
+    });
+    expect(screen.getAllByText("Cited run unavailable")).toHaveLength(2);
+    expect(container.innerHTML).not.toContain("secret-run");
+    unmount();
+    renderBoard({ decisions: [{ ...decision, model_run_id: null }] });
+    expect(screen.queryByText(/Cited run/)).not.toBeInTheDocument();
   });
 
   it("refuses to print a count when the decision log did not load", () => {
@@ -229,6 +280,8 @@ describe("the project review supports recording decisions", () => {
     renderBoard();
 
     fireEvent.click(screen.getAllByRole("button", { name: "Record decision" })[0]);
+    const first = buildProjectStageGateSummary([], { templateId: "ca_stage_gates_v0_1", projectId: PROJECT_ID }).gates[0];
+    expect(screen.getByLabelText(/Outstanding evidence/)).toHaveAttribute("placeholder", first.evidencePreview[0].title);
     fireEvent.change(screen.getByPlaceholderText(/Why this gate passes/), {
       target: { value: "Charter approved and on file." },
     });

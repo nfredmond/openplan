@@ -100,6 +100,8 @@ describe("chooseMapEngine", () => {
 });
 
 describe("startMap", () => {
+  const startupMock = () => vi.fn<(cannotStart: boolean) => void>();
+
   it("fetches Mapbox when the map starts, sets the token, then builds", async () => {
     const { startMap } = await engineModule();
     let tokenAtBuild: unknown = null;
@@ -110,7 +112,7 @@ describe("startMap", () => {
     });
     // Loading the starter, as every page with a map does, fetches no library.
     expect(mapboxRequested).not.toHaveBeenCalled();
-    startMap({ kind: "mapbox", token: "pk.abc" }, build, vi.fn());
+    startMap({ kind: "mapbox", token: "pk.abc" }, build, startupMock());
     expect(build).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(build).toHaveBeenCalledTimes(1));
     expect(tokenAtBuild).toBe("pk.abc");
@@ -121,8 +123,8 @@ describe("startMap", () => {
   it("never fetches Mapbox on an install that draws with MapLibre, or with nothing", async () => {
     const { startMap } = await engineModule();
     const build = vi.fn((_gl: MapLibrary) => () => undefined);
-    startMap({ kind: "none", unusableToken: false }, build, vi.fn());
-    startMap({ kind: "maplibre", styleUrl: STYLE }, build, vi.fn());
+    startMap({ kind: "none", unusableToken: false }, build, startupMock());
+    startMap({ kind: "maplibre", styleUrl: STYLE }, build, startupMock());
     await vi.waitFor(() => expect(build).toHaveBeenCalledTimes(1));
     expect(protocols.added).toEqual(["pmtiles"]);
     expect(mapboxRequested).not.toHaveBeenCalled();
@@ -149,14 +151,41 @@ describe("startMap", () => {
     const { startMap } = await engineModule();
     const remove = vi.fn();
     const build = vi.fn((_gl: MapLibrary) => remove);
-    startMap({ kind: "mapbox", token: "pk.abc" }, build, vi.fn())();
+    startMap({ kind: "mapbox", token: "pk.abc" }, build, startupMock())();
     await vi.dynamicImportSettled();
     expect(build).not.toHaveBeenCalled();
 
-    const stop = startMap({ kind: "mapbox", token: "pk.abc" }, build, vi.fn());
+    const stop = startMap({ kind: "mapbox", token: "pk.abc" }, build, startupMock());
     await vi.waitFor(() => expect(build).toHaveBeenCalledTimes(1));
     stop();
     expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a library that arrives after timeout and teardown", async () => {
+    const pending = Promise.withResolvers<void>();
+    vi.doMock("mapbox-gl", async () => {
+      await pending.promise;
+      return fakeMapboxModule();
+    });
+    const { startMap, MAP_ARRIVAL_LIMIT_MS } = await engineModule();
+    const build = vi.fn(() => () => undefined);
+    const onCannotStart = vi.fn();
+    const onDelayed = vi.fn();
+    vi.useFakeTimers();
+    try {
+      const stop = startMap({ kind: "mapbox", token: "pk.abc" }, build, { onCannotStart, onDelayed });
+      vi.advanceTimersByTime(MAP_ARRIVAL_LIMIT_MS);
+      expect(onDelayed.mock.calls).toEqual([[true]]);
+      stop();
+      pending.resolve();
+      await vi.dynamicImportSettled();
+      expect(build).not.toHaveBeenCalled();
+      expect(onDelayed.mock.calls).toEqual([[true]]);
+      expect(onCannotStart).not.toHaveBeenCalled();
+    } finally {
+      pending.resolve();
+      vi.useRealTimers();
+    }
   });
 
   it("builds at once with a Mapbox the caller already has", async () => {
@@ -166,8 +195,8 @@ describe("startMap", () => {
       new gl.Map({ container: document.createElement("div") });
       return () => undefined;
     });
-    startMap({ kind: "mapbox", token: "pk.abc" }, mapbox, build, vi.fn());
-    expect(build).toHaveBeenCalledWith(mapbox);
+    startMap({ kind: "mapbox", token: "pk.abc" }, mapbox, build, startupMock());
+    expect(build).toHaveBeenCalledWith(mapbox, expect.any(Function));
     expect(mapbox.accessToken).toBe("pk.abc");
     expect(protocols.added).toEqual([]);
   });
@@ -176,7 +205,7 @@ describe("startMap", () => {
     const { startMap } = await engineModule();
     const mapbox = await fakeMapbox();
     const build = vi.fn((_gl: MapLibrary) => () => undefined);
-    startMap({ kind: "maplibre", styleUrl: STYLE }, mapbox, build, vi.fn());
+    startMap({ kind: "maplibre", styleUrl: STYLE }, mapbox, build, startupMock());
     await vi.waitFor(() => expect(build).toHaveBeenCalledTimes(1));
     expect(build.mock.calls[0][0]).not.toBe(mapbox);
     expect(protocols.added).toEqual(["pmtiles"]);
@@ -206,7 +235,8 @@ describe("startMap", () => {
       onCannotStart,
     );
     await vi.waitFor(() => expect(onCannotStart).toHaveBeenCalledTimes(1));
-    expect(String(onCannotStart.mock.calls[0][0])).toContain("WebGL");
+    expect(onCannotStart).toHaveBeenCalledWith(true);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("could not start"), expect.objectContaining({ message: expect.stringContaining("WebGL") }));
   });
 
   it("reports a MapLibre chunk that never arrives", async () => {
@@ -224,7 +254,7 @@ describe("startMap", () => {
   it("builds nothing when the effect is torn down before MapLibre arrives", async () => {
     const { startMap } = await engineModule();
     const build = vi.fn(() => () => undefined);
-    const stop = startMap({ kind: "maplibre", styleUrl: STYLE }, await fakeMapbox(), build, vi.fn());
+    const stop = startMap({ kind: "maplibre", styleUrl: STYLE }, await fakeMapbox(), build, startupMock());
     stop();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(build).not.toHaveBeenCalled();

@@ -589,7 +589,7 @@ export function validateSurveyAnswer(
       if (sum > cfg.total + SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_OVER", `${budgetAmountWords(sum, cfg.unit)} is ${budgetAmountWords(sum - cfg.total, cfg.unit)} more than the total of ${budgetAmountWords(cfg.total, cfg.unit)}.`);
       if (cfg.must_allocate_all && sum < cfg.total - SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_UNDER", `Allocate the full ${budgetAmountWords(cfg.total, cfg.unit)}.`);
       const nonZero = allocations.filter((x) => x.amount > 0);
-      const answerText = nonZero.map((x) => `${label(x.option_id)}: ${x.amount}`).join("; ");
+      const answerText = nonZero.map((x) => `${label(x.option_id)}: ${cfg.unit === "usd" ? budgetAmountWords(x.amount, cfg.unit) : x.amount}`).join("; ");
       return { ok: true, isEmpty: false, answer: { allocations: nonZero }, answerText };
     }
     case "free_text": {

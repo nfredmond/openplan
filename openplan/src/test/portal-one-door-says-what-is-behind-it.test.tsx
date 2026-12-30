@@ -160,6 +160,17 @@ describe("the one door names what is actually behind it", () => {
     });
   }
 
+  it("offers neither a survey nor instructions to comment when closed without a map", async () => {
+    const PublicMapShell = await importShell();
+    render(<PublicMapShell {...shellProps({ acceptingSubmissions: false, mapAvailable: false, detailsContents: { survey: true, comments: true, closeLoop: true } })} />);
+    const link = screen.getByTestId("portal-details-link");
+    expect(link).toHaveTextContent(EN_MESSAGES.messages["portal.openDetailsHint"]);
+    expect(link.getAttribute("href")).toContain("view=closeloop");
+    const notice = screen.getByTestId("engagement-map-unavailable");
+    expect(notice).toHaveTextContent(EN_MESSAGES.messages["portal.mapMissingTitle"]);
+    expect(notice).not.toHaveTextContent(EN_MESSAGES.messages["portal.mapMissingBody"]);
+  });
+
   it("says the survey could not be loaded, and still leads to it", async () => {
     const PublicMapShell = await importShell();
     const { buildPortalMapShellProps } = await import("@/lib/engagement/portal-surface-props");

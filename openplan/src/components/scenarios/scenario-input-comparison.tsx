@@ -68,7 +68,7 @@ function SavedRun({ entry, runs, evidence, canWrite }: {
       ) : null}
       {version ? <p>Model version {version}</p> : null}
       {run.completed_at ? <p>Finished <time dateTime={run.completed_at}>{formatDateTime(run.completed_at)}</time></p> : null}
-      {run.scenario_entry_id !== entry.id && (run.scenario_entry_id || launched) ? <p>Launched from another scenario</p> : null}
+      {run.scenario_entry_id && run.scenario_entry_id !== entry.id ? <p>Launched from another scenario</p> : null}
       {trip && !evidence.lineItems?.has(run.id) ? <p>Could not read land use quantities. Reload to try again.</p> : null}
       <RecordedFields title="Run used" fields={used} />
       <RecordedFields title="Sent to the model" fields={sent} />

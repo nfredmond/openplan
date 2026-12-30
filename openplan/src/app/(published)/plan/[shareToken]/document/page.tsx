@@ -51,7 +51,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { createServiceRoleClient } from "@/lib/supabase/server";
-import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import { formatRecordedMoment, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
@@ -86,12 +86,7 @@ import {
   type PublicCommentLink,
   type PublicCommentLinkSupabaseLike,
 } from "@/lib/engagement/public-comment-link";
-import {
-  isSettledPlanStatus,
-  publicPlanInvitesComments,
-  publicReviewWindowState,
-  type PublicReviewWindowState,
-} from "@/lib/rtp/public-review-window";
+import { describePublicReviewWindow, publicPlanInvitesComments } from "@/lib/rtp/public-review-window";
 
 /**
  * The columns the gate needs. `workspace_id` scopes the project-link read; the
@@ -131,19 +126,6 @@ const CHAPTER_COLUMNS =
 const LINK_COLUMNS =
   "id, portfolio_role, priority_rationale, horizon_band_id, estimated_cost, cost_basis_year, " +
   "projects(id, workspace_id, name, summary)";
-
-/**
- * A deadline stated in an unnamed time zone is a deadline a resident can miss.
- *
- * The server's zone is an accident of deployment and is invisible to the
- * reader, and no agency time zone is recorded anywhere in the schema — so
- * inventing one would be guessing at the very moment precision matters. UTC is
- * named explicitly instead: unambiguous, convertible by anyone, and identical
- * on every machine that renders this page.
- */
-function formatInstant(value: string | null): string | null {
-  return formatRecordedMoment(value, UTC_TIME_ZONE);
-}
 
 type CycleRow = {
   id: string;
@@ -255,124 +237,6 @@ function describePlanStatus(status: string | null): {
 
 /** The plan was not read, so its status is unknown and no qualifier is claimed. */
 const PLAN_KIND = "Regional Transportation Plan";
-
-// ---------------------------------------------------------------------------
-// The public-review window
-// ---------------------------------------------------------------------------
-
-/**
- * NOTHING IN THIS SECTION IS EXPORTED, and that is a Next.js constraint rather
- * than a preference: a page module may only export the fields the App Router
- * recognises, so a named export here fails `next build` with "is not a valid
- * Page export field". The window logic is therefore proven through the rendered
- * page — which is where it has to be right anyway.
- *
- * The decision itself (open, not yet open, closed, not scheduled) lives in
- * `src/lib/rtp/public-review-window.ts`, because the staff plan page asks the
- * same question. Only the sentences are here.
- */
-interface PublicReviewWindowDisclosure {
-  state: PublicReviewWindowState;
-  headline: string;
-  detail: string;
-  /**
-   * Set when the agency's recorded STATUS and its recorded DATES disagree. Not
-   * resolved by precedence, on purpose: picking a winner would publish one of
-   * two contradictory facts as though it were the truth, and neither is
-   * knowable from here.
-   */
-  conflict: string | null;
-}
-
-/**
- * Whether a comment submitted right now would land inside the review period.
- *
- * Pure, and takes `now` as an argument, so the awkward cases — the day before
- * it opens, the hour after it closes, a plan adopted while its window still
- * reads open — are exercisable directly rather than by moving a clock.
- *
- * `not_scheduled` is a first-class answer for the same reason `not_determined`
- * is one in the fiscal engine: an agency that has published a draft without
- * recording its window has told the reader nothing about the deadline, and
- * "closed" would be a confident wrong answer to the one question this section
- * exists to settle.
- */
-function describePublicReviewWindow({
-  status,
-  openAt,
-  closeAt,
-  now,
-}: {
-  status: string | null;
-  openAt: string | null;
-  closeAt: string | null;
-  now: Date;
-}): PublicReviewWindowDisclosure {
-  const opensLabel = formatInstant(openAt);
-  const closesLabel = formatInstant(closeAt);
-
-  const state = publicReviewWindowState({ openAt, closeAt, now });
-
-  const settled = isSettledPlanStatus(status);
-  const conflict =
-    settled && state === "open"
-      ? "The agency has recorded this plan as adopted or archived, but the review dates on record say the comment period is still open. These two facts disagree. Contact the agency before relying on either."
-      : status === "public_review" && state === "closed"
-        ? "The agency has recorded this plan as being in public review, but the review dates on record have passed. These two facts disagree. Contact the agency before relying on either."
-        : null;
-
-  if (status === "draft" && state === "open") {
-    return {
-      state: "not_yet_open",
-      headline: "This plan is still a draft",
-      detail: "The planned review dates have started, but the agency has not opened public review.",
-      conflict: null,
-    };
-  }
-
-  if (state === "not_scheduled") {
-    return {
-      state,
-      headline: "No public review dates have been published for this plan",
-      detail:
-        "The agency has not recorded when comments on this draft open or close, so this page cannot tell you whether a comment submitted now would be counted. Ask the agency that published this plan before relying on a deadline.",
-      conflict,
-    };
-  }
-
-  if (state === "not_yet_open") {
-    return {
-      state,
-      headline: "Public review has not opened yet",
-      detail: `${
-        opensLabel ? `Comments open ${opensLabel}` : "Comments are not open yet"
-      }${closesLabel ? ` and close ${closesLabel}` : ""}. You can read the whole draft now; a comment submitted before the period opens may not be counted.`,
-      conflict,
-    };
-  }
-
-  if (state === "closed") {
-    return {
-      state,
-      headline: "Public review has closed",
-      detail: `${
-        closesLabel ? `The comment period closed ${closesLabel}` : "The comment period has closed"
-      }. The draft is still shown in full, but a comment submitted now would arrive after the deadline and may not be counted.`,
-      conflict,
-    };
-  }
-
-  return {
-    state,
-    headline: "Public review is open",
-    detail: `${opensLabel ? `Comments opened ${opensLabel}` : "Comments are open"}${
-      closesLabel
-        ? ` and close ${closesLabel}.`
-        : ". No closing date has been published, so ask the agency how long the period will run."
-    }`,
-    conflict,
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Small presentational pieces
@@ -741,7 +605,9 @@ export default async function PublicRtpDocumentPage({
 
   const planStatus = describePlanStatus(cycle.status);
   const now = new Date();
+  const calendar = await loadWorkspaceCalendar(supabase, cycle.workspace_id);
   const reviewWindow = describePublicReviewWindow({
+    calendar,
     status: cycle.status,
     openAt: cycle.public_review_open_at,
     closeAt: cycle.public_review_close_at,
@@ -790,7 +656,7 @@ export default async function PublicRtpDocumentPage({
 
   const reviewClosedLabel =
     planStatus.settled && reviewWindow.state === "closed"
-      ? formatInstant(cycle.public_review_close_at)
+      ? formatRecordedMoment(cycle.public_review_close_at, calendar.timeZone)
       : null;
 
   const horizon =
@@ -1245,8 +1111,7 @@ export default async function PublicRtpDocumentPage({
         <p>
           This is a read-only public view of {planStatus.phrase}, published by the agency that
           wrote it. Costs and revenue are the agency&apos;s own recorded figures; where a figure has not been
-          entered it is shown as not recorded rather than as zero. The adopted plan document
-          remains the official record.
+          entered it is shown as not recorded rather than as zero.
         </p>
       </footer>
     </article>

@@ -5,6 +5,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const CLIENT_SELECT =
   "id, workspace_id, name, client_kind, billing_address, contact_name, contact_email, notes, created_by, created_at, updated_at";
@@ -33,7 +34,7 @@ const patchInvoicingClientSchema = z
       value.contactName !== undefined ||
       value.contactEmail !== undefined ||
       value.notes !== undefined,
-    { message: "At least one client patch field is required", path: ["name"] }
+    { message: "At least one client patch field is required" }
   );
 
 type RouteContext = {
@@ -62,7 +63,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid client patch payload" }, { status: 400 });
+      return NextResponse.json(refusedForm(parsed.error.issues), { status: 400 });
     }
 
     const supabase = await createClient();

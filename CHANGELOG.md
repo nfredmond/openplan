@@ -1,15 +1,15 @@
 # Changelog
 
-What changed in OpenPlan, written for whoever operates a deployment rather than
-for whoever wrote the code. Each entry says what is new, and — where it matters
-— what you have to do about it.
+**Before upgrading**, check whether `20261229000800_private_comment_codes.sql`
+is pending. If it is, follow the [December 29 upgrade sequence](#named-roads-faster-crash-maps-and-clearer-comparisons-december-29-2026)
+before running the command below. Stop every old app instance or deploy the
+compatible comment readers first. An older instance left running during this
+change can no longer read comments or prepare plan packets.
 
-**Upgrading, in short:** pull the new code, run
-`npm exec -- supabase migration up` for the configured local stack, or explicitly
-select your remote database with `--linked`, **before** the app deploys, then
-deploy. That order matters; see the note under 0.2.0. **If you are upgrading from
-0.2.0 or earlier, read the security note under 0.3.0 first** — that fix lives
-entirely in the migrations, so it takes effect as soon as they run.
+For other upgrades, pull the new code and run
+`npm exec -- supabase migration up` for the configured local stack before
+deploying the app. Select a remote database explicitly with `--linked`.
+For versions through 0.2.0, read the security note under 0.3.0 first.
 
 OpenPlan uses [semantic versioning](https://semver.org). While the major version
 is `0`, the database schema is still changing in ways that need care on upgrade —
@@ -70,7 +70,16 @@ Install these database changes in this order, then deploy. They change no saved 
 
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 
-Install the 15 database changes in this order, then deploy. They change no saved record. After `20261229000800_private_comment_codes.sql`, an app older than the release below cannot open comment review or comment history, so install and deploy in one sitting. Run `20261229030000` and `20261229030100` when no crash retrieval is running.
+Install the 16 database changes in this order. They change no saved record. Run `20261229030000` and `20261229030100` when no crash retrieval is running.
+
+**Stop older builds or install both comment readers before applying `20261229000800_private_comment_codes.sql`.**
+
+- **Stop OpenPlan**, install everything, then start this release. Use this way with the upgrade command above, which installs every waiting change at once.
+- **Keep OpenPlan running** by deploying the compatible build `6ff88ab38` on every instance first. Check each one as described below. Install all 16 changes in order, then deploy this release. The new invoice form needs the final billing check to protect a save while someone else corrects an entry.
+
+For a rolling upgrade, check `deployment.commit` at `/api/health` on every instance **before installation**. Confirm the intermediate build `6ff88ab38`, which contains [both reader changes](docs/ops/hosted-install-windows/20261229-private-comment-codes/README.md). After the migrations and final deployment, check that every instance reports this release's commit. If the commit is `unknown`, set `OPENPLAN_COMMIT_SHA` when you start OpenPlan.
+
+An older build still running after that change shows errors until this release replaces it. v0.72.0 cannot open comment review or history, add a staff comment, export a campaign, or show or export a plan's comments and responses. A build with `15dbb46ca` but not `e04474aa4` opens those, but fails on comment counts on a plan, chapter drafts, plan packets and plan exports.
 
 - `20261229000100_model_links_same_workspace.sql`
 - `20261229000200_record_links_same_workspace.sql`
@@ -87,8 +96,11 @@ Install the 15 database changes in this order, then deploy. They change no saved
 - `20261229030000_nearby_crashes_by_place.sql`
 - `20261229030100_tract_crash_counts_by_place.sql`
 - `20261229040000_application_closing_reminders.sql`
+- `20261229050000_confirm_contract_billing.sql`
 
-Before you install, run the check in `docs/ops/hosted-install-windows/20261229-same-workspace-links`. It lists saved links between workspaces that the new rules would refuse.
+The engagement portal builds photo links in one pass. Several test suites now share file lists and PDF renders. The [cleanup notes](openplan/docs/DEAD_CODE.md) describe what was removed and how to check the remaining warnings.
+
+Before you install, run the check in `docs/ops/hosted-install-windows/20261229-same-workspace-links`. It lists saved links between workspaces that the new rules would refuse. Check the [existing billing function](docs/ops/hosted-install-windows/20261229-confirm-contract-billing/README.md) before replacing it.
 
 **Safety**
 
@@ -100,6 +112,10 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Read-only members are told to choose an area to see saved crashes.
 
 **Programs**
+
+- Staff can correct a program's lead, reporting frequency and funding type.
+- The Title VI results identify the policy used for the comparison. The table keeps enough decimal places to show which side of a threshold a result falls on.
+- Counts of people killed or seriously injured imported from a safety plan keep their original units. A saved estimate with an incompatible crash value needs a correction before OpenPlan can calculate the benefit-cost ratio.
 
 - The benefit-cost Evidence tab lists safety plans and counts a plan's crashes only when you ask. Each count shows when it was made and its road edition.
 - The workbench says when a saved safety stream no longer matches its plan or the new count, and changes it only when you replace it.
@@ -119,9 +135,11 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Residents can read comments and start writing while a campaign map loads, including on embedded pages.
 - If a campaign map is slow or cannot load, residents see a message within 15 seconds, can try again, and can describe the place in words.
 - Residents can retry a map on the About page or in a survey without reloading the form.
+- Residents can remove a saved survey point when the map is unavailable and keep the street name. A failed photo upload explains how to retry.
 - The code that finds repeat comments is no longer readable by staff accounts. Repeat checks still work.
 - If staff change or close a survey while someone is answering, the typed answers stay on the page. A changed question can be answered again without retyping the rest.
 - A survey says saved answers are back only when they are in the form, and restored budget amounts keep their cents.
+- A stale survey tab warns when another tab has saved a newer answer. Submitting the older answer leaves the newer draft available.
 - A resident's receipt lists the questions, the answers and any name they gave, in survey order.
 - Sending an empty survey goes to the first required question, and Reply and Cancel reply keep the keyboard's place.
 - Text that has no translation is marked once and shown in its original language.
@@ -129,6 +147,11 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Viewers can open approved comment photos and see when a photo is only for editors.
 - Survey results show budget amounts with their units and cents, and each response shows when and how it arrived.
 - A campaign's report is called an engagement report, and new ones count waiting comments and waiting survey responses separately.
+- If a survey changes while a resident is answering, answers to questions it no longer asks stay on the page under "Answers that will not be sent", ready to copy.
+- When a choice a resident picked is no longer offered, the form shows what they had answered. The notice says answers were brought back only when some still fit.
+- Saving a survey to finish later loads the new questions when the survey has changed.
+- Survey and comment receipts download as readable text with the campaign name, receipt number and the date and time sent.
+- If the team changes a campaign before a resident sends a comment, the form says so by the Send button and loads the changes. Nothing written is lost.
 
 **Corridor analysis, scenarios and models**
 
@@ -173,12 +196,24 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - The Reports list no longer calls a packet current when its funding was not compared. A Funding not checked filter finds those.
 - You now get an Application closing reminder for each grant call you recorded and are pursuing. These reminders were built in October but were never switched on. The first daily run also reminds you of pursued calls that have already closed, so their decisions can be updated.
 - An award whose obligation and spend-by dates fall on the same day gets both reminders.
+- The proposal shows any budget difference and where to correct it before approval. The invoice register identifies invoices without a due date.
+- Award administrators can review a pending amendment before recording that it took effect. Saved award versions show current document titles when available.
+- Settlement retries confirm an earlier save. A correction to a saved settlement needs a reason.
 - Contract billing lists only entries not yet on an invoice, with each fee and the total before retention, and asks for a due date or No due date.
 - A client's invoice PDF lists payments, credits, refunds, adjustments, retention still held and the amount due now. If payments cannot be read, no PDF is made.
 - A contract's position shows its limit and how far billing is over it, and a baseline shows how far its task fees are from the approved fee.
 - New costs and imports start with no staff member chosen, and a time entry needs one.
 - Money boxes take dollar signs and commas and refuse more than two decimals instead of rounding.
 - Settlement and delivery lists show only documents with an original file, a dispute larger than the balance is questioned, and a correction is kept when a newer version was saved first.
+- Saving a proposal's questions deadline no longer erases a newer date a colleague saved. The form shows the saved date and keeps what you typed.
+- An unsaved grant date stays in the form when the page refreshes.
+- Invoice PDFs inside a project ZIP leave out payments, balances and contract totals, whoever makes the file. A saved project bundle with an invoice may say its sources changed. Its download is unchanged.
+- OpenPlan checks the contract baseline, selected entries and total again as it saves a draft invoice. If a correction changed them, it keeps your choices and asks you to review the new total.
+- Contract, staff, rate, time and invoice forms no longer lose what you type while a save is on its way. Changing a settlement amount while it saves becomes a correction, not a second payment.
+- Supporting document lists on contracts include every original document, and a project's contract list no longer stops early.
+- The daily reminder run reaches every due record and everyone on a large team. A run that stopped early is not counted as finished.
+- If a workspace's reminder settings cannot be read, OpenPlan sends it nothing that day and catches up on the next run.
+- A grant's closing date is the same day on change notices, older reminders, the Planner Agent's grant list and map briefs, wherever the workspace is.
 
 **Plans**
 
@@ -196,6 +231,10 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Plans, project pages and reports show award and match amounts as money, by currency, without record codes. Totals that cannot be worked out say Not assessed, and an empty period says Not recorded.
 - A draft plan no longer says public review is open, and an adopted plan says when its packet is current.
 - A board copy with times in UTC says so once on the cover.
+- A plan cost or revenue priced in a later year than its money is spent is no longer counted in the balance. The period, plan total, printed file and project list spreadsheet say which amount and why.
+- The regional plan list and its totals include every plan, and the page says so when the whole list could not be read.
+- A draft plan that already has an engagement campaign is no longer told to set one up.
+- Comment counts on a plan, chapter drafts, plan packets and both plan exports keep working after the private comment change is installed.
 
 **Getting around**
 
@@ -222,6 +261,15 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - On a phone or narrow window, Read the map in Aerial opens the map layers and the legend, with controls large enough to tap. Details for a shape you select no longer cover them or run off the screen.
 - Safety and Corridor Analysis list uploaded layers and finished imagery on a site with no map, with their switches turned off.
 - If a layer list fails to load in Aerial, Safety, Corridor Analysis or the data hub, you can try again without reloading the page. Aerial says when there is no finished imagery.
+
+### Typing kept and staff notes left out (December 29, 2026)
+
+No database change. Deploy this before you install `20261229000800_private_comment_codes.sql`.
+
+- The first letter typed or choice made after a save is kept. Some contract, work program and land use plan forms dropped it.
+- The public data address of a campaign (`/api/engage/<link>`) no longer returns the staff summary when the campaign has a public description.
+- The CSV and JSON comment exports leave out private review notes. The notes stay on each comment.
+- Regional plan packets count comments through the protected comment view.
 
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 
@@ -1514,7 +1562,6 @@ before it:
   hook lint rules, which report 219 errors in existing code. That is a separate
   change.
 
-
 **Release record, October 23, 2026.** Before publication, the repeat path in
 `assistant_chat_private.intent` gained an original-approval guard: a repeat of
 an unapproved proposal now refuses with `42501` instead of minting a new card.
@@ -2426,7 +2473,6 @@ receive separate enrollment records. Historical reconciliation and full
 continuation remain unfinished. Retention and explicit abandonment do not
 authorize restarting interrupted computation.
 
-
 Migration `20261016000017_legacy_kpi_command_receipts.sql` adds private KPI
 recovery receipts. It preserves exact requests and rejects old rows whose stage
 cannot be established. Both normal worker KPI writers now retain exact requests
@@ -2487,7 +2533,6 @@ Published distributed model results verify retained hashes, identities, summary
 agreement and required values before display. Missing evidence stays unavailable.
 AequilibraE and ActivitySim remain separate and scientifically inconclusive.
 No frozen study, model default or untouched acceptance set changes.
-
 
 Staff can explicitly queue a saved synthesis execution allowance. A continuous
 local worker discovers these requests and reuses the segment, context and thematic
@@ -2900,7 +2945,6 @@ copies exclude it. Earlier files remain unchanged after correction. Optional
 generation and the wider M9b workflow remain open.
 The [release verification](docs/reviews/2026-09-27-synthesis-response-links/RELEASE_VERIFICATION.md) records engineering evidence and publication status.
 
-
 ## 0.63.0 (2026-09-27)
 
 Staff can approve an exact saved synthesis revision, withdraw that approval with
@@ -2967,7 +3011,6 @@ report's sections, cited runs and artifact records, with an explicit null projec
 Reports that name a project still load it and report genuine lookup failures.
 Desktop/390px checks retained original PDF/XLSX/ZIP hashes and denied anonymous
 access. **No migrations or worker changes.** Pull, build and restart the app.
-
 
 ## 0.61.0 — 2026-09-14
 
@@ -3465,7 +3508,6 @@ records completed checks and remaining limits. No new database migration.
 
 Development release. [Engineering evidence](docs/reviews/2026-09-09-v048-release/VERIFICATION.md) covers saved OWP reconciliation, closure, refund matching and multiple successor allocations. No human review or finance sign-off is required for this release.
 
-
 - Split unfinished OWP work among adopted successor elements and funds, or combine old elements in a successor. Saved reconciliation retains each allocation, original approval and correction history without copying expenses. Combined source/successor funding limits include earlier approved mappings. Apply `work_program_multi_carryover` (`20261007000001`). Independent two-cycle reconstruction and exact restore remain open.
 
 - Match outgoing OWP refunds to existing approved payments, preserving unknown, partial and excess refund balances. Receipt/refund conflicts and over-allocation across approved baselines are refused by physical entry identity, including after correction. Matched late refunds remain protected by period closure. Apply `work_program_refund_matches` (`20261006000001`). Payment direction is a reviewer decision with evidence; this does not verify a bank transfer or add a cost.
@@ -3650,7 +3692,6 @@ claim is promoted.
 - The aerial roadmap now includes an ODX comparison and WaypointMap mission/controller
   workflow reference, with DJI Mini 4 Pro identified by Nathaniel. Processing speed,
   quality and controller transfer are separate tests; no engine replacement is claimed.
-
 
 - First-week browser checks use a locked local MCP launcher that avoids script
   injection from iframe-reference normalization. Console errors still fail the

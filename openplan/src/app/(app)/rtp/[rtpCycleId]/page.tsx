@@ -43,7 +43,7 @@ import {
   buildRtpCycleWorkflowSummary,
   buildRtpPublicReviewSummary,
   formatRtpChapterStatusLabel,
-  formatRtpCycleStatusLabel,
+  recordedPlanStage,
   RTP_CHAPTER_TEMPLATES,
   rtpChapterStatusTone,
   rtpCycleStatusTone,
@@ -179,7 +179,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="mt-4">
             <Link href="/rtp" className="module-inline-action w-fit">
               <ArrowLeft className="h-4 w-4" />
-              Back to RTP registry
+              Back to regional plans
             </Link>
           </div>
         </div>
@@ -656,7 +656,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         title={cycle.title}
         status={
           <>
-            <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge>
+            <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{recordedPlanStage(cycle.status)}</StatusBadge>
             <StatusBadge tone={readiness.tone}>{readiness.label}</StatusBadge>
           </>
         }
@@ -767,12 +767,12 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <Link href={`/rtp/${cycle.id}/document`} className="module-inline-action">
               Open plan document
             </Link>
-            <Link href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" className="module-inline-action">
+            <a href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" rel="noreferrer" className="module-inline-action">
               Open printable page
-            </Link>
-            <Link href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" className="module-inline-action">
+            </a>
+            <a href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" rel="noreferrer" className="module-inline-action">
               Open PDF
-            </Link>
+            </a>
           </div>
 
           {packetReportsWithComparison.length > 0 ? (
@@ -887,7 +887,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <StateBlock
               tone="danger"
               title="Linked projects unavailable"
-              description="The projects attached to this cycle could not be loaded, so none are listed and the funding posture above is unavailable. This is not a finding that the cycle has no portfolio. Do not re-attach projects on the strength of this page."
+              description="This plan's projects could not be loaded, so none are listed and the funding figures are not shown. This does not mean the plan has none. Reload the page before you add a project."
             />
           ) : projectLinks.length === 0 ? (
             <EmptyState
@@ -1157,7 +1157,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               <StatusBadge className="max-w-full whitespace-normal" tone={reviewNow.tone}>{reviewNow.label}</StatusBadge>
-              <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge>
             </div>
 
             <p className="text-sm text-muted-foreground">{reviewNow.detail}</p>
@@ -1273,7 +1272,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             </div>
 
             <ul className="space-y-1 text-sm text-foreground">
-              {publicReviewSummary.actionItems.filter((item) => item !== publicReviewSummary.detail).map((item) => (
+              {publicReviewSummary.actionItems.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
@@ -1298,9 +1297,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             />
           ) : cycleLevelCampaigns.length === 0 ? (
             <EmptyState
-              title="No planwide campaigns yet"
+              title="No planwide campaigns"
               description={
-                canWritePlans
+                canWritePlans && reviewNow.actionItems.length > 0
                   ? "Create one above to collect comments on the whole plan."
                   : undefined
               }

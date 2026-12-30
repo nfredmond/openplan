@@ -825,7 +825,7 @@ export async function ReimbursementLane({
                       <p className="mt-1">{rowProcess}</p>
                     </details>
                   ) : (
-                    <p className="mt-3 text-xs text-muted-foreground">Reimbursement process not recorded.</p>
+                    <p className="mt-3 text-xs text-muted-foreground">No reimbursement process specified.</p>
                   )}
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/50 pt-3 text-xs text-muted-foreground">
                     {invoice.period_start || invoice.period_end ? (
@@ -845,7 +845,7 @@ export async function ReimbursementLane({
                       <StatusBadge tone={toneForSubstantiationReadiness(awardSubstantiationSummary.readiness)}>
                         {substantiationReadinessLabel(awardSubstantiationSummary.readiness)}
                       </StatusBadge>
-                      <span className="text-xs text-muted-foreground">{describeAwardSubstantiation(awardSubstantiationSummary)}</span>
+                      <span className="text-xs text-muted-foreground">{describeAwardSubstantiation(awardSubstantiationSummary, calendar.timeZone)}</span>
                       {substantiationProjectId ? (
                         <Link href={`/projects/${substantiationProjectId}`} className="openplan-inline-label">
                           Open project milestones and submittals

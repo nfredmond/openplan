@@ -55,5 +55,6 @@ export function buildGeometryPickerWords(translator: PortalTranslator): Geometry
     keyboardHelp: t("portal.mapKeyboardHelp"),
     mapUnavailable: t("portal.mapMissingBody"),
     mapRetry: t("portal.mapRetry"),
+    mapLoading: t("portal.mapLoading"),
   };
 }

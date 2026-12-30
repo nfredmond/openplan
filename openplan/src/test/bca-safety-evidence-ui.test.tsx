@@ -31,6 +31,8 @@ it("offers stored crashes on the Evidence tab and adds nothing until the planner
   fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
   const panel = screen.getByRole("region", { name: "Crashes on treated segments" });
   expect(within(panel).getByText(/Injury crashes are not in it/)).toBeVisible();
+  expect(within(panel).getByText(/OpenPlan has no confirmed USDOT value for a fatal or injury crash, so it offers none\./)).toBeVisible();
+  expect(panel).not.toHaveTextContent("[VERIFY]");
   expect(within(panel).getAllByText("Not in source").length).toBe(3);
   expect(within(panel).getByRole("option", { name: "Serious injuries, persons" })).toBeDisabled();
   await waitFor(() => expect(sessionStorage.getItem(key)).not.toBeNull());
@@ -46,6 +48,7 @@ it("offers stored crashes on the Evidence tab and adds nothing until the planner
   fireEvent.click(within(panel).getByRole("button", { name: "Add safety stream for this segment" }));
   await waitFor(() => expect(stored().flows).toHaveLength(1));
   expect(stored().flows[0]).toMatchObject({ unit: "fatality", noBuild: 2, build: 1, unitValue: null });
+  expect(stored().flows[0].rationale).not.toContain("[VERIFY]");
 });
 
 it("counts the crashes of a plan only when the planner asks, and keeps the count on the other tabs", async () => {

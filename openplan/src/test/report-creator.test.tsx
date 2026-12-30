@@ -380,6 +380,7 @@ describe("ReportCreator", () => {
 
     expect(screen.queryByRole("button", { name: /^new report$/i })).toBeNull();
     expect(screen.getByText("No projects available")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Create a project/ })).toHaveAttribute("href", "/projects#create-project");
     expect(screen.getByText(/Create a project before opening a report packet/)).toBeInTheDocument();
     expect(screen.queryByText("Projects could not be read")).toBeNull();
   });

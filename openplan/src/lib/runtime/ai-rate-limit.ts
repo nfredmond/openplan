@@ -28,24 +28,8 @@ export const AI_RATE_LIMIT_WINDOW_SECONDS = 300;
 export const AI_RATE_LIMIT_MAX_PER_WINDOW = 20;
 
 /**
- * Public, unauthenticated AI (E8 comment translation) records into its OWN
- * bucket, deliberately OUTSIDE AI_RATE_LIMIT_BUCKET_KEYS, so anonymous portal
- * traffic can never consume — and 429-lock-out — the workspace's STAFF AI
- * allowance (assistant chat, grant drafts, synthesis). It is metered separately
- * with its own cap.
- */
-export const PUBLIC_ENGAGEMENT_AI_BUCKET_KEYS = ["engagement_public_translation"] as const;
-export const PUBLIC_ENGAGEMENT_AI_MAX_PER_WINDOW = 30;
-
-/**
- * Integration-key live probes (the validate-before-save checks in the
- * integration-keys routes) meter into their OWN bucket, outside
- * AI_RATE_LIMIT_BUCKET_KEYS, for the same isolation reason as public
- * translation: probe traffic relays caller-supplied keys to external
- * providers, and throttling it must never consume — or be consumed by — the
- * workspace's staff AI allowance. The cap bounds how fast the probe endpoints
- * can be used to spray keys at providers; a human configuring a workspace's
- * providers never approaches it.
+ * Key validation has its own allowance. Translation limits and usage records
+ * live in the database queue (20261014000020), with a separate public bucket.
  */
 export const INTEGRATION_KEY_PROBE_BUCKET_KEYS = ["integration_key_probe"] as const;
 export const INTEGRATION_KEY_PROBE_MAX_PER_WINDOW = 20;
@@ -114,9 +98,7 @@ export async function checkAiUsageRateLimit(
     windowSeconds?: number;
     max?: number;
     nowMs?: number;
-    // Which usage buckets to count against this limit. Defaults to the STAFF
-    // buckets; public translation passes its own bucket so the two meter
-    // independently and public traffic can't lock out staff AI.
+    // Defaults to staff calls. Key validation supplies its own bucket.
     bucketKeys?: readonly string[];
     // Defaults to whether the deployment's shared key pays for this request.
     failClosed?: boolean;

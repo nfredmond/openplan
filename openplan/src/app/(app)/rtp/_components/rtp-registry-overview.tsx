@@ -26,6 +26,15 @@ type Props = {
   uninvoicedAwardTotal: number;
 };
 
+/** Amounts in different currencies or terms have no honest total, so each one missing is said in a sentence. */
+function paidAndNotInvoiced(paid: number, notInvoiced: number): string {
+  const missing = [Number.isFinite(paid) ? null : "Paid", Number.isFinite(notInvoiced) ? null : "Not-yet-invoiced"].filter(Boolean);
+  if (missing.length === 2) return "Paid and not-yet-invoiced amounts could not be worked out.";
+  if (missing.length === 0) return `${formatUsdAmount(paid)} paid, ${formatUsdAmount(notInvoiced)} not invoiced`;
+  const known = Number.isFinite(paid) ? `${formatUsdAmount(paid)} paid` : `${formatUsdAmount(notInvoiced)} not invoiced`;
+  return `${known}. ${missing[0]} amounts could not be worked out.`;
+}
+
 export function RtpRegistryOverview({
   actions,
   showFigures = true,
@@ -72,7 +81,7 @@ export function RtpRegistryOverview({
             {
               label: "Reimbursement outstanding",
               value: formatUsdAmount(outstandingReimbursementTotal),
-              note: `${formatUsdAmount(paidReimbursementTotal)} paid, ${formatUsdAmount(uninvoicedAwardTotal)} not invoiced`,
+              note: paidAndNotInvoiced(paidReimbursementTotal, uninvoicedAwardTotal),
             },
           ]}
         />

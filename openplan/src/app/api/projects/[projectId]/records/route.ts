@@ -9,6 +9,7 @@ import {
 import { HoldReceiptError } from "@/lib/assistant/stage-gate-hold-receipt";
 import { submittalApprovalHeaders, readSubmittalReceipt, recordSubmittalWithReceipt, type ProjectSubmittalAction } from "@/lib/assistant/project-submittal-receipt";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { decisionImpact, meetingNotes, readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { futureOutcomeRefusal, recordDaySchema } from "@/lib/projects/record-outcome-day";
 import { submittalAwardRefusal } from "@/lib/projects/submittal-award";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
@@ -154,7 +155,7 @@ const createRecordSchema = z.discriminatedUnion("recordType", [
     recordType: z.literal("meeting"),
     title: z.string().trim().min(1).max(160),
     notes: z.string().trim().max(4000).optional(),
-    meetingAt: z.string().trim().max(40).optional(),
+    meetingAt: recordDaySchema.or(z.string().datetime({ offset: true })).optional(),
     attendeesSummary: z.string().trim().max(500).optional(),
   }),
 ]);
@@ -393,37 +394,45 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
 
       if (parsed.data.recordType === "decision") {
+        const id = crypto.randomUUID();
+        const when = parsed.data.decidedAt;
+        const instant = await recordInstant(supabase, project.workspace_id, when);
         const { data, error } = await supabase
           .from("project_decisions")
           .insert({
+            id,
             project_id: project.id,
             title: parsed.data.title,
             rationale: parsed.data.rationale,
             status: parsed.data.status ?? "proposed",
-            impact_summary: parsed.data.impactSummary?.trim() || null,
-            decided_at: await recordInstant(supabase, project.workspace_id, parsed.data.decidedAt),
+            impact_summary: decisionImpact(id, parsed.data.impactSummary?.trim() || null, when ?? null, instant),
+            decided_at: instant,
             created_by: user.id,
           })
           .select("id, title, rationale, status, impact_summary, decided_at, created_at")
           .single();
         if (error) throw new Error(error.message, { cause: error });
-        return { recordType: "decision", record: data };
+        return { recordType: "decision", record: readDecision(data) };
       }
 
+      const id = crypto.randomUUID();
+      const when = parsed.data.meetingAt ?? null;
+      const instant = await recordInstant(supabase, project.workspace_id, parsed.data.meetingAt);
       const { data, error } = await supabase
         .from("project_meetings")
         .insert({
+          id,
           project_id: project.id,
           title: parsed.data.title,
-          notes: parsed.data.notes?.trim() || null,
-          meeting_at: await recordInstant(supabase, project.workspace_id, parsed.data.meetingAt),
+          notes: meetingNotes(id, parsed.data.notes || null, when, instant),
+          meeting_at: instant,
           attendees_summary: parsed.data.attendeesSummary?.trim() || null,
           created_by: user.id,
         })
         .select("id, title, notes, meeting_at, attendees_summary, created_at")
         .single();
       if (error) throw new Error(error.message, { cause: error });
-      return { recordType: "meeting", record: data };
+      return { recordType: "meeting", record: readMeeting(data) };
     };
 
     // An assignee has to be a member of THIS project's workspace. Only asked

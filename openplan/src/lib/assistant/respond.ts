@@ -43,7 +43,7 @@ import { describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import type { WorkspaceCommandQueueItem, WorkspaceOperationsSummary } from "@/lib/operations/workspace-summary";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatCurrencyTotals } from "@/lib/grants/award-currency";
-import { awardsLeftOutText } from "@/lib/grants/award-handoff";
+import { awardsLeftOutText, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { formatInvoiceTotals } from "@/lib/invoicing/invoice-currency";
 import { formatMoney } from "@/lib/money/format";
 import { GAP_LEAVES_OUT, fundingGapText, noAmountNote } from "@/lib/projects/funding";
@@ -2060,7 +2060,9 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
     : awards.total === 0
       ? "No awards are on record."
       : [
-          ...(countedAwards > 0 ? [`${counted(countedAwards, "award")} worth ${formatCurrencyTotals(awards.awarded)}.`] : []),
+          ...(countedAwards > 0 ? [awards.released?.length
+            ? `${counted(countedAwards, "award")} with ${formatCurrencyTotals(awards.awarded)} committed${releasedAtCloseoutAside(awards)}.`
+            : `${counted(countedAwards, "award")} worth ${formatCurrencyTotals(awards.awarded)}.`] : []),
           ...awards.leftOut.map((item) => awardsLeftOutText(item)),
         ].join(" ");
   const awardDetail = awards && countList([[awards.activeSpending, "being spent"], [awards.riskFlagged, "flagged as at risk"]]);

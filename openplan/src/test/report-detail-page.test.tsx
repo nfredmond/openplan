@@ -213,7 +213,8 @@ const decisionsOrderMock = vi.fn();
 const decisionsEqProjectMock = vi.fn(() => ({ order: decisionsOrderMock }));
 const decisionsSelectMock = vi.fn(() => ({ eq: decisionsEqProjectMock }));
 
-const meetingsOrderMock = vi.fn();
+const meetingsIdOrderMock = vi.fn();
+const meetingsOrderMock = vi.fn(() => ({ order: meetingsIdOrderMock }));
 const meetingsEqProjectMock = vi.fn(() => ({ order: meetingsOrderMock }));
 const meetingsSelectMock = vi.fn(() => ({ eq: meetingsEqProjectMock }));
 
@@ -1093,7 +1094,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       error: null,
     });
 
-    meetingsOrderMock.mockResolvedValue({
+    meetingsIdOrderMock.mockResolvedValue({
       data: [
         {
           id: "meeting-1",
@@ -1870,7 +1871,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         expect(screen.getByText("Review unassessed supporting evidence")).toBeInTheDocument();
         expect(screen.queryByText("Refresh supporting packet before final pursue language")).not.toBeInTheDocument();
         if (state === "gate-failed") {
-          expect(stageGateSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" });
+          expect(stageGateSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id", { count: "exact" });
           expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "project-1");
         }
       }
@@ -2234,6 +2235,39 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     ).toEqual(["created_at", "id"]);
   });
 
+  it.each(["decisions", "meetings"])("compares the saved day to live %s without inventing a timing change", async (key) => {
+    const saved = (await artifactsOrderMock()).data[0];
+    const decision = key === "decisions";
+    const day = decision ? "2026-12-10" : "2026-12-02";
+    const title = decision ? "Extension" : "Session 0";
+    const entry = { count: decision ? 1 : 9, latestTitle: title, latestAt: day };
+    artifactsOrderMock.mockResolvedValueOnce({ data: [{ ...saved, metadata_json: { sourceContext: {
+      ...saved.metadata_json.sourceContext, projectRecordsSnapshot: { [key]: entry },
+    } } }], error: null });
+    if (decision) {
+      const at = "2026-12-10T20:00:00+00:00";
+      decisionsOrderMock.mockResolvedValueOnce({ error: null, data: [{ id: "d1", title, decided_at: at,
+        impact_summary: `[OpenPlan decision v1 d1 2026-12-10 ${Date.parse(at)}]\nStop` }] });
+    } else {
+      const at = "2026-12-02T00:00:00+00:00";
+      const rows = Array.from({ length: 9 }, (_, index) => ({
+        id: "m" + index, title: "Session " + index, meeting_at: at,
+        notes: index === 0 ? `[OpenPlan meeting v1 m0 2026-12-02 ${Date.parse(at)}]\nAgenda` : null,
+      })).reverse();
+      meetingsIdOrderMock.mockImplementationOnce(async () => ({ data: rows.sort((a, b) => a.id.localeCompare(b.id)), error: null }));
+    }
+    await renderReport("history");
+    if (decision) expect(decisionsSelectMock).toHaveBeenCalledWith("id, title, impact_summary, decided_at, created_at");
+    else {
+      expect(meetingsOrderMock).toHaveBeenCalledWith("meeting_at", { ascending: false, nullsFirst: false });
+      expect(meetingsIdOrderMock).toHaveBeenCalledWith("id", { ascending: true });
+    }
+    const changes = document.getElementById("drift-since-generation")!;
+    expect(within(changes).getByText("1 unchanged")).toBeInTheDocument();
+    expect(within(changes).queryByText("Project records")).toBeNull();
+    expect(document.body).toHaveTextContent("Latest: " + title + " · December " + (decision ? "10" : "2") + ", 2026");
+  });
+
   it("shows what drifted between the frozen packet and the live sources", async () => {
     await renderReport("history");
 
@@ -2254,6 +2288,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(
       screen.getByText(/Downtown alternatives: Mar 28, 2026.*Mar 28, 2026/i)
     ).toBeInTheDocument();
+    expect(meetingsSelectMock).toHaveBeenCalledWith("id, title, notes, meeting_at, created_at");
     expect(meetingsOrderMock).toHaveBeenCalledWith("meeting_at", { ascending: false, nullsFirst: false });
     expect(
       screen.getByText(/Deliverables: 2 -> 3\./i)
@@ -2318,7 +2353,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
     expect(stageGateEqWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
     expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "project-1");
-    expect(stageGateSelectMock).toHaveBeenCalledExactlyOnceWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" });
+    expect(stageGateSelectMock).toHaveBeenCalledExactlyOnceWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id", { count: "exact" });
     expect(stageGateOrderMock).toHaveBeenCalledExactlyOnceWith("decided_at", { ascending: false });
     expect(stageGateIdOrderMock).toHaveBeenCalledExactlyOnceWith("id", { ascending: false });
     expect(stageGateLimitMock).toHaveBeenCalledExactlyOnceWith(200);
@@ -2354,7 +2389,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     ]);
     expect(stageGateSelectMock).toHaveBeenCalledTimes(7);
     expect(stageGateSelectMock.mock.calls).toEqual(Array.from({ length: 7 }, () => [
-      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" },
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id", { count: "exact" },
     ]));
     expect(stageGateEqWorkspaceMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["workspace_id", "workspace-1"]));
     expect(stageGateEqProjectMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["project_id", "project-1"]));

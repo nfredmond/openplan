@@ -113,6 +113,7 @@ describe("survey response review", () => {
     await screen.findByRole("heading", { name: /3 waiting/ });
     const first = within(card(11));
     fireEvent.click(first.getByRole("button", { name: "Review this response" }));
+    expect(first.getByLabelText("Review reason")).toHaveFocus();
     expect(first.getByRole("button", { name: "Approve" })).toBeDisabled();
     fireEvent.click(first.getByRole("checkbox", { name: "Replace this answer" }));
     fireEvent.change(first.getByLabelText("Replacement for: How do you travel?"), { target: { value: "[Name removed]" } });

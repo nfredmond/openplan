@@ -268,9 +268,9 @@ export function buildAwardDrawdownLedger({
 
   if (award?.latest_handoff_revision_id || award?.current_handoff_revision_id) {
     const rows = invoiceRead.invoices;
-    // One award's own ledger states its ceiling, rescinded or not. Only totals leave it out.
+    // One award's own ledger states its ceiling, rescinded, closed with a release or not. Only totals leave that out.
     // Its match stays the stored amount, as saved worksheets have it.
-    const funding = comparableAwardFunding([{ ...award, current_terms: undefined, match_posture: undefined }]);
+    const funding = comparableAwardFunding([{ ...award, current_terms: undefined, match_posture: undefined, closure_released_amount: undefined }]);
     const invoices = managedInvoiceTotals(rows, award);
     const paid = rows.filter((invoice) => invoice.status === "paid");
     const claimed = rows.filter((invoice) => isClaimedInvoiceStatus(invoice.status ?? ""));
