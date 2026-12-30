@@ -1,4 +1,4 @@
-import { loadMatchEvidence } from "@/lib/projects/match-coverage";
+import { loadMatchEvidence, savedMatchLimitation } from "@/lib/projects/match-coverage";
 import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { completeReportSourceReviewSummary, reportUncomparedSourceLabel, unassessedSourceLabels } from "@/lib/reports/source-review-posture";
 import { reportJurisdictionState } from "@/lib/reports/jurisdiction-freshness";
@@ -993,11 +993,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   // a source change or justify calling the packet current.
   const jurisdictionState = artifactsUnreadable ? "unavailable" : !report.project_id ? "not-applicable" : reportJurisdictionState(latestArtifact?.metadata_json, project);
   const generationWritebackCurrent = artifactGenerationWritebackIsCurrent(latestArtifact?.metadata_json, report.updated_at);
+  const matchIssues = [savedMatchLimitation(storedFundingSnapshot), contributions?.problem ? "Match contributions unavailable" : null];
   const sourceReviewSummary = completeReportSourceReviewSummary({ changedCount: driftedItems.length, totalCount: driftItems.length,
     labels: driftedItems.map((item) => item.label), unassessedLabels: unassessedItems.map((item) => item.label),
   }, { jurisdictionState, generationWritebackCurrent, unassessedLabels: [
     ...(stageGateLiveReadFailure ? ["Live stage gates unavailable"] : []), ...(safetyEvidenceLiveReadFailure ? ["Live crash evidence unavailable"] : []),
-    ...(contributions?.problem ? ["Match contributions unavailable"] : []),
+    ...matchIssues.filter((label): label is string => Boolean(label && label !== fundingPostureDrift?.label)),
     ...(artifactsUnreadable ? ["Retained artifacts unavailable"] : []), ...(projectFundingRows.unreadable ? ["Live funding evidence unavailable"] : []),
     ...(citationLinksUnreadable ? ["Saved run citations unavailable"] : []),
     ...(projectRecordReadFailures.size ? ["Live project records unavailable"] : []), ...(liveEngagementReadFailure ? ["Live engagement evidence unavailable"] : []), ...(liveScenarioReadFailure ? ["Live scenario evidence unavailable"] : []),

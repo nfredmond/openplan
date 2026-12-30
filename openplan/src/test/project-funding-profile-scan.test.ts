@@ -33,7 +33,7 @@ describe("project funding profile scan", () => {
     expect(lanes.find((lane) => lane.id === "local_match")).toMatchObject({ statusLabel: "Match covered" });
   });
 
-  it("says the match is not recorded when an award's zero may be a blank field", () => {
+  it("retains the project minimum when an award's zero may be a blank field", () => {
     const lane = (...awards: Array<{ match_amount: number; match_posture: string }>) =>
       buildProjectFundingProfileScan({
         summary: buildProjectFundingStackSummary(
@@ -44,13 +44,15 @@ describe("project funding profile scan", () => {
     const blank = { match_amount: 0, match_posture: "partial" };
 
     expect(lane(blank)).toMatchObject({
-      status: "attention",
-      statusLabel: "Match not recorded",
+      status: "blocked", statusLabel: "No match committed",
       detail: expect.stringContaining("Some awards lack a stated requirement."),
-      amount: null,
+      amount: 50_000, amountLimit: "At least",
     });
     expect(lane(blank, { match_amount: 20_000, match_posture: "partial" })).toMatchObject({
-      statusLabel: "Match not recorded", amount: null, detail: expect.stringContaining("Confirmed contributions $20,000."),
+      status: "attention", statusLabel: "Match gap", amount: 30_000, amountLimit: "At least", detail: expect.stringContaining("Confirmed contributions $20,000."),
+    });
+    expect(lane(blank, { match_amount: 55_000, match_posture: "partial" })).toMatchObject({
+      amount: 35_000, amountLimit: "At least", detail: expect.stringContaining("Still needed at least $35,000."),
     });
     // No match required is a recorded zero, and no award at all is no match.
     for (const none of [lane({ match_amount: 0, match_posture: "not_required" }), lane()]) {

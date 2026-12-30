@@ -1,4 +1,4 @@
-import { matchDescription, readAwardMatches } from "@/lib/projects/match-coverage";
+import { matchDescription, readMatchFacts } from "@/lib/projects/match-coverage";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { planAwardAmounts } from "@/lib/grants/award-currency";
 import { readComparableFunding, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
@@ -1069,27 +1069,17 @@ export function parseStoredFundingSnapshot(
     projectUpdatedAt: asNullableString(summary.projectUpdatedAt),
     latestSourceUpdatedAt: asNullableString(summary.latestSourceUpdatedAt),
     fundingNeedAmount: asNullableNumber(summary.fundingNeedAmount),
-    localMatchNeedAmount: asNullableNumber(summary.localMatchNeedAmount),
+    ...readMatchFacts(summary),
     committedFundingAmount: asNullableNumber(summary.committedFundingAmount),
-    ...("recordedMatchRequirement" in summary ? {
-      recordedMatchRequirement: asNullableNumber(summary.recordedMatchRequirement),
-      awardMatches: readAwardMatches(summary.awardMatches),
-      ...("latestFundingRecordAt" in summary ? { latestFundingRecordAt: asNullableString(summary.latestFundingRecordAt) } : {}),
-      repeatedMatchCount: asNullableNumber(summary.repeatedMatchCount) ?? undefined,
-      latestContributionAt: asNullableString(summary.latestContributionAt),
-    } : {}),
-    committedMatchAmount: asNullableNumber(summary.committedMatchAmount),
     likelyFundingAmount: asNullableNumber(summary.likelyFundingAmount),
     totalPotentialFundingAmount: asNullableNumber(summary.totalPotentialFundingAmount),
     remainingFundingGap: asNullableNumber(summary.remainingFundingGap),
-    remainingMatchGap: asNullableNumber(summary.remainingMatchGap),
     unfundedAfterLikelyAmount: asNullableNumber(summary.unfundedAfterLikelyAmount),
     ...amountsLeftOut({
       pursuedWithoutAmountCount: asNullableNumber(summary.pursuedWithoutAmountCount) ?? 0,
       gapAtMost: summary.gapAtMost === true,
       committedReleasedAmount: asNullableNumber(summary.committedReleasedAmount) ?? 0,
     }),
-    ...(summary.matchLeftOut === true ? { matchLeftOut: true } : {}),
     requestedReimbursementAmount: asNullableNumber(summary.requestedReimbursementAmount),
     paidReimbursementAmount: asNullableNumber(summary.paidReimbursementAmount),
     outstandingReimbursementAmount: asNullableNumber(summary.outstandingReimbursementAmount),

@@ -1,5 +1,5 @@
 import { contributionTotals, loadContributions, type ContributionRead } from "@/lib/grants/award-contributions";
-import { isOrdinaryUsdAward, type ComparableAward } from "@/lib/grants/award-handoff";
+import { isOrdinaryUsdAward, type ComparableAward, type ComparableFunding } from "@/lib/grants/award-handoff";
 import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { formatMoney } from "@/lib/money/format";
 import { FUNDING_AWARD_MATCH_POSTURE_OPTIONS } from "@/lib/programs/catalog";
@@ -20,16 +20,53 @@ export type MatchFacts = {
   latestContributionAt?: string | null;
 };
 
-export function readAwardMatches(value: unknown): AwardMatch[] | undefined {
+function readAwardMatches(value: unknown): AwardMatch[] | undefined {
   const amount = (n: unknown) => n === null || (typeof n === "number" && Number.isFinite(n) && n >= 0);
   const text = (s: unknown) => s === null || typeof s === "string";
   return Array.isArray(value) && value.every(row => row && text(row.id) && text(row.posture)
     && amount(row.required) && amount(row.confirmed)) ? value : undefined;
 }
 
+/** Both report formats retain the same amounts. The separate requirement
+ * distinguishes a reviewed ledger from older award-only commitments. */
+export function readMatchFacts(record: Record<string, unknown>): MatchFacts {
+  const number = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value : null;
+  const date = (value: unknown) => typeof value === "string" && value.trim() ? value : null;
+  return {
+    localMatchNeedAmount: number(record.localMatchNeedAmount),
+    committedMatchAmount: number(record.committedMatchAmount),
+    remainingMatchGap: number(record.remainingMatchGap),
+    ...(record.matchLeftOut === true ? { matchLeftOut: true } : {}),
+    ...("recordedMatchRequirement" in record ? {
+      recordedMatchRequirement: number(record.recordedMatchRequirement),
+      awardMatches: readAwardMatches(record.awardMatches),
+      ...("latestFundingRecordAt" in record ? { latestFundingRecordAt: date(record.latestFundingRecordAt) } : {}),
+      repeatedMatchCount: number(record.repeatedMatchCount) ?? undefined,
+      latestContributionAt: date(record.latestContributionAt),
+    } : {}),
+  };
+}
+
+export function savedMatchLimitation(facts: (MatchFacts & { comparableFunding?: ComparableFunding }) | null) {
+  return facts && !facts.comparableFunding && facts.recordedMatchRequirement !== undefined && !Number.isFinite(facts.committedMatchAmount)
+    ? "Saved match contributions unavailable" : null;
+}
+
+/** A legacy combined date can prove an advance, never a retreat when the
+ * contribution ledger is missing. Compare separate clocks when retained. */
+export function fundingDateChange(before: string | null | undefined, after: string | null | undefined,
+  previousLatest: string | null, currentLatest?: string | null) {
+  if (before !== undefined && after !== undefined) return before === after ? null : { before, after };
+  if (currentLatest !== undefined) {
+    return previousLatest === currentLatest ? null : { before: previousLatest, after: currentLatest };
+  }
+  return previousLatest && after && Date.parse(after) > Date.parse(previousLatest) ? { before: previousLatest, after } : null;
+}
+
 /** Only compare fields the packet retained and both reads can establish. */
 export function compareMatchFacts(before: MatchFacts, after: MatchFacts) {
-  const contributionsChecked = Number.isFinite(before.committedMatchAmount) && Number.isFinite(after.committedMatchAmount);
+  const contributionsChecked = before.recordedMatchRequirement !== undefined && after.recordedMatchRequirement !== undefined
+    && Number.isFinite(before.committedMatchAmount) && Number.isFinite(after.committedMatchAmount);
   // Packets without the award breakdown used zero for both a blank and a typed zero.
   const both = before.awardMatches !== undefined && after.awardMatches !== undefined;
   const target = (facts: MatchFacts) => !both && facts.localMatchNeedAmount === 0 ? null : facts.localMatchNeedAmount;
@@ -38,24 +75,55 @@ export function compareMatchFacts(before: MatchFacts, after: MatchFacts) {
     target(facts),
     both && facts.awardMatches?.map(row => [row.id, row.posture, row.required]),
   ]);
+  const requirementsChanged = requirements(before) !== requirements(after);
+  // Earlier scans sometimes retained the result without the allocation by award.
+  const comparableGaps = !both && !requirementsChanged && target(before) !== null &&
+    Number.isFinite(before.remainingMatchGap) && Number.isFinite(after.remainingMatchGap);
   const contributions = (facts: MatchFacts) => JSON.stringify([
-    facts.committedMatchAmount, !both && target(facts) === null ? null : facts.remainingMatchGap,
-    facts.repeatedMatchCount ?? 0,
-    both && facts.awardMatches?.map(row => row.confirmed),
+    comparableGaps && facts.remainingMatchGap,
+    facts.committedMatchAmount, facts.repeatedMatchCount ?? 0,
+    both && facts.awardMatches?.filter(row => row.confirmed).map(row => [row.id, row.confirmed]),
   ]);
   return {
-    requirementsChanged: requirements(before) !== requirements(after),
+    requirementsChanged,
     contributionsChecked,
     contributionsChanged: contributionsChecked && contributions(before) !== contributions(after),
     historyChanged: contributionsChecked && (before.latestContributionAt ?? null) !== (after.latestContributionAt ?? null),
-    timingChanged: before.latestFundingRecordAt !== undefined && after.latestFundingRecordAt !== undefined
-      && before.latestFundingRecordAt !== after.latestFundingRecordAt,
   };
 }
 
 function amount(cents: bigint) {
   const exact = moneyFromCents(cents);
   return typeof exact === "number" ? exact : Number.NaN;
+}
+
+function overlappingGap(need: number | null, confirmed: bigint | null, awardGap: bigint) {
+  const projectGap = need != null && Number.isFinite(need) && confirmed !== null ? moneyCents(need) - confirmed : null;
+  if (projectGap === null && awardGap === BigInt(0)) return Number.NaN;
+  return amount(projectGap !== null && projectGap > awardGap ? projectGap : awardGap);
+}
+
+/** Keep the exact field empty on partial evidence. A retained scan can still
+ * establish a floor from individually checked awards or the project target. */
+export function matchShortfall(facts: MatchFacts) {
+  if (facts.recordedMatchRequirement === undefined) return { gap: Number.NaN, minimum: false };
+  if (!facts.matchLeftOut && Number.isFinite(facts.committedMatchAmount)) {
+    return { gap: facts.remainingMatchGap ?? Number.NaN, minimum: false };
+  }
+  const confirmed = Number.isFinite(facts.committedMatchAmount) ? moneyCents(facts.committedMatchAmount) : null;
+  let awards = BigInt(0);
+  for (const row of facts.awardMatches ?? []) {
+    if (row.required !== null && row.confirmed !== null && row.required > row.confirmed) {
+      awards += moneyCents(row.required) - moneyCents(row.confirmed);
+    }
+  }
+  // Older scans retained totals without an award breakdown.
+  if (!facts.awardMatches && confirmed !== null && Number.isFinite(facts.recordedMatchRequirement)) {
+    const difference = moneyCents(facts.recordedMatchRequirement) - confirmed;
+    if (difference > 0) awards = difference;
+  }
+  const gap = overlappingGap(facts.localMatchNeedAmount, confirmed, awards);
+  return { gap: gap > 0 ? gap : Number.NaN, minimum: true };
 }
 
 /** Ordinary register dollars only. A surplus cannot pay another award's shortfall.
@@ -90,14 +158,12 @@ export function projectMatch(awards: ComparableAward[], need: number, read?: Con
       }
     }
   }
-  const projectGap = Number.isFinite(need) ? moneyCents(need) - confirmed : null;
   const matchLeftOut = stated < awards.length;
   return {
     awardMatches: awardMatches.sort((a, b) => (a.id ?? "").localeCompare(b.id ?? "")),
     recordedMatchRequirement: stated || !awards.length ? amount(required) : Number.NaN,
     committedMatchAmount: complete ? amount(confirmed) : Number.NaN,
-    remainingMatchGap: complete && !matchLeftOut && (projectGap !== null || awardGap > 0)
-      ? amount(projectGap !== null && projectGap > awardGap ? projectGap : awardGap) : Number.NaN,
+    remainingMatchGap: complete && !matchLeftOut ? overlappingGap(need, confirmed, awardGap) : Number.NaN,
     matchLeftOut,
     repeatedMatchCount,
     latestContributionAt,
@@ -135,16 +201,20 @@ export function matchDescription(facts: MatchFacts, options: { withContributions
   const { withContributions = true, targetUnread = false } = options;
   if (facts.recordedMatchRequirement === undefined) return null;
   const need = facts.localMatchNeedAmount;
+  const { gap, minimum } = matchShortfall(facts);
+  const targetKnown = Number.isFinite(need) && (facts.awardMatches !== undefined || need !== 0);
+  const partial = facts.matchLeftOut && Number.isFinite(facts.recordedMatchRequirement);
   return [
     targetUnread ? "Project match target unavailable." :
       facts.awardMatches || (need && need > 0) ? "Project match target " + money(need) + "." : null,
-    "Required by awards " + money(facts.recordedMatchRequirement) + ".",
+    "Required by awards " + (partial ? "at least " : "") + money(facts.recordedMatchRequirement) + ".",
     facts.matchLeftOut ? "Some awards lack a stated requirement." : null,
     ...(withContributions ? [
       Number.isFinite(facts.committedMatchAmount) ? "Confirmed contributions " + money(facts.committedMatchAmount) + "." : "Contributions unverified.",
       facts.repeatedMatchCount ? "Repeated references excluded. Check for duplicates." : null,
-      Number.isFinite(facts.remainingMatchGap) && (facts.awardMatches || (need && need > 0))
-        ? (Number.isFinite(need) ? "Still needed " : "Award shortfall ") + money(facts.remainingMatchGap) + "."
+      Number.isFinite(gap) && (gap > 0 || targetKnown)
+        ? (targetKnown && Number.isFinite(facts.committedMatchAmount) ? "Still needed " : "Award shortfall ")
+          + (minimum ? "at least " : "") + money(gap) + "."
         : "Match coverage unknown.",
     ] : []),
     ...(facts.awardMatches ?? []).map(row => awardStatus(row, withContributions)),

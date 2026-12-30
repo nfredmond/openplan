@@ -111,8 +111,9 @@ describe("a saved funding snapshot whose awards leave the match blank", () => {
     expect(fundingCheck(storedSnapshot({}, ["localMatchNeedAmount"]))?.statusLabel).toBe("Funding figures not recorded");
   });
 
-  it("says the match is not recorded, as the project's Funding tab does", () => {
-    expect(fundingCheck(saved("partial"))?.detail).toContain("Local match: Match not recorded.");
+  it("keeps the project deficit when no award requirement was stated", () => {
+    expect(fundingCheck(saved("partial"))?.detail).toContain("Local match: No match committed.");
+    expect(describeFundingSnapshot(saved("partial"))?.detail).toContain("Still needed at least $50,000.");
   });
 
   it("leaves a confirmed zero, and a packet saved before this was kept, as they were", () => {

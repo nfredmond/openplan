@@ -1,4 +1,5 @@
 import { completeReportSourceReviewSummary } from "@/lib/reports/source-review-posture";
+import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { render, screen, within } from "@testing-library/react";
@@ -78,6 +79,20 @@ function generatedInputs() {
 }
 
 describe("report generation readiness", () => {
+  it("counts a failed match read even when every other generation check passes", () => {
+    const saved = buildProjectFundingSnapshot({
+      profile: { funding_need_amount: 100000, local_match_need_amount: 50000 },
+      awards: [{ id: "one", awarded_amount: 100000, match_amount: 50000, match_posture: "unfunded", obligated_on: "2026-03-01" }],
+      invoices: [{ funding_award_id: "one", amount: 100000, status: "paid", retention_amount: 0, retention_percent: 0 }],
+    });
+    const result = buildReportGenerationReadiness({ ...generatedInputs(), fundingSnapshot: saved });
+    expect(result.checks.map(check => check.status)).toEqual(["ready", "ready", "unknown", "ready"]);
+    expect(result.checks[2].detail).toContain("Match unverified");
+    expect(result.detail).toContain("3/4 checks ready. 1 needs review");
+    expect(result.status).toBe("unknown");
+    expect(result.label).toBe("Generation readiness unassessed");
+  });
+
   it.each(["current", "changed", "unavailable", "untracked"] as const)("retains the shared jurisdiction assessment with every other check ready: %s", (jurisdictionState) => {
     const sourceReviewSummary = completeReportSourceReviewSummary({ changedCount: 0, totalCount: 0, labels: [] }, { jurisdictionState });
     const result = buildReportGenerationReadiness({ ...generatedInputs(), sourceReviewSummary });

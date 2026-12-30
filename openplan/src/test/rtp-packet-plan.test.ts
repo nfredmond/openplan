@@ -362,6 +362,48 @@ describe("the packet and the rendered facts agree", () => {
     expect(fake.selects.engagement_items).not.toContain("body");
   });
 
+  it.each([50000, 0])("compares a verified blank target with a new $%i target and its date", async target => {
+    const keys = ["portfolio_posture"];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: null, updated_at: EARLIER }];
+    await makePacket(keys);
+    const scans = (await renderPacket(keys)).scans;
+    source.rtpFundingProfileScans = JSON.parse(JSON.stringify(scans));
+    expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
+    Object.assign(db.project_funding_profiles[0], { local_match_need_amount: target, updated_at: LATER });
+    const result = await judge();
+    expect(result.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
+    expect(result.changes).toEqual(["Funding records", "Match requirements"]);
+    expect(scans[0].match).toMatchObject({ localMatchNeedAmount: null, awardMatches: [], committedMatchAmount: 0 });
+    // A scan from before blank targets were retained can only establish the later source date.
+    source.rtpFundingProfileScans = [{ projectId: FRESH_P1, latestFundingSourceUpdatedAt: EARLIER }];
+    const old = await judge();
+    expect(old.changes).toEqual(["Funding records"]);
+    expect(old.detail).toContain("Match requirements");
+    db.project_funding_profiles[0].updated_at = EARLIER;
+    expect(await judge()).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+  });
+
+  it("keeps the frozen award minimum and an unavailable contribution baseline separate", async () => {
+    const keys = ["portfolio_posture"];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 50000, updated_at: EARLIER }];
+    db.funding_awards = [50000, 0].map((match_amount, i) => ({ id: "award-" + i, project_id: FRESH_P1,
+      match_amount, match_posture: "unfunded", awarded_amount: 100000, updated_at: EARLIER }));
+    await makePacket(keys);
+    const [scan] = (await renderPacket(keys)).scans;
+    expect(scan.scan.lanes.find(row => row.id === "local_match")).toMatchObject({
+      status: "blocked", amount: 50000, amountLimit: "At least",
+    });
+    source.rtpFundingProfileScans = [scan];
+    expect((await judge()).changes).toEqual([]);
+    source.rtpFundingProfileScans = [{ ...scan, match: { ...scan.match, committedMatchAmount: null,
+      awardMatches: scan.match!.awardMatches!.map(row => ({ ...row, confirmed: null })) } }];
+    expect(await judge()).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+    db.funding_awards[1].match_posture = "not_required";
+    const changed = await judge();
+    expect(changed.changes).toEqual(["Match requirements"]);
+    expect(changed.detail).toContain("Could not check: Match contributions");
+  });
+
   it("compares project targets and awards through the live reader when the ledger fails", async () => {
     const keys = ["portfolio_posture"];
     db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER }];

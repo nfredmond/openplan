@@ -1,3 +1,5 @@
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
+import { importedAwardColumns } from "./helpers/funding-award-columns";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -54,7 +56,7 @@ function selects(text: string, table: string): Array<{ argument: string; columns
   );
   return [...text.matchAll(pattern)].map((match) => ({
     argument: match[1],
-    columns: resolveColumns(text, match[1]),
+    columns: importedAwardColumns(text, match[1]) ?? resolveColumns(text, match[1]),
   }));
 }
 
@@ -86,7 +88,10 @@ describe("every reader of the funding totals loads the award's link to its call 
           checked += 1;
           if (select.columns === null) problems.push(`${file}: cannot read the ${table} select ${select.argument}`);
           else if (!hasColumn(select.columns, column)) problems.push(`${file}: the ${table} select leaves out ${column}`);
-          if (table === "funding_awards" && select.columns && hasColumn(select.columns, "awarded_amount") && !select.columns.includes(CURRENT_TERMS)) problems.push(`${file}: the award select leaves out its current terms`);
+          if (table === "funding_awards" && select.columns && hasColumn(select.columns, "awarded_amount")
+            && !select.columns.includes(CURRENT_TERMS) && !select.columns.includes(CURRENT_TERMS_SELECT)) {
+            problems.push(`${file}: the award select leaves out its current terms`);
+          }
         }
       }
     }

@@ -2,7 +2,8 @@ import "server-only";
 import { cache } from "react";
 /** One source-aware packet decision for Reports, Projects and My Work. Reads write nothing. */
 
-import { getReportPacketFreshness, type ReportJurisdictionState, type ReportPacketFreshness } from "./catalog";
+import { savedMatchLimitation } from "@/lib/projects/match-coverage";
+import { parseStoredFundingSnapshot, getReportPacketFreshness, type ReportJurisdictionState, type ReportPacketFreshness } from "./catalog";
 import { readScopedGuidedComparisonBinding } from "./guided-comparison-binding";
 import { reportJurisdictionState } from "./jurisdiction-freshness";
 import { PACKET_FRESHNESS_LABELS } from "./packet-labels";
@@ -129,16 +130,19 @@ export function evaluateRegistryPacketFreshness(input: {
   } catch (error) {
     guidedComparison = { problem: error instanceof Error ? error.message : "The saved comparison binding cannot be checked." };
   }
+  const funding = report.project_id ? parseStoredFundingSnapshot(latestArtifact?.metadata_json) : null;
+  const savedMatchIssue = savedMatchLimitation(funding);
   const safetyReadLimitation = packetSafetyEvidenceReadFailed
     ? "This packet recorded a failed project crash-evidence read. Review the unavailable evidence; that failure does not establish a source change."
     : input.safetyReadFailed && report.project_id
       ? "Project-linked crash evidence could not be checked. This is an unassessed source, not an observed change."
       : null;
-  const trackedPacketFreshness: ReportPacketFreshness = safetyReadLimitation && computedPacketFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET
+  const readLimitations = [safetyReadLimitation, savedMatchIssue && savedMatchIssue + "."].filter(Boolean).join(" ");
+  const trackedPacketFreshness: ReportPacketFreshness = readLimitations && computedPacketFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET
     ? { ...computedPacketFreshness,
         label: computedPacketFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT ? "Source evidence unassessed" : computedPacketFreshness.label,
         tone: "warning" as const,
-        detail: `${computedPacketFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT ? "" : `${computedPacketFreshness.detail} `}${safetyReadLimitation}` }
+        detail: `${computedPacketFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT ? "" : `${computedPacketFreshness.detail} `}${readLimitations}` }
     : computedPacketFreshness;
   let packetFreshness: ReportPacketFreshness = (trackedPacketFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT || trackedPacketFreshness.label === "Source evidence unassessed") && guidedComparison
     ? guidedComparison.problem || guidedSelectionChanged
@@ -178,6 +182,7 @@ export function evaluateRegistryPacketFreshness(input: {
     jurisdictionState,
     generationWritebackCurrent,
     unassessedLabels: [
+      ...(savedMatchIssue ? [savedMatchIssue] : []),
       ...(input.safetyReadFailed && report.project_id ? ["Live crash evidence unavailable"] : []),
       ...(cycleUnverified ? [input.rtpCycleUpdatedAt ? "Linked RTP cycle cannot be verified" : "Linked RTP cycle unavailable"] : []),
       ...(planComparison?.unchecked ?? []),

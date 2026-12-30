@@ -2813,6 +2813,25 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       },
     };
 
+    it("keeps unavailable saved contributions alongside verified award changes after access returns", async () => {
+      const artifact = structuredClone(FUNDING_ARTIFACT);
+      Object.assign(artifact.metadata_json.sourceContext.projectFundingSnapshot, {
+        recordedMatchRequirement: 100000, localMatchNeedAmount: 100000, committedMatchAmount: null, remainingMatchGap: null,
+      });
+      artifactsOrderMock.mockResolvedValueOnce({ data: [artifact], error: null });
+      await renderReport("history");
+      expect(guidedPageMocks.controls).toHaveBeenLastCalledWith(expect.objectContaining({
+        driftSummary: expect.objectContaining({
+          labels: expect.arrayContaining(["Funding posture"]),
+          unassessedLabels: expect.arrayContaining(["Saved match contributions unavailable"]),
+        }),
+      }));
+      expect(document.body).toHaveTextContent("Saved match contributions unavailable");
+      expect(document.body).toHaveTextContent("Current match. Project match target $100,000.");
+      expect(document.body).toHaveTextContent("Still needed $100,000.");
+      expect(document.body).toHaveTextContent("Committed awards: $8,000,000 -> $700,000");
+    });
+
     it("finds a changed contribution even when the project and award dates did not change", async () => {
       const artifact = structuredClone(FUNDING_ARTIFACT);
       Object.assign(artifact.metadata_json.sourceContext.projectFundingSnapshot, {

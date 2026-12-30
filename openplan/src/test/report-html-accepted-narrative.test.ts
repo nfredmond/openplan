@@ -428,6 +428,21 @@ describe("the funding note in a printed report", () => {
     }
   });
 
+  it("prints the minimum once when the same dollars meet the project and award needs", () => {
+    const projectFundingSnapshot = buildProjectFundingSnapshot({
+      profile: { local_match_need_amount: 50000 },
+      awards: [{ id: "a", awarded_amount: 100000, match_amount: 50000, match_posture: "unfunded" },
+        { id: "b", awarded_amount: 100000, match_amount: 0, match_posture: "partial" }],
+      contributions: { histories: new Map(["a", "b"].map(id => [id, { current: [], past: [], repeated: [] }])) },
+    });
+    const html = buildReportHtml(baseData({ projectFundingSnapshot, sections: [
+      { id: "section-1", section_key: "project_overview", title: "Project", enabled: true, sort_order: 0, config_json: {} },
+    ] }));
+    expect(html).toContain("Required by awards at least $50,000. Some awards lack a stated requirement.");
+    expect(html).toContain("Still needed at least $50,000.");
+    expect(html).not.toMatch(/Still needed \$|Match coverage unknown/);
+  });
+
   it("prints a secured award shortfall even without a target or any ledger entries", () => {
     const projectFundingSnapshot = buildProjectFundingSnapshot({
       profile: null, awards: [{ id: "a", awarded_amount: 100000, match_amount: 50000, match_posture: "secured" }],

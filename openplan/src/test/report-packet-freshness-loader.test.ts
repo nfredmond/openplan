@@ -281,6 +281,21 @@ describe("loadReportPacketFreshness", () => {
     expect(result.entries.every((entry) => entry.reportId !== "r-decoy")).toBe(true);
   });
 
+  it("preserves missing saved match evidence in the shared packet decision", async () => {
+    const db = buildFreshnessDb();
+    const artifact = db.report_artifacts.find(row => row.report_id === "r-current")!;
+    const metadata = artifact.metadata_json as { sourceContext: Record<string, unknown> };
+    const snapshot = { awardCount: 1, recordedMatchRequirement: 50000, committedMatchAmount: null as number | null };
+    metadata.sourceContext.projectFundingSnapshot = snapshot;
+    const packet = async () => (await load(db)).byId.get("r-current")!;
+    const missing = await packet();
+    expect(missing.standing.state).toBe("unassessed");
+    expect(missing.freshness.label).toBe("Source evidence unassessed");
+    expect(missing.evaluation.sourceReviewDriftSummary.unassessedLabels).toContain("Saved match contributions unavailable");
+    snapshot.committedMatchAmount = 0;
+    expect((await packet()).freshness.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+  });
+
   it("calls a packet unassessed, not current, when crash evidence could not be read", async () => {
     const { result, byId } = await load(buildFreshnessDb(), { failures: { safety_crash_ingests: "permission denied for table safety_crash_ingests" } });
 

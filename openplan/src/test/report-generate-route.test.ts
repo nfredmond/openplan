@@ -2606,12 +2606,16 @@ describe("POST /api/reports/[reportId]/generate", () => {
       headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }) }),
       { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
     expect(response.status).toBe(200);
-    const source = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json.sourceContext;
-    expect(source.projectFundingSnapshot).toMatchObject({ committedFundingAmount: 100000,
-      awardMatches: [{ id: "a", posture: "unfunded", required: 50000, confirmed: null }],
-      recordedMatchRequirement: 50000, committedMatchAmount: null, remainingMatchGap: null });
-    expect(source.projectFundingProfileScan.lanes).toContainEqual(expect.objectContaining({ id: "local_match", status: "unknown", amount: null }));
-    expect(source.fundingSourceContextReadiness.status).not.toBe("ready");
+    expect(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext).toMatchObject({
+      projectFundingSnapshot: {
+        committedFundingAmount: 100000, recordedMatchRequirement: 50000, committedMatchAmount: null, remainingMatchGap: null,
+        awardMatches: [{ id: "a", posture: "unfunded", required: 50000, confirmed: null }],
+      },
+      projectFundingProfileScan: { lanes: expect.arrayContaining([
+        expect.objectContaining({ id: "local_match", status: "unknown", amount: null }),
+      ]) },
+      fundingSourceContextReadiness: { status: expect.stringMatching(/^(attention|blocked)$/) },
+    });
   });
 
   it("persists project funding profile scan and source-context readiness in artifact metadata", async () => {

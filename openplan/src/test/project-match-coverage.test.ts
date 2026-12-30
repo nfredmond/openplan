@@ -81,6 +81,65 @@ describe("award requirements and confirmed contributions", () => {
     }
   });
 
+  it("keeps an unavailable saved ledger unassessed after access returns", () => {
+    const before = buildProjectFundingSnapshot({ awards: [award], profile });
+    const current = snapshot({ histories: new Map([["a", { current: [], past: [], repeated: [] }]]) });
+    expect(lane(current)).toMatchObject({ status: "blocked", amount: 50000 });
+    const result = buildFundingPostureDriftItem(before, current, null)!;
+    expect(result.status).toBe("unassessed");
+    expect(result.detail).toContain("Saved match contributions unavailable");
+    expect(result.detail).toContain("Still needed $50,000.");
+    const changed = buildFundingPostureDriftItem(before, { ...current, latestFundingRecordAt: "2026-04-03" }, null)!;
+    expect(changed.status).toBe("updated");
+    expect(changed.detail).toContain("Saved match contributions unavailable");
+    expect(changed.detail).toContain("Funding source timing");
+  });
+
+  it.each([50000, 70000, null, 0])("preserves the minimum when one award lacks a requirement and the target is %j", target => {
+    const current = buildProjectFundingSnapshot({
+      profile: { ...profile, local_match_need_amount: target },
+      awards: [award, { ...award, id: "b", match_amount: 0 }],
+      contributions: { histories: new Map(["a", "b"].map(id => [id, { current: [], past: [], repeated: [] }])) },
+    });
+    const saved = parseStoredFundingSnapshot(JSON.parse(JSON.stringify({ sourceContext: { projectFundingSnapshot: current } })))!;
+    const minimum = target === 70000 ? 70000 : 50000;
+    for (const value of [current, saved]) {
+      expect(lane(value)).toMatchObject({ status: "blocked", amount: minimum, amountLimit: "At least" });
+      expect(lane(value)?.detail).toContain("Some awards lack a stated requirement.");
+      expect(describeFundingSnapshot(value)?.detail).toContain("at least $" + minimum.toLocaleString("en-US"));
+      expect(value.remainingMatchGap).toBeNull();
+    }
+  });
+
+  it("discloses a retained award deficit without assigning a meaning to an old zero target", () => {
+    const current = snapshot({ histories: new Map([["a", { current: [], past: [], repeated: [] }]]) });
+    const legacy = { ...current, awardMatches: undefined, localMatchNeedAmount: 0 };
+    expect(lane(legacy)).toMatchObject({ status: "blocked", amount: 50000 });
+    const detail = describeFundingSnapshot(legacy)?.detail;
+    expect(detail).toContain("Award shortfall $50,000.");
+    expect(detail).not.toMatch(/Project match target|Match coverage unknown/);
+    expect(describeFundingSnapshot({ ...legacy, remainingMatchGap: 0 })?.detail).toContain("Match coverage unknown.");
+  });
+
+  it("limits a legacy total to the minimum it proves and ignores an unavailable ledger", () => {
+    const base = snapshot({ histories: new Map([["a", { current: [entry], past: [], repeated: [] }]]) });
+    const legacy = { ...base, awardMatches: undefined, recordedMatchRequirement: 70000, matchLeftOut: true, remainingMatchGap: null };
+    expect(lane(legacy)).toMatchObject({ amountLimit: "At least", amount: 40000, status: "attention" });
+    expect(lane({ ...legacy, committedMatchAmount: null })).toMatchObject({ amount: null, status: "unknown" });
+    expect(lane({ ...legacy, recordedMatchRequirement: undefined })).toMatchObject({ amount: null, status: "unknown" });
+  });
+
+  it("does not turn newly readable history into a change in a legacy funding date", () => {
+    const current = snapshot({ histories: new Map([["a", { current: [entry], past: [], repeated: [] }]]) });
+    const saved = { ...current, latestFundingRecordAt: undefined, latestSourceUpdatedAt: "2026-03-15",
+      committedMatchAmount: null, remainingMatchGap: null, latestContributionAt: null };
+    const compare = (latestFundingRecordAt: string) =>
+      buildFundingPostureDriftItem(saved, { ...current, latestFundingRecordAt }, null)!;
+    expect(compare("2026-03-01").status).toBe("unassessed");
+    expect(compare("2026-04-01").status).toBe("updated");
+    expect(compare("2026-04-01").detail).toContain("Funding source timing");
+  });
+
   it("reports verified target, award and timing changes when the ledger cannot be read", () => {
     const make = (target: number | null, required: number, updated_at: string, readable: boolean) =>
       buildProjectFundingSnapshot({ profile: { ...profile, local_match_need_amount: target },
@@ -89,7 +148,7 @@ describe("award requirements and confirmed contributions", () => {
     const before = make(null, 50000, "2026-03-01", true);
     const compare = (target: number | null, required: number, date = "2026-03-01") =>
       buildFundingPostureDriftItem(before, make(target, required, date, false), null)!;
-    expect(compare(null, 50000).status).toBe("unchanged");
+    expect(compare(null, 50000).status).toBe("unassessed");
     expect(compare(null, 50000, "2026-03-02").detail).toContain("Funding source timing");
     expect(compare(0, 50000).detail).toContain("Project match target $0.");
     const drift = compare(null, 80000);
@@ -119,7 +178,9 @@ describe("award requirements and confirmed contributions", () => {
     const after = await read([gone, correction]);
     expect(before.committedMatchAmount).toBe(50000);
     expect(after).toMatchObject({ committedMatchAmount: 0, remainingMatchGap: 50000, latestSourceUpdatedAt: gone.recorded_at });
-    expect(buildFundingPostureDriftItem(before, after, null)?.detail).toContain("Confirmed contributions $0.");
+    const drift = buildFundingPostureDriftItem(before, after, null);
+    expect(drift?.detail).toContain("Confirmed contributions $0.");
+    expect(drift?.detail).toContain("Contribution history changed.");
   });
 
   it("keeps each award shortfall even if the project target and sum of requirements are met", async () => {

@@ -1,5 +1,5 @@
 import type { ContributionRead } from "@/lib/grants/award-contributions";
-import { hasMatchConflict, matchDescription, projectMatch, type MatchFacts } from "./match-coverage";
+import { hasMatchConflict, matchDescription, matchShortfall, projectMatch, type MatchFacts } from "./match-coverage";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { calendarDaysUntil, isTimestampPast } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
@@ -350,7 +350,7 @@ export function buildProjectFundingStackSummary(
     return {
       grossClaimedAmount: null, overClaimedAmount: null, retentionHeld: null, releasedAmount: null,
       financiallyClosed: false, closureUnassessed: false, hasReleasedBalance: false,
-      awardMatches: undefined, recordedMatchRequirement: Number.NaN, latestContributionAt: null, repeatedMatchCount: 0,
+      awardMatches: undefined, matchLeftOut: false, recordedMatchRequirement: Number.NaN, latestContributionAt: null, repeatedMatchCount: 0,
       comparableFunding, fundingNeedAmount: Number.NaN, localMatchNeedAmount: Number.NaN,
       awardCount: awards.length, opportunityCount: opportunities.length, reimbursementPacketCount: invoices.length,
       committedFundingAmount: Number.NaN, committedMatchAmount: Number.NaN, remainingFundingGap: Number.NaN, remainingMatchGap: Number.NaN,
@@ -722,7 +722,18 @@ export function buildProjectFundingProfileScan(input: {
   const missingTarget = !Number.isFinite(summary.localMatchNeedAmount)
     || (!summary.awardMatches && summary.localMatchNeedAmount === 0);
   const conflict = hasMatchConflict(summary);
-  if (missingTarget && (!summary.awardCount || !summary.awardMatches)) {
+  const { gap, minimum } = matchShortfall(summary);
+  if (detail && gap > 0) {
+    const none = summary.committedMatchAmount === 0;
+    lanes.push({
+      ...match, status: none ? "blocked" : "attention",
+      statusLabel: none ? "No match committed" : "Match gap", detail,
+      nextAction: conflict ? "Reconcile the award status with confirmed contributions."
+        : minimum ? "Check the missing requirements and contributions before relying on the total."
+        : "Find an eligible match source, or state the gap in the application.",
+      amount: gap, amountLabel: "match still missing", ...(minimum ? { amountLimit: "At least" as const } : {}),
+    });
+  } else if (missingTarget && (!summary.awardCount || !summary.awardMatches)) {
     lanes.push({
       ...match, status: "unknown", statusLabel: "Match target not set",
       detail: "No local match need is recorded.",
@@ -734,7 +745,7 @@ export function buildProjectFundingProfileScan(input: {
       detail: detail ?? "This packet predates separate contribution records.",
       nextAction: "Check confirmed contributions on each award.",
     });
-  } else if (conflict && !summary.matchLeftOut && !(summary.remainingMatchGap > 0)) {
+  } else if (conflict && !summary.matchLeftOut) {
     lanes.push({
       ...match, status: "attention", statusLabel: "Review match status", detail,
       nextAction: "Reconcile the award status with confirmed contributions.",
@@ -749,19 +760,11 @@ export function buildProjectFundingProfileScan(input: {
       ...match, status: "attention", statusLabel: "Match not recorded", detail,
       nextAction: "Enter each award's match, or mark it not required.",
     });
-  } else if (summary.remainingMatchGap === 0) {
+  } else {
     lanes.push({
       ...match, status: "ready", statusLabel: "Match covered", detail,
       nextAction: "Keep a note of where the match comes from.",
       amount: summary.committedMatchAmount, amountLabel: "match committed",
-    });
-  } else {
-    lanes.push({
-      ...match, status: summary.committedMatchAmount > 0 ? "attention" : "blocked",
-      statusLabel: summary.committedMatchAmount > 0 ? "Match gap" : "No match committed", detail,
-      nextAction: conflict ? "Reconcile the award status with confirmed contributions."
-        : "Find an eligible match source, or state the gap in the application.",
-      amount: summary.remainingMatchGap, amountLabel: "match still missing",
     });
   }
 

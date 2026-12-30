@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import ts from "typescript";
+import { importedAwardColumns } from "./helpers/funding-award-columns";
 import { collectSupabaseSelectSites, type SupabaseSelectSite } from "./supabase-call-sites";
 import { loadSchemaInventory } from "./migrations/schema-inventory";
 import { MODEL_LINK_TARGETS } from "@/lib/models/link-targets";
@@ -45,7 +46,10 @@ import { CHAT_PROJECTION } from "@/lib/assistant/provider-chat-task";
  */
 
 const schema = loadSchemaInventory();
-const selectSites = collectSupabaseSelectSites();
+const selectSites = collectSupabaseSelectSites().map(site => {
+  if (site.table !== "funding_awards" || site.projection !== null || !site.projectionExpression.includes("FUNDING_AWARD_COLUMNS")) return site;
+  return { ...site, projection: importedAwardColumns(readFileSync(site.file, "utf8"), site.projectionExpression) };
+});
 
 /**
  * Sites whose `.from()` takes a variable, with a projection naming columns.
