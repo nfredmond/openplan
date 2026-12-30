@@ -1,3 +1,4 @@
+import { matchDescription, type MatchFacts } from "@/lib/projects/match-coverage";
 import { comparableFundingChanges } from "@/lib/grants/award-currency";
 import { releasedAtCloseoutAside, type ComparableFunding } from "@/lib/grants/award-handoff";
 import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
@@ -10,7 +11,7 @@ function formatRecordedAmount(value: number | null): string {
   return value === null ? "Not recorded" : formatCurrency(value);
 }
 
-type FundingSnapshotLike = {
+type FundingSnapshotLike = MatchFacts & {
   awardCount: number;
   pursuedOpportunityCount: number;
   reimbursementPacketCount: number;
@@ -78,6 +79,15 @@ export function buildFundingPostureDriftItem(
     );
   }
 
+  if (!storedFundingSnapshot.comparableFunding && !liveFundingSnapshot.comparableFunding
+    && storedFundingSnapshot.recordedMatchRequirement !== undefined && liveFundingSnapshot.recordedMatchRequirement !== undefined
+    && liveFundingSnapshot.committedMatchAmount !== null) {
+    const before = matchDescription(storedFundingSnapshot);
+    const after = matchDescription(liveFundingSnapshot);
+    if (before !== after) fundingValueChanges.push(`Saved match. ${before} Current match. ${after}`);
+    else if (storedFundingSnapshot.latestContributionAt !== liveFundingSnapshot.latestContributionAt &&
+      (storedFundingSnapshot.latestContributionAt || liveFundingSnapshot.latestContributionAt)) fundingValueChanges.push("Contribution history changed.");
+  }
   if (storedFundingSnapshot.comparableFunding && liveFundingSnapshot.comparableFunding) {
     fundingValueChanges.push(...comparableFundingChanges(storedFundingSnapshot.comparableFunding, liveFundingSnapshot.comparableFunding));
   }
@@ -127,7 +137,8 @@ export function buildFundingPostureDriftItem(
   }
 
   const fundingTimingChanged =
-    storedFundingSnapshot.latestSourceUpdatedAt !== liveFundingSnapshot.latestSourceUpdatedAt;
+    !(storedFundingSnapshot.latestContributionAt && liveFundingSnapshot.committedMatchAmount === null)
+    && storedFundingSnapshot.latestSourceUpdatedAt !== liveFundingSnapshot.latestSourceUpdatedAt;
 
   return {
     key: "funding-posture",

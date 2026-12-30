@@ -1,3 +1,4 @@
+import { CURRENT_TERMS_SELECT, FUNDING_AWARD_COLUMNS } from "@/lib/grants/award-handoff";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +27,7 @@ const planReaders = [
 ];
 
 const awardFields = [
-  "id", "awarded_amount", "match_amount", "spending_status", "closure_basis",
+  "id", "awarded_amount", "match_amount", "match_posture", "spending_status", "closure_basis",
   "closure_released_amount", "closed_at", "reopened_at", "latest_handoff_revision_id",
   "current_handoff_revision_id", "currency_code", "has_source_backed_issuance",
 ];
@@ -56,7 +57,9 @@ describe("secondary funding reader projections", () => {
   // These assertions inspect the actual select expressions, not a second field
   // list unused by the readers. Runtime adapter tests below cover field flow.
   it.each(readers)("%s selects closure controls and invoice award identity", (reader) => {
-    const source = readFileSync(resolve("src", reader), "utf8");
+    const source = readFileSync(resolve("src", reader), "utf8")
+      .replaceAll(".select(FUNDING_AWARD_COLUMNS", '.select("' + FUNDING_AWARD_COLUMNS + '"')
+      .replaceAll("${FUNDING_AWARD_COLUMNS}", FUNDING_AWARD_COLUMNS);
     const projections = [...source.matchAll(
       /\.from\("(funding_awards|billing_invoice_records)"\)\s*\.select\(["`]([^"`]+)["`]([^)]*)\)/g
     )];
@@ -68,7 +71,7 @@ describe("secondary funding reader projections", () => {
       for (const field of table === "funding_awards" ? awardFields : invoiceFields) {
         expect(selected, `${reader}: ${table} requires ${field}`).toContain(field);
       }
-      if (table === "funding_awards") expect(selected, `${reader}: ${table} requires the current terms`).toContain("${CURRENT_TERMS_SELECT}");
+      if (table === "funding_awards") expect(columns.replace("${CURRENT_TERMS_SELECT}", CURRENT_TERMS_SELECT), `${reader}: ${table} requires the current terms`).toContain(CURRENT_TERMS_SELECT);
       expect(selected).not.toContain("*");
       expect(selected).not.toContain("notes");
       expect(selected).not.toContain("account_id");

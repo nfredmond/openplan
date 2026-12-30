@@ -1,3 +1,4 @@
+import { loadMatchEvidence } from "@/lib/projects/match-coverage";
 import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { completeReportSourceReviewSummary, reportUncomparedSourceLabel, unassessedSourceLabels } from "@/lib/reports/source-review-posture";
 import { reportJurisdictionState } from "@/lib/reports/jurisdiction-freshness";
@@ -215,6 +216,10 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     resolveBoundStageGateTemplate(workspace, workspaceReadError);
 
   const projectFundingRows = await loadProjectFundingSourceRows(supabase, report.project_id);
+  const contributions = report.project_id && !projectFundingRows.unreadable
+    ? await loadMatchEvidence(supabase, report.workspace_id, new Map([[report.project_id, projectFundingRows.awards]]))
+    : undefined;
+  if (contributions?.problem) reads.check("match contributions", { error: { message: contributions.problem } });
   // The live funding board behind this project's posture. The loader keeps its
   // empty arrays on failure (a page that 500s because one panel broke is worse),
   // so the failure is registered here and the DRIFT COMPARISON is withheld
@@ -348,6 +353,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const liveFundingSnapshot = project
     ? buildProjectFundingSnapshot({
         ...projectFundingRows,
+        contributions,
         capturedAt: latestArtifact?.generated_at ?? null,
         projectUpdatedAt: project.updated_at,
       })
@@ -991,6 +997,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     labels: driftedItems.map((item) => item.label), unassessedLabels: unassessedItems.map((item) => item.label),
   }, { jurisdictionState, generationWritebackCurrent, unassessedLabels: [
     ...(stageGateLiveReadFailure ? ["Live stage gates unavailable"] : []), ...(safetyEvidenceLiveReadFailure ? ["Live crash evidence unavailable"] : []),
+    ...(contributions?.problem ? ["Match contributions unavailable"] : []),
     ...(artifactsUnreadable ? ["Retained artifacts unavailable"] : []), ...(projectFundingRows.unreadable ? ["Live funding evidence unavailable"] : []),
     ...(citationLinksUnreadable ? ["Saved run citations unavailable"] : []),
     ...(projectRecordReadFailures.size ? ["Live project records unavailable"] : []), ...(liveEngagementReadFailure ? ["Live engagement evidence unavailable"] : []), ...(liveScenarioReadFailure ? ["Live scenario evidence unavailable"] : []),

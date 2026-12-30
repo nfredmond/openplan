@@ -116,7 +116,8 @@ import { countFundingDecisions, fundingAwardEndsWork, isAwardedFundingOpportunit
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
-import { CURRENT_TERMS_SELECT, isOrdinaryUsdAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
+import { projectMatch } from "@/lib/projects/match-coverage";
+import { CURRENT_TERMS_SELECT, isOrdinaryUsdAward, matchLeftOutText } from "@/lib/grants/award-handoff";
 
 export const metadata = moduleMetadata("Grants");
 
@@ -609,7 +610,7 @@ export default async function GrantsPage({
   const awardTotals = ordinaryAwards ? committedAwardTotals(fundingAwards) : null;
   const committedAwardAmount = awardTotals?.committed ?? Number.NaN;
   const trackedMatchAmount = !ordinaryAwards ? Number.NaN
-    : statedMatchTotal(fundingAwards, fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0));
+    : projectMatch(fundingAwards, 0).recordedMatchRequirement;
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
   // Per award, never netted across awards (KI-2026-11-16-133): one award's
   // over-claim may not hide another award's unclaimed balance.

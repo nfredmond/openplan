@@ -23,6 +23,7 @@ const fundingSnapshot = {
   fundingNeedAmount: 1000000,
   localMatchNeedAmount: 100000,
   committedFundingAmount: 700000,
+  recordedMatchRequirement: 100000,
   committedMatchAmount: 100000,
   likelyFundingAmount: 350000,
   totalPotentialFundingAmount: 1050000,

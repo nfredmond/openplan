@@ -95,7 +95,8 @@ describe("a saved funding snapshot whose awards leave the match blank", () => {
     parseStoredFundingSnapshot(JSON.parse(JSON.stringify({
       sourceContext: {
         projectFundingSnapshot: buildProjectFundingSnapshot({
-          profile, awards: [{ awarded_amount: 500_000, match_amount: 0, match_posture, risk_flag: "none" }],
+          profile, awards: [{ id: "one", awarded_amount: 500_000, match_amount: 0, match_posture, risk_flag: "none" }],
+          contributions: { histories: new Map([["one", { current: [], past: [], repeated: [] }]]) },
         }),
       },
     })))!;
@@ -107,9 +108,11 @@ describe("a saved funding snapshot whose awards leave the match blank", () => {
   it("leaves a confirmed zero, and a packet saved before this was kept, as they were", () => {
     expect(saved("not_required")).not.toHaveProperty("matchLeftOut");
     expect(fundingCheck(saved("not_required"))?.detail).toContain("Local match: No match committed.");
-    const { matchLeftOut, ...older } = saved("partial");
-    expect(matchLeftOut).toBe(true);
-    expect(fundingCheck(older)?.detail).toContain("Local match: No match committed.");
+    expect(saved("partial").matchLeftOut).toBe(true);
+    const older = storedSnapshot({ committedMatchAmount: 100000, remainingMatchGap: 0 });
+    expect(older).not.toHaveProperty("recordedMatchRequirement");
+    expect(older.committedMatchAmount).toBe(100000);
+    expect(fundingCheck(older)?.detail).toContain("Local match: Match unverified.");
   });
 });
 

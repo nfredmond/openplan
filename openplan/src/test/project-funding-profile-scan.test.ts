@@ -1,3 +1,4 @@
+import type { Contribution, ContributionRead } from "@/lib/grants/award-contributions";
 import { describe, expect, it } from "vitest";
 import {
   buildProjectFundingProfileScan,
@@ -5,11 +6,23 @@ import {
   projectFundingProfileScanTone,
 } from "@/lib/projects/funding";
 
+function ledger(...amounts: number[]): { contributions: ContributionRead } {
+  return { contributions: { histories: new Map(amounts.map((amount, index) => {
+    const id = String(index);
+    const row: Contribution = {
+      id, award_id: id, amount: String(amount), received_amount: "0", status: "confirmed", currency_code: "USD",
+      form: "cash", contributor: "Town", evidence: "Agreement", received_on: null, withdrawn: false,
+      reference: null, corrects: null, reason: null, recorded_at: "2026-12-01T00:00:00Z",
+    };
+    return [id, { current: amount ? [row] : [], past: [], repeated: [] }];
+  })) } };
+}
+
 describe("project funding profile scan", () => {
   it("keeps secured match out of the gap, and says so beside the covered match", () => {
     const summary = buildProjectFundingStackSummary(
       { funding_need_amount: 1_840_000, local_match_need_amount: 368_000 },
-      [{ awarded_amount: 1_472_000, match_amount: 368_000, risk_flag: "none" }]
+      [{ id: "0", awarded_amount: 1_472_000, match_amount: 368_000, risk_flag: "none" }], [], [], ledger(368_000)
     );
     const lanes = buildProjectFundingProfileScan({ summary }).lanes;
     expect(lanes.find((lane) => lane.id === "funding_target")).toMatchObject({
@@ -25,7 +38,7 @@ describe("project funding profile scan", () => {
       buildProjectFundingProfileScan({
         summary: buildProjectFundingStackSummary(
           { funding_need_amount: 500_000, local_match_need_amount: 50_000 },
-          awards.map((award) => ({ ...award, awarded_amount: 100_000, risk_flag: "none" }))
+          awards.map((award, i) => ({ ...award, id: String(i), awarded_amount: 100_000, risk_flag: "none" })), [], [], ledger(0, 20_000)
         ),
       }).lanes.find((item) => item.id === "local_match");
     const blank = { match_amount: 0, match_posture: "partial" };
@@ -33,11 +46,11 @@ describe("project funding profile scan", () => {
     expect(lane(blank)).toMatchObject({
       status: "attention",
       statusLabel: "Match not recorded",
-      detail: "No award records a match toward the $50,000 match need.",
+      detail: expect.stringContaining("Some awards lack a stated requirement."),
       amount: null,
     });
     expect(lane(blank, { match_amount: 20_000, match_posture: "partial" })).toMatchObject({
-      statusLabel: "Match gap", amount: 30_000, amountLimit: "At most",
+      statusLabel: "Match not recorded", amount: null, detail: expect.stringContaining("Confirmed contributions $20,000."),
     });
     // No match required is a recorded zero, and no award at all is no match.
     for (const none of [lane({ match_amount: 0, match_posture: "not_required" }), lane()]) {
@@ -51,6 +64,7 @@ describe("project funding profile scan", () => {
       { funding_need_amount: 2_000_000, local_match_need_amount: 400_000 },
       [
         {
+          id: "0",
           awarded_amount: 900_000,
           match_amount: 150_000,
           risk_flag: "none",
@@ -66,13 +80,13 @@ describe("project funding profile scan", () => {
       ],
       [
         {
-          status: "submitted",
+          funding_award_id: "0", status: "submitted",
           amount: 250_000,
           retention_percent: 0,
           retention_amount: 0,
           due_date: null,
         },
-      ]
+      ], ledger(150_000)
     );
 
     const scan = buildProjectFundingProfileScan({
@@ -159,6 +173,7 @@ describe("project funding profile scan", () => {
       { funding_need_amount: 500_000, local_match_need_amount: 100_000 },
       [
         {
+          id: "0",
           awarded_amount: 500_000,
           match_amount: 100_000,
           risk_flag: "none",
@@ -168,13 +183,13 @@ describe("project funding profile scan", () => {
       [],
       [
         {
-          status: "paid",
+          funding_award_id: "0", status: "paid",
           amount: 500_000,
           retention_percent: 0,
           retention_amount: 0,
           due_date: null,
         },
-      ]
+      ], ledger(100_000)
     );
 
     const scan = buildProjectFundingProfileScan({
@@ -199,9 +214,9 @@ describe("project funding profile scan", () => {
     const scan = buildProjectFundingProfileScan({
       summary: buildProjectFundingStackSummary(
         { funding_need_amount: 500_000, local_match_need_amount: facts.local },
-        [{ awarded_amount: 500_000, match_amount: 100_000, risk_flag: "none", obligation_due_at: "2026-09-01T00:00:00.000Z", spending_status: facts.spending, obligated_on: facts.spending === "fully_spent" ? "2026-04-01" : null }],
+        [{ id: "0", awarded_amount: 500_000, match_amount: 100_000, risk_flag: "none", obligation_due_at: "2026-09-01T00:00:00.000Z", spending_status: facts.spending, obligated_on: facts.spending === "fully_spent" ? "2026-04-01" : null }],
         [],
-        [{ status: "paid", amount: facts.paid, retention_percent: 0, retention_amount: 0, due_date: null }]
+        [{ funding_award_id: "0", status: "paid", amount: facts.paid, retention_percent: 0, retention_amount: 0, due_date: null }], ledger(100_000)
       ),
       hasComparisonEvidence: true,
       now: "2026-05-10T00:00:00.000Z",

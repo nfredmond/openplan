@@ -1,3 +1,4 @@
+import { loadMatchEvidence } from "@/lib/projects/match-coverage";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
@@ -71,7 +72,6 @@ import {
 import {
   buildProjectFundingProfileScan,
   buildProjectFundingSnapshot,
-  buildProjectFundingStackSummary,
 } from "@/lib/projects/funding";
 import { summarizeBillingInvoiceRecords, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import {
@@ -529,7 +529,7 @@ function buildFundingSourceContextReadiness(input: {
     label = "Funding source context has review blockers";
     detail =
       "Generation captured the funding scan, but unresolved funding setup or governance holds must be reviewed before relying on the packet outside OpenPlan.";
-  } else if (sourceEvidenceCount === 0 || input.fundingScanStatus === "attention") {
+  } else if (sourceEvidenceCount === 0 || input.fundingScanStatus === "attention" || input.fundingScanStatus === "unknown") {
     status = "attention";
     label = "Funding source context needs operator review";
     detail =
@@ -2175,6 +2175,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       meetings: { data: meetings, count: meetingsResult.count },
     });
     const projectFundingSnapshot = buildProjectFundingSnapshot({
+      contributions: await loadMatchEvidence(supabase, report.workspace_id, new Map([[report.project_id, fundingAwardsResult.data ?? []]])),
       profile: fundingProfileResult.data,
       awards: fundingAwardsResult.data ?? [],
       opportunities: fundingOpportunitiesResult.data ?? [],
@@ -2182,18 +2183,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       capturedAt: new Date().toISOString(),
       projectUpdatedAt: projectRow.updated_at,
     });
-    const projectFundingStackSummary = buildProjectFundingStackSummary(
-      fundingProfileResult.data,
-      fundingAwardsResult.data ?? [],
-      fundingOpportunitiesResult.data ?? [],
-      billingInvoicesResult.data ?? []
-    );
     const unlinkedFundingInvoices = ((billingInvoicesResult.data ?? []) as BillingInvoiceRecordLike[]).filter((invoice) => !invoice.funding_award_id);
     const hasComparisonEvidence = hasReadyScenarioComparisonEvidence(scenarioSetLinks);
     const projectTimeZone = resolveWorkspaceTimeZone(workspaceResult.data as { time_zone?: unknown; home_country_code?: unknown } | null).timeZone;
     const projectFundingProfileScan = buildProjectFundingProfileScan({
       timeZone: projectTimeZone,
-      summary: projectFundingStackSummary,
+      summary: projectFundingSnapshot,
       hasComparisonEvidence,
       unlinkedInvoiceCount: unlinkedFundingInvoices.length,
       // The same total the project page gives its scan.

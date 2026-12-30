@@ -1,8 +1,8 @@
 import { awardIssuance, awardMoneyCurrency, matchLeftOutText, statedMatchTotal, type ComparableAward } from "./award-handoff";
 import { moneyCents } from "@/lib/money/optional-amount";
-import { readEveryPage } from "@/lib/supabase/paged-read";
+import { readEveryPage, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { isMissingPublicTable } from "@/lib/supabase/pending-schema";
-import type { createClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Link = {
   id: string; award_id: string; contributor: string; reference: string | null;
@@ -32,29 +32,33 @@ function referenceKey(row: Link) {
 
 // Read the project's entries together. Only look outside it for references to
 // compare, and never send another project's entries to the browser.
-export async function loadContributions(client: Awaited<ReturnType<typeof createClient>>,
-  workspaceId: string, projectId: string, awardIds: string[]): Promise<ContributionRead> {
+export async function loadContributions(client: Pick<SupabaseClient, "from">,
+  workspaceId: string, projectId: string | string[], awardIds: string[]): Promise<ContributionRead> {
   const histories = new Map<string, ContributionHistory>();
   for (const id of awardIds) histories.set(id, { current: [], past: [], repeated: [] });
   if (!awardIds.length) return { histories };
+  const projects = typeof projectId === "string" ? [projectId] : projectId;
+  if (!projects.length || histories.size !== awardIds.length || awardIds.some(id => !id)) return UNREAD;
   try {
-    const history = await readEveryPage(async (from, to) => {
-      const page = await client.from("award_contributions")
+    const history = await readEveryPageByIds<Contribution>(projects, async (ids, from, to) => {
+      const query = client.from("award_contributions")
         .select("id, award_id, contributor, form, status, amount::text, received_amount::text, received_on, currency_code, reference, evidence, corrects, withdrawn, reason, recorded_at, funding_awards!inner(project_id)", { count: "exact" })
-        .eq("workspace_id", workspaceId).eq("funding_awards.project_id", projectId)
+        .eq("workspace_id", workspaceId);
+      const page = await (ids.length === 1 ? query.eq("funding_awards.project_id", ids[0]) : query.in("funding_awards.project_id", ids))
         .order("recorded_at", { ascending: false }).order("id").range(from, to);
       if (!page.error && (!page.data || page.count == null)) throw new Error("Missing contributions");
       return page;
-    }, { exactCount: true });
-    if (!history.complete) return isMissingPublicTable(history.error, "award_contributions") ? NOT_INSTALLED : UNREAD;
-    const rows = history.rows as Contribution[];
+    }, CONTRIBUTIONS_UNREAD, { exactCount: true });
+    if (!history.data) return isMissingPublicTable(history.error, "award_contributions") ? NOT_INSTALLED : UNREAD;
+    const rows = history.data;
+    if (new Set(rows.map(row => row.id)).size !== rows.length) return UNREAD;
     const current = active(rows);
     const byReference = new Map<string, Set<string>>();
     function include(row: Link) {
       if (!row.reference) return;
       const key = referenceKey(row);
       const ids = byReference.get(key) ?? new Set<string>();
-      ids.add(row.award_id);
+      ids.add(row.id);
       byReference.set(key, ids);
     }
     for (const row of rows) {
@@ -67,15 +71,17 @@ export async function loadContributions(client: Awaited<ReturnType<typeof create
     }
     if (byReference.size) {
       const other = await readEveryPage(async (from, to) => {
-        const page = await client.from("award_contributions")
+        const query = client.from("award_contributions")
           .select("id, award_id, contributor, reference, corrects, withdrawn, funding_awards!inner(project_id)", { count: "exact" })
-          .eq("workspace_id", workspaceId).neq("funding_awards.project_id", projectId)
+          .eq("workspace_id", workspaceId);
+        // A plan can have too many projects for a single exclusion filter.
+        const page = await (projects.length === 1 ? query.neq("funding_awards.project_id", projects[0]) : query)
           .order("recorded_at", { ascending: false }).order("id").range(from, to);
         if (!page.data || page.count == null) throw new Error("Missing references");
         return page;
       }, { exactCount: true });
-      if (!other.complete) return UNREAD;
-      other.rows.filter(active(other.rows)).forEach(include);
+      if (!other.complete || new Set(other.rows.map(row => row.id)).size !== other.rows.length) return UNREAD;
+      other.rows.filter(active(other.rows)).filter(row => !histories.has(row.award_id)).forEach(include);
       for (const list of histories.values()) {
         list.repeated = list.current.filter(row => (byReference.get(referenceKey(row))?.size ?? 0) > 1).map(row => row.id);
       }
@@ -88,7 +94,8 @@ export async function loadContributions(client: Awaited<ReturnType<typeof create
 
 // Stated match is a test for a missing requirement. Keep the actual amount
 // in exact cents, even when the award arrived as decimal text.
-export function contributionTotals(award: ComparableAward, current: Contribution[]) {
+export function contributionTotals(award: ComparableAward, current: Contribution[], repeated: string[] = []) {
+  const excluded = new Set(repeated);
   const currency = awardMoneyCurrency(award);
   const issuance = awardIssuance(award);
   const required = currency && issuance === "standing" && award.match_amount != null
@@ -98,7 +105,7 @@ export function contributionTotals(award: ComparableAward, current: Contribution
   // The part of each total given in kind. Funders may treat it differently from cash.
   const inKind = { confirmed: BigInt(0), received: BigInt(0) };
   for (const row of current) {
-    if (row.status !== "confirmed" || row.currency_code !== currency) continue;
+    if (excluded.has(row.id) || row.status !== "confirmed" || row.currency_code !== currency) continue;
     const given = moneyCents(row.amount), arrived = moneyCents(row.received_amount);
     confirmed += given;
     received += arrived;

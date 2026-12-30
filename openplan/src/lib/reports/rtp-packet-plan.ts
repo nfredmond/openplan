@@ -1,3 +1,4 @@
+import { matchFacts, type MatchFacts } from "@/lib/projects/match-coverage";
 /** The renderer supplies the ordered fragments. Only their fingerprints and short labels leave the server. */
 import { z } from "zod";
 import { comparableFundingChanges } from "@/lib/grants/award-currency";
@@ -136,6 +137,7 @@ export type RtpLivePlan = {
   campaignCounts: { wholePlan: number; oneChapter: number } | null;
   comments: { pending: number; flagged: number; approved: number; ready: number; held?: number } | null;
   funding: PortfolioFundingSnapshot | null;
+  matchByProject?: Map<string, MatchFacts>;
   /** The same records counted as files without a plan record could: a pursued call beside its award, and reimbursement by its totals alone. */
   fundingAsFirstCounted?: PortfolioFundingSnapshot | null;
 };
@@ -200,6 +202,18 @@ export function compareRtpPacketWithPlan(input: {
     compared("Sections", now.join() === printed.join() ? null : "The sections or their order changed.", "Same sections as the saved file.");
   }
 
+  // The match scan is retained source evidence, separate from the printed section digest.
+  if (printed.includes("portfolio_posture")) {
+    for (const entry of savedMatchScans(source)) {
+      const current = live.matchByProject?.get(entry.projectId);
+      if (!current || current.committedMatchAmount == null || entry.match.committedMatchAmount == null) {
+        unchecked.add("Match contributions");
+      } else if (Object.entries(matchFacts(current)).some(([key, value]) => (value ?? null) !== (entry.match[key] ?? null))) {
+        compared("Match contributions", "A linked project's match requirement or contribution record changed.");
+        break;
+      }
+    }
+  }
   if (saved) {
     const required: PacketKey[] = keys ? ["header", "counts", ...printed] : [];
     for (const key of required) {
@@ -406,4 +420,14 @@ export function readSavedPortfolioFunding(
       text(stored.reimbursementReason) ??
       "No RTP reimbursement posture was captured on this packet artifact.",
   };
+}
+
+export function savedMatchScans(source: Record<string, unknown> | null) {
+  const scans = source?.rtpFundingProfileScans;
+  return Array.isArray(scans) ? scans.flatMap(scan => {
+    const row = record(scan);
+    const match = record(row?.match);
+    const projectId = text(row?.projectId);
+    return projectId && match && "recordedMatchRequirement" in match ? [{ projectId, match }] : [];
+  }) : [];
 }

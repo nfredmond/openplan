@@ -22,6 +22,7 @@ vi.mock("@/components/reports/rtp-report-section-controls", () => ({
 
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { summarizeRtpFundingProfileScanReadiness } from "@/lib/rtp/export-input";
 import { compareRtpPacketWithPlan, type RtpLivePlan } from "@/lib/reports/rtp-packet-plan";
 import { buildRtpPublicReviewSummary, planReviewNow } from "@/lib/rtp/catalog";
 
@@ -65,6 +66,24 @@ function buildFundingSnapshot(overrides: Partial<NonNullable<Parameters<typeof R
 }
 
 describe("RtpReportDetail", () => {
+  it("does not describe unassessed project coverage as ready", () => {
+    expect(summarizeRtpFundingProfileScanReadiness([{ scan: { status: "unknown", label: "", nextAction: "" } }],
+      { modelingEvidenceCount: 1, engagementReadyForHandoffCount: 1, enabledSectionCount: 1 }))
+      .toMatchObject({ status: "attention", readyProjectScanCount: 0, attentionProjectScanCount: 1 });
+  });
+
+  it("compares retained match inputs without reinterpreting earlier packet scans", () => {
+    const match = { recordedMatchRequirement: 50000, localMatchNeedAmount: 50000, committedMatchAmount: 30000, remainingMatchGap: 20000 };
+    const compare = (saved?: typeof match, available = true) => compareRtpPacketWithPlan({
+      metadata: { sourceContext: { enabledSectionKeys: ["portfolio_posture"], rtpFundingProfileScans: [{ projectId: "p", match: saved }] } },
+      generatedAt: null, live: livePlan({ matchByProject: available ? new Map([["p", match]]) : undefined }),
+    });
+    expect(compare().changedLabels).not.toContain("Match contributions");
+    expect(compare(match).changedLabels).not.toContain("Match contributions");
+    expect(compare({ ...match, remainingMatchGap: 0, committedMatchAmount: 50000 }).changedLabels).toContain("Match contributions");
+    expect(compare(match, false).unchecked).toContain("Match contributions");
+  });
+
   it.each([
     ["public_review", "2026-04-01", true, "Set the campaign to Active when review opens"],
     ["draft", "2026-04-01", false, "Link a campaign to this plan"],

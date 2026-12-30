@@ -188,6 +188,7 @@ describe("rebuildProjectRtpPosture", () => {
     expect(capturedUpdate.values?.rtp_posture).toMatchObject({
       status: "funded",
       committedFundingAmount: 1_250_000,
+      recordedMatchRequirement: 150_000, committedMatchAmount: null, remainingMatchGap: null,
     });
     expect(capturedUpdate.where).toEqual([
       ["id", "project-1"],

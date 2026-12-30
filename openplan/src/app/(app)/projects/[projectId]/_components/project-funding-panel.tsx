@@ -1,7 +1,7 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import type { ReportPacketFreshness } from "@/lib/reports/catalog";
-import { comparableFundingTotals, isOrdinaryUsdAward, isRescindedAward, matchLeftOutText, statedMatchTotal, releasedAtCloseoutText } from "@/lib/grants/award-handoff";
+import { comparableFundingTotals, isOrdinaryUsdAward, isRescindedAward, matchLeftOutText, releasedAtCloseoutText } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts, AwardFundingNote } from "@/components/grants/award-funding-facts";
 import { formatCurrency, formatCurrencyTotals, REQUEST_AMOUNT_NOT_KNOWN, requestAmount, requestRetention } from "@/lib/grants/award-currency";
 import { formatMoney } from "@/lib/money/format";
@@ -208,7 +208,7 @@ type ProjectFundingPanelProps = {
  */
 function awardMatchText(amount: number | string | null | undefined, posture: string | null | undefined): string {
   if (isFundingAwardMatchZeroOrBlank(amount, posture)) return fundingAwardMatchZeroOrBlankText();
-  return Number(amount ?? 0) !== 0 ? fmtCurrency(amount) : "not required";
+  return Number(amount ?? 0) !== 0 ? `${fmtCurrency(amount)} required` : "not required";
 }
 
 /** A posture label is a phrase. It wraps inside its column instead of running over the next one. */
@@ -379,8 +379,9 @@ export function ProjectFundingPanel({
               <p className="module-summary-detail">After committed awards and likely dollars, {GAP_LEAVES_OUT}.</p>
             </div>
             <div className="module-summary-card">
-              <p className="module-summary-label">Match tracked</p>
-              <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "match")) : formatCurrency(statedMatchTotal(fundingAwards, committedMatchAmount))}</p>
+              <p className="module-summary-label">Required match</p>
+              <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "match")) : formatCurrency(fundingStackSummary.recordedMatchRequirement)}</p>
+              {!comparableFunding && <p className="module-summary-detail">{Number.isFinite(committedMatchAmount) ? `Confirmed contributions ${formatCurrency(committedMatchAmount)}.` : "Contributions unverified."}</p>}
               {!comparableFunding && matchLeftOutText(fundingAwards) ? <p className="module-summary-detail">{matchLeftOutText(fundingAwards)}</p> : null}
             </div>
             <div className="module-summary-card">

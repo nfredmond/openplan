@@ -94,8 +94,8 @@ describe("match contributions on the award", () => {
     expect(range.mock.calls[1][0]).toBe(1);
     expect(result?.get("second")?.repeated).toEqual([]);
     render(<AwardContributions {...props} history={result?.get("first")} />);
-    expect(screen.getByText(/Still needed/)).toHaveTextContent("$19,999.99");
-    expect(screen.getByText(/Another award/)).toBeInTheDocument();
+    expect(screen.getByText(/Still needed/)).toHaveTextContent("$50,000.00");
+    expect(screen.getByText(/Excluded from totals/)).toBeInTheDocument();
     expect(screen.getByText(/New valuation/)).toBeInTheDocument();
     expect(screen.getByText("Contribution history")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();

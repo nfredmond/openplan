@@ -1,3 +1,4 @@
+import { loadMatchEvidence } from "@/lib/projects/match-coverage";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { NextRequest, NextResponse } from "next/server";
@@ -390,6 +391,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         citedModelRuns: (citedModelRunsResult.data ?? []) as ReportCitedModelRun[],
         citedCountyRuns: (citedCountyRunsResult.data ?? []) as ReportCitedCountyRun[],
         projectFundingSnapshot: buildProjectFundingSnapshot({
+          contributions: sectionKey === "status_snapshot" || sectionKey === "executive_summary"
+            ? await loadMatchEvidence(supabase, report.workspace_id, new Map([[report.project_id, (fundingAwardsResult.data ?? []) as FundingAwardLike[]]]))
+            : undefined,
           profile: fundingProfileResult.data as ProjectFundingProfileLike | null,
           awards: (fundingAwardsResult.data ?? []) as FundingAwardLike[],
           opportunities: (fundingOpportunitiesResult.data ?? []) as FundingOpportunityLike[],

@@ -30,6 +30,7 @@ export type ProjectRtpPosture = FundingAmountsLeftOut & {
   fundingNeedAmount: number | null;
   localMatchNeedAmount: number | null;
   committedFundingAmount: number | null;
+  recordedMatchRequirement?: number | null;
   committedMatchAmount: number | null;
   likelyFundingAmount: number | null;
   totalPotentialFundingAmount: number | null;
@@ -159,11 +160,13 @@ export async function rebuildProjectRtpPosture({
     fundingNeedAmount: assessedFundingNumber(summary.fundingNeedAmount),
     localMatchNeedAmount: assessedFundingNumber(summary.localMatchNeedAmount),
     committedFundingAmount: assessedFundingNumber(summary.committedFundingAmount),
-    committedMatchAmount: assessedFundingNumber(summary.committedMatchAmount),
+    recordedMatchRequirement: assessedFundingNumber(summary.recordedMatchRequirement),
+    // Contribution changes do not advance funding_source_epoch. Keep coverage live.
+    committedMatchAmount: null,
     likelyFundingAmount: assessedFundingNumber(summary.likelyFundingAmount),
     totalPotentialFundingAmount: assessedFundingNumber(summary.totalPotentialFundingAmount),
     remainingFundingGap: assessedFundingNumber(summary.remainingFundingGap),
-    remainingMatchGap: assessedFundingNumber(summary.remainingMatchGap),
+    remainingMatchGap: null,
     unfundedAfterLikelyAmount: assessedFundingNumber(summary.unfundedAfterLikelyAmount),
     ...amountsLeftOut(summary),
     nextObligationAt: summary.nextObligationAt,

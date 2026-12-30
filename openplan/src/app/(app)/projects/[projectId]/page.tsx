@@ -772,6 +772,7 @@ export default async function ProjectDetailPage({
     fundingOpportunities,
     awardInvoiceRows,
     {
+      contributions,
       reimbursementWithheldReason: awardInvoiceTotalsWithheldReason,
       opportunitiesUnread: fundingOpportunitiesPending || fundingOpportunitiesReadFailed,
     }

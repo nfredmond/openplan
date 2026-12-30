@@ -1,7 +1,8 @@
+import { loadMatchEvidence, matchFacts, type MatchFacts } from "@/lib/projects/match-coverage";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { buildPortfolioFundingSnapshot, portfolioReimbursementAsFirstCounted } from "@/lib/projects/funding";
+import { buildProjectFundingSnapshot, buildPortfolioFundingSnapshot, portfolioReimbursementAsFirstCounted } from "@/lib/projects/funding";
 import { getRtpPacketPresetAlignment, rtpPacketSectionKeys } from "@/lib/reports/catalog";
-import { buildRtpPacketPlanRecord, commentRevision, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
+import { savedMatchScans, buildRtpPacketPlanRecord, commentRevision, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary, planReviewNow } from "@/lib/rtp/catalog";
 import {
   modelingEvidenceMarkup, normalizeRtpLinkedProjects, resolveEnabledSectionKeys,
@@ -70,11 +71,15 @@ export async function loadRtpLivePlans(
   const cached: ReturnType<typeof buildRtpPacketPlanRecord>["chapters"] = Object.create(null);
   const records = new Set<string>();
   const generated = new Set<string>();
+  const matchIds = new Set<string>();
   // Each plan's comment text, by the revisions it was digested at. A plan with those revisions needs no text read.
   const commentTexts = new Map<string, string>();
   for (const target of targets) {
     const keys = savedSections(target.source);
     const saved = readPacketRecord(target.source);
+    if (keys && resolveEnabledSectionKeys(keys).includes("portfolio_posture")) {
+      for (const scan of savedMatchScans(target.source)) matchIds.add(scan.projectId);
+    }
     if (saved) records.add(target.cycle.id);
     if (saved?.commentRevision && saved.commentText && target.source?.rtpCycleId === target.cycle.id) {
       commentTexts.set(target.cycle.id + saved.commentRevision, saved.commentText);
@@ -203,6 +208,22 @@ export async function loadRtpLivePlans(
   const opportunities = groupByProject(funding.opportunities.data);
   const invoices = groupByProject(funding.invoices.data);
   const fundingUnread = links.error || funding.profiles.error || funding.awards.error || funding.opportunities.error || funding.invoices.error;
+  const matchAwards = new Map<string, PlanFundingAwardRow[]>();
+  for (const { project } of portfolio) {
+    if (project && matchIds.has(project.id)) matchAwards.set(project.id, awards.get(project.id) ?? []);
+  }
+  const snapshots = new Map<string, ReturnType<typeof buildProjectFundingSnapshot>>();
+  const matchByProject = new Map<string, MatchFacts>();
+  if (!fundingUnread && matchAwards.size) {
+    const contributions = await loadMatchEvidence(client, workspaceId, matchAwards);
+    if (contributions.problem) failures.push({ label: "match contributions", error: { message: contributions.problem } });
+    for (const [id, rows] of matchAwards) {
+      const snapshot = buildProjectFundingSnapshot({ profile: profileById.get(id), awards: rows, contributions,
+        opportunities: opportunities.get(id), invoices: invoices.get(id) });
+      snapshots.set(id, snapshot);
+      matchByProject.set(id, matchFacts(snapshot));
+    }
+  }
   /** Null when the text could not be read, or was saved again while it was being read. */
   const readText = (id: string, entries: ReturnType<typeof responseOf>["entries"]) => {
     if (!entries.length) return undefined;
@@ -252,15 +273,20 @@ export async function loadRtpLivePlans(
       packets: { examined: true, recordCount: 1, generatedCount: generated.has(id) ? 1 : 0 },
       waitingCommentCount: counts.pending + counts.flagged, approvedCommentCount: counts.approved, readyCommentCount: counts.ready,
     });
-    const fund = (awardsOf: (id: string) => PlanFundingAwardRow[]) => fundingUnread || !keys.has("portfolio_posture") ? null : buildPortfolioFundingSnapshot({
-      projects: projects.flatMap(({ project }) => project ? [{
-        profile: profileById.get(project.id), awards: awardsOf(project.id),
-        opportunities: opportunities.get(project.id) ?? [], invoices: invoices.get(project.id) ?? [],
-      }] : []), capturedAt: null,
+    const fund = (historic = false) => fundingUnread || !keys.has("portfolio_posture") ? null : buildPortfolioFundingSnapshot({
+      projects: projects.flatMap(({ project }) => {
+        if (!project) return [];
+        const rows = awards.get(project.id) ?? [];
+        const saved = !historic && snapshots.get(project.id);
+        return [saved ? { snapshot: saved, awards: rows } : {
+          profile: profileById.get(project.id),
+          awards: historic ? rows.map(award => ({ ...award, funding_opportunity_id: null })) : rows,
+          opportunities: opportunities.get(project.id), invoices: invoices.get(project.id),
+        }];
+      }), capturedAt: null,
     });
-    const snapshot = fund((project) => awards.get(project) ?? []);
-    const oldGap = targets.some((t) => t.cycle.id === id && t.source && t.source.planRecord === undefined)
-      ? fund((project) => (awards.get(project) ?? []).map((award) => ({ ...award, funding_opportunity_id: null }))) : null;
+    const snapshot = fund();
+    const oldGap = targets.some((t) => t.cycle.id === id && t.source && t.source.planRecord === undefined) ? fund(true) : null;
     const firstCounted = oldGap && { ...oldGap, ...portfolioReimbursementAsFirstCounted(projects.flatMap(({ project }) =>
       project ? [{ awards: awards.get(project.id) ?? [], invoices: invoices.get(project.id) ?? [] }] : [])) };
     const unavailable: PacketKey[] = [];
@@ -305,7 +331,7 @@ export async function loadRtpLivePlans(
         .map((s) => ({ sectionKey: s.section_key, enabled: s.enabled, sortOrder: s.sort_order }));
       const model = target.modelId ? models.get(target.modelId) : null;
       plans.set(target.reportId, {
-        rows, sectionKeys: choices ? rtpPacketSectionKeys(choices) ?? [] : null,
+        rows, matchByProject, sectionKeys: choices ? rtpPacketSectionKeys(choices) ?? [] : null,
         facts: facts && reportFacts(facts, cycle, target.title,
           model && !model.error ? modelingEvidenceMarkup(model.items, calendar) : null,
           model?.error ? [...unavailable, "traffic_modeling"] : unavailable),

@@ -81,6 +81,20 @@ describe("the project Funding tab for a reader", () => {
     expect(screen.getByText("No readiness notes recorded yet.")).toBeInTheDocument();
   });
 
+  it("keeps the unfunded award and empty ledger consistent with the project scan", () => {
+    const awards = [{ id: "one", project_id: "project", title: "Bridge", awarded_amount: 100000, match_amount: 50000,
+      risk_flag: "none", match_posture: "unfunded", spending_status: "active", updated_at: "2026-12-01T00:00:00Z" }];
+    const contributions = { histories: new Map([["one", { current: [], past: [], repeated: [] }]]) };
+    const profile = { funding_need_amount: 100000, local_match_need_amount: 50000 };
+    const summary = buildProjectFundingStackSummary(profile, awards, [], [], { contributions });
+    renderPanel(false, { fundingAwards: awards, projectFundingProfile: profile, fundingStackSummary: summary,
+      committedMatchAmount: summary.committedMatchAmount, contributionRead: contributions });
+    expect(document.body).toHaveTextContent("No match committed");
+    expect(document.body).toHaveTextContent("Still needed: $50,000.00");
+    expect(document.body).toHaveTextContent("Award match status: Unfunded");
+    expect(document.body).not.toHaveTextContent("Match covered");
+  });
+
   it("still gives the forms to a role that can save them", () => {
     renderPanel(true);
     for (const form of ["funding-profile-form", "award-form", "decision-form"]) expect(screen.getByTestId(form), form).toBeInTheDocument();

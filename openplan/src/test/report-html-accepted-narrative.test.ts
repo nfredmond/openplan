@@ -405,6 +405,27 @@ describe("buildAcceptedSectionNarratives", () => {
 });
 
 describe("the funding note in a printed report", () => {
+  it("prints the requirement and confirmed amount separately and keeps contributor details private", () => {
+    const projectFundingSnapshot = buildProjectFundingSnapshot({
+      profile: { local_match_need_amount: 50000 },
+      awards: [{ id: "award", awarded_amount: 200000, match_amount: 50000, match_posture: "unfunded" }],
+      contributions: { histories: new Map([["award", { past: [], repeated: [], current: [{
+        id: "entry", award_id: "award", contributor: "Private donor", status: "confirmed", amount: "30000",
+        received_amount: "20000", received_on: "2026-12-01", currency_code: "USD", form: "cash", reference: null,
+        evidence: "Private letter", withdrawn: false, reason: null, corrects: null, recorded_at: "2026-12-02T00:00:00Z",
+      }] }]]) },
+    });
+    const data = baseData({ projectFundingSnapshot, sections: [
+      { id: "section-1", section_key: "project_overview", title: "Project", enabled: true, sort_order: 0, config_json: {} },
+    ] });
+    const facts = buildReportSectionFacts({ report: data.report, project: data.project, runs: [],
+      citedModelRuns: [], citedCountyRuns: [], projectFundingSnapshot }, "executive_summary");
+    for (const text of [buildReportHtml(data), JSON.stringify(facts)]) {
+      expect(text).toContain("Required by awards $50,000. Confirmed contributions $30,000. Still needed $20,000.");
+      expect(text).not.toMatch(/Private donor|Private letter|Match covered/);
+    }
+  });
+
   it("qualifies a mixed-currency match in print and new draft evidence", () => {
     const projectFundingSnapshot = buildProjectFundingSnapshot({ profile: null, awards: [
       { awarded_amount: 100, match_amount: 0, match_posture: "unfunded" },

@@ -139,6 +139,10 @@ const projectFundingProfileMaybeSingleMock = vi.fn();
 const projectFundingProfileEqMock = vi.fn(() => ({ maybeSingle: projectFundingProfileMaybeSingleMock }));
 const projectFundingProfileSelectMock = vi.fn(() => ({ eq: projectFundingProfileEqMock, in: vi.fn(async () => ({ data: [], count: 0, error: null })) }));
 
+const contributionQuery = {
+  select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+  range: vi.fn().mockResolvedValue({ data: [], count: 0, error: null }),
+};
 const fundingAwardsOrderMock = vi.fn();
 const fundingAwardsEqMock = vi.fn(() => ({ order: (...args: unknown[]) => fundingAwardsOrderMock(...args).then(exactCountResult) }));
 const fundingAwardsSelectMock = vi.fn((_columns: string) => ({ eq: fundingAwardsEqMock, in: vi.fn(async () => ({ data: [], count: 0, error: null })) }));
@@ -297,6 +301,7 @@ const fromMock = vi.fn((table: string) => {
   if (table === "project_funding_profiles") {
     return { select: projectFundingProfileSelectMock };
   }
+  if (table === "award_contributions") return contributionQuery;
   if (table === "funding_awards") {
     return { select: fundingAwardsSelectMock };
   }
@@ -565,6 +570,10 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // the NEXT test's first read instead. Proven by the pair of tests at the
     // end of this file.
     vi.resetAllMocks();
+    contributionQuery.select.mockReturnThis();
+    contributionQuery.eq.mockReturnThis();
+    contributionQuery.order.mockReturnThis();
+    contributionQuery.range.mockResolvedValue({ data: [], count: 0, error: null });
     engagementItemsPaging.reset();
     vi.mocked(readActiveWorkspaceId).mockResolvedValue("workspace-a");
     guidedPageMocks.realControls = false;
@@ -2803,6 +2812,17 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         },
       },
     };
+
+    it("finds a changed contribution even when the project and award dates did not change", async () => {
+      const artifact = structuredClone(FUNDING_ARTIFACT);
+      Object.assign(artifact.metadata_json.sourceContext.projectFundingSnapshot, {
+        recordedMatchRequirement: 100000, localMatchNeedAmount: 100000, committedMatchAmount: 100000, remainingMatchGap: 0,
+      });
+      artifactsOrderMock.mockResolvedValueOnce({ data: [artifact], error: null });
+      await renderReport("history");
+      expect(screen.getAllByText(/Saved match.*Confirmed contributions \$100,000.*Current match.*Confirmed contributions \$0/).length).toBeGreaterThan(0);
+      expect(contributionQuery.select).toHaveBeenCalledWith(expect.stringContaining("amount::text, received_amount::text"), { count: "exact" });
+    });
 
     it("publishes the funding-posture drift row when the live funding reads SUCCEED", async () => {
       artifactsOrderMock.mockResolvedValueOnce({ data: [FUNDING_ARTIFACT], error: null });

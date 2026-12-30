@@ -1,3 +1,4 @@
+import { matchDescription } from "@/lib/projects/match-coverage";
 import { comparableFundingDisclosure, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 /**
  * Document narrative drafts — the storage/typing layer for AI-drafted,
@@ -209,6 +210,8 @@ function fundingSnapshotClaims(snapshot: ProjectFundingSnapshot, projectName: st
       : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0
         ? `${projectName} current committed funding gap: ${formatAmount(snapshot.remainingFundingGap)}.`
         : null,
+    // Keep the historical fact list until the ledger has evidence of its own.
+    snapshot.latestContributionAt ? matchDescription(snapshot) : null,
     snapshot.latestSourceUpdatedAt
       ? `Funding source records are current through ${formatFactDateTime(snapshot.latestSourceUpdatedAt)}.`
       : null,
