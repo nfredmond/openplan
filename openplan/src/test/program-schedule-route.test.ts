@@ -50,6 +50,22 @@ describe("program schedule route", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("refuses unsupported JSON text before the RPC and accepts a repaired entry", async () => {
+    const line = { project: "Park", fund: "City", phase: "Final design", year: "One", amount: "1" };
+    for (const change of [{ project: "Pa\0rk" }, { fund: "A\0B" }, { phase: "A\fB" },
+      { project: "A\ud800" }, { year: "\u00a0One" }, { year: "A".repeat(201) }, { project: "🌲".repeat(501) }]) {
+      const entry = { ...body.entry, content: { ...content, lines: [{ ...line, ...change }] } };
+      const response = await POST(request({ ...body, entry }), context);
+      expect(response.status).toBe(422);
+      expect((await response.json()).field).toBe("content.lines.0." + Object.keys(change)[0]);
+    }
+    expect((await POST(request({ ...body, entry: { ...body.entry, sourceNote: "Exhibit\0A" } }), context)).status).toBe(422);
+    expect(rpc).not.toHaveBeenCalled();
+    const repaired = { ...line, project: "🌲".repeat(500), projectId: "00000000-0000-0000-0000-000000000001" };
+    const entry = { ...body.entry, content: { ...content, lines: [repaired] } };
+    expect((await POST(request({ ...body, entry }), context)).status).toBe(200);
+  });
+
   it("sends the signed-in save without an actor or client-supplied adoption content", async () => {
     for (const change of [{ actor: userId }, { entry: { ...body.entry, kind: "adopted" } },
       { entry: { ...body.entry, content: { ...content, limits: [{ fund: "A", year: "One", amount: 4 }] } } }]) {

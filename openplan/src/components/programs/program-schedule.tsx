@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -88,19 +88,47 @@ function Changes({ latest, form }: { latest: Edition; form: Form }) {
   </section>;
 }
 
-export function ProgramSchedule(props: Props) {
+const ScheduleContext = createContext<ReturnType<typeof useScheduleDraft> | null>(null);
+
+// Funding suspends its effects while hidden. Keep recovery and the workspace
+// switch warning mounted above it, leaving the schedule read inside the tab.
+export function ProgramScheduleDraft({ children, ...props }: Props & { children: ReactNode }) {
   const key = `program-schedule:${props.userId}:${props.workspaceId}:${props.programId}`;
-  return <ScheduleEditor key={key} storageKey={key} {...props} />;
+  return <DraftProvider key={key} storageKey={key} {...props}>{children}</DraftProvider>;
 }
 
-function ScheduleEditor({ storageKey: key, workspaceId, userId, programId, canEdit, canRecord, projects }: Props & { storageKey: string }) {
-  const url = `/api/programs/${programId}/schedule`;
-  const [data, setData] = useState<ScheduleRead | null>();
+function DraftProvider({ children, ...props }: Props & { storageKey: string; children: ReactNode }) {
+  const draft = useScheduleDraft(props);
+  return <ScheduleContext.Provider value={draft}>{children}</ScheduleContext.Provider>;
+}
+
+function useScheduleDraft(props: Props & { storageKey: string }) {
+  const { storageKey: key, workspaceId, canEdit, canRecord } = props;
   const [form, setForm] = useState<Form | null>(null);
   const [pending, setPending] = useState<ScheduleCommand | null>(null);
+  const [notice, setNotice] = useState("");
+  const kept = useKeptDraft(canEdit ? key + ":entry" : null, form, value => {
+    if (!canEdit) return;
+    const saved = keptForm.safeParse(value);
+    if (saved.success && (saved.data.kind === "draft" || canRecord)) setForm(saved.data);
+    try {
+      const retry = scheduleCommand.safeParse(JSON.parse(localStorage.getItem(key) ?? "null"));
+      if (retry.success && retry.data.workspaceId === workspaceId) setPending(retry.data);
+    } catch { setNotice("Check the schedule before trying your last save again."); }
+  });
+
+  return { ...props, form, setForm, pending, setPending, notice, setNotice, kept };
+}
+
+export function ProgramSchedule() {
+  const draftState = useContext(ScheduleContext);
+  if (!draftState) throw new Error("ProgramSchedule needs ProgramScheduleDraft.");
+  const { storageKey: key, workspaceId, userId, programId, canEdit, canRecord, projects,
+    form, setForm, pending, setPending, notice, setNotice, kept } = draftState;
+  const url = `/api/programs/${programId}/schedule`;
+  const [data, setData] = useState<ScheduleRead | null>();
   const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
   const [history, setHistory] = useState("");
   const { confirm, confirmDialog } = useConfirmDialog();
   const refusal = useEntryRefusal();
@@ -115,16 +143,6 @@ function ScheduleEditor({ storageKey: key, workspaceId, userId, programId, canEd
       if (attempt === request.current) setData(result);
     } catch { if (attempt === request.current) setData(null); }
   }, [url, userId, workspaceId]);
-
-  const kept = useKeptDraft(canEdit ? key + ":entry" : null, form, value => {
-    if (!canEdit) return;
-    const saved = keptForm.safeParse(value);
-    if (saved.success && (saved.data.kind === "draft" || canRecord)) setForm(saved.data);
-    try {
-      const retry = scheduleCommand.safeParse(JSON.parse(localStorage.getItem(key) ?? "null"));
-      if (retry.success && retry.data.workspaceId === workspaceId) setPending(retry.data);
-    } catch { setNotice("Check the schedule before trying your last save again."); }
-  });
 
   useEffect(() => { void reload(); }, [reload]);
 
@@ -188,8 +206,9 @@ function ScheduleEditor({ storageKey: key, workspaceId, userId, programId, canEd
     const decision = { decisionBody, decisionDay, decisionReference };
     if (kind === "adopted") return { kind, ...decision };
     if (!prepared?.content) return null;
-    return { kind, content: prepared.content, ...(sourceNote ? { sourceNote } : {}),
-      ...(kind === "opening" ? decision : kind === "correction" ? { reason, ...decision } : {}) };
+    if (kind === "correction") return { kind, content: prepared.content, sourceNote: sourceNote || null, reason, ...decision };
+    if (kind === "opening") return { kind, content: prepared.content, sourceNote, ...decision };
+    return { kind, content: prepared.content, sourceNote: sourceNote || undefined };
   }
 
   async function submit() {

@@ -2,12 +2,15 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { beforeAll, describe, expect, it } from "vitest";
+import { scheduleRead } from "@/lib/programs/schedule";
 import { resolveLocalDbContainer } from "./helpers/live-catalog";
 import { LIVE_RLS } from "./local-supabase-env";
 
 const admin = randomUUID(), viewer = randomUUID(), member = randomUUID(), outsider = randomUUID();
 const other = randomUUID();
-const workspace = randomUUID(), program = randomUUID(), project = randomUUID(), request = randomUUID();
+// Older project links can have canonical PostgreSQL UUIDs outside the RFC versions Zod accepts.
+const project = `00000000-0000-0000-0000-${randomUUID().slice(-12)}`;
+const workspace = randomUUID(), program = randomUUID(), request = randomUUID();
 const as = (id: string) => `SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claims='{"sub":"${id}"}';`;
 const seed = `
   insert into auth.users(id,email) values ('${admin}','${admin}@example.test');
@@ -68,7 +71,7 @@ const read = `read_program_schedule('${program}','${workspace}')`;
   it("rejects ambiguous names, bad dates, unknown years, duplicate limits and non-text or sub-cent amounts", () => {
     const limit = { fund: "CMAQ", year: "One", amount: "20" };
     const invalid = [
-      { years: [] }, { years: [year, { ...year, label: "Two" }] }, { years: [{ ...year, end: year.start }] },
+      { years: [] }, { years: [{ ...year, label: "\u00a0One" }], lines: [] }, { years: [year, { ...year, label: "Two" }] }, { years: [{ ...year, end: year.start }] },
       { lines: [line, { ...line, fund: "cmaq" }] }, { lines: [line, { ...line, phase: "design" }] },
       { limits: [limit, limit] }, { limits: [{ ...limit, year: "Else" }] },
       ...[{ amount: "0.001" }, { amount: 1 }, { project: " " }, { phase: " " }, { fund: "Bad  spacing" }]
@@ -76,6 +79,27 @@ const read = `read_program_schedule('${program}','${workspace}')`;
     ];
     expect(run(invalid.map(change => attempt(0, { ...opening, content: { ...content, ...change } })).join("") +
       attempt(0, { ...opening, content: { ...content, lines: [{ ...line, projectId: randomUUID() }] } }))).toEqual([...invalid.map(() => "22023"), "PT404"]);
+  });
+
+  it("refuses unreadable draft names and returns a readable schedule after a valid save", () => {
+    const invalid = [{ phase: "Pre\fdesign" }, { phase: "Pre\vdesign" }, { phase: "Pre\u00a0design" },
+      { fund: "Fund\ufeffA" }, { project: "\u00a0" }];
+    const entry = (change: object) => ({ ...draft, content: { ...content, lines: [{ ...line, ...change }] } });
+    const results = run(`${first} ${invalid.map(change => attempt(1, entry(change))).join("")}
+      ${attempt(1, entry({ phase: "Final design", project: "🌲".repeat(500) }))} select ${read};`);
+    const saved = results.pop()!;
+    expect(results).toEqual(["1", ...invalid.map(() => "22023"), "allowed"]);
+    expect(scheduleRead.parse(JSON.parse(saved))).toMatchObject({ latest: 2, current: { revision: 1 },
+      selected: { content_json: { lines: [{ phase: "Final design", project: "🌲".repeat(500) }] } } });
+  });
+
+  it("inherits an omitted source, clears an explicit null and preserves the sourced opening", () => {
+    const cleared = { ...correction, sourceNote: null };
+    expect(run(`${first} select ${call(1, correction)}; select ${read} #>> '{current,source_note}';
+      ${attempt(2, { ...draft, sourceNote: null })} select ${call(2, cleared)};
+      select ${read} #> '{current,source_note}' = 'null'::jsonb,
+        read_program_schedule('${program}','${workspace}',1) #>> '{selected,source_note}';`))
+      .toEqual(["1", "2", "Appendix", "22023", "3", "t|Appendix"]);
   });
 
   it("keeps a stale draft for review, refuses adoption until resaved and copies exactly", () => {

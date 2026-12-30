@@ -2,7 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, Suspense } from "react";
 import SchedulePrintPage from "@/app/(app)/programs/[programId]/schedule/page";
-import { ProgramSchedule } from "@/components/programs/program-schedule";
+import { PageTabPanel } from "@/components/ui/page-tab-panel";
+import { useWorkspaceSwitchWarning } from "@/components/workspaces/workspace-switcher";
+import { ProgramSchedule, ProgramScheduleDraft } from "@/components/programs/program-schedule";
 import { Balances, EditionDetails } from "@/components/programs/schedule-review";
 import { reviewScheduleCsv, scheduleBalances, scheduleCsv, scheduleLinesCsv, type Schedule } from "@/lib/programs/schedule";
 import { mayHaveUnsavedWork } from "@/lib/ui/unsaved-work";
@@ -17,6 +19,11 @@ const draft = { ...current, kind: "draft", revision: 4, based_on: 3, content_jso
 const sample = { latest: 4, current, selected: draft };
 const workspaceId = crypto.randomUUID();
 const props = { workspaceId, userId: "person", programId: "program", projects: [], canEdit: true, canRecord: true };
+function Funding({ active = true, ...options }: Omit<React.ComponentProps<typeof ProgramScheduleDraft>, "children"> & { active?: boolean }) {
+  return <ProgramScheduleDraft {...options}>
+    <PageTabPanel tabKey="funding" active={active}><ProgramSchedule /></PageTabPanel>
+  </ProgramScheduleDraft>;
+}
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 afterEach(() => {
   localStorage.clear();
@@ -73,6 +80,14 @@ describe("programming schedule", () => {
     ]);
   });
 
+  it("skips a row with a NUL without dropping a valid row", async () => {
+    const rows = await reviewScheduleCsv("project,phase,fund,year,amount\nPa\0rk,Design,CMAQ,One,1\nHill,Design,CMAQ,One,2", before);
+    expect(rows).toMatchObject([
+      { row: 2, error: expect.stringContaining("character") },
+      { row: 3, line: { project: "Hill" } },
+    ]);
+  });
+
   it("opens the requested printed draft with both calendars and all lines", async () => {
     const selected = { ...draft, content_json: { ...after, years: [{ ...year, start: "2025-02-02" }],
       lines: [...Array(25).fill({ ...line, amount: "0" }), { ...line, project: "Last row" }] } };
@@ -89,10 +104,19 @@ describe("programming schedule", () => {
     expect(screen.getByRole("button", { name: "Print" })).toBeVisible();
   });
 
+  it("prints the removed source only with the original edition", async () => {
+    const selected = { ...current, revision: 4, based_on: current.revision, source_note: null };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...sample, title: "Sample", selected })));
+    const programId = crypto.randomUUID();
+    await act(async () => { render(<Suspense><SchedulePrintPage params={Promise.resolve({ programId })} searchParams={Promise.resolve({ workspaceId, revision: "4" })} /></Suspense>); });
+    expect((await screen.findByRole("heading", { name: "Before" })).parentElement).toHaveTextContent("Source · Program");
+    expect(screen.getByRole("heading", { name: "After" }).parentElement).not.toHaveTextContent("Source");
+  });
+
   it("distinguishes failed reads and a missing opening", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 }))
       .mockResolvedValueOnce(Response.json({ current: null, selected: null, latest: 0 })));
-    render(<ProgramSchedule {...props} />);
+    render(<Funding {...props} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("could not be loaded");
     expect(screen.queryByText("No opening schedule recorded")).toBeNull();
     click("Try again");
@@ -101,10 +125,10 @@ describe("programming schedule", () => {
 
   it("keeps editing off the viewer screen and refuses a stale adoption", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...sample, selected: { ...draft, based_on: 1 } })));
-    const { rerender } = render(<ProgramSchedule {...props} canEdit={false} canRecord={false} />);
+    const { rerender } = render(<Funding {...props} canEdit={false} canRecord={false} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Review and save");
     expect(screen.queryByText("Edit draft")).toBeNull();
-    rerender(<ProgramSchedule {...props} />);
+    rerender(<Funding {...props} />);
     expect(screen.getByText("Edit draft")).toBeVisible();
     expect(screen.queryByText("Record adoption")).toBeNull();
   });
@@ -113,7 +137,7 @@ describe("programming schedule", () => {
     const fetch = vi.fn(async (_url: string, init: RequestInit) => init.method === "POST"
       ? Response.json({ error: "Check the phase." }, { status: 422 }) : Response.json({ ...sample, selected: null, latest: 3 }));
     vi.stubGlobal("fetch", fetch);
-    const panel = <ProgramSchedule {...props} canRecord={false} />;
+    const panel = <Funding {...props} canRecord={false} />;
     const view = render(panel);
     await screen.findByText("Draft amendment");
     click("Draft amendment");
@@ -137,6 +161,58 @@ describe("programming schedule", () => {
     });
   });
 
+  it("warns on a workspace switch after hiding a button-only edit and lets the planner keep editing", async () => {
+    const switched = vi.fn();
+    function Program({ funding }: { funding: boolean }) {
+      const { canSwitch, confirmDialog } = useWorkspaceSwitchWarning();
+      return <>
+        <button onClick={async () => { if (await canSwitch()) switched(); }}>Other workspace</button>
+        {confirmDialog}
+        <Funding {...props} active={funding} />
+      </>;
+    }
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(sample)));
+    const view = render(<Program funding={false} />);
+    expect(fetch).not.toHaveBeenCalled();
+    view.rerender(<Program funding />);
+    fireEvent.click(await screen.findByText("Edit draft"));
+    click("Remove line");
+    expect(mayHaveUnsavedWork()).toBe(true);
+    view.rerender(<Program funding={false} />);
+    expect(screen.getByText("Save draft")).not.toBeVisible();
+    expect(mayHaveUnsavedWork()).toBe(true);
+    click("Other workspace");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Switch workspace?");
+    click("Keep editing");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(switched).not.toHaveBeenCalled();
+    view.rerender(<Program funding />);
+    await screen.findByText("Save draft");
+    expect(screen.queryByLabelText("Project")).toBeNull();
+    expect(screen.getByText("Save draft")).toBeVisible();
+    click("Cancel edits");
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel edits" }));
+    await waitFor(() => expect(mayHaveUnsavedWork()).toBe(false));
+  });
+
+  it("keeps an invalid entry editable and sends the repaired draft without a retry", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(sample))
+      .mockResolvedValueOnce(Response.json({ revision: 5 })).mockResolvedValueOnce(Response.json(sample));
+    vi.stubGlobal("fetch", fetch);
+    render(<Funding {...props} />);
+    fireEvent.click(await screen.findByText("Edit draft"));
+    const project = screen.getByLabelText("Project");
+    fireEvent.change(project, { target: { value: "Pa\0rk" } });
+    click("Save draft");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(/project/i);
+    expect(screen.getByText("Cancel edits")).toBeEnabled();
+    fireEvent.change(project, { target: { value: "Park" } });
+    click("Save draft");
+    await screen.findByText("Saved edition 5.");
+    expect(JSON.parse(fetch.mock.calls[1][1].body).entry.content.lines[0].project).toBe("Park");
+  });
+
   it("confirms an existing decision, retries a lost reply with the same request and never sends a replacement schedule", async () => {
     const saves: string[] = [];
     const fetch = vi.fn(async (_url: string, init: RequestInit) => {
@@ -146,7 +222,7 @@ describe("programming schedule", () => {
       return Response.json({ revision: 5 });
     });
     vi.stubGlobal("fetch", fetch);
-    render(<ProgramSchedule {...props} />);
+    render(<Funding {...props} />);
     await screen.findByText("Record adoption");
     click("Record adoption");
     const type = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
@@ -182,7 +258,7 @@ describe("programming schedule", () => {
       throw new Error("Lost reply");
     });
     vi.stubGlobal("fetch", fetch);
-    const panel = <ProgramSchedule {...props} />;
+    const panel = <Funding {...props} />;
     const view = render(panel);
     fireEvent.click(await screen.findByText("Enter opening schedule"));
     for (const [label, value] of [["Source document","Original"],["Year name","One"],["Start date",year.start],
@@ -194,7 +270,7 @@ describe("programming schedule", () => {
     await screen.findByText("Retry");
     view.unmount();
     const moved = crypto.randomUUID();
-    const next = render(<ProgramSchedule {...props} workspaceId={moved} />);
+    const next = render(<Funding {...props} workspaceId={moved} />);
     await screen.findByText("No opening schedule recorded");
     expect(screen.queryByDisplayValue("Original")).toBeNull();
     expect(screen.queryByText("Retry")).toBeNull();
@@ -218,7 +294,7 @@ describe("programming schedule", () => {
       .mockResolvedValueOnce(Response.json({ revision: 6 }))
       .mockResolvedValueOnce(read("100", 6));
     vi.stubGlobal("fetch", fetch);
-    render(<ProgramSchedule {...props} />);
+    render(<Funding {...props} />);
     fireEvent.click(await screen.findByText("Edit draft"));
     fireEvent.change(screen.getAllByLabelText("Amount")[1], { target: { value: "200" } });
     click("Save draft");
@@ -243,9 +319,10 @@ describe("programming schedule", () => {
       .mockResolvedValueOnce(Response.json({ ...sample, latest: 5, selected: { ...draft, revision: 5 } }))
       .mockResolvedValueOnce(Response.json({ revision: 6 })).mockResolvedValueOnce(Response.json(sample));
     vi.stubGlobal("fetch", fetch);
-    render(<ProgramSchedule {...props} />);
+    render(<Funding {...props} />);
     fireEvent.click(await screen.findByText("Correct entry"));
     expect(screen.getByLabelText("Date adopted")).toHaveValue(current.decision_day);
+    fireEvent.change(screen.getByLabelText(/Source document/), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Adopting body"), { target: { value: "Council" } });
     fireEvent.change(screen.getByLabelText("Reason for correction"), { target: { value: "Wrong body" } });
     for (const label of ["Record correction", "Confirm correction"]) {
@@ -256,14 +333,14 @@ describe("programming schedule", () => {
     }
     await screen.findByText("Saved edition 6.");
     expect(JSON.parse(fetch.mock.calls[3][1].body)).toMatchObject({ expected: 5,
-      entry: { kind: "correction", decisionBody: "Council", decisionReference: "Minutes", reason: "Wrong body" } });
+      entry: { kind: "correction", sourceNote: null, decisionBody: "Council", decisionReference: "Minutes", reason: "Wrong body" } });
   });
 
   it("does not apply an old correction to a newly adopted decision", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json(sample))
       .mockResolvedValueOnce(Response.json({ latest: 5, current: { ...current, revision: 5, kind: "adopted" }, selected: null }));
     vi.stubGlobal("fetch", fetch);
-    const panel = <ProgramSchedule {...props} />;
+    const panel = <Funding {...props} />;
     const view = render(panel);
     fireEvent.click(await screen.findByText("Correct entry"));
     fireEvent.change(screen.getByLabelText("Reason for correction"), { target: { value: "Date error" } });
@@ -280,7 +357,7 @@ describe("programming schedule", () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ ...sample, selected }))
       .mockResolvedValueOnce(Response.json({ revision: 5 })).mockResolvedValueOnce(Response.json(sample));
     vi.stubGlobal("fetch", fetch);
-    render(<ProgramSchedule {...props} projects={[project]} />);
+    render(<Funding {...props} projects={[project]} />);
     fireEvent.click(await screen.findByText("Edit draft"));
     click("Keep name only");
     click("Save draft");
@@ -302,7 +379,7 @@ describe("programming schedule", () => {
     const large = { ...current, content_json: { ...after, lines: Array.from({ length: 2000 }, (_, i) => ({ ...line, fund: "Fund " + i })) } };
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ latest: 3, current: large, selected: null })));
     const start = performance.now();
-    render(<ProgramSchedule {...props} />);
+    render(<Funding {...props} />);
     await screen.findByText("Project lines (2000)");
     const read = performance.now();
     expect(screen.getByText("More balances (50 of 2001)")).toBeVisible();
