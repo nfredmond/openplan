@@ -327,6 +327,15 @@ describe("RTP measurement citations from document bytes", () => {
   });
 
   it.each([
+    ["Measure Baseline Interim Target Mileage 120 345 678", ["120345678", "120", "345", "678"], "Mileage 120 345"],
+    ["A. Increase Mileage target from 120 to 345 B. Safety target 20", ["345000000000", "345"], "Mileage target from 120 to 345"],
+    ["Mileage target −.25 to −.125 B", ["-125000000", "-0.125"], "Mileage target −.25 to −.125"],
+  ] as const)("withholds both full and clipped readings of %s after indexing", async (text, values, clip) => {
+    const { pages } = await extractDocument(encode(text), "uploaded_txt");
+    expect(await transcribe(pages, values, { clip })).toEqual([]);
+  });
+
+  it.each([
     ["Mileage baseline target 120 345", ["120345", "120", "345"]],
     ["Measure Target Level of service Mileage 345 B", ["345000000000", "345"]],
     ["A. Mileage target 345 B. Safety target 20", ["345000000000", "345"]],
@@ -345,7 +354,12 @@ describe("RTP measurement citations from document bytes", () => {
     ["3.25 miles, compared with 4.2\r\nBN miles", "3.25", "4.2"],
     ["3.25 miles, compared with 4.2\r\ntimes 10⁶ miles", "3.25", "4.2"],
     ["4.2M", "4200000", "4.2"],
-    ["−.25 to −.125 B", "-125000000", "-0.125"],
+    ["−.25 to −.125B", "-125000000", "-0.125"],
+    ["120 to 345 billion", "345000000000", "345"],
+    ["120,345,678", "120345678", "678"],
+    ["120\u202f345\u202f678", "120345678", "678"],
+    ["120\t345\t678", "678", "120345678"],
+    ["120 to 345\nB. Safety target 20", "345", "345000000000"],
     ["− $.3456\tB", "-0.3456", "-345600000"],
     ["−\u202f12\u202f345.0001", "-12345.0001", "12345.0001"],
     ["−\n\n.3456", "0.3456", "-0.3456"],

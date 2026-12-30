@@ -213,24 +213,20 @@ const quantity = new RegExp(
 );
 const compoundOperator = /^[()\s]*(?:[×x*·⋅/÷∕^e⁄]|\*\*|times|(?:multiplied|divided)\sby)[()\s]*$/i;
 
-type MeasureToken = { start: number; end: number; range?: string; value?: string };
+type MeasureToken = { start: number; end: number; range?: string; value?: string; joined?: boolean };
 
-// Older indexes joined cells with one ordinary space. A lone grouping
-// gap, a detached sign or a stray column letter can change the value.
-// Keep the whole span opaque, even to a quote that stops before the gap.
-// Repeated grouping, narrow spaces and a shared scale on a range carry
-// additional evidence that a single isolated pair of cells lacks.
-function ambiguousSpacing(prefix: string, number: string, trailing: string, between: string): boolean {
-  return /^[-−+] $/.test(prefix) ||
-    (number.includes(" ") && !/^\d+(?: \d{3}){2,}(?:\.\d+)?$/.test(number)) ||
-    (/^ [kKMB]$/.test(trailing) && !/^ to $/i.test(between));
+// Older indexes joined any number of cells with ordinary spaces. Consume
+// the entire possible grouping, but only trust commas and narrow digit gaps.
+// Even after "to", a detached scale letter could start the next heading.
+function ambiguousSpacing(prefix: string, number: string, trailing: string): boolean {
+  return /^[-−+] $/.test(prefix) || number.includes(" ") || /^\s[kKMB]$/.test(trailing);
 }
 
 /** Parse signs, digit groups and scale factors only within their own cell. */
 function measureCellTokens(cell: string): MeasureToken[] {
   const tokens: MeasureToken[] = [];
   for (const match of cell.matchAll(quantity)) {
-    const [text, range, prefix = "", number, trailing = ""] = match;
+    const [text, range, lead = "", number, trailing = ""] = match;
     const start = match.index;
     // Lowercase "m" can mean metres. Only uppercase "M" stands for million.
     const word = trailing.trim();
@@ -239,9 +235,15 @@ function measureCellTokens(cell: string): MeasureToken[] {
     const exponent = /^\s?[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/.exec(cell.slice(limit));
     const end = limit + (exponent?.[0].length ?? 0);
     const unsupported = exponent || /^(?:trillion|mn|mm|mln|bln|tn)$/.test(scale);
+    // A hyphen joining endpoints (10-15 or 10 - 15) is punctuation.
+    // A sign attached only to the right (2025 -15), or following an FY
+    // label rather than a measurement, still belongs to the number.
     const previous = tokens.at(-1);
-    const between = previous ? cell.slice(previous.end, start) : "";
-    if (unsupported || (!range && ambiguousSpacing(prefix, number, trailing, between))) {
+    const joined = lead.startsWith("-") && previous !== undefined &&
+      (previous.end === start || (/^\s$/.test(cell.slice(previous.end, start)) && /^-\s/.test(lead))) &&
+      !/\bFY\s?$/i.test(cell.slice(0, previous.start));
+    const prefix = joined ? lead.slice(1) : lead;
+    if (unsupported || (joined && !previous.value) || (!range && ambiguousSpacing(prefix, number, trailing))) {
       tokens.push({ start, end });
     } else if (range) {
       tokens.push({ start, end, range });
@@ -249,7 +251,7 @@ function measureCellTokens(cell: string): MeasureToken[] {
       const magnitude = number.replace(/\s/g, "").replace(/^\./, "0.") + scale;
       const core = numericCoresIn(magnitude).values().next().value;
       const negative = /[-−]/.test(prefix);
-      tokens.push({ start, end, value: negative && core && core !== "0" ? "-" + core : core });
+      tokens.push({ start, end, joined, value: negative && core && core !== "0" ? "-" + core : core });
     }
   }
   return tokens;
@@ -306,9 +308,9 @@ function measureCoresInQuote(passage: MeasureText, quote: MeasureText) {
       if (token.start >= end) break;
       if (token.end <= start) continue;
       // A quote may flatten a source break, but cannot introduce a break
-      // inside a source quantity and still verify it.
+      // inside a source quantity or turn a range hyphen into a leading sign.
       if (
-        token.start < start || token.end > end ||
+        token.start < start || token.end > end || (token.joined && token.start === start) ||
         ((token.value || token.range) && /[\t\n]/.test(quote.cells.slice(token.start - start, token.end - start)))
       ) {
         clipped = true;

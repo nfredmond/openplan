@@ -283,6 +283,14 @@ describe("a hallucinated figure produces zero rows", () => {
     ["Mileage 1\u202f234\u202f567 miles", "Mileage 1 234 567 miles", "1"],
     ["Mileage 1\u00a0234\u00a0567 miles", "Mileage 1 234", "1234"],
     ["1 234 567 Mileage", "567 Mileage", "567"],
+    ["10-15 Mileage", "-15 Mileage", "15"],
+    ["10-15 Mileage", "-15 Mileage", "-15"],
+    ["Mileage 120 345 678-900", "Mileage 120 345 678-900", "-900"],
+    ["Mileage 120 345 678-900", "Mileage 120 345 678-900", "900"],
+    ["Mileage 10-15 B. Safety", "Mileage 10-15 B. Safety", "15000000000"],
+    ["Mileage 10-15 B. Safety", "Mileage 10-15", "15"],
+    ["Mileage 10-15 million", "Mileage 10-15", "15"],
+    ["Mileage 10-15 × 10⁶", "Mileage 10-15 × 10⁶", "15"],
     ["Mileage 4.2 × 10⁶", "Mileage 4.2 × 10⁶", "4.2"],
     ["Mileage 4.2 × 10⁶", "Mileage 4.2 × 10⁶", "106"],
     ["Mileage 4.2 × 10⁶", "Mileage 4.2", "4.2"],
@@ -339,7 +347,7 @@ describe("a hallucinated figure produces zero rows", () => {
     ["Mileage\t4.2\t× 10⁶", "4.2", "106"],
     ["Mileage\tFY2025-\t3456", "3456", "-3456"],
     ["Mileage\t− $ .3456 million\tB", "-345600", "0.3456"],
-    ["Mileage\t−.25 to −.125 B\tM", "-125000000", "125000000"],
+    ["Mileage\t−.25 to −.125 billion\tM", "-125000000", "125000000"],
     ["Mileage\t−1.25–−.75 m²\tB", "-0.75", "0.75"],
   ])("uses only the source cell for a quantity in %j", (text, valid, invalid) => {
     const [chunk] = chunkExtractedDocument([{ page: 112, text }]);
@@ -361,6 +369,10 @@ describe("a hallucinated figure produces zero rows", () => {
 
   it.each([
     ["− $ .3456", "   million", "-0.3456", "-345600"],
+    ["−.25 to −.125", " B\tM", "-0.125", "-125000000"],
+    ["120 to 345", " M. Mobility", "345", "345000000"],
+    ["120 to 345", "\u202fB. Safety", "345", "345000000000"],
+    ["120 to 345", " K", "345", "345000"],
     ["345", "   million", "345", "345000000"],
     ["4.2", "\ttrillion", "4.2", "4200000000000"],
     ["4.2", "\nK", "4.2", "4200"],
@@ -417,11 +429,46 @@ describe("a hallucinated figure produces zero rows", () => {
   );
 
   it.each([
+    ["FY2025 −12 345 678", ["-12345678", "-12", "345678", "678"]],
+    ["2025 1 234 567", ["1234567", "1", "234567", "567"]],
+    ["12 345 678.25 million", ["12345678250000", "678250000", "12"]],
+  ] as const)("does not infer a grouped figure or a column value from %s", (figures, guesses) => {
+    const quote = "Mileage change " + figures + " miles";
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+      candidates: guesses.map((targetValue) => candidate({ quote, fields: { label: "Mileage", targetValue } })),
+    });
+    expect(checked.accepted).toEqual([]);
+    expect(checked.discarded.map((row) => row.reason)).toEqual(guesses.map(() => "figure_not_in_quote"));
+  });
+
+  it.each([
+    ["10-15", "10", "15", "-15"],
+    ["10–15", "10", "15", "-15"],
+    ["10 - 15", "10", "15", "-15"],
+    ["-10--5", "-10", "-5", "5"],
+    ["−10-5.25", "-10", "5.25", "-5.25"],
+    ["10,000-15,000", "10000", "15000", "-15000"],
+    ["10K-15K", "10000", "15000", "-15000"],
+  ])("checks both signed endpoints of %s", (range, baselineValue, targetValue, wrong) => {
+    const quote = "Transit headway target " + range + " minutes";
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+      candidates: [targetValue, wrong].map((value) =>
+        candidate({ quote, fields: { label: "Transit headway", baselineValue, targetValue: value } })),
+    });
+    expect(checked.accepted.map((row) => row.proposedJson.targetValue)).toEqual([targetValue]);
+    expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
+  });
+
+  it.each([
     ["2025 −1200", "-1200"],
     ["FY2025 −1200", "-1200"],
     ["FY2025 -1200", "-1200"],
     ["FY2025 −12\u202f345\u202f678", "-12345678"],
-    ["FY2025 −12 345 678", "-12345678"],
+    ["FY2025 −12\u2009345\u2009678", "-12345678"],
     ["FY2025-12\u202f345", "-12345"],
     ["FY2025\t−12", "-12"],
     ["FY2025 -12\u00a0345.0001", "-12345.0001"],
@@ -438,7 +485,7 @@ describe("a hallucinated figure produces zero rows", () => {
     ["2025 123", "123"],
     ["123 2025", "123"],
     ["2025 1\u00a0234\u00a0567.0001", "1234567.0001"],
-    ["2025 1 234 567", "1234567"],
+    ["2025 1,234,567", "1234567"],
     ["FY2024-2025 1200", "1200"],
     ["2025 1200 miles, compared with 4.2 × 10⁶", "1200"],
   ])("keeps the year and the complete measurement in %s", (figures, targetValue) => {
