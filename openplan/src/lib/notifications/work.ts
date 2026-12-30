@@ -1052,8 +1052,13 @@ export function expenditureAtRiskSentence(
 const spendByNoun = (title: string) => `Funds on ${title} must be expended`;
 const spendBySentence = (title: string, day: string, isOverdue: boolean) =>
   deadlineSentence(spendByNoun(title), null, day, isOverdue);
-/** Every way `deadlineSentence` has said a date. Until November 2026 a long dash came first. */
-const STORED_DATE = /^(?: \u2014|,)? (?:was )?due [A-Z][a-z]{2} \d{1,2}, \d{4}(?: and is now overdue)?\./;
+
+function spendByBody(title: string, due: { dueDay: string; isOverdue: boolean }, awardId: string, context: SweepSourceContext) {
+  const atRisk = expenditureAtRiskSentence(
+    context.awardLedgers.get(awardId), context.unavailable, context.awardCurrencyCodes.get(awardId)
+  );
+  return `${spendBySentence(title, due.dueDay, due.isOverdue)} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`;
+}
 
 /** The day an award's money lapses and whether it has passed, as My Work reads the same column. */
 function awardSpendBy(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
@@ -1083,12 +1088,6 @@ const awardExpendituresSource: SweepSource = {
       const due = awardSpendBy(row, now, calendarFor(workspaceId));
       if (!due) return [];
       const title = asString(row.title) ?? "(untitled award)";
-      const awardId = asString(row.id);
-      const atRisk = expenditureAtRiskSentence(
-        awardId ? context.awardLedgers.get(awardId) : undefined,
-        context.unavailable,
-        awardId ? context.awardCurrencyCodes.get(awardId) : undefined
-      );
       return [
         {
           workspace_id: workspaceId,
@@ -1099,7 +1098,7 @@ const awardExpendituresSource: SweepSource = {
           project_id: asString(row.project_id),
           due_on: dueOn,
           title,
-          body: `${spendBySentence(title, due.dueDay, due.isOverdue)} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`,
+          body: spendByBody(title, due, String(row.id), context),
           ...due,
         },
       ];
@@ -1996,7 +1995,13 @@ export async function loadWorkNotifications(
     const now = new Date();
     const { current, truncated } = await currentNotices(supabase, recipientUserId, limit, now);
     const listed = current.slice(0, limit);
-    const actorName = await loadActorNames(listed.map(item => item.row), recipientUserId, options.loadRoster);
+    // Duplicate sweeps leave the original body intact. Recheck only the visible
+    // lapse reminders against the same ledger, using the recipient's RLS client.
+    const [actorName, balances] = await Promise.all([
+      loadActorNames(listed.map(item => item.row), recipientUserId, options.loadRoster),
+      loadAwardDrawdownLedgers(supabase as WorkSweepClient, listed.flatMap(({ row, award }) =>
+        row.kind === "award_expenditure_due" && award ? [award] : [])),
+    ]);
 
     const rows = listed.map(({ row, calendar, grant, award, report }): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
@@ -2007,8 +2012,8 @@ export async function loadWorkNotifications(
         ? grantApplicationReminder(grant, now, timeZone)
         : award && kind === "award_obligation_due"
           ? awardObligationReminder(award, now, timeZone)
-          : award && kind === "award_expenditure_due"
-            ? storedSpendByReminder(row, award, now, calendar)
+          : kind === "award_expenditure_due"
+            ? storedSpendByReminder(row, award, now, calendar, balances)
             : null;
       const dueOn = said?.dueDay ?? asString(row.due_on);
       let body = said?.body ?? reminderBody(row, timeZone, actorName);
@@ -2043,27 +2048,19 @@ export async function loadWorkNotifications(
   }
 }
 
-/**
- * A stored spend-by reminder with its date said again on the workspace's
- * calendar. The amount at risk stays as it was stored: it is the ledger's figure
- * and the inbox does not read invoices.
- */
+/** Never fall back to a historical financial claim when the award cannot be checked. */
 function storedSpendByReminder(
   row: Record<string, unknown>,
-  award: Record<string, unknown>,
+  award: Record<string, unknown> | undefined,
   now: Date,
-  calendar: WorkspaceCalendar | null
+  calendar: WorkspaceCalendar | null,
+  balances: SweepSourceContext
 ) {
-  const due = awardSpendBy(award, now, calendar);
-  const body = asString(row.body) ?? "";
-  if (!due) return null;
-  const title = asString(row.title) ?? "";
-  const noun = spendByNoun(title);
+  const due = award && awardSpendBy(award, now, calendar);
+  if (!due) return { dueDay: asString(row.due_on), body: "Check the expenditure deadline and balance on this award." };
   return {
     dueDay: due.dueDay,
-    body: body.startsWith(noun)
-      ? noun + body.slice(noun.length).replace(STORED_DATE, () => spendBySentence(title, due.dueDay, due.isOverdue).slice(noun.length))
-      : body,
+    body: spendByBody(asString(row.title) ?? "(untitled award)", due, String(row.subject_id), balances),
   };
 }
 

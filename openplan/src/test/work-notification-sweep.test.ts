@@ -1317,7 +1317,7 @@ describe("the reminder window on each workspace's calendar", () => {
     await run(late.db, { now: new Date(ends) });
     expect(late.db.notifications[0].body).toContain("was due Dec 28, 2026 and is now overdue");
 
-    // The inbox says the date again as it stands and keeps the stored amount.
+    // The inbox checks the date and unclaimed balance again.
     due.all.funding_awards = [due.row];
     due.all.work_notifications = [{ ...stored, is_read: false, created_at: ends }];
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(ends) });
@@ -1335,6 +1335,52 @@ describe("the reminder window on each workspace's calendar", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("rechecks an unread lapse amount after a duplicate sweep without rewriting the original reminder", async () => {
+    const now = new Date("2026-12-29T02:00:00Z");
+    const { db, all, row } = awardDb("America/Los_Angeles", { expenditure_deadline_at: "2026-12-29T03:00:00Z" });
+    const claim = { workspace_id: WORKSPACE_ONE, funding_award_id: row.id, status: "paid", due_date: null };
+    all.billing_invoice_records.push(
+      { ...claim, id: "a", amount: 980, currency_code: "USD" },
+      { ...claim, id: "b", amount: 40, currency_code: "CAD" }
+    );
+    const original = {
+      id: "old", workspace_id: WORKSPACE_ONE, recipient_user_id: ALICE, subject_id: row.id,
+      subject_table: "funding_awards", kind: "award_expenditure_due", due_on: "2026-12-29",
+      title: row.title, is_read: false, created_at: now.toISOString(),
+      body: "Funds on Bridge award must be expended, due Dec 28, 2026. Claims against this award already exceed the recorded award ceiling by USD 20.00.",
+    };
+    db.notifications.push({ ...original });
+    await run(db, { now });
+    expect(db.reminderWriteCalls.at(-1)?.rows[0].body).toContain("Check the currency");
+    expect(db.reminderWriteResponses.at(-1)).toMatchObject({ inserted_count: 0, duplicate_count: 1 });
+    db.reads.length = 0;
+    const inbox = await loadWorkNotifications(db, ALICE);
+    expect(inbox.ok && inbox.rows).toMatchObject([{
+      id: original.id, dueOn: "2026-12-28", body: expect.stringContaining("Check the currency and award conditions"),
+    }]);
+    expect(inbox.ok && inbox.rows[0].body).toContain("Dec 28, 2026");
+    expect(inbox.ok && inbox.rows[0].body).not.toMatch(/USD|CAD|exceed|20\.00/);
+    const fields = (table: string) => db.reads.find(read => read.table === table)?.select.split(/,\s*/);
+    expect(fields("funding_awards")).toEqual(expect.arrayContaining([
+      "workspace_id", "awarded_amount", "latest_handoff_revision_id", "current_handoff_revision_id", "currency_code",
+    ]));
+    expect(fields("billing_invoice_records")).toEqual(expect.arrayContaining([
+      "funding_award_id", "status", "amount", "currency_code", "award_handoff_revision_id", "handoff_applicable_revision_id",
+    ]));
+    const unread = new FakeWorkDb({
+      tables: { ...all, work_notifications: [original] }, errors: { billing_invoice_records: { message: "Offline" } },
+    });
+    const unavailable = await loadWorkNotifications(unread, ALICE);
+    expect(unavailable.ok && unavailable.rows[0].body).toContain("could not read this award's invoices");
+    // A missing award still leaves the recorded deadline, never the stale excess.
+    all.funding_awards = [];
+    const missing = await loadWorkNotifications(db, ALICE);
+    expect(missing.ok && missing.rows[0].dueOn).toBe("2026-12-29");
+    expect(missing.ok && missing.rows[0].body).toContain("expenditure deadline");
+    expect(missing.ok && missing.rows[0].body).not.toMatch(/USD|CAD|exceed|20\.00/);
+    expect(db.notifications).toEqual([original]);
   });
 
   // 7 p.m. December 28 in Los Angeles is December 29 in UTC, the day the reminder is stored under.

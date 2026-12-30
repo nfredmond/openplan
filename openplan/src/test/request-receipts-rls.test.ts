@@ -204,7 +204,8 @@ function refuses(sql: string, code = "22023") {
           net_amount=${kind === "retention" ? 900 : 1000} where id='${a}';
         update public.billing_invoice_records set status='approved_for_payment' where id='${a}';
         ${save([deposit(received, { ...details, reference: "first" })])}
-        update public.billing_invoice_records set funding_award_id='${award}' where id='${b}';
+        update public.billing_invoice_records set funding_award_id='${award}', retention_amount=0, net_amount=amount,
+          currency_code=null where id='${b}';
         INSERT INTO storage.buckets(id,name) VALUES ('kb-documents','kb-documents') ON CONFLICT (id) DO NOTHING;
         INSERT INTO storage.objects(bucket_id,name,metadata) VALUES('kb-documents','${w}/${document}/notice.pdf','{"size":5}');
         INSERT INTO public.kb_documents(id,workspace_id,title,source_kind,content_type,byte_size,checksum,storage_ref,status)
@@ -222,13 +223,16 @@ function refuses(sql: string, code = "22023") {
       set local role authenticated;
       update public.billing_invoice_records set status='approved_for_payment' where id='${b}';
       ${refuses(save([deposit("50")], b))}
+      -- With no deposits, first binding to the verified current terms still sets the currency.
+      update public.billing_invoice_records set award_handoff_revision_id=${revision}, currency_code='USD' where id='${b}';
       update public.billing_invoice_records set status='rejected', rejection_reason='Duplicate work' where id='${b}';
       ${login(viewer)} ${refuses(correction, "PT404")}
       ${login(owner)} ${finish}
       update public.billing_invoice_records set notes='Checked' where id='${a}';
       set local role service_role;
       ${refuses(bind, "23514")} ${refuses(coverage)}
-      select ${revision} is not null, i.award_handoff_revision_id is null, i.status, t.paid, t.disallowed, t.released,
+      select exists (select from public.billing_invoice_records where id='${b}' and award_handoff_revision_id=${revision}
+          and currency_code='USD'), i.award_handoff_revision_id is null, i.status, t.paid, t.disallowed, t.released,
         jsonb_array_length(i.request_receipt_history), i.notes
         from public.billing_invoice_records i, lateral public.request_receipt_totals(i.id) t where i.id='${a}';`))
       .toBe("t|t|" + ({
@@ -291,6 +295,9 @@ function refuses(sql: string, code = "22023") {
 
   it.each(["USD", "CAD", null] as const)("checks comparable paid coverage with %s and a denied amount", currency => {
     const check = currency === "CAD" ? refuses(close) : close;
+    const relabel = (code: string) => refuses(
+      `update public.billing_invoice_records set currency_code=${code} where id='${b}';`, "23514");
+    const protect = currency === "CAD" ? relabel("'USD'") + relabel("null") : relabel("'CAD'");
     expect(trial(`${link}
       update public.billing_invoice_records set amount=980, currency_code='USD', status='approved_for_payment' where id='${a}';
       ${save([deposit("960", { disallowed: "20", note: "Excluded costs" })])}
@@ -304,9 +311,18 @@ function refuses(sql: string, code = "22023") {
         update public.billing_invoice_records set status='approved_for_payment',
           over_ceiling_input='{"awardId":"${award}","requestId":"${b}","gross":40,"ceiling":1000,"claimedAfter":1020,"note":"Reviewed amendment"}'
           where id='${b}';`}
-      ${manual.replace(a, b)} set local role service_role; ${check}
-      select spending_status from public.funding_awards where id='${award}';`))
-      .toBe(currency === "CAD" ? "active" : "fully_spent");
+      set local role authenticated;
+      ${protect}
+      update public.billing_invoice_records set status='paid', paid_date='2025-01-02' where id='${b}';
+      ${protect}
+      set local role service_role; ${check}
+      set local role authenticated;
+      ${protect}
+      update public.billing_invoice_records set notes='Checked' where id='${b}';
+      select i.id, i.status, i.currency_code, i.paid_date, i.notes, f.spending_status
+        from public.billing_invoice_records i join public.funding_awards f on f.id=i.funding_award_id
+        where i.id='${b}' and f.id='${award}';`))
+      .toBe(`${b}|paid|${currency ?? ""}|2025-01-02|Checked|${currency === "CAD" ? "active" : "fully_spent"}`);
   });
 
   it.each([null, "Pacific/Kiritimati", "America/Los_Angeles"] as const)("checks both settlement and correction on the %s reimbursement calendar", zone => {
