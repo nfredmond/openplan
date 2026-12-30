@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   checkMonthlyRunCap,
   isRunCapExceeded,
@@ -85,105 +85,59 @@ describe("the app declares no payment dependency", () => {
 });
 
 describe("the paid-tier subsystem stays deleted", () => {
-  it("has no billing module left to import", () => {
-    const offenders = sourceFiles().filter((file) =>
-      /@\/lib\/billing\/|@\/components\/billing\/|\/api\/billing\/(?!invoices)/.test(
-        readFileSync(file, "utf8")
-      )
-    );
-    expect(offenders.map((f) => path.relative(process.cwd(), f))).toEqual([]);
-  });
-
-  it("has no plan, quota, or subscription gate in any source file", () => {
-    const banned = [
-      "checkMonthlyRunQuota",
-      "normalizeWorkspacePlan",
-      "entitlementsForPlan",
-      "monthlyRunLimitForPlan",
-      "isWorkspaceSubscriptionActive",
-      "resolveWorkspaceEntitlements",
-      "subscriptionGateMessage",
-      "recordUsageEventBestEffort",
-    ];
-    const offenders: string[] = [];
+  // Quoted paths catch primaryHref, object properties and ordinary links while
+  // leaving the live /api/request-access endpoint alone.
+  const requestAccess = /["'`]\/request-access(?:[/?#"'`]|$)/m;
+  const rules: Array<{ name: string; patterns: (string | RegExp)[] }> = [
+    {
+      name: "has no billing module left to import",
+      patterns: [/@\/lib\/billing\/|@\/components\/billing\/|\/api\/billing\/(?!invoices)/],
+    },
+    {
+      name: "has no plan, quota, or subscription gate in any source file",
+      patterns: [
+        "checkMonthlyRunQuota", "normalizeWorkspacePlan", "entitlementsForPlan", "monthlyRunLimitForPlan",
+        "isWorkspaceSubscriptionActive", "resolveWorkspaceEntitlements", "subscriptionGateMessage", "recordUsageEventBestEffort",
+      ],
+    },
+    {
+      name: "renders no user-visible plan or tier label",
+      patterns: ["Workspace plan:", "Workspace tier:", "Plan tier"],
+    },
+    { name: "never answers 402 Payment Required", patterns: [/status:\s*402/] },
+    {
+      name: "has no link to the deleted /pricing or /request-access page routes",
+      patterns: [/["'`]\/pricing(?:[/?#"'`]|$)/m, requestAccess, /["'`]\/contact\/openplan-fit/, /from "[^"]*openplan-fit/],
+    },
+  ];
+  // Retain only violations between assertions, not the entire application.
+  const checks = rules.map((rule) => ({ ...rule, offenders: [] as string[] }));
+  beforeAll(() => {
     for (const file of sourceFiles()) {
       const source = readFileSync(file, "utf8");
-      for (const symbol of banned) {
-        if (source.includes(symbol)) {
-          offenders.push(`${path.relative(process.cwd(), file)} → ${symbol}`);
+      for (const { patterns, offenders } of checks) {
+        for (const pattern of patterns) {
+          if (typeof pattern === "string" ? source.includes(pattern) : pattern.test(source)) {
+            offenders.push(path.relative(process.cwd(), file) + " → " + pattern);
+          }
         }
       }
     }
-    expect(offenders).toEqual([]);
   });
 
-  it("renders no user-visible plan or tier label", () => {
-    // The Wave-4 lane deleted the "Workspace plan:", "Workspace tier:", and
-    // "Plan tier" renders (assistant context, report HTML, data-hub operator
-    // panel, project posture header) — surfaces that presented the dead
-    // `workspaces.plan` column to users as if tiers existed. A free product
-    // with no tiers must not label workspaces with one; these literals keep
-    // that class of copy from regressing.
-    const banned = ["Workspace plan:", "Workspace tier:", "Plan tier"];
-    const offenders: string[] = [];
-    for (const file of sourceFiles()) {
-      const source = readFileSync(file, "utf8");
-      for (const literal of banned) {
-        if (source.includes(literal)) {
-          offenders.push(`${path.relative(process.cwd(), file)} → ${literal}`);
-        }
-      }
-    }
-    expect(offenders).toEqual([]);
-  });
-
-  it("never answers 402 Payment Required", () => {
-    // A free product demanding payment is the sharpest possible version of the
-    // contradiction; the six core routes each used to have exactly this.
-    const offenders = sourceFiles().filter((file) =>
-      /status:\s*402/.test(readFileSync(file, "utf8"))
-    );
-    expect(offenders.map((f) => path.relative(process.cwd(), f))).toEqual([]);
-  });
-
-  it("has no link to the deleted /pricing or /request-access page routes", () => {
-    // The whole commercial funnel was deleted: /pricing, /request-access, and
-    // /contact/openplan-fit. /contact survives as a plain, non-commercial page.
-    //
-    // Match the ROUTE AS A QUOTED STRING — `"/request-access"`, `'/pricing'` —
-    // regardless of which attribute or key precedes it. The earlier version keyed
-    // on a literal `href="` and so sailed past `primaryHref="…"` (capital H),
-    // `primaryHref = "…"` (spaces), and `href: "…"` (object form) — which is
-    // exactly how ~17 dead links shipped green. A quote immediately before the
-    // path also spares the STILL-LIVE `/api/request-access` endpoint (there the
-    // char before `/request-access` is `i`, not a quote) and any prose mention.
-    const offenders: string[] = [];
-    for (const file of sourceFiles()) {
-      const source = readFileSync(file, "utf8");
-      for (const pattern of [
-        /["'`]\/pricing(?:[/?#"'`]|$)/m,
-        /["'`]\/request-access(?:[/?#"'`]|$)/m,
-        /["'`]\/contact\/openplan-fit/,
-        /from "[^"]*openplan-fit/,
-      ]) {
-        if (pattern.test(source)) {
-          offenders.push(`${path.relative(process.cwd(), file)} → ${pattern}`);
-        }
-      }
-    }
-    expect(offenders).toEqual([]);
-  });
+  for (const { name, offenders } of checks) {
+    it(name, () => { expect(offenders).toEqual([]); });
+  }
 
   it("guards the link guard — it would catch a primaryHref-style dead link", () => {
     // The regression that motivated the fix above used `primaryHref="…"`, not
     // `href="…"`. Prove the pattern now catches every attribute/key shape while
     // still sparing the live /api/request-access endpoint.
-    const pat = /["'`]\/request-access(?:[/?#"'`]|$)/m;
-    expect(pat.test('primaryHref="/request-access"')).toBe(true);
-    expect(pat.test('primaryHref = "/request-access"')).toBe(true);
-    expect(pat.test('href: "/request-access"')).toBe(true);
-    expect(pat.test('fetch("/api/request-access")')).toBe(false);
-    expect(pat.test("// the request-access flow was removed")).toBe(false);
+    expect(requestAccess.test('primaryHref="/request-access"')).toBe(true);
+    expect(requestAccess.test('primaryHref = "/request-access"')).toBe(true);
+    expect(requestAccess.test('href: "/request-access"')).toBe(true);
+    expect(requestAccess.test('fetch("/api/request-access")')).toBe(false);
+    expect(requestAccess.test("// the request-access flow was removed")).toBe(false);
   });
 
   /**

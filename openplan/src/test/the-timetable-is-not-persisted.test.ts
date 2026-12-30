@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { collectSupabaseWriteSites } from "./supabase-call-sites";
 
 /**
@@ -70,6 +70,10 @@ const TRANSIT_WRITE_TABLES = [
 const TRANSIT_LANE_PREFIXES = ["src/lib/gtfs/", "src/app/api/gtfs/"];
 
 describe("the timetable is not persisted", () => {
+  // One parse of the shipped source tree. Each assertion filters the same write sites.
+  let sites: ReturnType<typeof collectSupabaseWriteSites>;
+  beforeAll(() => { sites = collectSupabaseWriteSites(); }, 30_000);
+
   /**
    * NON-VACUITY, AND IT IS DOING REAL WORK HERE.
    *
@@ -79,15 +83,7 @@ describe("the timetable is not persisted", () => {
    * describes. So before believing any empty list, prove the collector is
    * finding writes at all and finding this lane's writes specifically.
    */
-  // 30s, not the 5s default. `collectSupabaseWriteSites` parses the whole
-  // `src/` tree, which already took ~5.6s on its own — so this test timed out
-  // INTERMITTENTLY under full-suite load and passed in isolation, and the
-  // failure read as "the transit lane's write surface disappeared" rather than
-  // "the scan ran out of time". A guard that fails for a reason it does not
-  // name is worse than a slow one, and the tree only grows.
-  it("finds the write surface it is about to make claims over", { timeout: 30_000 }, () => {
-    const sites = collectSupabaseWriteSites();
-
+  it("finds the write surface it is about to make claims over", () => {
     expect(sites.length).toBeGreaterThan(100);
     expect(new Set(sites.map((site) => site.table).filter(Boolean)).size).toBeGreaterThan(50);
 
@@ -101,8 +97,8 @@ describe("the timetable is not persisted", () => {
     );
   });
 
-  it("writes no row to any raw-feed table, anywhere in the product", { timeout: 30_000 }, () => {
-    const offenders = collectSupabaseWriteSites()
+  it("writes no row to any raw-feed table, anywhere in the product", () => {
+    const offenders = sites
       .filter((site) => site.table !== null && (RAW_FEED_TABLES as readonly string[]).includes(site.table))
       .map((site) => `${site.file}:${site.line} ${site.verb} ${site.table}`);
 
@@ -138,8 +134,8 @@ describe("the timetable is not persisted", () => {
    * table name passed as a parameter also hides the write from the claim-tier
    * guard.
    */
-  it("names every table it writes, so no computed name can hide one", { timeout: 30_000 }, () => {
-    const computed = collectSupabaseWriteSites()
+  it("names every table it writes, so no computed name can hide one", () => {
+    const computed = sites
       .filter((site) => TRANSIT_LANE_PREFIXES.some((prefix) => site.file.startsWith(prefix)))
       .filter((site) => site.table === null)
       .map((site) => `${site.file}:${site.line} ${site.verb} .from(${site.tableExpression})`);
@@ -153,8 +149,8 @@ describe("the timetable is not persisted", () => {
     ).toEqual([]);
   });
 
-  it("writes only transit records and private object cleanup from inside the transit lane", { timeout: 30_000 }, () => {
-    const unexpected = collectSupabaseWriteSites()
+  it("writes only transit records and private object cleanup from inside the transit lane", () => {
+    const unexpected = sites
       .filter((site) => TRANSIT_LANE_PREFIXES.some((prefix) => site.file.startsWith(prefix)))
       .filter((site) => site.table !== null)
       .filter((site) => !(TRANSIT_WRITE_TABLES as readonly string[]).includes(site.table as string))

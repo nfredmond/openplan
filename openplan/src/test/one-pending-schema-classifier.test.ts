@@ -299,19 +299,20 @@ function ratchet(
   const listed = new Map(known.map(([file, count]) => [file, count]));
 
   describe(name, () => {
+    const actual = measure();
+
     it("adds no new file", () => {
-      expect([...measure().keys()].filter((file) => !listed.has(file)), fixHint).toEqual([]);
+      expect([...actual.keys()].filter((file) => !listed.has(file)), fixHint).toEqual([]);
     });
 
     it("lets no listed file get worse", () => {
-      const worsened = [...measure().entries()]
+      const worsened = [...actual.entries()]
         .filter(([file, count]) => listed.has(file) && count > (listed.get(file) ?? 0))
         .map(([file, count]) => `${file}: ${listed.get(file)} → ${count}`);
       expect(worsened, "these files added another private pending-schema detector").toEqual([]);
     });
 
     it("keeps the ceiling honest — a fixed file must be removed from the list", () => {
-      const actual = measure();
       const stale = known
         .filter(([file, count]) => (actual.get(file) ?? 0) < count)
         .map(

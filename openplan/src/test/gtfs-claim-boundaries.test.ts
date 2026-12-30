@@ -72,7 +72,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import * as gtfsCaveats from "@/lib/gtfs/caveats";
 import * as gtfsProjections from "@/lib/gtfs/route-projections";
 import { GTFS_CURRENT_VERSION_FILTER } from "@/lib/gtfs/persist";
@@ -828,9 +828,9 @@ describe("every presentation of a feed version asks for its service window", () 
       .filter((read) => !NOT_A_PRESENTATION.has(read.source));
   }
 
-  it("finds the version reads it is about to make claims over", () => {
-    const reads = presentationVersionReads();
+  const reads = presentationVersionReads();
 
+  it("finds the version reads it is about to make claims over", () => {
     // Four today: the list route reads current and recent, the detail route
     // reads current and this feed's ingests, and the Data Hub page reads the
     // service window straight into its card. Zero is what a broken collector,
@@ -845,7 +845,7 @@ describe("every presentation of a feed version asks for its service window", () 
   });
 
   it("asks for service_end_date on every one of them", () => {
-    const offenders = presentationVersionReads()
+    const offenders = reads
       .filter((read) => read.projection === null || !read.projection.includes("service_end_date"))
       .map((read) => `${read.where} (${read.source})`);
 
@@ -967,9 +967,10 @@ describe("every reader of a feed version goes through the shared predicate", () 
     },
   ];
 
-  it("finds the filter chains it is about to make claims over", () => {
-    const filters = versionFilters();
+  let filters: ReturnType<typeof versionFilters>;
+  beforeAll(() => { filters = versionFilters(); }, 30_000);
 
+  it("finds the filter chains it is about to make claims over", () => {
     // The walker returning nothing is indistinguishable from perfect compliance.
     // `gtfs_feed_versions` is filtered by `id` and `feed_id` all over the lane.
     expect(filters.length).toBeGreaterThan(5);
@@ -999,7 +1000,7 @@ describe("every reader of a feed version goes through the shared predicate", () 
   });
 
   it("has no hand-written is_current or status filter outside the recorded two", () => {
-    const offenders = versionFilters()
+    const offenders = filters
       .filter((filter) => PREDICATE_COLUMNS.includes(filter.column))
       .filter(
         (filter) =>
@@ -1022,7 +1023,6 @@ describe("every reader of a feed version goes through the shared predicate", () 
     // A ratchet that cannot go stale can only shrink. An entry describing a
     // filter that no longer exists is a licence nobody is using, and it would
     // quietly re-authorise the next filter written in that file.
-    const filters = versionFilters();
     for (const allowed of HAND_WRITTEN_FILTERS) {
       expect(
         filters.some((filter) => filter.where.startsWith(allowed.where) && filter.column === allowed.column),

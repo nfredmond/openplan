@@ -302,8 +302,11 @@ export type AnchorLink = {
  * literal head, because the two are claimed differently: a head by a tab's
  * `anchorPrefixes`, a whole id by its `anchors`.
  */
-export function anchorLinks(linkPrefix: string): AnchorLink[] {
-  const pattern = new RegExp("/" + linkPrefix + "/[^\\s\"'`]*?#([a-z][a-z0-9-]*)(\\$\\{)?", "g");
+export function anchorLinks(prefixes: readonly string[]): AnchorLink[] {
+  const patterns = prefixes.map((linkPrefix) => ({
+    linkPrefix,
+    pattern: new RegExp("/" + linkPrefix + "/[^\\s\"'`]*?#([a-z][a-z0-9-]*)(\\$\\{)?", "g"),
+  }));
   const found: AnchorLink[] = [];
 
   for (const file of shippedSourceFiles()) {
@@ -311,14 +314,16 @@ export function anchorLinks(linkPrefix: string): AnchorLink[] {
     // `/reports/{id}#artifact-{id}` in its header, and prose reaching a matcher
     // is a defect this repo has shipped in both directions.
     const text = stripSourceComments(readFileSync(file, "utf8"));
-    for (const match of text.matchAll(pattern)) {
-      found.push({
-        file: path.relative(SRC, file),
-        href: match[0],
-        linkPrefix,
-        head: match[1],
-        interpolated: Boolean(match[2]),
-      });
+    for (const { linkPrefix, pattern } of patterns) {
+      for (const match of text.matchAll(pattern)) {
+        found.push({
+          file: path.relative(SRC, file),
+          href: match[0],
+          linkPrefix,
+          head: match[1],
+          interpolated: Boolean(match[2]),
+        });
+      }
     }
   }
   return found;

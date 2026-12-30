@@ -508,9 +508,7 @@ function sourceIdentifiers(): Set<string> {
   return found;
 }
 
-function unreadColumns(): string[] {
-  const schema = loadSchemaInventory();
-  const identifiers = sourceIdentifiers();
+function unreadColumns(schema: ReturnType<typeof loadSchemaInventory>, identifiers: Set<string>): string[] {
   const unread: string[] = [];
 
   for (const table of schema.tables()) {
@@ -527,17 +525,20 @@ function unreadColumns(): string[] {
 }
 
 describe("a column the application never reads has to say why", () => {
+  const schema = loadSchemaInventory();
+  const identifiers = sourceIdentifiers();
+  const unread = new Set(unreadColumns(schema, identifiers));
+
   it("scans a schema big enough to be worth scanning", () => {
     // Without this the assertions below could pass by parsing nothing — the
     // failure that makes a guard worse than none.
-    const schema = loadSchemaInventory();
     expect(schema.tables().length).toBeGreaterThan(110);
-    expect(sourceIdentifiers().size).toBeGreaterThan(2000);
+    expect(identifiers.size).toBeGreaterThan(2000);
   });
 
   it("finds no unread column that is not accounted for", () => {
     const documented = new Set(UNREAD_COLUMNS.map((entry) => entry.column));
-    const undocumented = unreadColumns().filter((column) => !documented.has(column));
+    const undocumented = [...unread].filter((column) => !documented.has(column));
 
     expect(
       undocumented,
@@ -549,7 +550,6 @@ describe("a column the application never reads has to say why", () => {
   });
 
   it("keeps the ratchet honest — a column that gained a reader loses its entry", () => {
-    const unread = new Set(unreadColumns());
     const stale = UNREAD_COLUMNS.filter((entry) => !unread.has(entry.column)).map(
       (entry) => entry.column
     );
@@ -562,8 +562,6 @@ describe("a column the application never reads has to say why", () => {
   });
 
   it("keeps name collisions tied to existing columns and actual source names", () => {
-    const schema = loadSchemaInventory();
-    const identifiers = sourceIdentifiers();
     for (const entry of NAME_COLLISIONS) {
       const [table, column] = entry.column.split(".");
       expect(schema.columns(table), entry.column).toContain(column);
@@ -586,7 +584,6 @@ describe("a column the application never reads has to say why", () => {
     // this forbids the quieter version — a column read putting a subscription
     // field back into the product one `.select()` at a time.
     const inert = UNREAD_COLUMNS.filter((entry) => entry.category === "INERT");
-    const unread = new Set(unreadColumns());
 
     expect(inert.length, "the inert commercial schema list emptied — that is suspicious, not good").
       toBeGreaterThan(20);
