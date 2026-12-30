@@ -215,6 +215,14 @@ describe("money drawn against money awarded", () => {
       if (drawn > authorised) expect(awardedFigure(totals).qualifier).toContain("Over 100% drawn");
     };
     check(closed, row, 90, 90);
+    const unlinked = { ...row, funding_award_id: null, amount: 80,
+      request_receipts: [{ ...payment, id: "u", amount: "60", disallowed: "20" }] };
+    const mixed = invoicesRead([row, unlinked]);
+    const chart = awardDrawdown(awardsRead([closed]), mixed);
+    expect(chart.points[0].value).toBe(90);
+    expect(chart.footnote).toContain("$10 disallowed by the funder");
+    expect(chart.footnote).toMatch(/\$60(?:\.00)? across 1 invoice/);
+    expect(awardDrawdownTotals(awardsRead([closed]), mixed)?.disclosure).toContain("$10 disallowed by the funder");
     expect(awardDrawdownTotals(awardsRead([closed]), invoicesRead([row]))?.disclosure).toContain("$10 disallowed by the funder");
     check({ ...closed, closure_released_amount: 90 }, { ...row, request_receipts: [{ ...payment, amount: "10", disallowed: "90" }] }, 10, 10);
     check({ ...AWARD, awarded_amount: 100 }, row, 100, 90);

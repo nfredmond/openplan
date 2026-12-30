@@ -220,7 +220,7 @@ function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly A
     if (row.request_receipts?.length) {
       for (const receipt of currentReceipts(row.request_receipts)) {
         const denied = moneyCents(receipt.disallowed);
-        disallowed += denied;
+        if (award) disallowed += denied;
         amount -= denied;
       }
     }

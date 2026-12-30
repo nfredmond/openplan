@@ -32,6 +32,15 @@ describe("money drawn beyond the award", () => {
     expect(row.querySelector<HTMLElement>("[role=img] > div")?.style.width).toBe(width);
   });
 
+  it("warns only on the row that exceeds its own award", () => {
+    render(<ChartMeterRows series={series([point("STBG", 40, 120), point("CMAQ", 90, 80)])} />);
+    const [within, over] = screen.getAllByRole("listitem");
+    expect(within).not.toHaveTextContent("Over the award");
+    expect(over).toHaveTextContent("Over the award");
+    expect(within.querySelector("svg")).toBeNull();
+    expect(over.querySelector("svg")).not.toBeNull();
+  });
+
   it("announces an overclaim even without a separate detail sentence", () => {
     render(<ChartMeterRows series={series([{ label: "STBG", value: 100.01, reference: 100 }])} />);
     expect(screen.getByRole("img")).toHaveAccessibleName("STBG: Over 100% drawn");
