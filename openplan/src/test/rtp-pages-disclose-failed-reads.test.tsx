@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { exactCountResult } from "./helpers/exact-count-result";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -1293,10 +1294,10 @@ function seedLinkedFunding(reader: typeof FUNDING_READERS[number]["name"], popul
     error: null,
   };
   tableResults.project_funding_profiles = {
-    data: [{ project_id: "project-1", funding_need_amount: 10, local_match_need_amount: 0 }], error: null,
+    data: [{ project_id: "project-1", funding_need_amount: 10, local_match_need_amount: 0, updated_at: openAward.updated_at }], error: null,
   };
   tableResults.funding_awards = {
-    data: populated ? [{ id: "award-1", project_id: "project-1", awarded_amount: 10, match_amount: 0, match_posture: "not_required",
+    data: populated ? [{ ...openAward, id: "award-1", project_id: "project-1", awarded_amount: 10, match_amount: 0, match_posture: "not_required",
       risk_flag: "none", obligation_due_at: null, latest_handoff_revision_id: null,
       current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }] : [],
     error: null, count: populated ? 1 : 0,
@@ -1555,7 +1556,7 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
   it("does not count a recorded award ceiling as assessed coverage", async () => {
     seedProjectsFunding();
     const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
-    Object.assign(award, { latest_handoff_revision_id: "revision-1", current_handoff_revision_id: "revision-1", currency_code: "USD" });
+    Object.assign(award, { latest_handoff_revision_id: "revision-1", current_handoff_revision_id: "revision-1", current_terms: { state: "issued" }, currency_code: "USD" });
     await renderDetail("projects");
     const card = screen.getByText("Still unfunded").parentElement;
     expect(card).toHaveTextContent("Still unfundedNot assessedCoverage could not be assessed for 1 project.");

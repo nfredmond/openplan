@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { describe, expect, it, vi } from "vitest";
 
 import { rebuildProjectRtpPosture } from "@/lib/projects/rtp-posture-writeback";
@@ -82,7 +83,7 @@ function buildSupabase({
           projections[table] = projection;
           return { eq: () => ({
             limit: async () => ({
-              data: missingProfileBody ? null : profile ? [profile] : [],
+              data: missingProfileBody ? null : profile ? [{ ...profile, project_id: "project-1" }] : [],
               count: !missingProfileBody && options?.count === "exact" ? Number(!!profile) : null,
               error: profileError ?? null,
             }),
@@ -96,7 +97,7 @@ function buildSupabase({
         select: vi.fn((projection:string) => { projections[table]=projection; return ({
           eq: vi.fn(() => ({
             eq: vi.fn(async () => ({
-              data: (advanceEpochAfterAwardRead ? (epoch++,awards) : awards),
+              data: (advanceEpochAfterAwardRead ? (epoch++,awards) : awards).map(row => ({ ...openAward, match_posture: "partial", ...row })),
               count:awards.length,
               error: awardsError ?? null,
             })),
@@ -110,7 +111,7 @@ function buildSupabase({
         select: vi.fn((projection:string) => { projections[table]=projection; return ({
           eq: vi.fn(() => ({
             eq: vi.fn(async () => ({
-              data: opportunities ?? [],
+              data: (opportunities ?? []).map(row => ({ has_source_backed_issuance: false, ...row })),
               count:(opportunities??[]).length,
               error: null,
             })),
@@ -124,7 +125,8 @@ function buildSupabase({
         select: vi.fn((projection:string) => { projections[table]=projection; return ({
           eq: vi.fn(() => ({
             eq: vi.fn(async () => ({
-              data: invoices ?? [],
+              data: (invoices ?? []).map(row => ({ funding_award_id: null, currency_code: null, request_receipts: [],
+                award_handoff_revision_id: null, handoff_applicable_revision_id: null, ...row })),
               count:(invoices??[]).length,
               error: null,
             })),
@@ -310,7 +312,7 @@ describe("rebuildProjectRtpPosture", () => {
       profile: {
         funding_need_amount: 500_000,
         local_match_need_amount: 0,
-        updated_at: null,
+        updated_at: "2026-04-10T00:00:00Z",
       },
       awards: [
         {
@@ -319,8 +321,8 @@ describe("rebuildProjectRtpPosture", () => {
           match_amount: 0,
           risk_flag: "none",
           obligation_due_at: null,
-          updated_at: null,
-          created_at: null,
+          updated_at: openAward.updated_at,
+          created_at: openAward.created_at,
         },
       ],
       updateError: { message: "permission denied", code: "42501" },
@@ -337,13 +339,13 @@ describe("rebuildProjectRtpPosture", () => {
     expect(result.updatedAt).toBeNull();
   });
 
-  it.each(["missing profile response", "duplicate awards", "duplicate opportunities", "duplicate invoices"])("keeps the posture invalidated after %s", async fault => {
-    const award = { id: "a", awarded_amount: 200000, match_amount: 50000, risk_flag: "none",
-      obligation_due_at: null, updated_at: null, created_at: null };
+  it.each(["missing profile response", "missing award status", "duplicate awards", "duplicate opportunities", "duplicate invoices"])("keeps the posture invalidated after %s", async fault => {
+    const award = { id: "a", awarded_amount: 200000, match_amount: 50000, risk_flag: fault === "missing award status" ? "" : "none",
+      obligation_due_at: null, updated_at: openAward.updated_at, created_at: openAward.created_at };
     const opportunity = { id: "call", expected_award_amount: 50000, decision_state: "pursue", opportunity_status: "open",
-      closes_at: null, created_at: null, updated_at: null };
+      closes_at: null, created_at: openAward.created_at, updated_at: openAward.updated_at };
     const invoice = { id: "invoice", status: "paid", amount: 100, retention_percent: 0, retention_amount: 0,
-      net_amount: 100, due_date: null, invoice_date: null, created_at: null };
+      net_amount: 100, due_date: null, invoice_date: null, created_at: openAward.created_at };
     const { supabase, persisted, capturedUpdate } = buildSupabase({
       opportunities: fault === "duplicate opportunities" ? [opportunity, opportunity] : [],
       invoices: fault === "duplicate invoices" ? [invoice, invoice] : [],
@@ -374,7 +376,7 @@ describe("rebuildProjectRtpPosture", () => {
     expect(result.updatedAt).toBeNull();
   });
   it("refuses stale funded persistence when a source changes after the award read",async()=>{
-    const {supabase,persisted,capturedUpdate,projections}=buildSupabase({profile:{funding_need_amount:100,local_match_need_amount:0,updated_at:null},awards:[{id:"a",awarded_amount:100,match_amount:0,risk_flag:'none',obligation_due_at:null,updated_at:null,created_at:null}],advanceEpochAfterAwardRead:true});
+    const {supabase,persisted,capturedUpdate,projections}=buildSupabase({profile:{funding_need_amount:100,local_match_need_amount:0,updated_at:"2026-04-10T00:00:00Z"},awards:[{id:"a",awarded_amount:100,match_amount:0,risk_flag:'none',obligation_due_at:null,updated_at:openAward.updated_at,created_at:openAward.created_at}],advanceEpochAfterAwardRead:true});
     const result=await rebuildProjectRtpPosture({supabase,projectId:'project-1',workspaceId:'workspace-1'});
     expect(result.error?.code).toBe('PT409');expect(result.posture).toBeNull();expect(persisted()).toBeNull();
     expect(capturedUpdate.where).toContainEqual(['funding_source_epoch',7]);

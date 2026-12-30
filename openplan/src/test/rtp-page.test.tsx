@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { pagingFake } from "./helpers/paging-fake";
@@ -293,7 +294,7 @@ describe("RtpPage", () => {
         {
           project_id: "project-1",
           funding_need_amount: 1000000,
-          local_match_need_amount: 0,
+          local_match_need_amount: 0, updated_at: openAward.updated_at,
         },
       ],
       error: null,
@@ -545,7 +546,7 @@ describe("RtpPage", () => {
     projectRtpLinksInMock.mockResolvedValue({ data: amounts.map((_, i) => (
       { id: `link-${i}`, project_id: `project-${i}`, projects: { id: `project-${i}` }, rtp_cycle_id: "a", portfolio_role: "constrained" })), error: null });
     fundingAwardsInMock.mockResolvedValue({ data: amounts.map((awarded_amount, i) => (
-      { id: `award-${i}`, project_id: `project-${i}`, awarded_amount, match_amount: 0, match_posture: "not_required", risk_flag: "none", obligation_due_at: null })), error: null });
+      { ...openAward, id: `award-${i}`, project_id: `project-${i}`, awarded_amount, match_amount: 0, match_posture: "not_required", risk_flag: "none", obligation_due_at: null })), error: null });
     billingInvoicesInMock.mockResolvedValue({ data: amounts.map((amount, i) => (
       { ...legacyInvoice, invoice_date: null, id: `invoice-${i}`, project_id: `project-${i}`, funding_award_id: `award-${i}`, status: "submitted", amount, retention_percent: 0, retention_amount: 0, net_amount: amount, due_date: null })), error: null });
 
@@ -562,9 +563,9 @@ describe("RtpPage", () => {
       { id: "link-3", project_id: "project-2", projects: { id: "project-2" }, rtp_cycle_id: "b", portfolio_role: "candidate" },
     ], error: null });
     fundingProfilesInMock.mockResolvedValue({ data: ["project-1", "project-2"].map((project_id) => (
-      { project_id, funding_need_amount: 200000, local_match_need_amount: 0 })), error: null });
+      { project_id, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: openAward.updated_at })), error: null });
     fundingAwardsInMock.mockResolvedValue({ data: [
-      { id: "award-1", project_id: "project-1", awarded_amount: 200000, match_amount: 0, match_posture: "not_required", risk_flag: "none", obligation_due_at: null, updated_at: "2026-04-01T00:00:00Z", created_at: "2026-04-01T00:00:00Z" },
+      { ...openAward, id: "award-1", project_id: "project-1", awarded_amount: 200000, match_amount: 0, match_posture: "not_required", risk_flag: "none", obligation_due_at: null, updated_at: "2026-04-01T00:00:00Z", created_at: "2026-04-01T00:00:00Z" },
     ], error: null });
     billingInvoicesInMock.mockResolvedValue({ data: [
       { ...legacyInvoice, id: "invoice-1", project_id: "project-1", funding_award_id: "award-1", status: "paid", amount: 59451, retention_percent: 0, retention_amount: 0, net_amount: 59451, due_date: null, invoice_date: "2026-04-02" },

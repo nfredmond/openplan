@@ -1,18 +1,31 @@
+import { z } from "zod";
+import { replacedEntries } from "./correction-history";
 import { awardIssuance, awardMoneyCurrency, matchLeftOutText, statedMatchTotal, type ComparableAward } from "./award-handoff";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { readEveryPage, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { isMissingPublicTable } from "@/lib/supabase/pending-schema";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-type Link = {
-  id: string; award_id: string; contributor: string; reference: string | null;
-  corrects: string | null; withdrawn: boolean;
-};
-export type Contribution = Link & {
-  form: "cash" | "in_kind"; status: "proposed" | "confirmed";
-  amount: string; received_amount: string; received_on: string | null; currency_code: string;
-  evidence: string | null; reason: string | null; recorded_at: string;
-};
+const identity = z.string().regex(/^\S+$/);
+const text = z.string().regex(/\S/);
+const link = z.object({
+  id: identity, award_id: identity, contributor: text, reference: text.nullable(),
+  corrects: identity.nullable(), withdrawn: z.boolean(),
+});
+const money = z.string().regex(/^\d{1,12}(?:\.\d{1,2})?$/);
+const contribution = link.extend({
+  form: z.enum(["cash", "in_kind"]), status: z.enum(["proposed", "confirmed"]),
+  amount: money, received_amount: money, received_on: z.iso.date().nullable(),
+  currency_code: z.string().regex(/^[A-Z]{3}$/), evidence: text.nullable(), reason: text.nullable(),
+  recorded_at: z.iso.datetime({ offset: true }),
+}).refine(row => {
+  const amount = moneyCents(row.amount), received = moneyCents(row.received_amount);
+  return amount > 0 && received <= amount && (received > 0) === (row.received_on !== null)
+    && (row.status === "confirmed" ? row.evidence !== null : received === BigInt(0))
+    && (row.corrects === null || row.reason !== null);
+});
+type Link = z.infer<typeof link>;
+export type Contribution = z.infer<typeof contribution>;
 export type ContributionHistory = { current: Contribution[]; past: Contribution[]; repeated: string[] };
 /** `problem` says why there are no histories, once for the whole project. */
 export type ContributionRead = { histories: Map<string, ContributionHistory>; problem?: undefined } | { histories: null; problem: string };
@@ -21,8 +34,11 @@ const UNREAD: ContributionRead = { histories: null, problem: CONTRIBUTIONS_UNREA
 const NOT_INSTALLED: ContributionRead = { histories: null,
   problem: "Match contributions need a database update on this installation. Ask whoever runs OpenPlan here." };
 
-function active(rows: Link[]) {
-  const replaced = new Set(rows.map(row => row.corrects));
+// A withdrawal copies the entry it cancels. A correction can change the facts.
+function active<T extends Link>(rows: T[], sameDetails?: (a: T, b: T) => boolean) {
+  const replaced = replacedEntries(rows, (a, b) => a.award_id === b.award_id && (!a.withdrawn ||
+    (a.contributor === b.contributor && a.reference === b.reference && (!sameDetails || sameDetails(a, b)))));
+  if (!replaced) return null;
   return (row: Link) => !row.withdrawn && !replaced.has(row.id);
 }
 
@@ -75,12 +91,16 @@ export async function loadContributionsByProject(client: Pick<SupabaseClient, "f
       exactCount: "required", uniqueBy: "id",
       inBatch(row, ids) {
         const project = parentProject(row, workspaceId);
-        return project !== null && ids.has(project) && owners.get(row.award_id) === project;
+        return project !== null && ids.has(project) && owners.get(row.award_id) === project
+          && contribution.safeParse(row).success;
       },
     });
     if (!history.data) return isMissingPublicTable(history.error, "award_contributions") ? NOT_INSTALLED : UNREAD;
     const rows = history.data;
-    const current = active(rows);
+    const current = active(rows, (a, b) => a.form === b.form && a.status === b.status &&
+      a.currency_code === b.currency_code && a.received_on === b.received_on && a.evidence === b.evidence &&
+      moneyCents(a.amount) === moneyCents(b.amount) && moneyCents(a.received_amount) === moneyCents(b.received_amount));
+    if (!current) return UNREAD;
     const byReference = new Map<string, Set<string>>();
     function include(row: Link) {
       if (!row.reference) return;
@@ -107,13 +127,27 @@ export async function loadContributionsByProject(client: Pick<SupabaseClient, "f
           .order("recorded_at", { ascending: false }).order("id").range(from, to);
       }, { exactCount: "required", uniqueBy: "id" });
       if (!other.complete) return UNREAD;
+      const local = new Map(rows.map(row => [row.id, row]));
+      const parents = new Map(owners);
       for (const row of other.rows) {
+        if (!link.safeParse(row).success) return UNREAD;
         const project = parentProject(row, workspaceId);
         if (!project || (projects.length === 1 && project === projects[0])) return UNREAD;
         const owner = owners.get(row.award_id);
-        if (owner ? owner !== project : awards.has(project)) return UNREAD;
+        if ((!owner && awards.has(project)) || (parents.has(row.award_id) && parents.get(row.award_id) !== project)) return UNREAD;
+        parents.set(row.award_id, project);
+        // The workspace-wide query includes our own rows for a multi-project plan.
+        const prior = local.get(row.id);
+        if (owner || prior) {
+          if (!prior || prior.award_id !== row.award_id || prior.corrects !== row.corrects ||
+            prior.withdrawn !== row.withdrawn || referenceKey(prior) !== referenceKey(row)) return UNREAD;
+          local.delete(row.id);
+        }
       }
-      other.rows.filter(active(other.rows)).filter(row => !histories.has(row.award_id)).forEach(include);
+      if (projects.length > 1 && local.size) return UNREAD;
+      const otherCurrent = active(other.rows);
+      if (!otherCurrent) return UNREAD;
+      other.rows.filter(otherCurrent).filter(row => !histories.has(row.award_id)).forEach(include);
       for (const list of histories.values()) {
         list.repeated = list.current.filter(row => (byReference.get(referenceKey(row))?.size ?? 0) > 1).map(row => row.id);
       }

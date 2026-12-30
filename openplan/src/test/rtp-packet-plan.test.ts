@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -57,7 +58,7 @@ const openCall = { closes_at: null, created_at: EARLIER, updated_at: EARLIER, ha
 
 /** One award, invoiced and paid to its full amount. */
 function paidAward() {
-  db.funding_awards = [{ id: "award-1", project_id: FRESH_P1, awarded_amount: 100, match_posture: "not_required", match_amount: 0, risk_flag: "none", spending_status: "active", updated_at: EARLIER, created_at: EARLIER }];
+  db.funding_awards = [{ ...openAward, id: "award-1", project_id: FRESH_P1, awarded_amount: 100, match_posture: "not_required", match_amount: 0, risk_flag: "none", spending_status: "active", updated_at: EARLIER, created_at: EARLIER }];
   db.billing_invoice_records = [{ ...legacyInvoice, id: "invoice-1", project_id: FRESH_P1, funding_award_id: "award-1", status: "paid", amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, due_date: null, invoice_date: "2026-04-02", created_at: EARLIER }];
 }
 const CLOSED = { spending_status: "fully_spent", closure_basis: "earned_coverage", closure_released_amount: 0, closed_at: LATER, updated_at: LATER };
@@ -203,7 +204,7 @@ describe("the packet and the rendered facts agree", () => {
   });
 
   it("compares unpriced pursuits with identical dollar totals", async () => {
-    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER }];
     const pursuit = { project_id: FRESH_P1, expected_award_amount: null, ...openCall };
     db.funding_opportunities = [{ id: "one", ...pursuit }];
     await makePacket(["portfolio_posture"]);
@@ -388,8 +389,8 @@ describe("the packet and the rendered facts agree", () => {
     await makePacket(keys);
     expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
     db.project_rtp_cycle_links = links;
-    db.project_funding_profiles = [{ project_id: FRESH_P1, local_match_need_amount: 80000 }];
-    db.funding_awards = [{ id: "a", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 50000, match_posture: "secured" }];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, local_match_need_amount: 80000, funding_need_amount: null, updated_at: EARLIER }];
+    db.funding_awards = [{ ...openAward, id: "a", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 50000, match_posture: "secured" }];
     expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
     for (const status of [200, 204, 404]) {
       const requests: Request[] = [];
@@ -474,8 +475,8 @@ describe("the packet and the rendered facts agree", () => {
 
   it("refuses repeated award pages before totaling match", async () => {
     const awards = [
-      { id: "a", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 50000, match_posture: "secured" },
-      { id: "b", project_id: FRESH_P1, awarded_amount: 9000, match_amount: 7000, match_posture: "secured" },
+      { ...openAward, id: "a", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 50000, match_posture: "secured" },
+      { ...openAward, id: "b", project_id: FRESH_P1, awarded_amount: 9000, match_amount: 7000, match_posture: "secured" },
     ];
     const offsets: number[] = [];
     const pages = (repeat: boolean) => withTransport("funding_awards", request => {
@@ -499,9 +500,44 @@ describe("the packet and the rendered facts agree", () => {
     expect(offsets).toEqual([0, 1, 0, 1, 0, 1]);
   });
 
+  it("keeps missing profile fields and opportunity links distinct from selected nulls", async () => {
+    const keys = ["portfolio_posture"];
+    paidAward();
+    const profile = { project_id: FRESH_P1, local_match_need_amount: null, funding_need_amount: 300000, updated_at: EARLIER };
+    db.project_funding_profiles = [profile];
+    db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 100000, ...openCall }];
+    Object.assign(db.funding_awards[0], { awarded_amount: 200000, match_amount: 50000, match_posture: "secured" });
+    db.billing_invoice_records[0].invoice_date = "2026-10-24";
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    const saved = structuredClone(source);
+    const control = await judge();
+    expect(control.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    expect(control.selects.project_rtp_cycle_links).toContain("project_funding_profiles(project_id, funding_need_amount, local_match_need_amount, updated_at)");
+    expect(control.selects.funding_awards).toContain("funding_opportunity_id");
+    const response = (row: object) => Response.json([row], { headers: { "Content-Range": "0-0/1" } });
+    const joined = (value: unknown) => withTransport("project_rtp_cycle_links", () => response({
+      ...db.project_rtp_cycle_links[0], projects: { ...db.projects.find(p => p.id === FRESH_P1), project_funding_profiles: value },
+    }));
+    for (const change of [{ local_match_need_amount: undefined }, { funding_need_amount: undefined },
+      { updated_at: undefined }, { local_match_need_amount: "85oops" }, { funding_need_amount: -1 }, { updated_at: "bad" }]) {
+      const row = { ...profile, ...change };
+      expect.soft((await judge({}, undefined, joined(row))).label).toBe("Source evidence unassessed");
+      await expect.soft(renderPacket(keys, 0, withTransport("project_funding_profiles", () => response(row))))
+        .rejects.toThrow("Failed to load RTP packet funding records");
+    }
+    expect((await judge({}, undefined, joined([null]))).label).toBe("Source evidence unassessed");
+    db.funding_awards[0].funding_opportunity_id = "call";
+    expect((await judge()).changes).toContain("Project priorities and funding");
+    const missing = withTransport("funding_awards", () => response({ ...db.funding_awards[0], funding_opportunity_id: undefined }));
+    expect((await judge({}, undefined, missing)).label).toBe("Source evidence unassessed");
+    await expect(renderPacket(keys, 0, missing)).rejects.toThrow("Failed to load RTP packet funding records");
+    expect(source).toEqual(saved);
+  });
+
   it("refuses conflicting profiles both in a portfolio join and on a separate read", async () => {
     const keys = ["portfolio_posture"];
-    const profile = { project_id: FRESH_P1, local_match_need_amount: 60000 };
+    const profile = { project_id: FRESH_P1, local_match_need_amount: 60000, funding_need_amount: null, updated_at: EARLIER };
     db.project_funding_profiles = [profile];
     await makePacket(keys);
     source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
@@ -535,7 +571,7 @@ describe("the packet and the rendered facts agree", () => {
   it("keeps the frozen award minimum and an unavailable contribution baseline separate", async () => {
     const keys = ["portfolio_posture"];
     db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 50000, updated_at: EARLIER }];
-    db.funding_awards = [50000, 0].map((match_amount, i) => ({ id: "award-" + i, project_id: FRESH_P1,
+    db.funding_awards = [50000, 0].map((match_amount, i) => ({ ...openAward, id: "award-" + i, project_id: FRESH_P1,
       match_amount, match_posture: "unfunded", awarded_amount: 100000, updated_at: EARLIER }));
     await makePacket(keys);
     const [scan] = (await renderPacket(keys)).scans;
@@ -561,7 +597,7 @@ describe("the packet and the rendered facts agree", () => {
     db.project_funding_profiles[0].local_match_need_amount = null;
     expect((await judge()).changes).toContain("Match requirements");
 
-    db.funding_awards = [{ id: "award-1", project_id: FRESH_P1, match_posture: "secured", match_amount: 50000,
+    db.funding_awards = [{ ...openAward, id: "award-1", project_id: FRESH_P1, match_posture: "secured", match_amount: 50000,
       awarded_amount: 200000, updated_at: EARLIER }];
     await makePacket(keys);
     source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
@@ -621,7 +657,7 @@ describe("the packet and the rendered facts agree", () => {
 
   it("reports an award invoiced and paid since, though nothing is outstanding on either date", async () => {
     const profile = { project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER };
-    const award = { id: "award-1", project_id: FRESH_P1, awarded_amount: 200000, match_posture: "not_required", match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
+    const award = { ...openAward, id: "award-1", project_id: FRESH_P1, awarded_amount: 200000, match_posture: "not_required", match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
     db.project_funding_profiles = [{ id: "profile-1", ...profile }];
     db.funding_awards = [award];
     await makePacket(["portfolio_posture"]);
@@ -765,7 +801,7 @@ describe("a packet made before plan records were kept", () => {
     expect(remainder).not.toBe(105849);
     expect(sumAssessedFunding(parts)).toBe(105849);
 
-    const award = { id: "award-1", project_id: FRESH_P1, awarded_amount: 105849, match_posture: "not_required", match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
+    const award = { ...openAward, id: "award-1", project_id: FRESH_P1, awarded_amount: 105849, match_posture: "not_required", match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
     db.funding_awards = [award];
     const saved = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [award], opportunities: [], invoices: [] }], capturedAt: EARLIER });
     source.rtpFundingSnapshot = { ...saved, committedFundingAmount: remainder };
@@ -803,7 +839,7 @@ describe("a packet made before plan records were kept", () => {
   });
 
   it("does not call a file changed because a pursued call has no amount", async () => {
-    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER }];
     db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: null, ...openCall }];
     source.rtpFundingSnapshot = savedBefore(200000);
     expect((await judge()).changes).toEqual([]);
@@ -820,16 +856,16 @@ describe("a packet made before plan records were kept", () => {
     source.rtpFundingSnapshot = savedBefore(0, 0);
     Object.assign(source.rtpFundingSnapshot as object, { likelyCoveredProjectCount: 0, label: "Funding needs not set" });
     expect((await judge()).changes).toEqual([]);
-    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER }];
     const [entry] = (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries;
     expect(entry.evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail)
       .toContain("Uncovered, not counting local match: not known to $200,000.");
   });
 
   it("does not call a file changed because a pursued call is no longer counted beside its award", async () => {
-    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER }];
     db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 100000, ...openCall }];
-    db.funding_awards = [{ id: "award", project_id: FRESH_P1, funding_opportunity_id: "call", awarded_amount: 100000, match_posture: "not_required", match_amount: 0 }];
+    db.funding_awards = [{ ...openAward, id: "award", project_id: FRESH_P1, funding_opportunity_id: "call", awarded_amount: 100000, match_posture: "not_required", match_amount: 0 }];
     source.rtpFundingSnapshot = savedBefore(0, 0, 100000);
     expect((await judge()).changes).toEqual([]);
     db.project_funding_profiles[0].funding_need_amount = 250000;
@@ -837,7 +873,7 @@ describe("a packet made before plan records were kept", () => {
   });
 
   it("calls the change in a legacy plan commitment a commitment after release", async () => {
-    const award = { id: "award", project_id: FRESH_P1, awarded_amount: 100, match_posture: "not_required", match_amount: 0 };
+    const award = { ...openAward, id: "award", project_id: FRESH_P1, awarded_amount: 100, match_posture: "not_required", match_amount: 0 };
     source.rtpFundingSnapshot = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [award] }] });
     db.funding_awards = [{ ...award, ...CLOSED, closure_basis: "reconciled_with_balance", closure_released_amount: 50 }];
     const { entries } = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
@@ -849,9 +885,9 @@ describe("a packet made before plan records were kept", () => {
     const revision = "20000000-0000-4000-8000-000000000001";
     db.funding_award_handoff_revisions = [{ id: revision, terms: { issuanceDisposition: { state: "issued" } } }];
     db.funding_awards = [
-      { id: "10000000-0000-4000-8000-000000000001", project_id: FRESH_P1, awarded_amount: 200, match_posture: "not_required", match_amount: 0,
+      { ...openAward, id: "10000000-0000-4000-8000-000000000001", project_id: FRESH_P1, awarded_amount: 200, match_posture: "not_required", match_amount: 0,
         currency_code: "USD", latest_handoff_revision_id: revision, current_handoff_revision_id: revision },
-      { id: "award", project_id: FRESH_P1, awarded_amount: 100, match_posture: "not_required", match_amount: 0, spending_status: "active" },
+      { ...openAward, id: "award", project_id: FRESH_P1, awarded_amount: 100, match_posture: "not_required", match_amount: 0, spending_status: "active" },
     ];
     const load = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0];
     source.rtpFundingSnapshot = (await load()).livePlan!.funding!;
@@ -941,8 +977,8 @@ it("checks thirty packets on six plans with one batched results read and twelve 
   db.engagement_items = Array.from({ length: 500 }, (_, i) => ({
     id: "item-" + i, campaign_id: "campaign-1", status: "pending", created_at: EARLIER, updated_at: EARLIER,
   }));
-  db.project_funding_profiles = [{ id: "profile", project_id: FRESH_P1, funding_need_amount: 200000 }];
-  db.funding_awards = [{ id: "award", project_id: FRESH_P1, awarded_amount: 200000, match_posture: "not_required", match_amount: 0 }];
+  db.project_funding_profiles = [{ id: "profile", project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: null, updated_at: EARLIER }];
+  db.funding_awards = [{ ...openAward, id: "award", project_id: FRESH_P1, awarded_amount: 200000, match_posture: "not_required", match_amount: 0 }];
   db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 1000, ...openCall }];
   db.billing_invoice_records = [{ ...legacyInvoice, id: "invoice", project_id: FRESH_P1, funding_award_id: "award", amount: 100, status: "paid",
     net_amount: 100, retention_amount: 0, retention_percent: 0, invoice_date: null, due_date: null, created_at: EARLIER }];

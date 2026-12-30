@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { Children, isValidElement, type ComponentProps } from "react";
 import { ReportStandardDetail } from "@/app/(app)/reports/[reportId]/_components/report-standard-detail";
 import type { ProjectStageGateDecisionRow } from "@/lib/stage-gates/decision-queries";
@@ -952,7 +953,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     scenarioComparisonSnapshotsInMock.mockResolvedValue({ data: [], error: null });
     projectFundingProfileLimitMock.mockResolvedValue({
       data: [{
-        id: "profile-1",
+        id: "profile-1", project_id: "project-1",
         funding_need_amount: 1000000,
         local_match_need_amount: 100000,
         notes: null,
@@ -963,14 +964,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     fundingAwardsOrderMock.mockResolvedValue({
       data: [
         {
-          id: "award-1",
-          latest_handoff_revision_id: null,
-        current_handoff_revision_id: null,
-        currency_code: null,
-        has_source_backed_issuance: false,
-        awarded_amount: 700000,
-          match_amount: 100000,
-          risk_flag: null,
+          ...openAward, id: "award-1", match_posture: "secured",
+          awarded_amount: 700000, match_amount: 100000,
           obligation_due_at: "2026-06-30T00:00:00.000Z",
           updated_at: "2026-03-28T15:15:00.000Z",
           created_at: "2026-03-28T15:00:00.000Z",
@@ -981,7 +976,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     fundingOpportunitiesOrderMock.mockResolvedValue({
       data: [
         {
-          id: "opportunity-1",
+          id: "opportunity-1", has_source_backed_issuance: false,
           expected_award_amount: 350000,
           decision_state: "pursue",
           opportunity_status: "open",

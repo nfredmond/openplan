@@ -237,9 +237,10 @@ describe("ReportsPage", () => {
     const scope = { workspace_id: "workspace-1", project_id: "project-1" };
     planTables = {
       project_funding_profiles: [{ ...scope, id: "profile", local_match_need_amount: 100000 }],
-      funding_awards: [{ ...scope, id: "award", match_posture: "secured", match_amount: 50000 }],
+      funding_awards: [{ ...scope, id: "award", currency_code: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, match_posture: "secured", match_amount: 50000 }],
       award_contributions: [{ workspace_id: scope.workspace_id, id: "entry", award_id: "award", recorded_at: retainedMatch.latestContributionAt,
-        status: "confirmed", currency_code: "USD", amount: "50000.00", received_amount: "0.00" }],
+        form: "cash", contributor: "County", reference: null, evidence: "Letter", corrects: null, reason: null,
+        withdrawn: false, received_on: null, status: "confirmed", currency_code: "USD", amount: "50000.00", received_amount: "0.00" }],
     };
     unreadableComments = false;
     vi.clearAllMocks();
@@ -571,7 +572,7 @@ describe("ReportsPage", () => {
   it("sends a withdrawn match to refresh even when the other funding sources still need review", async () => {
     fundingRows(["with-funding"]);
     planTables.award_contributions.push({ ...planTables.award_contributions[0], id: "withdrawal",
-      corrects: "entry", withdrawn: true, recorded_at: "2026-10-19T00:00:00Z" });
+      corrects: "entry", reason: "Canceled", withdrawn: true, recorded_at: "2026-10-19T00:00:00Z" });
     await renderPage();
     expect(document.body).toHaveTextContent("Changed sources: Match contributions.");
     expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);

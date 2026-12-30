@@ -62,7 +62,7 @@ function portfolioProfiles(links: ReturnType<typeof normalizeRtpLinkedProjects>)
   const unread = { data: null, error: { message: "The linked project match targets could not be verified." } };
   for (const { project_id, project } of links) {
     const joined = (project as { project_funding_profiles?: PlanFundingProfileRow | PlanFundingProfileRow[] | null } | null)?.project_funding_profiles;
-    if (project?.id !== project_id || joined === undefined || (Array.isArray(joined) && joined.length > 1)) return unread;
+    if (project?.id !== project_id || joined === undefined || (Array.isArray(joined) && (joined.length > 1 || (joined.length === 1 && !joined[0])))) return unread;
     const profile = Array.isArray(joined) ? joined[0] ?? null : joined;
     if (profile && profile.project_id !== project_id) return unread;
     const prior = byProject.get(project_id);

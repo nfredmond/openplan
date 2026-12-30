@@ -1,8 +1,9 @@
-import { CURRENT_TERMS_SELECT, FUNDING_AWARD_COLUMNS } from "@/lib/grants/award-handoff";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadProjectFundingSourceRows } from "@/app/(app)/reports/[reportId]/_components/_helpers";
+import { CURRENT_TERMS_SELECT, FUNDING_AWARD_COLUMNS } from "@/lib/grants/award-handoff";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { buildWorkspaceOperationsSummaryFromSourceRows } from "@/lib/operations/workspace-summary";
 import * as funding from "@/lib/projects/funding";
 
@@ -34,44 +35,56 @@ const awardFields = [
 const invoiceFields = [
   "funding_award_id", "status", "amount", "retention_percent", "retention_amount",
   "net_amount", "award_handoff_revision_id", "handoff_applicable_revision_id", "currency_code",
+  "request_receipts:request_receipt_history",
 ];
 
 const award = {
   id: "award-closed", project_id: "project-1", funding_opportunity_id: null,
-  title: "Closed award", awarded_amount: "1000.00", match_amount: "100.00",
+  title: "Closed award", awarded_amount: "1000.00", match_amount: "100.00", match_posture: "secured",
   spending_status: "fully_spent", closure_basis: "reconciled_with_balance", closure_released_amount: "600.00",
   closed_at: "2026-12-01T00:00:00Z", reopened_at: null,
   latest_handoff_revision_id: "revision-1", current_handoff_revision_id: "revision-1",
-  currency_code: "USD", has_source_backed_issuance: true, updated_at: null,
+  currency_code: "USD", has_source_backed_issuance: true, current_terms: { state: "issued" },
+  updated_at: "2026-12-01T00:00:00Z", created_at: "2026-01-01T00:00:00Z",
+  risk_flag: "none", obligation_due_at: null, obligated_on: null,
 };
 const invoice = {
   id: "invoice-linked", project_id: "project-1", funding_award_id: award.id,
+  invoice_date: null, created_at: "2026-11-01T00:00:00Z",
   status: "paid", amount: "400.00", retention_percent: 0, retention_amount: "0.00",
   net_amount: "400.00", due_date: null, award_handoff_revision_id: "revision-1",
-  handoff_applicable_revision_id: "revision-1", currency_code: "USD",
+  handoff_applicable_revision_id: "revision-1", currency_code: "USD", request_receipts: [],
 };
 
 afterEach(() => vi.restoreAllMocks());
+
+function selectedColumns(expression: string) {
+  if (expression === "FUNDING_AWARD_COLUMNS") return FUNDING_AWARD_COLUMNS;
+  const columns = expression.slice(1, -1);
+  if (!expression.startsWith("`")) return columns;
+  return columns
+    .replace("${FUNDING_AWARD_COLUMNS}", FUNDING_AWARD_COLUMNS)
+    .replace("${CURRENT_TERMS_SELECT}", CURRENT_TERMS_SELECT)
+    .replace("${REQUEST_RECEIPT_COLUMNS}", REQUEST_RECEIPT_COLUMNS);
+}
 
 describe("secondary funding reader projections", () => {
   // These assertions inspect the actual select expressions, not a second field
   // list unused by the readers. Runtime adapter tests below cover field flow.
   it.each(readers)("%s selects closure controls and invoice award identity", (reader) => {
-    const source = readFileSync(resolve("src", reader), "utf8")
-      .replaceAll(".select(FUNDING_AWARD_COLUMNS", '.select("' + FUNDING_AWARD_COLUMNS + '"')
-      .replaceAll("${FUNDING_AWARD_COLUMNS}", FUNDING_AWARD_COLUMNS);
+    const source = readFileSync(resolve("src", reader), "utf8");
     const projections = [...source.matchAll(
-      /\.from\("(funding_awards|billing_invoice_records)"\)\s*\.select\(["`]([^"`]+)["`]([^)]*)\)/g
+      /\.from\("(funding_awards|billing_invoice_records)"\)\s*\.select\(\s*(FUNDING_AWARD_COLUMNS|["`][^"`]+["`])([^)]*)\)/g
     )];
     expect(projections.filter((match) => match[1] === "funding_awards")).not.toHaveLength(0);
     expect(projections.filter((match) => match[1] === "billing_invoice_records")).not.toHaveLength(0);
     for (const match of projections) {
-      const [read, table, columns, options] = match;
-      const selected = columns.split(",").map((column) => column.trim());
+      const [read, table, expression, options] = match;
+      const selected = selectedColumns(expression).split(",").map((column) => column.trim());
       for (const field of table === "funding_awards" ? awardFields : invoiceFields) {
         expect(selected, `${reader}: ${table} requires ${field}`).toContain(field);
       }
-      if (table === "funding_awards") expect(columns.replace("${CURRENT_TERMS_SELECT}", CURRENT_TERMS_SELECT), `${reader}: ${table} requires the current terms`).toContain(CURRENT_TERMS_SELECT);
+      if (table === "funding_awards") expect(selected, `${reader}: ${table} requires the current terms`).toContain(CURRENT_TERMS_SELECT);
       expect(selected).not.toContain("*");
       expect(selected).not.toContain("notes");
       expect(selected).not.toContain("account_id");
@@ -101,7 +114,10 @@ describe("secondary funding reader projections", () => {
       from(table: string) {
         let selected: string[] = [];
         const result = () => ({
-          data: (rows[table] ?? []).map((row) => Object.fromEntries(selected.map((key) => [key, row[key]]))),
+          data: (rows[table] ?? []).map((row) => Object.fromEntries(selected.map((field) => {
+            const [key] = field.split(":");
+            return [key, row[key]];
+          }))),
           error: null, count: rows[table]?.length ?? 0,
         });
         const query = {
@@ -121,7 +137,7 @@ describe("secondary funding reader projections", () => {
     expect(result.invoices.map((row) => [row.id, row.funding_award_id])).toEqual([
       [invoice.id, award.id], [unlinked.id, null],
     ]);
-    expect(result.invoices[0]).toMatchObject({ net_amount: "400.00", award_handoff_revision_id: "revision-1" });
+    expect(result.invoices[0]).toMatchObject({ net_amount: "400.00", award_handoff_revision_id: "revision-1", request_receipts: [] });
     expect(scopes).toContainEqual(["funding_awards", "project_id", "project-1"]);
     expect(scopes).toContainEqual(["billing_invoice_records", "project_id", "project-1"]);
   });

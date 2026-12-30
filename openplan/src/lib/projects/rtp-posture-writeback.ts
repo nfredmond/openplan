@@ -1,7 +1,8 @@
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { readProjectFundingProfile } from "./funding-profile-read";
-import { FUNDING_AWARD_COLUMNS, assessedFundingNumber, checkedFundingRead } from "@/lib/grants/award-handoff";
+import { assertProjectFundingReads } from "./funding-read-fields";
+import { FUNDING_AWARD_COLUMNS, assessedFundingNumber } from "@/lib/grants/award-handoff";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   amountsLeftOut,
@@ -134,7 +135,9 @@ export async function rebuildProjectRtpPosture({
     };
   }
 
-  if ([awardsResult, opportunitiesResult, invoicesResult].some(read => checkedFundingRead(read, "id").error)) {
+  try {
+    assertProjectFundingReads(awardsResult, opportunitiesResult, invoicesResult);
+  } catch {
     return { posture: null, updatedAt: null, error: { message: "Complete financial source sets unavailable; posture invalidated" } };
   }
   const profile = (profileResult.data ?? null) as ProjectFundingProfileLike | null;

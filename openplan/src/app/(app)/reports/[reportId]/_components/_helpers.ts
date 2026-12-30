@@ -2,7 +2,8 @@ import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { createClient } from "@/lib/supabase/server";
-import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead, checkedFundingRead } from "@/lib/grants/award-handoff";
+import { assertProjectFundingReads } from "@/lib/projects/funding-read-fields";
+import { FUNDING_AWARD_COLUMNS } from "@/lib/grants/award-handoff";
 import type { ReportNarrativeDraftRow } from "@/components/reports/report-narrative-draft-panel";
 import { sectionSupportsAiNarrative } from "@/lib/reports/catalog";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
@@ -377,9 +378,7 @@ export async function loadProjectFundingSourceRows(
   ]);
 
   // Failed reads keep their named disclosure below; successful partial sets still refuse.
-  for (const read of [awardsResult, opportunitiesResult, invoicesResult]) {
-    if (!read.error) assertCompleteFundingRead(checkedFundingRead(read, "id"));
-  }
+  assertProjectFundingReads(awardsResult, opportunitiesResult, invoicesResult);
   return {
     profile: (profileResult.data ?? null) as Awaited<
       ReturnType<typeof loadProjectFundingSourceRows>

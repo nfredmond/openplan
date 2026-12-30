@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 /**
  * The RTP export a planner actually clicks.
  *
@@ -141,13 +142,13 @@ function baseRows(): Record<string, Row[]> {
     ],
     funding_awards: [
       {
-        id: "award-1",
+        ...openAward, id: "award-1",
         project_id: PROJECT_ID,
         awarded_amount: "8000000",
         match_amount: "800000",
         match_posture: "secured",
-        risk_flag: null,
-        obligation_due_at: "2027-01-01",
+        risk_flag: "none",
+        obligation_due_at: "2027-01-01T00:00:00Z",
         updated_at: "2026-04-04T00:00:00.000Z",
         created_at: "2026-01-01T00:00:00.000Z",
       },

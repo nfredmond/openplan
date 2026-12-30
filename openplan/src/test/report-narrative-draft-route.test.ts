@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { createAiUsageMeterFake, reserveThroughFakeMeter } from "./helpers/ai-usage-meter-fake";
@@ -171,7 +172,7 @@ function installClient(overrides?: {
       }
       if (table === "project_funding_profiles") {
         return chainable(overrides?.profile ?? {
-          data: [{ id: "profile-1", funding_need_amount: 500000, local_match_need_amount: 0, updated_at: null }],
+          data: [{ id: "profile-1", project_id: PROJECT_ID, funding_need_amount: 500000, local_match_need_amount: 0, updated_at: openAward.updated_at }],
           error: null,
         });
       }
@@ -193,9 +194,9 @@ const FINANCIAL_COMPLETENESS_ERROR = "Complete funding currency/version source s
 function financialReads(): Record<FinancialTable, ReadFixture> {
   const awardId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   return {
-    funding_awards: { data: [{ id: awardId, awarded_amount: "100.01", match_amount: "0.00", risk_flag: "none", obligation_due_at: null, updated_at: null, created_at: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }], count: 1, error: null },
-    funding_opportunities: { data: [{ id: "ffffffff-ffff-4fff-8fff-ffffffffffff", expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: null, created_at: null, has_source_backed_issuance: false }], count: 1, error: null },
-    billing_invoice_records: { data: [{ id: "11111111-1111-4111-8111-111111111111", funding_award_id: awardId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: null, award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], count: 1, error: null },
+    funding_awards: { data: [{ ...openAward, id: awardId, awarded_amount: "100.01", match_amount: "0.00", match_posture: "not_required" }], count: 1, error: null },
+    funding_opportunities: { data: [{ id: "ffffffff-ffff-4fff-8fff-ffffffffffff", expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: openAward.updated_at, created_at: openAward.created_at, has_source_backed_issuance: false }], count: 1, error: null },
+    billing_invoice_records: { data: [{ id: "11111111-1111-4111-8111-111111111111", funding_award_id: awardId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: openAward.created_at, request_receipts: [], award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], count: 1, error: null },
   };
 }
 

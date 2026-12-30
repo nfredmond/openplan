@@ -26,7 +26,7 @@ const lane = (summary: ReturnType<typeof snapshot>) => buildProjectFundingProfil
 describe("award requirements and confirmed contributions", () => {
   it.each([
     [[], 0, "No match committed"],
-    [[{ ...entry, status: "proposed", amount: "50000", received_amount: "0" }], 0, "No match committed"],
+    [[{ ...entry, status: "proposed", amount: "50000", received_amount: "0", received_on: null }], 0, "No match committed"],
     [[entry, { ...entry, id: "cad", currency_code: "CAD" }], 30000, "Match gap"],
     [[{ ...entry, amount: "50000" }], 50000, "Review match status"],
     [[{ ...entry, amount: "49999.99" }], 49999.99, "Match gap"],
@@ -194,7 +194,7 @@ describe("award requirements and confirmed contributions", () => {
 
   it("preserves corrections and withdrawals across pages and dates the last change", async () => {
     const q = query();
-    const correction = { ...entry, id: "two", corrects: "one", amount: "50000" };
+    const correction = { ...entry, id: "two", corrects: "one", reason: "Updated value", amount: "50000" };
     const gone = { ...correction, id: "three", corrects: "two", withdrawn: true, recorded_at: "2026-04-03T00:00:00.000Z" };
     const read = async (newest: Contribution[]) => {
       const count = newest.length + 1;
@@ -233,6 +233,17 @@ describe("award requirements and confirmed contributions", () => {
     expect(q.select).toHaveBeenLastCalledWith("id, award_id, contributor, reference, corrects, withdrawn, workspace_id, funding_awards!inner(id, project_id)", { count: "exact" });
     expect(snapshot(read)).toMatchObject({ committedMatchAmount: 0, repeatedMatchCount: 2, remainingMatchGap: 50000 });
     expect(lane(snapshot(read))?.detail).toContain("Repeated references excluded");
+  });
+
+  it("rejects contradictory copies of the project's references on a workspace-wide read", async () => {
+    const local = { ...entry, reference: "Letter" };
+    const projects = new Map([["project", [award]], ["second", [{ ...award, id: "b" }]]]);
+    for (const data of [[], [{ ...local, reference: null }], [{ ...local, id: "new" }],
+      [{ ...local, award_id: "external", funding_awards: { id: "external", project_id: "third" } }]]) {
+      const q = query();
+      q.range.mockResolvedValueOnce({ data: [local], count: 1 }).mockResolvedValueOnce({ data, count: data.length });
+      expect((await loadMatchEvidence(client(q), "workspace", projects)).histories).toBeNull();
+    }
   });
 
   it("requires each contribution to identify its award and project within the requested batch", async () => {

@@ -72,13 +72,14 @@ vi.mock("@/app/(app)/rtp/[rtpCycleId]/_components/rtp-comment-response-section",
 import PublicPage from "@/app/(published)/plan/[shareToken]/page";
 import CyclePage from "@/app/(app)/rtp/[rtpCycleId]/page";
 
-function link(id: string, scores: Record<string, number>, workspace = WORKSPACE) {
+function link(name: string, scores: Record<string, number>, workspace = WORKSPACE) {
+  const id = name.replaceAll(" ", "-");
   return {
     id: `link-${id}`, project_id: id, portfolio_role: "candidate", priority_scores: scores,
     priority_rationale: `Saved rationale for ${id}`, evidence_model_run_id: null,
     horizon_band_id: null, estimated_cost: null, cost_basis_year: null,
     created_at: "2026-12-15T00:00:00Z", updated_at: "2026-12-15T00:00:00Z",
-    projects: { id, workspace_id: workspace, name: id, status: "draft", summary: null, geometry: null },
+    projects: { id, workspace_id: workspace, name, status: "draft", summary: null, geometry: null },
   };
 }
 const full = Object.fromEntries(RTP_PRIORITY_CRITERIA.map((criterion) => [criterion.key, 3]));

@@ -86,7 +86,7 @@ describe("match contributions on the award", () => {
     const third = { award_id: "third", funding_awards: { id: "third", project_id: "elsewhere" } };
     range.mockResolvedValueOnce({ data: [corrected], count: 3 }).mockResolvedValueOnce({ data: [row, sibling], count: 3 })
       .mockResolvedValueOnce({ data: [{ ...row, id: "a", ...third, contributor: " transit  DISTRICT ", reference: "a1" },
-        { ...sibling, ...third }, { ...sibling, ...third, id: "undo", withdrawn: true, corrects: "s" }], count: 3 });
+        { ...sibling, ...third, id: "other" }, { ...sibling, ...third, id: "undo", withdrawn: true, corrects: "other" }], count: 3 });
     const result = (await load()).histories;
     expect(from).toHaveBeenCalledWith("award_contributions");
     expect(query.select.mock.calls[0][0]).toContain("amount::text, received_amount::text, received_on, currency_code");
@@ -107,7 +107,7 @@ describe("match contributions on the award", () => {
     range.mockResolvedValueOnce({ data: null, error: { message: "schema cache" } }).mockResolvedValueOnce({ data: null })
       .mockResolvedValueOnce({ data: [row], count: 2 }).mockResolvedValueOnce({ data: [], count: 2 });
     for (let i = 0; i < 3; i++) expect(await load()).toEqual({ histories: null, problem: expect.stringContaining("Reload") });
-    range.mockResolvedValueOnce({ data: [row, { ...row, id: "w", withdrawn: true, corrects: row.id }], count: 2 });
+    range.mockResolvedValueOnce({ data: [row, { ...row, id: "w", reason: "Canceled", withdrawn: true, corrects: row.id }], count: 2 });
     expect((await load()).histories?.get("first")?.current).toEqual([]);
   });
   it.each(["history", "reference check"])("rejects a missing contribution identity in the %s", async stage => {
@@ -116,6 +116,53 @@ describe("match contributions on the award", () => {
     range.mockResolvedValueOnce({ data: [{ ...row, id: "" }], count: 1 }).mockResolvedValueOnce({ data: [], count: 0 });
     expect((await load()).histories).toBeNull();
   });
+  it.each(["history", "reference check"])("requires complete evidence and same-award corrections in the %s", async stage => {
+    const foreign = stage === "reference check";
+    const original = foreign ? { id: "outside", contributor: row.contributor, reference: row.reference,
+      corrects: null, withdrawn: false, workspace_id: row.workspace_id, award_id: "third",
+      funding_awards: { id: "third", project_id: "elsewhere" } } : row;
+    const withdrawal = { ...original, id: "w", corrects: original.id, withdrawn: true, reason: "Canceled" };
+    const read = async (data: object[]) => {
+      const { load, range } = database();
+      if (foreign) range.mockResolvedValueOnce({ data: [row], count: 1 });
+      range.mockResolvedValueOnce({ data, count: data.length }).mockResolvedValue({ data: [], count: 0 });
+      return (await load()).histories;
+    };
+    expect((await read([withdrawal, original]))?.get("first")?.current).toEqual(foreign ? [row] : []);
+    expect((await read([{ ...original, reference: null }]))?.get("first")?.repeated).toEqual([]);
+    for (const key of Object.keys(original)) {
+      expect.soft(await read([{ ...original, [key]: undefined }]), key).toBeNull();
+    }
+    const other = foreign ? { id: "fourth", project_id: "elsewhere" } : { id: "second", project_id: "project" };
+    for (const change of [{ withdrawn: undefined }, { withdrawn: "false" }, { corrects: "missing" }, { reference: "Other letter" },
+      { award_id: other.id, funding_awards: other }, { contributor: "" }, { reference: 1 }]) {
+      expect.soft(await read([original, { ...withdrawal, ...change }]), JSON.stringify(change)).toBeNull();
+    }
+    if (!foreign) expect.soft(await read([original, { ...withdrawal, amount: "30001" }])).toBeNull();
+    if (foreign) {
+      const funding_awards = { id: original.award_id, project_id: "different" };
+      expect(await read([original, { ...withdrawal, funding_awards }])).toBeNull();
+    }
+    const correction = { ...withdrawal, withdrawn: false };
+    expect.soft(await read([original, withdrawal, { ...correction, id: "fork" }])).toBeNull();
+    expect.soft(await read([original, withdrawal, { ...correction, id: "later", corrects: "w" }])).toBeNull();
+    expect.soft(await read([correction, { ...original, reason: "Loop", corrects: "w" }])).toBeNull();
+  });
+
+  it("withholds invalid amounts, dates and confirmations without rejecting a proposal", async () => {
+    for (const change of [{ amount: "0" }, { amount: "1.001" }, { received_amount: "30000.01" },
+      { received_on: null }, { status: "proposed" }, { evidence: null }, { form: "other" },
+      { currency_code: "" }, { recorded_at: "yesterday" }, { withdrawn: true }]) {
+      const { load, range } = database();
+      range.mockResolvedValueOnce({ data: [{ ...row, reference: null, ...change }], count: 1 });
+      expect.soft((await load()).histories, JSON.stringify(change)).toBeNull();
+    }
+    const { load, range } = database();
+    const proposal = { ...row, status: "proposed", evidence: null, reference: null, received_amount: "0", received_on: null };
+    range.mockResolvedValueOnce({ data: [proposal], count: 1 });
+    expect((await load()).histories?.get("first")?.current).toEqual([proposal]);
+  });
+
   it("checks award and project scope on the separate reference read", async () => {
     const { load, range } = database();
     for (const parent of [{ id: "third", project_id: "project" }, { id: "first", project_id: "elsewhere" },

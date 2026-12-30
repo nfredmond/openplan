@@ -2,7 +2,8 @@ import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
 import { loadMatchEvidence } from "@/lib/projects/match-coverage";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
-import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead, checkedFundingRead } from "@/lib/grants/award-handoff";
+import { assertProjectFundingReads } from "@/lib/projects/funding-read-fields";
+import { FUNDING_AWARD_COLUMNS } from "@/lib/grants/award-handoff";
 import { persistSafetyPlanGeneration } from "@/lib/reports/safety-plan-persistence";
 import { buildSafetyPlanSnapshot, readSafetyPlanEvidenceFence, type SafetyPlanFenceClient, type SafetyPlanSnapshot } from "@/lib/reports/safety-plan-snapshot";
 import {
@@ -1749,9 +1750,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(fundingReadFailure.body, { status: fundingReadFailure.status });
     }
 
-    for (const read of [fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult]) {
-      assertCompleteFundingRead(checkedFundingRead(read, "id"));
-    }
+    assertProjectFundingReads(fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult);
 
     const workspaceMatches = (workspaceResult.data as { id?: unknown } | null)?.id === report.workspace_id;
     if (loadErrors.length > 0 || !projectResultForPacket.data || !workspaceMatches || !stageGateDecisionsResult.data) {

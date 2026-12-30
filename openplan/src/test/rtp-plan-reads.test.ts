@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { describe, expect, it } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { countPlanCopiedText, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
@@ -28,16 +29,16 @@ describe("a plan's project list", () => {
 describe("project and plan batches", () => {
   const ids = Array.from({ length: 101 }, (_, index) => "id-" + index);
   const project_id = ids[100];
-  const award = { project_id, id: "award", awarded_amount: "200000.00", match_amount: 50000, match_posture: "secured" };
+  const award = { ...openAward, project_id, id: "award", awarded_amount: "200000.00", match_amount: 50000, match_posture: "secured" };
   const invoice = { project_id, id: "invoice", funding_award_id: award.id, amount: 100, net_amount: 100, status: "paid",
     retention_amount: 0, retention_percent: 0, invoice_date: null, due_date: null, currency_code: null,
     created_at: "2026-04-05T00:00:00Z", request_receipts: [], award_handoff_revision_id: null, handoff_applicable_revision_id: null };
-  function clientFor(misplaced: boolean, parent: object = award) {
+  function clientFor(misplaced: boolean, parent: object = award, bill: object = invoice) {
     const rows: Record<string, object> = {
       project_rtp_cycle_links: { id: "link", rtp_cycle_id: project_id, project_id },
       project_funding_profiles: { project_id, funding_need_amount: null, local_match_need_amount: null, updated_at: "2026-04-05T00:00:00Z" },
       funding_awards: parent,
-      billing_invoice_records: invoice,
+      billing_invoice_records: bill,
       funding_opportunities: { project_id, id: "call", decision_state: "monitor", opportunity_status: "open",
         expected_award_amount: null, has_source_backed_issuance: false, closes_at: null,
         updated_at: "2026-04-05T00:00:00Z", created_at: "2026-04-05T00:00:00Z" },
@@ -49,7 +50,8 @@ describe("project and plan batches", () => {
         const table = url.pathname.split("/").at(-1)!;
         const filter = table === "project_rtp_cycle_links" ? "rtp_cycle_id" : "project_id";
         const last = url.searchParams.get(filter)?.includes(project_id) ?? false;
-        return last !== misplaced ? Response.json([rows[table]], { headers: { "Content-Range": "0-0/1" } })
+        const data = Array.isArray(rows[table]) ? rows[table] : [rows[table]];
+        return last !== misplaced ? Response.json(data, { headers: { "Content-Range": `0-${data.length - 1}/${data.length}` } })
           : Response.json([], { headers: { "Content-Range": "*/0" } });
       } },
     });
@@ -65,9 +67,37 @@ describe("project and plan batches", () => {
     }
   });
 
-  it.each(["id", "project_id", "match_posture", "match_amount", "awarded_amount"])("refuses a missing award %s", async key => {
+  it.each(Object.keys(award))("refuses a missing award %s", async key => {
     const read = await readPlanFunding(clientFor(false, { ...award, [key]: undefined }), ids);
     expect(read.awards.data).toBeNull();
+  });
+
+  it("requires readable terms and complete closeout figures", async () => {
+    const issued = { ...award, latest_handoff_revision_id: "r", current_handoff_revision_id: "r", currency_code: "USD" };
+    for (const current_terms of [{ state: "issued" }, [{ state: "rescinded" }]]) {
+      expect((await readPlanFunding(clientFor(false, { ...issued, current_terms }), ids)).awards.error).toBeNull();
+    }
+    for (const row of [issued, { ...award, awarded_amount: "1000000000000.00" }, { ...issued, current_terms: { state: "unknown" } }, { ...award, currency_code: "" },
+      { ...award, spending_status: "fully_spent", closure_basis: "reconciled_with_balance" },
+      { ...award, funding_opportunity_id: "" }, { ...award, updated_at: "invalid" }]) {
+      expect.soft((await readPlanFunding(clientFor(false, row), ids)).awards.data).toBeNull();
+    }
+  });
+
+  it("requires linked opportunities and receipt corrections to belong to the same record", async () => {
+    const paid = { id: "r", kind: "payment", amount: "50.00", disallowed: "0", corrects: null, withdrawn: false };
+    const change = { ...paid, id: "new", corrects: paid.id, amount: "100.00" };
+    const read = (funding_opportunity_id: string, request_receipts: object[]) => readPlanFunding(
+      clientFor(false, { ...award, funding_opportunity_id }, { ...invoice, request_receipts }), ids);
+    const good = await read("call", [change, paid]);
+    expect(good.invoices.error).toBeNull();
+    expect(good.awards.error).toBeNull();
+    expect((await read("unknown", [])).awards.data).toBeNull();
+    const bill = { ...invoice, request_receipts: [paid] };
+    expect((await readPlanFunding(clientFor(false, award, [bill, { ...bill, id: "other" }]), ids)).invoices.data).toBeNull();
+    for (const rows of [[paid, paid], [change], [{ ...paid, withdrawn: true }]]) {
+      expect((await read("call", rows)).invoices.data).toBeNull();
+    }
   });
 
   it("does not credit an invoice to another project's award", async () => {

@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { meetingNotes } from "@/lib/projects/meeting-date";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
@@ -2598,11 +2599,23 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(artifactsInsertMock).not.toHaveBeenCalled();
   });
 
+  const projectAward = { ...openAward, id: "a", awarded_amount: 200000, match_amount: 50000, match_posture: "unfunded" };
+  const projectCall = { id: "call", expected_award_amount: 50000, decision_state: "pursue", opportunity_status: "open",
+    closes_at: null, updated_at: openAward.updated_at, created_at: openAward.created_at, has_source_backed_issuance: false };
+  const invoiceLinks = { currency_code: null, handoff_applicable_revision_id: null, award_handoff_revision_id: null, request_receipts: [] };
+  const projectInvoice = { ...invoiceLinks, id: "invoice", funding_award_id: null, status: "submitted", amount: 1,
+    retention_percent: 0, retention_amount: 0, net_amount: 1, due_date: null, invoice_date: null, created_at: openAward.created_at };
   it.each([
-    ["awards", fundingAwardsOrderMock], ["opportunities", fundingOpportunitiesOrderMock], ["invoices", billingInvoicesOrderMock],
-  ] as const)("refuses to save a project packet with duplicate %s", async (_, order) => {
-    const row = { id: "a", awarded_amount: 200000, match_amount: 50000 };
-    order.mockResolvedValueOnce({ data: [row, row], count: 2, error: null });
+    ["duplicate awards", fundingAwardsOrderMock, [projectAward, projectAward]],
+    ["duplicate opportunities", fundingOpportunitiesOrderMock, [projectCall, projectCall]],
+    ["duplicate invoices", billingInvoicesOrderMock, [projectInvoice, projectInvoice]],
+    ["a missing opportunity link", fundingAwardsOrderMock, [{ ...projectAward, funding_opportunity_id: undefined }]],
+    ["an incomplete call", fundingOpportunitiesOrderMock, [{ ...projectCall, decision_state: undefined }]],
+    ["an incomplete invoice", billingInvoicesOrderMock, [{ ...projectInvoice, status: undefined }]],
+    ["a missing target", fundingProfilesLimitMock, [{ id: "profile", project_id: "44444444-4444-4444-8444-444444444444",
+      notes: null, funding_need_amount: 100000, updated_at: openAward.updated_at }]],
+  ] as const)("refuses to save a project packet with %s", async (_, order, data) => {
+    order.mockResolvedValueOnce({ data, count: data.length, error: null });
     const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST",
       headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }) }),
       { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
@@ -2611,8 +2624,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
   });
 
   it("withholds match coverage on a partial contribution read", async () => {
-    fundingProfilesLimitMock.mockResolvedValueOnce({ data: [{ funding_need_amount: 100000, local_match_need_amount: 50000 }], count: 1, error: null });
-    fundingAwardsOrderMock.mockResolvedValueOnce({ data: [{ id: "a", awarded_amount: 100000, match_amount: 50000, match_posture: "unfunded" }], error: null });
+    fundingProfilesLimitMock.mockResolvedValueOnce({ data: [{ id: "profile", project_id: "44444444-4444-4444-8444-444444444444", notes: null, updated_at: openAward.updated_at, funding_need_amount: 100000, local_match_need_amount: 50000 }], count: 1, error: null });
+    fundingAwardsOrderMock.mockResolvedValueOnce({ data: [{ ...projectAward, awarded_amount: 100000 }], error: null });
     contributionQuery.range.mockResolvedValueOnce({ data: [], count: 1, error: null });
     const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST",
       headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }) }),
@@ -2633,12 +2646,13 @@ describe("POST /api/reports/[reportId]/generate", () => {
   it("persists project funding profile scan and source-context readiness in artifact metadata", async () => {
     contributionQuery.range.mockResolvedValueOnce({ count: 1, data: [{
       workspace_id: "33333333-3333-4333-8333-333333333333", funding_awards: { id: "award-1", project_id: "44444444-4444-4444-8444-444444444444" },
+      contributor: "County", form: "cash", evidence: "Letter", received_on: "2026-05-01", reference: null, reason: null,
       id: "entry", award_id: "award-1", status: "confirmed", amount: "150000", received_amount: "50000",
       currency_code: "USD", recorded_at: "2026-05-10T15:00:00.000Z", withdrawn: false, corrects: null,
     }] });
     fundingProfilesLimitMock.mockResolvedValueOnce({
       data: [{
-        id: "funding-profile-1",
+        id: "funding-profile-1", notes: null, project_id: "44444444-4444-4444-8444-444444444444",
         funding_need_amount: 2_000_000,
         local_match_need_amount: 400_000,
         updated_at: "2026-05-09T12:00:00.000Z",
@@ -2648,7 +2662,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     fundingAwardsOrderMock.mockResolvedValueOnce({
       data: [
         {
-          id: "award-1",
+          ...openAward, id: "award-1", match_posture: "secured",
           awarded_amount: 900_000,
           match_amount: 150_000,
           risk_flag: "none",
@@ -2662,7 +2676,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     fundingOpportunitiesOrderMock.mockResolvedValueOnce({
       data: [
         {
-          id: "opportunity-1",
+          id: "opportunity-1", has_source_backed_issuance: false,
           expected_award_amount: 500_000,
           decision_state: "pursue",
           opportunity_status: "open",
@@ -2676,7 +2690,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     billingInvoicesOrderMock.mockResolvedValueOnce({
       data: [
         {
-          id: "invoice-1",
+          ...invoiceLinks, id: "invoice-1",
           funding_award_id: "award-1",
           status: "submitted",
           amount: 250_000,
@@ -2684,11 +2698,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
           retention_amount: 0,
           net_amount: 250_000,
           due_date: null,
-          invoice_date: "2026-05-09T15:00:00.000Z",
+          invoice_date: "2026-05-09",
           created_at: "2026-05-09T15:00:00.000Z",
         },
         // Not linked to an award, with the stored net left at the column's default.
-        { id: "invoice-2", funding_award_id: null, status: "submitted", amount: 100, retention_percent: 0, retention_amount: 10, net_amount: 0, due_date: null, invoice_date: null, created_at: "2026-05-09T15:00:00.000Z" },
+        { ...invoiceLinks, id: "invoice-2", funding_award_id: null, status: "submitted", amount: 100, retention_percent: 0, retention_amount: 10, net_amount: 0, due_date: null, invoice_date: null, created_at: "2026-05-09T15:00:00.000Z" },
       ],
       error: null,
     });
@@ -3528,6 +3542,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     contributionQuery.range.mockResolvedValueOnce({ count: 1, data: [{
       workspace_id: "33333333-3333-4333-8333-333333333333", funding_awards: { id: "plan-award", project_id: "44444444-4444-4444-8444-444444444444" },
+      contributor: "County", form: "cash", evidence: "Letter", received_on: "2026-05-01", reference: null, reason: null,
       id: "entry", award_id: "plan-award", status: "confirmed", amount: "100000", received_amount: "20000",
       currency_code: "USD", recorded_at: "2026-05-09T12:30:00.000Z", withdrawn: false, corrects: null,
     }] });
@@ -3535,7 +3550,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       data: [
         {
           project_id: "44444444-4444-4444-8444-444444444444",
-          id: "plan-award", awarded_amount: 1_000_000, match_posture: "secured",
+          ...openAward, id: "plan-award", awarded_amount: 1_000_000, match_posture: "secured",
           match_amount: 100_000,
           risk_flag: "none",
           obligation_due_at: "2099-01-01T00:00:00.000Z",

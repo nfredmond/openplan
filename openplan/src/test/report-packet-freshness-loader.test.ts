@@ -294,9 +294,10 @@ describe("loadReportPacketFreshness", () => {
     };
     const project = { workspace_id: FRESH_WS, project_id: FRESH_P1 };
     db.project_funding_profiles = [{ ...project, id: "profile", local_match_need_amount: 50000 }];
-    db.funding_awards = [{ ...project, id: "award", match_posture: "secured", match_amount: 50000 }];
+    db.funding_awards = [{ ...project, id: "award", currency_code: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, match_posture: "secured", match_amount: 50000 }];
     db.award_contributions = [{ workspace_id: FRESH_WS, id: "one", award_id: "award", amount: "50000.00", received_amount: "0.00",
-      status: "confirmed", form: "cash", currency_code: "USD", contributor: "County", recorded_at: EARLIER, withdrawn: false }];
+      status: "confirmed", form: "cash", currency_code: "USD", contributor: "County", recorded_at: EARLIER, withdrawn: false,
+      evidence: "Letter", reference: null, received_on: null, reason: null, corrects: null }];
     return db;
   }
 
@@ -308,7 +309,7 @@ describe("loadReportPacketFreshness", () => {
       db.funding_awards.push({ ...db.funding_awards[0], id: "other", project_id: FRESH_P2 });
       db.award_contributions.push({ ...row, id: "two", award_id: "other" });
     } else {
-      db.award_contributions.push({ ...row, id: "two", corrects: "one", recorded_at: LATER,
+      db.award_contributions.push({ ...row, id: "two", corrects: "one", reason: "Correction", recorded_at: LATER,
         withdrawn: change === "withdrawn", amount: change === "corrected" ? "49999.99" : row.amount });
     }
     const { byId, client } = await load(db);
@@ -351,6 +352,24 @@ describe("loadReportPacketFreshness", () => {
     const mixed = await load(db);
     expect(mixed.byId.get("r-current")?.standing.state).not.toBe("current");
     expect(mixed.selects.award_contributions).toBeUndefined();
+  });
+
+  it("does not compare a partial project target or award to a saved match", async () => {
+    const db = matchDb();
+    const saved = structuredClone(db.report_artifacts);
+    for (const [table, fields] of [
+      ["project_funding_profiles", ["local_match_need_amount"]],
+      ["funding_awards", ["match_amount", "match_posture", "currency_code", "latest_handoff_revision_id", "current_handoff_revision_id"]],
+    ] as const) {
+      for (const field of fields) {
+        const { client } = createFakeSupabase(db, {}, (result, query) => query.table === table
+          ? { ...result, data: [{ ...db[table][0], [field]: undefined }] } : result);
+        const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+        expect.soft(result.entries.find(row => row.reportId === "r-current")?.standing.state, field).toBe("unassessed");
+        expect.soft(result.failures, field).toHaveLength(1);
+      }
+    }
+    expect(db.report_artifacts).toEqual(saved);
   });
 
   it("withholds a current label when a contribution contradicts its parent", async () => {
@@ -431,7 +450,7 @@ describe("loadReportPacketFreshness", () => {
 
   it("keeps a verified withdrawal when the profile response is missing", async () => {
     const db = matchDb();
-    db.award_contributions.push({ ...db.award_contributions[0], id: "two", corrects: "one", withdrawn: true, recorded_at: LATER });
+    db.award_contributions.push({ ...db.award_contributions[0], id: "two", corrects: "one", reason: "Canceled", withdrawn: true, recorded_at: LATER });
     const { client } = createFakeSupabase(db, {}, (result, { table }) =>
       table === "project_funding_profiles" ? { data: null, count: null, error: null } : result);
     const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
@@ -509,7 +528,7 @@ describe("loadReportPacketFreshness", () => {
     const artifact = db.report_artifacts.find(row => row.report_id === "r-current")!;
     const metadata = artifact.metadata_json as { sourceContext: Record<string, unknown> };
     const snapshot = { awardCount: 1, recordedMatchRequirement: 50000, committedMatchAmount: null as number | null };
-    db.funding_awards = [{ workspace_id: FRESH_WS, project_id: FRESH_P1, id: "award", match_posture: "unfunded", match_amount: 50000 }];
+    db.funding_awards = [{ workspace_id: FRESH_WS, project_id: FRESH_P1, id: "award", currency_code: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, match_posture: "unfunded", match_amount: 50000 }];
     metadata.sourceContext.projectFundingSnapshot = snapshot;
     const packet = async () => (await load(db)).byId.get("r-current")!;
     const first = await load(db);

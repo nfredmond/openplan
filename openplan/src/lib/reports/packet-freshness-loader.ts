@@ -3,6 +3,7 @@ import { cache } from "react";
 /** One source-aware packet decision for Reports, Projects and My Work. Reads write nothing. */
 
 import { isOrdinaryUsdAward, type ComparableAward } from "@/lib/grants/award-handoff";
+import { awardMatchFields, matchTargetFields } from "@/lib/projects/funding-read-fields";
 import { compareMatchFacts, loadMatchEvidence, matchTargetChanged, projectMatch, savedMatchLimitation, type MatchFacts } from "@/lib/projects/match-coverage";
 import { groupByProject } from "@/lib/rtp/plan-reads";
 import { parseStoredFundingSnapshot, getReportPacketFreshness, type ReportJurisdictionState, type ReportPacketFreshness } from "./catalog";
@@ -513,18 +514,18 @@ async function readReportPacketFreshness(
     readPaged("project match targets", (from, to) => client.from("project_funding_profiles")
       .select("project_id, local_match_need_amount", COUNTED).eq("workspace_id", options.workspaceId)
       .in("project_id", ids).order("id", { ascending: true }).range(from, to),
-      { exactCount: "required", inScope: row => ids.includes(row.project_id as string) }));
+      { exactCount: "required", inScope: row => ids.includes(row.project_id as string) && matchTargetFields.safeParse(row).success }));
   const awardReads = inBatches([...awards]).map(ids => () =>
     readPaged("award match requirements", (from, to) => client.from("funding_awards")
       .select("id, project_id, match_amount, match_posture, currency_code, latest_handoff_revision_id, current_handoff_revision_id", COUNTED)
       .eq("workspace_id", options.workspaceId).in("project_id", ids).order("id", { ascending: true }).range(from, to),
-      { exactCount: "required", inScope: row => ids.includes(row.project_id as string) }));
+      { exactCount: "required", inScope: row => ids.includes(row.project_id as string) && awardMatchFields.safeParse(row).success }));
   const batches = await readPacketBatches([...metadataReads, ...safetyReads, ...profileReads, ...awardReads]);
   const { rows: metadataRows, failure: metadataFailure } = completeRead(batches.splice(0, metadataReads.length));
   const { rows: safetyRows, failure: safetyFailure } = completeRead(batches.splice(0, safetyReads.length));
   const profileRead = completeRead(batches.splice(0, profileReads.length), { key: "project_id", label: "project match targets" });
   const awardRead = completeRead(batches, { key: "id", label: "award match requirements" });
-  const targets = new Map(profileRead.rows.map(row => [row.project_id, row.local_match_need_amount as number | null]));
+  const targets = new Map(profileRead.rows.map(row => [row.project_id, row.local_match_need_amount === null ? null : Number(row.local_match_need_amount)]));
   const byProject = groupByProject(awardRead.rows as (ComparableAward & { project_id: string })[]);
   const contributions = await loadMatchEvidence(supabase as Parameters<typeof loadMatchEvidence>[0], options.workspaceId,
     new Map([...byProject].filter(([id]) => ledgers.has(id))));

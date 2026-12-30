@@ -1,3 +1,4 @@
+import { profileFields } from "./funding-read-fields";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { checkedFundingRead } from "@/lib/grants/award-handoff";
 
@@ -12,5 +13,9 @@ export async function readProjectFundingProfile(client: Pick<SupabaseClient, "fr
   if (result.count !== 0 && result.count !== 1) {
     return { data: null, error: { code: null, message: "Multiple funding profiles returned for one project." } };
   }
-  return { data: result.data?.[0] ?? null, error: null };
+  const row = result.data?.[0];
+  if (result.count === 1 && (!profileFields.safeParse(row).success || row?.project_id !== projectId)) {
+    return { data: null, error: { code: null, message: "The project funding profile could not be verified." } };
+  }
+  return { data: row ?? null, error: null };
 }

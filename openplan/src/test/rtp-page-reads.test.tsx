@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
@@ -67,10 +68,11 @@ describe("every plan in the workspace is read", () => {
     db.rtp_cycles = [plan("a"), plan("b"), plan("c")];
     db.project_rtp_cycle_links = [link("a", "project-1"), link("b", "project-1"), link("c", "project-3")];
     db.funding_awards = [{
-      id: "award-3", project_id: "project-3", awarded_amount: 90000, match_amount: 0, risk_flag: "none",
+      ...openAward, id: "award-3", match_posture: "not_required", project_id: "project-3", awarded_amount: 90000, match_amount: 0, risk_flag: "none",
       obligation_due_at: null, updated_at: SAVED, created_at: SAVED,
     }];
     db.billing_invoice_records = [{
+      award_handoff_revision_id: null, handoff_applicable_revision_id: null, currency_code: null, request_receipt_history: [],
       id: "invoice-3", project_id: "project-3", funding_award_id: "award-3", status: "submitted", amount: 64321,
       retention_percent: 0, retention_amount: 0, net_amount: 64321, due_date: null, invoice_date: "2026-04-02", created_at: SAVED,
     }];
