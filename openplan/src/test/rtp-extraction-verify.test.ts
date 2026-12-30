@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
  * report. A test whose mutation changed nothing would be saying nothing.
  */
 
+import { chunkExtractedDocument } from "@/lib/knowledge-base/chunk";
 import {
   RTP_EXTRACTION_DISCARD_SENTENCES,
   buildExtractionPassages,
@@ -251,6 +252,8 @@ describe("a hallucinated figure produces zero rows", () => {
     ["Mileage target 4.2 million", "Mileage target 4.2 million", "4.2"],
     ["Mileage target 4.2 M", "Mileage target 4.2 M", "4.2"],
     ["Mileage target 4.2 MILLION", "Mileage target 4.2", "4.2"],
+    ["Header\tMileage 345 %", "Mileage 345", "345"],
+    ["Header\tMileage −.25 to −.125 B", "Mileage −.25 to −.125", "-0.125"],
     ["Mileage 2025 −12.5", "Mileage 2025 −12.5", "12.5"],
     ["Mileage target 4.2e6", "Mileage target 4.2", "4.2"],
     ["Mileage target 4,200", "Mileage target 4", "4"],
@@ -285,6 +288,7 @@ describe("a hallucinated figure produces zero rows", () => {
     ["Mileage 4.2 × 10⁶", "Mileage 4.2", "4.2"],
     ["Mileage 4.2 x 10^6", "Mileage 4.2 x 10^6", "10"],
     ["Mileage 4.2 × (10^6)", "Mileage 4.2 × (10^6)", "4.2"],
+    ["Mileage 4.2 ×\u202f(10^6)", "Mileage 4.2 × (10^6)", "4.2"],
     ["Mileage 4.2 times 10⁶", "Mileage 4.2 times 10⁶", "4.2"],
     ["Mileage 4.2×10^(-6)", "Mileage 4.2×10^(-6)", "-6"],
     ["Mileage 4.2e-6", "Mileage 4.2e-6", "-6"],
@@ -318,6 +322,63 @@ describe("a hallucinated figure produces zero rows", () => {
     ]);
     expect(checked.discarded).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
   });
+
+  it.each([
+    ["Measure\tTarget (miles)\tLevel of service\nMileage\t345\tB", "345", "345000000000"],
+    ["A. Mileage target (miles): 345\nB. Safety target (crashes): 20", "345", "345000000000"],
+    ["Measure\tBaseline\tTarget\nMileage\t-\t345\nKey: - means no data.", "345", "-345"],
+    ["Mileage\t−\r\n$.3456", "0.3456", "-0.3456"],
+    ["Mileage\t− $ .3456   million", "-0.3456", "-345600"],
+    ["Mileage\t4.2\t× 10⁶", "4.2", "106"],
+    ["Mileage\t4.2\ttrillion", "4.2", "4200000000000"],
+    ["Mileage\tFY2025-\t3456", "3456", "-3456"],
+    ["Mileage\t− $ .3456 million\tB", "-345600", "0.3456"],
+    ["Mileage\t−.25 to −.125 B\tM", "-125000000", "125000000"],
+    ["Mileage\t−1.25–−.75 m²\tB", "-0.75", "0.75"],
+  ])("uses only the source cell for a quantity in %j", (text, valid, invalid) => {
+    const [chunk] = chunkExtractedDocument([{ page: 112, text }]);
+    const { passages } = buildExtractionPassages([{
+      id: CHUNK_A, chunk_index: chunk.chunkIndex, page_from: chunk.pageFrom,
+      page_to: chunk.pageTo, content: chunk.content,
+    }]);
+    for (const quote of [text, text.replace(/\s+/g, " ")]) {
+      const checked = verifyExtractionCandidates({
+        targetKind: "performance_measure",
+        passages,
+        candidates: [invalid, valid].map((targetValue) =>
+          candidate({ quote, fields: { label: "Mileage", targetValue } })),
+      });
+      expect.soft(checked.accepted, quote).toMatchObject([{ quoteVerified: true, proposedJson: { targetValue: valid } }]);
+      expect.soft(checked.discarded, quote).toMatchObject([{ reason: "figure_not_in_quote", field: "targetValue" }]);
+    }
+  });
+
+  it.each(["345 B\nMileage 345\tB", "345\tB\nMileage 345 B"])(
+    "withholds conflicting readings of the same flattened citation in %j", (figures) => {
+      const checked = verifyExtractionCandidates({
+        targetKind: "performance_measure",
+        passages: [{ chunkId: CHUNK_A, page: 112, content: "Mileage " + figures }],
+        candidates: ["345", "345000000000"].map((targetValue) =>
+          candidate({ quote: "Mileage 345 B", fields: { label: "Mileage", targetValue } })),
+      });
+      expect(checked.accepted).toEqual([]);
+      expect(checked.discarded.map((row) => row.reason)).toEqual(["figure_not_in_quote", "figure_not_in_quote"]);
+    }
+  );
+
+  it.each(["345\tB", "−\t345", "120\t345", "345\t%"])(
+    "does not verify a quantity split in the quotation %j even if the passage was flattened", (figures) => {
+      const quote = "Mileage " + figures;
+      const checked = verifyExtractionCandidates({
+        targetKind: "performance_measure",
+        passages: [{ chunkId: CHUNK_A, page: 112, content: quote.replace("\t", " ") }],
+        candidates: ["345000000000", "-345", "120345", "345"].map((targetValue) =>
+          candidate({ quote, fields: { label: "Mileage", targetValue } })),
+      });
+      expect(checked.accepted).toEqual([]);
+      expect(checked.discarded.map((row) => row.reason)).toEqual(Array(4).fill("figure_not_in_quote"));
+    }
+  );
 
   it.each([
     ["2025 −1200", "-1200"],

@@ -185,12 +185,15 @@ type FieldOutcome =
 // NFKC would turn 10⁶ into 106 and narrow digit separators into ordinary
 // spaces. Keep each gap one character wide so a flattened quote still lines
 // up with the source tokens. Tabs, line breaks and wider gaps separate cells.
-function normalizeMeasureQuote(text: string, keepColumns = false): string {
-  return text.replace(/[^\s⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/gu, (part) => part.normalize("NFKC"))
+type MeasureText = { cells: string; flat: string };
+
+function measureText(text: string): MeasureText {
+  const cells = text.replace(/[^\s⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/gu, (part) => part.normalize("NFKC"))
     .replace(/\s+/g, (gap) => {
-      if (!keepColumns || gap === " ") return " ";
+      if (gap === " ") return " ";
       return /^[\u00a0\u2009\u202f]$/.test(gap) ? "\u202f" : "\t";
     }).trim();
+  return { cells, flat: cells.replace(/\s/g, " ") };
 }
 
 // A compact range can precede a separate value ("FY24-25 345"). With a
@@ -206,25 +209,25 @@ const quantity = new RegExp(
   "(" + sign.source + ")?(" + decimal.source + ")(" + suffix.source + ")?",
   "gi"
 );
-const compoundOperator = /^\)? ?(?:[×x*·⋅/^e⁄]|\*\*|times) ?\(?$/i;
+const compoundOperator = /^\)?\s?(?:[×x*·⋅/^e⁄]|\*\*|times)\s?\(?$/i;
 
 type MeasureToken = { start: number; end: number; range?: string; value?: string };
 
 /** Consume a compound expression as one span without a value. Neither a
  * clipped quote nor the entire expression can verify an individual operand. */
-function measureTokens(passage: string): MeasureToken[] {
+function measureCellTokens(cell: string): MeasureToken[] {
   const tokens: MeasureToken[] = [];
-  for (const match of passage.matchAll(quantity)) {
+  for (const match of cell.matchAll(quantity)) {
     const [text, range, prefix = "", number, trailing = ""] = match;
     const start = match.index;
     // Lowercase "m" can mean metres. Only uppercase "M" stands for million.
     const word = trailing.trim();
     const scale = /^[mb]$/.test(word) ? "" : word.length > 1 ? word.toLowerCase() : word;
     const limit = start + text.length - (scale ? 0 : trailing.length);
-    const unsupported = /^\s?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+|trillion\b)/i.exec(passage.slice(limit));
+    const unsupported = /^\s?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+|trillion\b)/i.exec(cell.slice(limit));
     const end = limit + (unsupported?.[0].length ?? 0);
     const previous = tokens.at(-1);
-    if (previous && compoundOperator.test(passage.slice(previous.end, start).trim())) {
+    if (previous && compoundOperator.test(cell.slice(previous.end, start).trim())) {
       tokens[tokens.length - 1] = { start: previous.start, end };
     } else if (unsupported) {
       tokens.push({ start, end });
@@ -240,17 +243,37 @@ function measureTokens(passage: string): MeasureToken[] {
   return tokens;
 }
 
-/** All fields must be supported by the same uncut occurrence. */
-function measureCoresInQuote(passage: string, quote: string, tokens: MeasureToken[]) {
-  for (let start = passage.indexOf(quote); start >= 0; start = passage.indexOf(quote, start + 1)) {
-    const end = start + quote.length;
+// Parse each source cell in isolation, then restore passage offsets. A column
+// label, missing-value dash or operator cannot modify the next cell's value.
+function measureTokens(passage: string): MeasureToken[] {
+  const tokens: MeasureToken[] = [];
+  for (const cell of passage.matchAll(/[^\t]+/g)) {
+    for (const token of measureCellTokens(cell[0])) {
+      tokens.push({ ...token, start: cell.index + token.start, end: cell.index + token.end });
+    }
+  }
+  return tokens;
+}
+
+/** The stored quote is flat. All complete occurrences must support the
+ * proposed figures, even if their original column boundaries differ. */
+function measureCoresInQuote(passage: MeasureText, quote: MeasureText) {
+  const tokens = measureTokens(passage.cells);
+  let common: { values: Set<string>; years: Set<string> } | undefined;
+  for (let start = passage.flat.indexOf(quote.flat); start >= 0; start = passage.flat.indexOf(quote.flat, start + 1)) {
+    const end = start + quote.flat.length;
     const values = new Set<string>();
     const years = new Set<string>();
     let clipped = false;
     for (const token of tokens) {
       if (token.start >= end) break;
       if (token.end <= start) continue;
-      if (token.start < start || token.end > end) {
+      // A quote may flatten a source break, but cannot introduce a break
+      // inside a source quantity and still verify it.
+      if (
+        token.start < start || token.end > end ||
+        quote.cells.slice(token.start - start, token.end - start).includes("\t")
+      ) {
         clipped = true;
         break;
       }
@@ -261,9 +284,15 @@ function measureCoresInQuote(passage: string, quote: string, tokens: MeasureToke
         years.add(token.value);
       }
     }
-    if (!clipped) return { values, years };
+    if (clipped) continue;
+    if (!common) {
+      common = { values, years };
+    } else {
+      for (const value of common.values) if (!values.has(value)) common.values.delete(value);
+      for (const year of common.years) if (!years.has(year)) common.years.delete(year);
+    }
   }
-  return { values: new Set<string>(), years: new Set<string>() };
+  return common ?? { values: new Set<string>(), years: new Set<string>() };
 }
 
 function verifyField(
@@ -459,16 +488,14 @@ export function verifyExtractionCandidates(params: {
     }
 
     const quote = candidate.quote ?? "";
-    const normalize = params.targetKind === "performance_measure" ? normalizeMeasureQuote : normalizeForQuoteMatch;
-    const normalizedQuote = normalize(quote);
+    const measureQuote = params.targetKind === "performance_measure" ? measureText(quote) : null;
+    const normalizedQuote = measureQuote?.flat ?? normalizeForQuoteMatch(quote);
     if (!normalizedQuote) {
       drop("empty_quote", null, passage.chunkId);
       continue;
     }
-    const measurePassage = params.targetKind === "performance_measure"
-      ? normalizeMeasureQuote(passage.content, true)
-      : null;
-    const normalizedPassage = measurePassage?.replace(/\s/g, " ") ?? normalizeForQuoteMatch(passage.content);
+    const measurePassage = measureQuote ? measureText(passage.content) : null;
+    const normalizedPassage = measurePassage?.flat ?? normalizeForQuoteMatch(passage.content);
     if (!normalizedPassage.includes(normalizedQuote)) {
       drop("quote_not_in_passage", null, passage.chunkId);
       continue;
@@ -493,9 +520,10 @@ export function verifyExtractionCandidates(params: {
       continue;
     }
 
-    const measures = measurePassage !== null
-      ? measureCoresInQuote(normalizedPassage, normalizedQuote, measureTokens(measurePassage))
+    const measures = measurePassage && measureQuote
+      ? measureCoresInQuote(measurePassage, measureQuote)
       : null;
+    const normalize = measureQuote ? (text: string) => measureText(text).flat : normalizeForQuoteMatch;
     const quoteCores = measures?.years ?? numericCoresIn(normalizedQuote);
     const foldedQuote = normalizedQuote.toLowerCase();
 
