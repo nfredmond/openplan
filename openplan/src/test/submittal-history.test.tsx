@@ -177,6 +177,63 @@ describe("opening a submittal's review history", () => {
     expect(send.mock.calls[4]).toEqual(send.mock.calls[1]);
   });
 
+  it.each([false, true])("keeps a refused return for its writer until dismissed (displaced %s)", async displaced => {
+    send.mockResolvedValueOnce(loaded()).mockRejectedValueOnce(new Error("lost"));
+    const row = renderRow();
+    choose("revise_and_resubmit");
+    await waitFor(() => expect(button("Save return")).toBeEnabled());
+    enter("Reason for return", "Attach the signed map");
+    click("Save return");
+    await screen.findByText(/may have gone through/);
+    const original = send.mock.calls[1];
+    row.unmount();
+    if (displaced) localStorage.setItem(pendingKey, JSON.stringify(other));
+    const reopened = renderRow();
+    click("Review history");
+    await screen.findByRole("button", { name: "Retry save" });
+    if (displaced) {
+      click("Retry save");
+      await screen.findByText(/Attach the signed map/);
+    }
+    send.mockResolvedValueOnce(response({ error: "Submittal changed" }, 409));
+    click("Retry save");
+    await screen.findByText(/Submittal changed/);
+    expect(send.mock.calls.at(-1)).toEqual(original);
+    expect(screen.queryByText("Retry save")).toBeNull();
+    expect(screen.getByText(/Attach the signed map/)).toBeVisible();
+    reopened.unmount();
+
+    send.mockResolvedValueOnce(response({ seen, steps: [], userId: "other-writer" }));
+    const another = renderRow();
+    click("Review history");
+    await screen.findByText("No review history recorded");
+    expect(screen.queryByText(/Attach the signed map/)).toBeNull();
+    another.unmount();
+
+    renderRow();
+    click("Review history");
+    expect(await screen.findByText(/Attach the signed map/)).toBeVisible();
+    click("Dismiss draft");
+    click("Close history");
+    click("Review history");
+    await screen.findByText("No review history recorded");
+    expect(screen.queryByText(/Attach the signed map/)).toBeNull();
+  });
+
+  it("explains when the recorded send controls a response despite a different submittal date", async () => {
+    send.mockResolvedValueOnce(loaded([{ ...step, day: "2026-01-04", cycle: 2 }]));
+    renderRow(true, "submitted", "2026-01-06");
+    click("Mark accepted");
+    await waitFor(() => expect(button("Mark accepted")).toBeEnabled());
+    expect(screen.getByText(/Review history uses Jan 4, 2026/)).toHaveTextContent(/submittal shows Jan 6, 2026/);
+    enter("Date accepted", "2026-01-03");
+    click("Mark accepted");
+    expect(send).toHaveBeenCalledOnce();
+    enter("Date accepted", "2026-01-05");
+    click("Mark accepted");
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  });
+
   it("uses the first active resubmission's local snapshot for a legacy correction", async () => {
     send.mockResolvedValueOnce(loaded([
       { ...step, kind: "returned", day: "2025-01-05", return_reason: "Sign" },

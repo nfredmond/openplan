@@ -43,12 +43,21 @@ type Save = {
     withdrawn?: boolean;
   };
 };
+type Recovery = { pending: Save[]; refused: Save[] };
 type History = { userId: string; seen: string; steps: Step[] };
 const label = { sent: "Sent", returned: "Returned", accepted: "Accepted" };
 const field = "grid min-w-0 gap-1 text-xs font-semibold text-muted-foreground";
 const keyFor = (userId: string, url: string) => `submittal-review:${userId}:${url}`;
 function firstPending(command: Save, queue: Save[]) {
   return [command, ...queue.filter(item => item.requestId !== command.requestId)];
+}
+function ReviewDetails({ entry, steps }: { entry: Save["entry"]; steps: Step[] }) {
+  return <>
+    {entry.withdrawn ? "Withdrawal" : entry.corrects ? "Correction" : "Review"} · {label[entry.kind]}
+    {entry.day && ` · ${formatWorkDeadlineDate(entry.day)}`}
+    {entry.corrects && ` · Step ${steps.find(step => step.id === entry.corrects)?.step ?? entry.corrects}`}
+    {[entry.agency, entry.reference, entry.returnReason, entry.reason].filter(Boolean).map((text, i) => <span key={i}> · {text}</span>)}
+  </>;
 }
 const failed = "Review history could not be loaded. Try again.";
 /** The steps that still stand, oldest first. */
@@ -83,7 +92,7 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, timeZone, rev
   const [change, setChange] = useState<{ step: Step; withdraw: boolean } | null>(null);
   // Another tab can replace the shared copy even while this tab is retrying.
   // Keep every displaced request until its own outcome is known.
-  const [pending, setPending] = useState<Save[]>([]);
+  const [{ pending, refused }, setRecovery] = useState<Recovery>({ pending: [], refused: [] });
   const retry = pending[0] ?? null;
   const [ownRequest, setOwnRequest] = useState<string | null>(null);
   const [otherSaved, setOtherSaved] = useState(false);
@@ -115,10 +124,12 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, timeZone, rev
           const key = keyFor(data.userId, url);
           try {
             const copy = localStorage.getItem(key);
-            const queue: Save[] = JSON.parse(sessionStorage.getItem(key) ?? "[]");
-            const requests = copy ? firstPending(JSON.parse(copy), queue) : queue;
-            if (!requests.every(item => item.requestId && Object.hasOwn(label, item.entry.kind))) throw new Error();
-            setPending(requests);
+            const stored: Recovery | Save[] = JSON.parse(sessionStorage.getItem(key) ?? "[]");
+            // Older tabs kept just the queue. A refused draft must never enter it again.
+            const { pending, refused } = Array.isArray(stored) ? { pending: stored, refused: [] } : stored;
+            const requests = copy ? firstPending(JSON.parse(copy), pending) : pending;
+            if (![...requests, ...refused].every(item => item.requestId && Object.hasOwn(label, item.entry.kind))) throw new Error();
+            setRecovery({ pending: requests, refused });
             if (requests.length) { setHistory(data); return; }
           } catch {
             setError("Could not read pending saves. Check this browser’s site storage.");
@@ -148,22 +159,26 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, timeZone, rev
     } else onClose();
   }
 
+  // Move a refused retry out of the queue and keep its text in the same tab, in one write.
+  function remember(queue: Save[], drafts = refused) {
+    if (!history) return;
+    const key = keyFor(history.userId, url);
+    const recovery = { pending: queue, refused: drafts };
+    setRecovery(recovery);
+    try {
+      if (queue.length || drafts.length) sessionStorage.setItem(key, JSON.stringify(recovery));
+      else sessionStorage.removeItem(key);
+    } catch {
+      setError("Keep this form open and copy your edits. This browser could not update the saved drafts.");
+    }
+  }
+
   async function save(command: Save) {
     if (!history || busy || !canWrite) return;
     setBusy(true);
     setError("");
     refusal.clear();
     const key = keyFor(history.userId, url);
-    function remember(queue: Save[]) {
-      setPending(queue);
-      // The shared slot may be replaced before this tab reopens the form.
-      try {
-        if (queue.length) sessionStorage.setItem(key, JSON.stringify(queue));
-        else sessionStorage.removeItem(key);
-      } catch {
-        setError("Keep this form open until you finish checking the saves.");
-      }
-    }
     function unconfirmed() {
       if (retry) return;
       setOwnRequest(command.requestId);
@@ -181,12 +196,15 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, timeZone, rev
         return;
       }
       const remaining = pending.slice(1);
-      remember(remaining);
       const own = !retry || command.requestId === ownRequest;
       if (own) setOwnRequest(null);
       if (result.outcome === "refused") {
         if (retry || !refusal.refuse(result.body)) setError(result.body.error ?? "Check the entry and try again.");
-      } else if (remaining.length || (!own && action)) {
+        remember(remaining, retry ? firstPending(command, refused) : refused);
+        return;
+      }
+      remember(remaining);
+      if (remaining.length || (!own && action)) {
         setOtherSaved(true);
       } else {
         onClose("Review saved.");
@@ -209,11 +227,13 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, timeZone, rev
   const newSend = resending || (current.length > 0 && current.at(-1)?.kind !== "sent");
   // A later send replaces the parent date, but keeps the previous round's last known date.
   const cycle = editing?.cycle ?? reviewCycle;
-  const send = current.find(step => step.kind === "sent" && (step.cycle === cycle || (editing && step.step > editing.step)));
-  const legacySentDay = (action !== "returned" && action !== "accepted") ? null
-    : !send && cycle === reviewCycle ? sentOn
-    : editing && timeZone && (!send || send.step > editing.step)
-      ? calendarDayOf(send?.from_cycle === cycle ? send?.from_submitted_at : editing.from_submitted_at, timeZone)
+  const laterSend = editing && current.find(step => step.kind === "sent" && step.step > editing.step);
+  const recorded = current.findLast(step => step.kind === "sent" && step.cycle === cycle && (!editing || step.step < editing.step));
+  const responseMin = (action !== "returned" && action !== "accepted") ? null
+    : recorded ? recorded.day
+    : !laterSend && cycle === reviewCycle ? sentOn
+    : editing && timeZone
+      ? calendarDayOf(laterSend?.from_cycle === cycle ? laterSend?.from_submitted_at : editing.from_submitted_at, timeZone)
       : null;
   const startDay = editing?.day ?? (action === "sent" && !newSend && sentOn ? sentOn : today);
   const submitLabel = change?.withdraw ? "Withdraw step" : change ? "Save correction"
@@ -282,14 +302,21 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, timeZone, rev
       {error ? <p role="alert" className="text-destructive">{error}</p> : null}
       {!history && error === failed ? <Button type="button" variant="outline" size="sm" onClick={() => { root.current?.focus(); setError(""); setAttempt(n => n + 1); }}>Try again</Button> : null}
       {stale && !retry ? <p role="alert">{otherSaved && action ? "The earlier review was saved. Your draft was not sent. Copy your edits before reloading." : "This submittal changed. Reload the page before saving."}</p> : null}
+      {recorded && cycle === reviewCycle && sentOn && sentOn !== recorded.day && (!action || responseMin) ? (
+        <p>Review history uses {formatWorkDeadlineDate(recorded.day)} as the sent date for this round. The submittal shows {formatWorkDeadlineDate(sentOn)}.</p>
+      ) : null}
+      {canWrite && history && refused.map(draft => (
+        <div key={draft.requestId} className="grid min-w-0 gap-1">
+          <p className="whitespace-pre-wrap">Refused draft · <ReviewDetails entry={draft.entry} steps={history.steps} /></p>
+          <Button type="button" size="sm" variant="outline" disabled={busy}
+            onClick={() => remember(pending, refused.filter(item => item.requestId !== draft.requestId))}>Dismiss draft</Button>
+        </div>
+      ))}
       {retry && canWrite ? (
         <div>
           <p role="alert">
             A save may have gone through. Retry it to check.{" "}
-            {retry.entry.withdrawn ? "Withdrawal" : retry.entry.corrects ? "Correction" : "Review"} · {label[retry.entry.kind]}
-            {retry.entry.day && ` · ${formatWorkDeadlineDate(retry.entry.day)}`}
-            {retry.entry.corrects && ` · Step ${history?.steps.find(step => step.id === retry.entry.corrects)?.step ?? retry.entry.corrects}`}
-            {[retry.entry.agency, retry.entry.reference, retry.entry.returnReason, retry.entry.reason].filter(Boolean).map((text, i) => <span key={i}> · {text}</span>)}
+            <ReviewDetails entry={retry.entry} steps={history?.steps ?? []} />
             {action && !ownRequest && " Your draft has not been sent."}
           </p>
           <Button type="button" disabled={busy} onClick={() => void save(retry)}>{busy ? "Checking…" : "Retry save"}</Button>
@@ -300,7 +327,7 @@ export function SubmittalHistory({ url, seen, kind, today, sentOn, timeZone, rev
           {!change?.withdraw ? (
             <>
               <label className={field}>Date {action}
-                <Input name="day" type="date" required min={legacySentDay ?? undefined} max={today} value={day ?? startDay} onChange={event => setDay(event.target.value)} disabled={busy || !!ownRequest} />
+                <Input name="day" type="date" required min={responseMin ?? undefined} max={today} value={day ?? startDay} onChange={event => setDay(event.target.value)} disabled={busy || !!ownRequest} />
               </label>
               <label className={field}>Agency
                 <Input name="agency" maxLength={200} defaultValue={(editing ? editing.agency : agency) ?? ""} disabled={busy || !!ownRequest} />

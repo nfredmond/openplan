@@ -7,10 +7,11 @@ import type { AwardTerms } from "@/lib/grants/award-handoff";
 const download=vi.hoisted(()=>vi.fn());
 vi.mock("@/lib/export/download",()=>({downloadText:download}));
 vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
+const openedVersion="2026-10-18T12:00:00.123456Z";
 const awardId=handoffId(1), opportunityId=handoffId(2), r1=handoffId(11), r2=handoffId(12), o1=handoffId(21), o2=handoffId(22);
 function history(current:string|null, occurrenceId:string, pending=false) {
   const terms=awardTermsFixture();terms.occurrences=terms.occurrences.slice(0,1);
-  return {award:{id:awardId,project_id:handoffId(3),current_handoff_revision_id:current,latest_handoff_revision_id:current??handoffId(10),has_source_backed_issuance:true},history:[{id:current??handoffId(10),sequence:1,terms:{...terms,effective:!pending},proposal:{},receipt:{},created_at:"2026-10-18"}],occurrences:current?[{id:occurrenceId,requirement:terms.occurrences[0],submittal_id:handoffId(31),milestone_id:null,submittal_status:"accepted",submitted_at:"2026-10-18T12:00:00Z",fulfillment_evidence:"Synthetic actual receipt",milestone_status:null,actual_date:null}]:[],invoices:[],obligations:[],application:{},sourceLimits:"Synthetic sources"};
+  return {award:{id:awardId,project_id:handoffId(3),current_handoff_revision_id:current,latest_handoff_revision_id:current??handoffId(10),has_source_backed_issuance:true},history:[{id:current??handoffId(10),sequence:1,terms:{...terms,effective:!pending},proposal:{},receipt:{},created_at:"2026-10-18"}],occurrences:current?[{id:occurrenceId,requirement:terms.occurrences[0],submittal_id:handoffId(31),submittal_updated_at:openedVersion,milestone_id:null,submittal_status:"accepted",submitted_at:"2026-10-18T12:00:00Z",fulfillment_evidence:"Synthetic actual receipt",milestone_status:null,actual_date:null}]:[],invoices:[],obligations:[],application:{},sourceLimits:"Synthetic sources"};
 }
 function reply(data:unknown,ok=true){return {ok,json:async()=>data};}
 function ready(terms:AwardTerms,key=handoffId(50)) {return {reviewed:{schemaVersion:1,requestKey:key,opportunityId,state:{awardId},terms},reviewHash:"synthetic-review-hash"};}
@@ -146,6 +147,49 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(sent).toEqual([{recordType:"submittal",status:"accepted",seen:initial},{recordType:"submittal",submittedAt:date,seen:next}]);
   });
 
+  it.each([true, false])("keeps disputed evidence when a colleague edits it (rescheduled %s)", async rescheduled => {
+    const source = history(r1, o1);
+    const row = { ...source.occurrences[0], submittal_status: "submitted" };
+    let patch: RequestInit | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init?: RequestInit) => {
+      if (init?.method !== "PATCH") return reply({ ...source, occurrences: [{ ...row }] });
+      patch = init;
+      if (rescheduled) row.id = o2;
+      row.submittal_updated_at = "2026-10-18T12:00:00.123457Z";
+      row.fulfillment_evidence = "Newer receipt";
+      return { ...reply({ error: "Reload this submittal." }, false), status: 409 };
+    }));
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    fireEvent.click(await screen.findByText(/^Work done:/));
+    if (rescheduled) fireEvent.change(screen.getByLabelText("Status"), { target: { value: "accepted" } });
+    fireEvent.change(screen.getByLabelText("Evidence"), { target: { value: "My receipt" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save work done" }));
+    expect(await screen.findByText(/Your edits are still here/)).toBeVisible();
+    expect(screen.getByLabelText("Evidence")).toHaveValue("My receipt");
+    expect(screen.getByLabelText("Status")).toHaveValue(rescheduled ? "accepted" : "submitted");
+    expect(screen.getByRole("button", { name: "Save work done" })).toBeDisabled();
+    expect(JSON.parse(String(patch?.body))).toMatchObject({ note: "My receipt", seen: openedVersion });
+    expect(patch?.headers).toMatchObject({ "x-openplan-expected-user": "planner" });
+    fireEvent.click(screen.getByText("Discard my edits"));
+    expect(screen.getByLabelText("Evidence")).toHaveValue("Newer receipt");
+  });
+
+  it("keeps an outcome open while the award editor reloads rescheduled terms", async () => {
+    sessionStorage.setItem(`award-handoff-pending:planner:${awardId}`, JSON.stringify(ready(awardTermsFixture())));
+    const next = history(r2, o2);
+    next.occurrences[0].submittal_updated_at = "2026-10-18T12:00:00.123457Z";
+    let finish!: () => void;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(reply(history(r1, o1)))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(reply(next)); })));
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    fireEvent.click(await screen.findByText(/^Work done:/));
+    fireEvent.change(screen.getByLabelText("Evidence"), { target: { value: "Check the receipt" } });
+    fireEvent.click(screen.getByText("Discard and start from the saved terms"));
+    await act(async () => finish());
+    expect(screen.getByLabelText("Evidence")).toHaveValue("Check the receipt");
+    expect(screen.getByText(/Your edits are still here/)).toBeVisible();
+  });
+
   it("records an actual outcome by naming only what was changed",async()=>{
     const sent:unknown[]=[];
     vi.stubGlobal("fetch",vi.fn(async(_url:unknown,init?:RequestInit)=>{
@@ -158,7 +202,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(await screen.findByText("No changes to save.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Evidence"),{target:{value:"Filed copy"}});
     fireEvent.click(record);
-    await waitFor(()=>expect(sent).toEqual([{recordType:"submittal",note:"Filed copy"}]));
+    await waitFor(()=>expect(sent).toEqual([{recordType:"submittal",note:"Filed copy",seen:openedVersion}]));
   });
 
   it("reads the current terms and actual work to a read-only member with nothing to fill in or save",async()=>{

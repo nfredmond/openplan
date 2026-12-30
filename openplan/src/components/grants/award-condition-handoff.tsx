@@ -1,6 +1,7 @@
 "use client";
 import { errorText } from "@/lib/ui/error-text";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { expectedUserHeader, SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { changedFields, sameAnswer } from "@/lib/api/changed-fields";
 import { counted, inWords } from "@/lib/text/words";
 import { downloadText } from "@/lib/export/download";
@@ -98,7 +99,10 @@ function editingTerms(data:History):AwardTerms {
 
 /** One pending exact request survives response loss and reload in this tab. */
 function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, initiallyOpen = false, canWrite, calendar = null }: HandoffProps) {
-  const router = useRouter(); const [manualOpen, setOpen] = useState<boolean|null>(null); const open=manualOpen??initiallyOpen; const [history, setHistory] = useState<History | null>(null);
+  const router = useRouter(); const [manualOpen, setOpen] = useState<boolean|null>(null); const open=manualOpen??initiallyOpen; const [loaded, setHistory] = useState<History | null>(null);
+  // Keep outcome drafts mounted while replacing the terms, without offering the old terms for review.
+  const [rebasing, setRebasing] = useState(false);
+  const history = rebasing ? null : loaded;
   const [terms, setTerms] = useState<AwardTerms>(emptyTerms); const [review, setReview] = useState<Review | null>(null);
   // The terms this form opened with or last saved.
   const [openedTerms, setOpenedTerms] = useState(terms);
@@ -126,7 +130,7 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
   const load=useCallback(async(intent:"initialize"|"refresh"|"rebase"="initialize")=>{
     request.current?.abort(); const controller=new AbortController();request.current=controller;
     setBusy(true);
-    if(intent==="rebase"){initialized.current=false;setHistory(null);}
+    if(intent==="rebase"){initialized.current=false;setRebasing(true);}
     try {
       const response=await fetch(`/api/funding-awards/${awardId}/handoff?opportunityId=${opportunityId}`,{cache:"no-store",signal:controller.signal}); const data:History & {error?:string}=await response.json();
       if(!active.current || controller.signal.aborted || request.current!==controller)return;
@@ -137,6 +141,7 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
         const level=(old:AwardTerms)=>({...(start ?? old),invoiceApplicability:coveredOnAward(start ?? old,data)});
         setTerms(level);setOpenedTerms(level);if(start)initialized.current=true;
       }
+      setRebasing(false);
       setHistory(data);
     } catch(error){if(active.current && !controller.signal.aborted && request.current===controller)setMessage(messageOf(error));}
     finally {if(active.current && request.current===controller)setBusy(false);}
@@ -191,11 +196,13 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
       <p className="text-sm">{history?.sourceLimits || (busy ? "Loading the award terms." : "The award terms are not loaded.")}</p>
       {history ? <p className="text-sm">Award notice {history.award.has_source_backed_issuance ? "on file" : "not on file"}. Terms in effect: {revisionName(history.award.current_handoff_revision_id)}. Latest saved: {revisionName(history.award.latest_handoff_revision_id)}.</p> : null}
       {history?.issuance?<p className="text-sm">This grant has {counted(Number(history.issuance.source_backed_award_count), "award")} with a notice on file.</p>:null}
-      {history?.occurrences.map(o => <OccurrenceOutcome key={o.id} occurrence={o} projectId={history.award.project_id}
+      {loaded?.occurrences.map((o: Outcome) => <OccurrenceOutcome key={o.submittal_id ? `submittal:${o.submittal_id}` : o.id}
+        occurrence={o} projectId={loaded.award.project_id} userId={userId} rebasing={rebasing}
         canWrite={canWrite} refreshOutcome={packet => {
           // The PATCH receipt is usable immediately, even if the full award refresh fails.
-          if (packet) setHistory(previous => previous && ({ ...previous, occurrences: previous.occurrences.map(row =>
-            row.id === o.id ? { ...row, submittal_status: packet.status, submitted_at: packet.submitted_at,
+          if (packet) setHistory(previous => previous && ({ ...previous, occurrences: previous.occurrences.map((row: Outcome) =>
+            row.submittal_id === o.submittal_id && row.submittal_updated_at === o.submittal_updated_at
+              ? { ...row, submittal_status: packet.status, submitted_at: packet.submitted_at,
               fulfillment_evidence: packet.notes, submittal_updated_at: packet.updated_at } : row) }));
           void load("refresh");
         }} />)}
@@ -281,8 +288,11 @@ function OccurrenceEditor({ rows, change, existing }: { existing:History["obliga
   </div>;
 }
 
-function OccurrenceOutcome({ occurrence: o, projectId, refreshOutcome, canWrite }: {
-  occurrence: History["occurrences"][number] & { submittal_updated_at?: string };
+type Outcome = History["occurrences"][number] & { submittal_updated_at?: string };
+function OccurrenceOutcome({ occurrence: o, projectId, userId, refreshOutcome, canWrite, rebasing }: {
+  occurrence: Outcome;
+  rebasing: boolean;
+  userId: string;
   projectId: string;
   refreshOutcome: (packet?: { status: string; submitted_at: string | null; notes: string | null; updated_at: string }) => void;
   canWrite: boolean;
@@ -309,24 +319,27 @@ function OccurrenceOutcome({ occurrence: o, projectId, refreshOutcome, canWrite 
       ? { original, fields: next, seen: draft ? draft.seen : o.submittal_updated_at } : null);
   }
   const target = o.submittal_id ?? o.milestone_id;
-  if (!target) return null;
+  if (!target || (rebasing && !draft)) return null;
   const date = ("submittedAt" in fields ? fields.submittedAt : fields.actualDate) ?? "";
   const summary = `Work done: ${o.requirement.requirement} (${inWords(fields.status)})`;
   if (!canWrite) return <p className="text-sm">{[summary,date,fields.note].filter(Boolean).join(". ")}</p>;
   async function save() {
     if (!dirty || !draft) { setMessage("No changes to save."); return; }
-    if (saving || stale) return;
-    const outcome = o.submittal_id && ("status" in changes || "submittedAt" in changes);
-    if (outcome && !draft.seen) { setMessage("Reload this submittal before saving the change."); return; }
+    if (saving || stale || rebasing) return;
+    if (o.submittal_id && !draft.seen) { setMessage("Reload this submittal before saving the change."); return; }
+    const { status, note, ...dates } = changes;
     setSaving(true);
     try {
       const response = await fetch(`/api/projects/${projectId}/records/${target}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recordType: o.submittal_id ? "submittal" : "milestone", ...changes, ...(outcome ? { seen: draft.seen } : {}) }),
+        method: "PATCH", headers: { "Content-Type": "application/json", ...expectedUserHeader(userId) },
+        body: JSON.stringify({
+          recordType: o.submittal_id ? "submittal" : "milestone",
+          status, note, ...dates, ...(o.submittal_id ? { seen: draft.seen } : {}),
+        }),
       });
       const result = await response.json();
       if (!response.ok) {
-        if (response.status === 409 && o.submittal_id) refreshOutcome();
+        if (response.status === 409 && o.submittal_id && result.code !== SIGNED_IN_AS_ANOTHER.code) refreshOutcome();
         throw new Error(result.error);
       }
       setDraft(o.submittal_id ? null : { original: fields, fields });
@@ -336,7 +349,7 @@ function OccurrenceOutcome({ occurrence: o, projectId, refreshOutcome, canWrite 
     finally { setSaving(false); }
   }
   return <details><summary>{summary}</summary>
-    <fieldset disabled={saving} className="min-w-0 space-y-2">
+    <fieldset disabled={saving || rebasing} className="min-w-0 space-y-2">
       <Choice label="Status" value={fields.status} options={(o.submittal_id ? ["draft","internal_review","submitted","accepted","revise_and_resubmit"] : ["not_started","scheduled","in_progress","blocked","complete"]).map(s => [s,inWords(s)] as const)} change={status => edit({status})}/>
       <Field label={o.submittal_id ? "Date and time submitted, with UTC offset" : "Date completed"} type={o.submittal_id ? undefined : "date"} value={date}
         change={value => edit(o.submittal_id ? {submittedAt:value || null} : {actualDate:value || null})}/>

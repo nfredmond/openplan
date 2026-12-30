@@ -236,7 +236,7 @@ describe("PATCH /api/projects/[projectId]/records/[recordId]", () => {
     });
   });
 
-  it.each([{ status: "internal_review" }, { submittedAt: null }, { submittedOn: "2025-01-10" }, { reviewCycle: 2 }])(
+  it.each([{ status: "internal_review" }, { submittedAt: null }, { submittedOn: "2025-01-10" }, { reviewCycle: 2 }, { note: "Filed copy" }, { note: "" }])(
     "requires the original version and refuses a stale submittal outcome %o", async (fields) => {
       const save = (version?: string) => patchRecord(
         jsonRequest(SUBMITTAL_ID, { recordType: "submittal", ...fields, seen: version }), routeContext(SUBMITTAL_ID)
@@ -251,6 +251,19 @@ describe("PATCH /api/projects/[projectId]/records/[recordId]", () => {
       expect((await conflict.json()).error).toMatch(/reload/i);
     }
   );
+
+  it("checks the planner and exact version even when only evidence changes", async () => {
+    const request = () => jsonRequest(SUBMITTAL_ID, { recordType: "submittal", note: "My receipt", seen });
+    const wrongOwner = request();
+    wrongOwner.headers.set("x-openplan-expected-user", "another-planner");
+    expect((await patchRecord(wrongOwner, routeContext(SUBMITTAL_ID))).status).toBe(409);
+    expect(projectSubmittalsUpdateMock).not.toHaveBeenCalled();
+    const original = request();
+    original.headers.set("x-openplan-expected-user", "22222222-2222-4222-8222-222222222222");
+    expect((await patchRecord(original, routeContext(SUBMITTAL_ID))).status).toBe(200);
+    expect(projectSubmittalsUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ notes: "My receipt" }));
+    expect(projectSubmittalsMatchMock).toHaveBeenCalledWith({ updated_at: seen });
+  });
 
   it("updates a submittal status with a note", async () => {
     const response = await patchRecord(
@@ -373,7 +386,7 @@ describe("PATCH /api/projects/[projectId]/records/[recordId]", () => {
 
     projectSubmittalsMaybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
     const submittal = await patchRecord(
-      jsonRequest(SUBMITTAL_ID, { recordType: "submittal", note: "Receipt" }),
+      jsonRequest(SUBMITTAL_ID, { recordType: "submittal", referenceNumber: "Receipt" }),
       routeContext(SUBMITTAL_ID)
     );
 

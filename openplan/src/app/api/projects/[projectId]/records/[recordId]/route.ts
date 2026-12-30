@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
+import { SIGNED_IN_AS_ANOTHER, signedInAsAnother } from "@/lib/http/expected-user";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows, saveFailedResponse } from "@/lib/http/write-outcome";
@@ -222,6 +223,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       audit.warn("unauthorized", { durationMs: Date.now() - startedAt });
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    if (signedInAsAnother(request.headers, user.id)) return NextResponse.json(SIGNED_IN_AS_ANOTHER, { status: 409 });
 
     const { data: project, error: projectError } = await supabase
       .from("projects")
@@ -688,7 +691,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     // in the write itself, including when the sent day is cleared.
     const { seen } = parsed.data;
     const conflict = () => NextResponse.json({ error: "Reload this submittal before saving the change." }, { status: 409 });
-    if (!seen && namesAny(parsed.data, ["status", "submittedOn", "submittedAt", "reviewCycle"])) return conflict();
+    if (!seen && namesAny(parsed.data, ["status", "submittedOn", "submittedAt", "reviewCycle", "note"])) return conflict();
 
     const { data, error } = await supabase
       .from("project_submittals")
