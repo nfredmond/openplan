@@ -1075,24 +1075,32 @@ describe("a survey kept and sent as the resident gave it", () => {
     /** A site that keeps drafts by key. A save or a send waits for `arrive`. */
     const site = () => {
       const drafts: Record<string, { questionId: string; answer: unknown }[]> = {};
+      let revision = 0;
+      const savedAt = () => "2026-12-29T00:00:00.00000" + revision + "+00:00";
       const waiting: (() => void)[] = [];
       const send = vi.fn((url: string, init: RequestInit) => {
         const body = JSON.parse(init.body as string);
-        if (url.endsWith("/resume")) return Promise.resolve(drafts[body.resumeToken] ? reply({ answers: drafts[body.resumeToken], savedAt: "2026-12-29T00:00:00.000Z" }) : reply({ code: "DRAFT_NOT_FOUND" }, 404));
+        if (url.endsWith("/resume")) return Promise.resolve(drafts[body.resumeToken] ? reply({ answers: drafts[body.resumeToken], savedAt: savedAt() }) : reply({ code: "DRAFT_NOT_FOUND" }, 404));
         if (init.method === "DELETE") { delete drafts[body.resumeToken]; return Promise.resolve(reply({ discarded: true })); }
         return new Promise<Response>((resolve) => waiting.push(() => {
-          if (url.endsWith("/submit")) { delete drafts[body.resumeToken]; return resolve(reply({ success: true, sessionId: "session-1" }, 201)); }
+          const stale = body.savedAt && body.savedAt !== savedAt();
+          if (url.endsWith("/submit")) {
+            if (!stale) delete drafts[body.resumeToken];
+            return resolve(reply({ success: true, sessionId: "session-1", draftCleanup: stale ? "changed" : "removed" }, 201));
+          }
+          if (stale) return resolve(reply({ code: "DRAFT_CHANGED" }, 409));
+          revision++;
           drafts[body.resumeToken ?? token] = body.answers;
-          resolve(reply({ saved: true, ...(body.resumeToken ? {} : { resumeToken: token }), expiresAt: "2027-01-28T00:00:00.000Z" }));
+          resolve(reply({ saved: true, savedAt: savedAt(), ...(body.resumeToken ? {} : { resumeToken: token }), expiresAt: "2027-01-28T00:00:00.000Z" }));
         }));
       });
       vi.stubGlobal("fetch", send);
-      const arrive = async () => {
-        await waitFor(() => expect(waiting).not.toHaveLength(0));
-        await act(async () => waiting.shift()!());
+      const arrive = async (index = 0) => {
+        await waitFor(() => expect(waiting.length).toBeGreaterThan(index));
+        await act(async () => waiting.splice(index, 1)[0]());
       };
       const to = (end: string) => send.mock.calls.filter(([url]) => url.endsWith(end));
-      return { drafts, send, arrive, to };
+      return { drafts, send, arrive, to, savedAt };
     };
     const saveTrees = async () => {
       const view = await open();
@@ -1120,6 +1128,143 @@ describe("a survey kept and sent as the resident gave it", () => {
       expect(wishBox()).toHaveValue("Trees");
       return { ...server, first };
     };
+
+    it("ends the return promise as soon as a stale tab edits, before any button click", async () => {
+      const { send } = await newerSiteAnswer();
+      const erased = localStorage.getItem(LOCAL_KEY);
+      send.mockClear();
+      expect(screen.getByText(/You can come back/)).toBeVisible();
+      type("Benches");
+      expect(screen.queryByText(/You can come back/)).toBeNull();
+      expect(screen.getByText(EN.messages.messages["survey.draftNotKept"])).toBeVisible();
+      type("Benches and shade");
+      expect(screen.getByText(EN.messages.messages["survey.draftNotKept"])).toBeVisible();
+      expect(wishBox()).toHaveValue("Benches and shade");
+      expect(localStorage.getItem(LOCAL_KEY)).toBe(erased);
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("ends the site save notice on a locally retained name edit too", async () => {
+      const { arrive } = site();
+      await saveTrees();
+      await arrive();
+      fireEvent.change(document.getElementById("survey-submitted-by")!, { target: { value: "Pat" } });
+      expect(localCopy().submittedBy).toBe("Pat");
+      expect(screen.queryByText(/You can come back/)).toBeNull();
+      expect(screen.queryByText(EN.messages.messages["survey.draftNotKept"])).toBeNull();
+    });
+
+    it("keeps an initially unlinked tab from replacing unseen answers to the same question", async () => {
+      const { arrive, drafts, to } = site();
+      const first = await open();
+      first.container.remove();
+      const second = await open();
+      type("Buses");
+      press("Save and finish later");
+      await arrive();
+      const saved = localStorage.getItem(LOCAL_KEY);
+      second.unmount();
+      document.body.append(first.container);
+      type("Trees");
+      expect(localStorage.getItem(LOCAL_KEY)).toBe(saved);
+      expect(screen.getByText(EN.messages.messages["survey.draftNotKept"])).toBeVisible();
+      press("Save and finish later");
+      await screen.findByText(EN.messages.messages["survey.draftSaveFailed"]);
+      expect(to("/draft")).toHaveLength(1);
+      press("Submit survey");
+      await arrive();
+      expect(sent(to("/submit")[0])).not.toHaveProperty("resumeToken");
+      expect(sent(to("/submit")[0]).answers[0].answer).toEqual({ text: "Trees" });
+      expect(to("/resume")).toHaveLength(0);
+      expect(drafts[token]?.[0].answer).toEqual({ text: "Buses" });
+      expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+      expect(localStorage.getItem(LOCAL_KEY)).toBe(saved);
+      press(/Submit another response/);
+      await waitFor(() => expect(wishBox()).toHaveValue("Buses"));
+    });
+
+    it.each(["Submit survey", "Save and finish later"])("protects the second save when %s finishes last", async (action) => {
+      const { arrive, drafts, to, savedAt } = site();
+      const first = await saveTrees();
+      await arrive();
+      const original = savedAt();
+      press(action);
+      first.container.remove();
+      const second = await open();
+      await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
+      type("Buses");
+      press("Save and finish later");
+      await arrive(1);
+      type("");
+      const erased = localStorage.getItem(LOCAL_KEY);
+      second.unmount();
+      document.body.append(first.container);
+      await arrive();
+      expect(drafts[token]?.[0].answer).toEqual({ text: "Buses" });
+      expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+      expect(localStorage.getItem(LOCAL_KEY)).toBe(erased);
+      expect(localCopy().savedAt).toBe(savedAt());
+      expect(sent(to("/draft").at(-1)!).savedAt).toBe(original);
+      if (action === "Submit survey") {
+        expect(sent(to("/submit")[0]).savedAt).toBe(original);
+        press(/Submit another response/);
+      } else {
+        expect(wishBox()).toHaveValue("Trees");
+        expect(screen.queryByText(/You can come back/)).toBeNull();
+        expect(to("/draft")).toHaveLength(3);
+        first.unmount();
+        await open();
+      }
+      fireEvent.click(await screen.findByRole("button", { name: openSaved }));
+      await waitFor(() => expect(wishBox()).toHaveValue("Buses"));
+    });
+
+    it.each(["changed", "failed", "unchecked", undefined])("retains the key through a receipt when cleanup was %s", async (draftCleanup) => {
+      const { arrive, send } = site();
+      await saveTrees();
+      await arrive();
+      send.mockResolvedValueOnce(reply({ success: true, sessionId: "session-1", draftCleanup }));
+      press("Submit survey");
+      await screen.findByRole("link", { name: "Save receipt" });
+      expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+      expect(localCopy().siteDraft).toBeNull();
+      press(/Submit another response/);
+      await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
+    });
+
+    it("keeps local edits until the resident chooses to clear them and open the changed site draft", async () => {
+      const { arrive, send, drafts, to } = site();
+      await saveTrees();
+      await arrive();
+      type("Benches");
+      drafts[token] = [{ questionId: Q_WISH, answer: { text: "Buses" } }];
+      send.mockResolvedValueOnce(reply({ code: "DRAFT_CHANGED", error: "This draft changed." }, 409));
+      press("Save and finish later");
+      expect(await screen.findByText("This draft changed.")).toBeVisible();
+      expect(wishBox()).toHaveValue("Benches");
+      expect(localCopy().answers[Q_WISH].text).toBe("Benches");
+      expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+      expect(to("/resume")).toHaveLength(0);
+      press("Clear the saved copy · Open saved answers");
+      await waitFor(() => expect(wishBox()).toHaveValue("Buses"));
+      expect(to("/resume")).toHaveLength(1);
+      expect(send.mock.calls.filter(([, init]) => init.method === "DELETE")).toHaveLength(0);
+    });
+
+    it("sends the resumed revision on discard and keeps both copies on conflict", async () => {
+      const { arrive, send, savedAt, to } = site();
+      (await saveTrees()).unmount();
+      await arrive();
+      localStorage.removeItem(LOCAL_KEY);
+      await open();
+      await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
+      send.mockResolvedValueOnce(reply({ code: "DRAFT_CHANGED" }, 409));
+      press("Discard saved answers");
+      await screen.findByText(EN.messages.messages["survey.draftDiscardFailed"]);
+      expect(sent(to("/draft").at(-1)!)).toEqual({ resumeToken: token, savedAt: savedAt() });
+      expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+      expect(localCopy().answers).toEqual(trees);
+    });
 
     it("keeps the newer site answer when a stale tab clears Trees after closure", async () => {
       const { send, to } = await newerSiteAnswer();
@@ -1252,6 +1397,33 @@ describe("a survey kept and sent as the resident gave it", () => {
       expect(drafts).toEqual({});
     });
 
+    it("can reopen a draft held only in memory after cleanup encounters a newer revision", async () => {
+      const { arrive, send, drafts } = site();
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("Storage disabled"); });
+      await saveTrees();
+      await arrive();
+      drafts[token] = [{ questionId: Q_WISH, answer: { text: "Buses" } }];
+      send.mockResolvedValueOnce(reply({ success: true, sessionId: "session-1", draftCleanup: "changed" }));
+      press("Submit survey");
+      await screen.findByRole("link", { name: "Save receipt" });
+      press(/Submit another response/);
+      await waitFor(() => expect(wishBox()).toHaveValue("Buses"));
+    });
+
+    it("does not promise a return when a late save finds different answers under the same key", async () => {
+      const { arrive } = site();
+      await saveTrees();
+      await arrive();
+      type("Benches");
+      press("Save and finish later");
+      otherTabTypes();
+      await arrive();
+      expect(screen.queryByText(/You can come back/)).toBeNull();
+      expect(wishBox()).toHaveValue("Benches");
+      expect(localCopy().answers).toEqual(buses);
+      expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+    });
+
     it("does not clean up a new draft whose key another tab now holds", async () => {
       const { arrive, send, drafts } = site();
       (await saveTrees()).unmount();
@@ -1325,9 +1497,10 @@ describe("a survey kept and sent as the resident gave it", () => {
       expect(await screen.findByText(EN.messages.messages["survey.draftNotKept"])).toBeInTheDocument();
       // Nobody could open the draft this tab just made.
       await waitFor(() => expect(Object.keys(drafts)).toEqual([OTHER_TOKEN]));
-      // What is typed here next is the newest, and is kept.
       type("Benches");
-      await waitFor(() => expect(localCopy().answers).toEqual({ [Q_WISH]: { text: "Benches" } }));
+      expect(wishBox()).toHaveValue("Benches");
+      expect(localStorage.getItem(LOCAL_KEY)).toBe(theirs);
+      expect(screen.getByText(EN.messages.messages["survey.draftNotKept"])).toBeVisible();
     });
 
     it("holds the other tabs of the page while a save is on its way", async () => {

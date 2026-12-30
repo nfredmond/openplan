@@ -429,9 +429,10 @@ describe("a closed campaign's public page", () => {
     const token = "d".repeat(43);
     const key = "openplan.survey.draft." + TOKEN;
     const copy = "openplan.survey.answers." + TOKEN;
+    const savedAt = "2026-12-29T01:02:03.123456+00:00";
     localStorage.setItem(key, token);
-    localStorage.setItem(copy, JSON.stringify({ answers: { a: { text: "My survey" } }, siteDraft: portalSourceFingerprint(token) }));
-    const discard = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    localStorage.setItem(copy, JSON.stringify({ savedAt, answers: { a: { text: "My survey" } }, siteDraft: portalSourceFingerprint(token) }));
+    const discard = vi.fn().mockResolvedValueOnce(new Response(null, { status: 409 })).mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", discard);
     try {
       render(await PublicEngagementAboutPage(pageArgs(SLUG, "en")));
@@ -440,7 +441,7 @@ describe("a closed campaign's public page", () => {
       fireEvent.click(clear);
       expect(await screen.findByRole("alert")).toHaveTextContent("could not be discarded");
       expect(discard).toHaveBeenCalledWith("/api/engage/" + TOKEN + "/survey/draft", expect.objectContaining({
-        method: "DELETE", body: JSON.stringify({ resumeToken: token }),
+        method: "DELETE", body: JSON.stringify({ resumeToken: token, savedAt }),
       }));
       expect(localStorage.getItem(key)).toBe(token);
       expect(localStorage.getItem(copy)).toContain("My survey");

@@ -105,6 +105,9 @@ export const surveyDraftResumeTokenSchema = z
   .max(128)
   .regex(/^[A-Za-z0-9_-]+$/, "Invalid resume token");
 
+/** Keep PostgreSQL's full precision. A JavaScript Date would lose microseconds. */
+export const surveyDraftSavedAtSchema = z.string().max(40).datetime({ offset: true });
+
 /**
  * One saved answer inside a draft.
  *

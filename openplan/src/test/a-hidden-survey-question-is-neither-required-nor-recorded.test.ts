@@ -85,7 +85,9 @@ function submitClient() {
       return { data: op.kind === "insert" ? { id: "session-1" } : [], error: null };
     }
     if (op.table === "engagement_survey_answers") return { data: null, error: null };
-    if (op.table === "engagement_survey_response_drafts") return { data: null, error: null };
+    if (op.table === "engagement_survey_response_drafts") {
+      return { data: op.kind === "select" && op.columns === "updated_at" ? { updated_at: "2026-12-29T12:00:00Z" } : [{ id: "draft" }], error: null };
+    }
     // The operator notification is best-effort and its failure is swallowed by
     // the route on purpose — the response is already saved by then.
     throw new Error(`Unexpected table: ${op.table}`);
@@ -219,8 +221,12 @@ describe("a question that did not apply", () => {
     );
     expect(response.status).toBe(201);
 
+    const revisionRead = ops.find((op) => op.table === "engagement_survey_response_drafts" && op.kind === "select");
+    expect(revisionRead?.columns).toBe("updated_at");
     const draftDelete = ops.find((op) => op.table === "engagement_survey_response_drafts" && op.kind === "delete");
     expect(draftDelete?.filters).toContainEqual(["campaign_id", CAMPAIGN.id]);
+    expect(draftDelete?.filters).toContainEqual(["updated_at", "2026-12-29T12:00:00Z"]);
+    expect(await response.json()).toMatchObject({ draftCleanup: "removed" });
     expect(draftDelete?.filters).toContainEqual([
       "resume_token_hash",
       createHash("sha256").update(resumeToken).digest("hex"),

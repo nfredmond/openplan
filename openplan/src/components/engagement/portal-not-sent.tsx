@@ -145,11 +145,11 @@ function parsed(raw: string): Record<string, unknown> {
 }
 
 /** Whether the site no longer has that draft. */
-export function deleteSiteDraft(shareToken: string, token: string): Promise<boolean> {
+export function deleteSiteDraft(shareToken: string, token: string, savedAt?: string): Promise<boolean> {
   return fetch(`/api/engage/${shareToken}/survey/draft`, {
     method: "DELETE",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ resumeToken: token }),
+    body: JSON.stringify({ resumeToken: token, savedAt }),
   }).then((response) => response.ok, () => false);
 }
 
@@ -248,7 +248,10 @@ export function UnsentInBrowser({
       if (window.localStorage.getItem(surveyAnswersKey(shareToken)) !== (survey?.[1] ?? null)) return setDeletion(null);
       if (token && (linked || siteOnly)) {
         if (window.localStorage.getItem(tokenKey) !== token) return setDeletion(null);
-        if (!await deleteSiteDraft(shareToken, token)) return setDeletion("failed");
+        const savedAt = saved.siteDraft === portalSourceFingerprint(token) && typeof saved.savedAt === "string"
+          ? saved.savedAt : undefined;
+        if (!await deleteSiteDraft(shareToken, token, savedAt)) return setDeletion("failed");
+        if (window.localStorage.getItem(surveyAnswersKey(shareToken)) !== (survey?.[1] ?? null)) return setDeletion(null);
         if (replaceHeld({ key: tokenKey, text: token }, null) === "blocked") return setDeletion("failed");
       }
       if (siteOnly || !survey) return setDeletion(null);
