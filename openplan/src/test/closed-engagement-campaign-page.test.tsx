@@ -495,7 +495,11 @@ describe("a closed campaign's public page", () => {
     expect(result.status).toBe("ok");
     if (result.status !== "ok") throw new Error("unreachable");
     expect(result.bundle.campaign.title).toBe("Elm Street safety plan");
-    expect(result.bundle.portalProps.approvedItems.map((item) => item.id)).toEqual(["item-approved"]);
+    expect(result.bundle.portalProps.approvedItems).toMatchObject([{
+      id: "item-approved",
+      photoUrl: `/api/engage/${TOKEN}/items/item-approved/photo`,
+    }]);
+    expect(JSON.stringify(result.bundle.portalProps)).not.toContain("photos/item-approved.jpg");
     expect(rpcLog).toEqual(["read_engagement_response_snapshot"]);
   });
 });

@@ -21,10 +21,7 @@
  * PURE — no I/O, no clock, no environment.
  */
 
-import {
-  MAP_FEATURE_LAYER_LIMIT,
-  POSTGREST_MAX_ROWS_PER_REQUEST,
-} from "@/lib/cartographic/layer-disclosure";
+import { MAP_FEATURE_LAYER_LIMIT } from "@/lib/cartographic/layer-disclosure";
 import { counted } from "@/lib/text/words";
 import type { WorkspaceGisVersion } from "./types";
 
@@ -46,10 +43,6 @@ import type { WorkspaceGisVersion } from "./types";
  * behaviour ABOVE it is.
  */
 export const WORKSPACE_GIS_BBOX_DRAW_LIMIT = MAP_FEATURE_LAYER_LIMIT * 2;
-
-/** Guard rail for the constant above; exported so a test can assert it. */
-export const WORKSPACE_GIS_DRAW_LIMIT_FITS_ONE_REQUEST =
-  WORKSPACE_GIS_BBOX_DRAW_LIMIT <= POSTGREST_MAX_ROWS_PER_REQUEST;
 
 export type WorkspaceGisCoverageInput = {
   layerName: string;

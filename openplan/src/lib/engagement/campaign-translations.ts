@@ -99,18 +99,6 @@ export const MACHINE_TRANSLATION_BATCH_MAX = 25;
  */
 export const TRANSLATION_ACCEPT_BATCH_MAX = 200;
 
-/**
- * The usage bucket machine translation of PORTAL CONTENT meters into.
- *
- * Its own key rather than a borrowed one: recording a campaign-title
- * translation as `engagement_synthesis` would make the usage record lie about
- * what was spent on what. It is NOT yet a member of
- * `AI_RATE_LIMIT_BUCKET_KEYS`, so the route passes it explicitly when it counts
- * — which bounds this route by everything including itself. Adding it to that
- * list is a one-line change in a file this one does not own.
- */
-export const ENGAGEMENT_CONTENT_TRANSLATION_BUCKET = "engagement_content_translation";
-
 /** Which part of the campaign a string belongs to, for grouping on screen. */
 export type CampaignTranslatableGroup = "campaign" | "category" | "survey_question" | "close_loop_entry";
 

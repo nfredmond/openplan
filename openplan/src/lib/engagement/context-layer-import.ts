@@ -20,7 +20,6 @@
 import { inflateRawSync } from "node:zlib";
 
 import {
-  detectSpatialFileFormat,
   importSpatialFile,
   readPrj,
   type InflateRawSync,
@@ -85,4 +84,3 @@ export function importContextLayer(input: ContextLayerImportInput): ContextLayer
 }
 
 export { readPrj };
-export { detectSpatialFileFormat as detectContextLayerFormat };

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { SURVEY_DRAFT_RETENTION_DAYS } from "./survey";
@@ -70,20 +70,6 @@ export function mintSurveyDraftResumeToken(): string {
 /** The digest the database holds. The token itself is never written. */
 export function hashSurveyDraftResumeToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
-}
-
-/**
- * Compare two digests without leaking, through timing, how much of one matched.
- *
- * The lookup is an indexed equality on the hash, so this is belt-and-braces for
- * any caller that compares in application code. Length mismatch answers false
- * rather than throwing.
- */
-export function surveyDraftTokenHashesMatch(left: string, right: string): boolean {
-  const a = Buffer.from(left, "utf8");
-  const b = Buffer.from(right, "utf8");
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
 }
 
 /** When a draft saved now stops being reachable. One constant, both sides. */

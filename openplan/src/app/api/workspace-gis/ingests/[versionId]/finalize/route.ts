@@ -34,11 +34,7 @@ type RouteContext = { params: Promise<{ versionId: string }> };
 
 const paramsSchema = z.object({ versionId: z.string().uuid() });
 
-/**
- * The body is optional: no body finalizes. A body may only record a FAILURE,
- * and only from the fixed vocabulary — the sentence a planner reads is written
- * from that code, so a client cannot author the explanation of its own failure.
- */
+/** An empty body finalizes the upload. A failure must use a known reason code. */
 const finalizeSchema = z
   .object({
     failed: z.literal(true),

@@ -31,41 +31,20 @@ export type WorkspaceGisSourceFormat = (typeof WORKSPACE_GIS_SOURCE_FORMATS)[num
  * this vocabulary is bigger than the engagement one, and the reason the
  * database refuses to store it without an author.
  */
-export const WORKSPACE_GIS_SRS_BASES = [
-  "prj_file",
-  "geojson_crs_member",
-  "geojson_rfc7946_default",
-  "kml_specification",
-  "gdal_detected",
-  "planner_asserted",
-] as const;
-export type WorkspaceGisSrsBasis = (typeof WORKSPACE_GIS_SRS_BASES)[number];
-
-/** The bases that are evidence read from the file. Never a person's choice. */
-export const WORKSPACE_GIS_EVIDENCE_BASES: readonly WorkspaceGisSrsBasis[] =
-  WORKSPACE_GIS_SRS_BASES.filter((basis) => basis !== "planner_asserted");
-
-/**
- * True when this basis records a PERSON's statement rather than the file's.
- *
- * The distinction is a claim tier: an assertion may be wrong in a way evidence
- * cannot be, so it is displayed differently, it names its author, and it may
- * never be rewritten as evidence.
- */
-export function isAssertedSrsBasis(basis: WorkspaceGisSrsBasis): boolean {
-  return basis === "planner_asserted";
-}
+export type WorkspaceGisSrsBasis =
+  | "prj_file"
+  | "geojson_crs_member"
+  | "geojson_rfc7946_default"
+  | "kml_specification"
+  | "gdal_detected"
+  | "planner_asserted";
 
 export type WorkspaceGisReprojectionEngine = "none" | "openplan" | "gdal";
 
 /** The state an upload is in. `ready` is the only state a map will draw. */
 export type WorkspaceGisIngestStatus = "receiving" | "ready" | "failed";
 
-/**
- * Why an ingest failed — a FIXED vocabulary, mirroring the CHECK in
- * 20260812000015. A raw driver message never reaches a planner: the sentence
- * they read is written from this code by `describeIngestFailure`.
- */
+/** Stored failure codes from the check constraint in 20260812000015. */
 export const WORKSPACE_GIS_INGEST_FAILURE_REASONS = [
   "abandoned",
   "client_reported_failure",
@@ -75,23 +54,6 @@ export const WORKSPACE_GIS_INGEST_FAILURE_REASONS = [
 ] as const;
 export type WorkspaceGisIngestFailureReason =
   (typeof WORKSPACE_GIS_INGEST_FAILURE_REASONS)[number];
-
-export function describeIngestFailure(reason: WorkspaceGisIngestFailureReason): string {
-  switch (reason) {
-    case "abandoned":
-      return "This upload stopped partway through and never finished: the browser was closed, or the connection dropped. Nothing was drawn from it. Upload the file again.";
-    case "client_reported_failure":
-      return "The upload was stopped by the browser while it was reading the file, so this version is incomplete and is not drawn.";
-    case "feature_cap_exceeded":
-      return "This file holds more shapes than this deployment stores in one layer. Nothing was drawn from it. Ask whoever operates this deployment about the per-layer limit, or upload a clipped extract.";
-    case "geometry_rejected":
-      return "Some shapes in this file could not be stored as valid WGS84 geometry, so the upload was stopped rather than left with holes in it.";
-    case "worker_conversion_failed":
-      return "The conversion worker could not read this file, so nothing was stored. The version record keeps what it reported.";
-    default:
-      return "This upload did not finish, and nothing from it is drawn.";
-  }
-}
 
 /** One attribute column of a layer, as the file declared it. */
 export type WorkspaceGisAttributeField = {

@@ -9,10 +9,6 @@ export const PUBLIC_SUBMISSION_DUPLICATE_WINDOW_MINUTES = 60;
 // can take part; comments are moderated before they appear, and the same text
 // from the same device is still refused.
 export const PUBLIC_SUBMISSION_MAX_PER_WINDOW = 12;
-export const PUBLIC_SUBMISSION_RECENT_LOOKBACK_MINUTES = Math.max(
-  PUBLIC_SUBMISSION_RATE_WINDOW_MINUTES,
-  PUBLIC_SUBMISSION_DUPLICATE_WINDOW_MINUTES
-);
 
 export type RecentPublicSubmissionRecord = {
   id: string;

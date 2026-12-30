@@ -25,6 +25,7 @@
 import { BODY_LIMITS } from "@/lib/http/body-limit";
 
 import type {
+  WorkspaceGisIngestAppendRequest,
   WorkspaceGisIngestOpenRequest,
   WorkspaceGisSourceFormat,
 } from "./types";
@@ -44,10 +45,6 @@ export const WORKSPACE_GIS_INGEST_BATCH_SIZE = 2_000;
 
 /** The enforced bound: one batch's JSON body. */
 export const WORKSPACE_GIS_BATCH_BYTE_LIMIT = BODY_LIMITS.workspaceGisFeatureBatch;
-
-export const WORKSPACE_GIS_BATCH_TOO_LARGE_MESSAGE =
-  `One upload batch may carry up to ${Math.round(WORKSPACE_GIS_BATCH_BYTE_LIMIT / (1024 * 1024))} MB of features. ` +
-  `Send fewer features per batch. Nothing was stored from this one, and the same batch can be sent again split in two.`;
 
 export type IngestOpenValidation =
   | { ok: true; request: WorkspaceGisIngestOpenRequest }
@@ -177,7 +174,7 @@ export function validateIngestOpenRequest(body: unknown): IngestOpenValidation {
 }
 
 export type BatchValidation =
-  | { ok: true; startIndex: number; features: unknown[] }
+  | ({ ok: true } & WorkspaceGisIngestAppendRequest)
   | { ok: false; message: string };
 
 /**
