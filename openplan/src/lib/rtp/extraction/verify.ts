@@ -209,7 +209,7 @@ const quantity = new RegExp(
   "(" + sign.source + ")?(" + decimal.source + ")(" + suffix.source + ")?",
   "gi"
 );
-const compoundOperator = /^\)?\s?(?:[×x*·⋅/^e⁄]|\*\*|times)\s?\(?$/i;
+const compoundOperator = /^[()\s]*(?:[×x*·⋅/÷∕^e⁄]|\*\*|times|(?:multiplied|divided)\sby)[()\s]*$/i;
 
 type MeasureToken = { start: number; end: number; range?: string; value?: string };
 
@@ -227,7 +227,7 @@ function measureCellTokens(cell: string): MeasureToken[] {
     const unsupported = /^\s?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+|trillion\b)/i.exec(cell.slice(limit));
     const end = limit + (unsupported?.[0].length ?? 0);
     const previous = tokens.at(-1);
-    if (previous && compoundOperator.test(cell.slice(previous.end, start).trim())) {
+    if (previous && compoundOperator.test(cell.slice(previous.end, start))) {
       tokens[tokens.length - 1] = { start: previous.start, end };
     } else if (unsupported) {
       tokens.push({ start, end });
