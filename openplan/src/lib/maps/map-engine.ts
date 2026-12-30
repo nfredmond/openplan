@@ -220,8 +220,9 @@ export function trackMapView(map: mapboxgl.Map, firstDraw: () => void, report: (
       report(loadedOnce ? "switching" : "loading");
       if (loadedOnce) deadline = setTimeout(fail, MAP_ARRIVAL_LIMIT_MS);
       try {
-        // A style diff can finish without emitting style.load.
-        map.setStyle(url, { diff: false });
+        // A diff can finish without style.load. Mapbox types require font keys,
+        // but passing undefined overrides the map's fonts. Both engines accept their omission.
+        map.setStyle(url, { diff: false } as Parameters<typeof map.setStyle>[1]);
       } catch {
         fail();
       }

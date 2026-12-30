@@ -2925,9 +2925,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
     }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
     expect(response.status).toBe(200);
     const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
-    expect(metadata.sourceContext.projectRecordsSnapshot.meetings).toEqual({ count: 9, latestTitle: "Session 0", latestAt: "2026-12-02" });
-    expect(metadata.htmlContent).toContain("Session 7");
-    expect(metadata.htmlContent).not.toContain("Session 8");
+    expect(metadata).toHaveProperty("sourceContext.projectRecordsSnapshot.meetings", { count: 9, latestTitle: "Session 0", latestAt: "2026-12-02" });
+    expect(metadata?.htmlContent).toContain("Session 7");
+    expect(metadata?.htmlContent).not.toContain("Session 8");
     expect(meetingsOrderMock).toHaveBeenCalledWith("meeting_at", { ascending: false, nullsFirst: false });
     expect(meetingsIdOrderMock).toHaveBeenCalledWith("id", { ascending: true });
     expect(meetingsLimitMock).toHaveBeenCalledWith(8);
@@ -2949,9 +2949,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
     }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
     expect(response.status).toBe(200);
     const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
-    expect(metadata.sourceContext.projectRecordsSnapshot.decisions).toEqual({ count: 2, latestTitle: "Extension", latestAt: "2026-12-10" });
+    expect(metadata).toHaveProperty("sourceContext.projectRecordsSnapshot.decisions", { count: 2, latestTitle: "Extension", latestAt: "2026-12-10" });
     expect(decisionsSelectMock).toHaveBeenCalledWith("id, title, rationale, status, impact_summary, decided_at, created_at", { count: "exact" });
-    const doc = new DOMParser().parseFromString(String(metadata.htmlContent), "text/html");
+    const doc = new DOMParser().parseFromString(String(metadata?.htmlContent), "text/html");
     const section = doc.querySelector("#decisions_meetings")?.textContent?.replace(/\s+/g, " ");
     expect(section).toMatch(/Extension Access Approved • Dec 10, 2026 Transfer Access Approved • Dec 10, 2026, 20:00 UTC/);
     expect(JSON.stringify(metadata)).not.toContain("OpenPlan decision v1");

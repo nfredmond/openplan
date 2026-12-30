@@ -85,12 +85,7 @@ function formatModelRunOptionLabel(option: ModelRunOption): string {
   return `${option.title} (${getManagedRunModeDefinition(option.engineKey).engineLabel} · ${titleize(option.status)})`;
 }
 
-type ModelOption = {
-  id: string;
-  title: string;
-  status: string;
-  lastRunRecordedAt: string | null;
-};
+type ModelOption = { id: string; title: string };
 
 /** Entry launches may pick any launchable managed engine; prototype-only lanes
  * (e.g. behavioral_demand) stay off this scenario-spine control. */

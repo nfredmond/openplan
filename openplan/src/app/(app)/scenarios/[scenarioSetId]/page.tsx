@@ -194,7 +194,7 @@ export default async function ScenarioSetDetailPage({
       .limit(30),
     supabase
       .from("models")
-      .select("id, title, status, last_run_recorded_at, config_json")
+      .select("id, title, config_json")
       .eq("workspace_id", scenarioSet.workspace_id)
       .eq("scenario_set_id", scenarioSet.id)
       .order("updated_at", { ascending: false }),
@@ -825,12 +825,7 @@ export default async function ScenarioSetDetailPage({
               },
             }))}
             runs={runsData ?? []}
-            models={((modelsData ?? []) as Array<{ id: string; title: string | null; status: string | null; last_run_recorded_at: string | null }>).map((model) => ({
-              id: model.id,
-              title: model.title ?? "Untitled model",
-              status: model.status ?? "draft",
-              lastRunRecordedAt: model.last_run_recorded_at,
-            }))}
+            models={(modelsData ?? []).map((model) => ({ id: model.id, title: model.title ?? "Untitled model" }))}
             modelRunOptions={modelRunOptionRows.map((run) => ({
               id: run.id,
               title: run.run_title,

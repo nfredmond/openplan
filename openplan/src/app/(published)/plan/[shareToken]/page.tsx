@@ -504,7 +504,8 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
                   <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground">
                     <span className="font-semibold text-foreground">Committed funding</span>:{" "}
                     {groupByCurrency(entry.awards, (award) => award.currency)
-                      .map(({ currency, rows }) => {
+                      .map(({ rows }) => {
+                        const currency = rows[0].currency;
                         const limits = rows.reduce((sum, award) => sum + moneyCents(award.awarded_amount ?? 0), BigInt(0));
                         const releases = releasedByCurrency(rows);
                         const released = moneyCents(releases[0]?.amount ?? 0);

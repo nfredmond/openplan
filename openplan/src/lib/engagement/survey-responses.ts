@@ -264,14 +264,11 @@ export function publishedSurveyOptions(
   hasStatus: boolean,
   forTranslation = false
 ) {
-  const active = supabase
-    .from("engagement_survey_question_options")
-    .select(
-      forTranslation
-        ? "id, question_id, label, engagement_survey_questions!inner()"
-        : "id, question_id, label, value, sort_order, metadata_json, engagement_survey_questions!inner()",
-      forTranslation ? {} : { count: "exact" }
-    )
+  const options = supabase.from("engagement_survey_question_options");
+  const selected = forTranslation
+    ? options.select("id, question_id, label, engagement_survey_questions!inner()")
+    : options.select("id, question_id, label, value, sort_order, metadata_json, engagement_survey_questions!inner()", { count: "exact" });
+  const active = selected
     .eq("campaign_id", campaignId)
     .eq("is_active", true)
     .eq("engagement_survey_questions.campaign_id", campaignId)
