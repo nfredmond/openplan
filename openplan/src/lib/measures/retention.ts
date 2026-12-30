@@ -25,9 +25,40 @@ function paymentYear(day: string, periods: readonly MeasureFundPeriodRecord[] | 
   return years.size === 1 && matches[0].fiscal_year_label ? matches[0].fiscal_year_label : "Fiscal year unclear";
 }
 
+// Each original payment starts one chain on one claim. Walk from the originals
+// so input order doesn't matter. Orphans and cycles have no reachable original.
+function indexCorrections(rows: RetentionPayment[]) {
+  const ids = new Set<string>();
+  const corrections = new Map<string, RetentionPayment>();
+  for (const row of rows) {
+    if (!row.id?.trim() || !row.claim_id?.trim() || ids.has(row.id)) return null;
+    ids.add(row.id);
+    if (row.corrects == null) {
+      if (row.withdrawn) return null;
+    } else {
+      if (corrections.has(row.corrects)) return null;
+      corrections.set(row.corrects, row);
+    }
+  }
+
+  let visited = 0;
+  for (const original of rows) {
+    if (original.corrects != null) continue;
+    let payment: RetentionPayment | undefined = original;
+    while (payment) {
+      visited++;
+      const next = corrections.get(payment.id);
+      if (next && (payment.withdrawn || next.claim_id !== payment.claim_id)) return null;
+      payment = next;
+    }
+  }
+  return visited === rows.length ? corrections : null;
+}
+
 export function paymentHistories(rows: RetentionPayment[], periods: readonly MeasureFundPeriodRecord[] | null) {
+  const corrected = indexCorrections(rows);
+  if (!corrected) return null;
   const histories = new Map<string, PaymentHistory>();
-  const corrected = new Set(rows.map(row => row.corrects));
   for (const row of rows) {
     const history = histories.get(row.claim_id) ?? [];
     history.push({ ...row, current: !row.withdrawn && !corrected.has(row.id), year: paymentYear(row.day, periods) });

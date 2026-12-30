@@ -153,6 +153,53 @@ function bucket(recipientId: string, categoryId: string) {
   );
 }
 
+describe("retention correction history", () => {
+  const first = { ...CLAIMS[0], amount: "1000", retention_amount: "100.00" };
+  const second = { ...first, id: "c2", recipient_id: BIRCH, period_id: "other", fiscal_year_label: "FY27" };
+  const original = { id: "a", claim_id: first.id, day: "2026-07-01", amount: "55.00", corrects: null, withdrawn: false };
+  const correction = { ...original, id: "b", day: "2026-07-02", amount: "40.00", corrects: "a" };
+  const withdrawal = { ...correction, id: "c", corrects: "b", withdrawn: true };
+  const other = { ...original, id: "d", claim_id: second.id, amount: "15.00" };
+
+  it.each([
+    ["cross-claim correction", [original, { ...correction, claim_id: second.id }]],
+    ["missing original", [correction]],
+    ["missing intermediate correction", [original, withdrawal]],
+    ["duplicate payment ID", [original, { ...other, id: "a" }]],
+    ["blank payment ID", [{ ...original, id: "" }, { ...correction, corrects: "" }]],
+    ["blank claim ID", [{ ...original, claim_id: "" }, { ...correction, claim_id: "" }]],
+    ["two corrections to one payment", [original, correction, { ...withdrawal, corrects: "a" }]],
+    ["withdrawal without a target", [{ ...original, withdrawn: true }]],
+    ["correction after withdrawal", [original, correction, withdrawal, { ...correction, id: "e", corrects: "c" }]],
+    ["self-correction", [{ ...correction, corrects: "b" }]],
+    ["cycle alongside a valid payment", [other, { ...original, corrects: "b" }, correction]],
+  ] as const)("marks the entire read unavailable for %s", (_, payments) => {
+    const result = buildMeasureClaimLedger({ claimRead: { ok: true, claims: [first, second] }, payments: [...payments] });
+    expect(result).toMatchObject({ ok: true, ledger: {
+      paidNetTotal: 1800, retentionWithheld: 200, retentionPaid: null, retentionHeld: null,
+      lines: [{ payments: null }, { payments: null }],
+    } });
+  });
+
+  it("counts only the final release in each chain even when corrections arrive first", () => {
+    const result = buildMeasureClaimLedger({
+      claimRead: { ok: true, claims: [first, second] },
+      payments: [
+        { ...correction, id: "c", corrects: "b", day: "2026-07-03", amount: "33.50" },
+        { ...other, id: "e", corrects: "d", withdrawn: true, recorded_at: "2026-07-02T12:00:00Z" },
+        correction, other, original, { ...other, id: "f", day: "2026-07-04", amount: "12.25" },
+      ],
+    });
+    expect(result).toMatchObject({ ok: true, ledger: {
+      paidNetTotal: 1800, retentionPaid: 45.75, retentionHeld: 154.25,
+      lines: [
+        { payments: [{ id: "a", current: false }, { id: "b", current: false }, { id: "c", current: true }] },
+        { payments: [{ id: "d", current: false }, { id: "e", current: false }, { id: "f", current: true }] },
+      ],
+    } });
+  });
+});
+
 describe("the measure claim ledger", () => {
   it("formats large retention payments and remaining holds beyond the safe integer cent range", () => {
     const claims = Array.from({ length: 142 }, (_, i) => ({
