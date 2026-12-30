@@ -182,32 +182,64 @@ type FieldOutcome =
   | { ok: true; value: unknown }
   | { ok: false; reason: RtpExtractionDiscardReason };
 
-/** Tokenize the passage first. A substring may cut off a sign, decimal or
- * multiplier. All fields must be supported by the same uncut occurrence. */
-function measureCoresInQuote(passage: string, quote: string): Set<string> {
-  // Only recognized multipliers belong to the number. In particular, "m"
-  // can be metres, whereas "M" is the shared normalizer's million suffix.
-  const quantity = /([-−+] ?(?:\$ ?)?|\$ ?(?:[-−+] ?)?)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)([eE][-+]?\d+| ?(?:[a-zA-Z]+|%))?/g;
-  const tokens = Array.from(passage.matchAll(quantity), (match) => {
-    const [text, sign = "", number, trailing = ""] = match;
+// Keep superscripts distinct in measurements. NFKC alone turns 10⁶ into 106.
+function normalizeMeasureQuote(text: string): string {
+  return text.replace(/[^⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/gu, (part) => part.normalize("NFKC")).replace(/\s+/g, " ").trim();
+}
+
+// A compact dash or a spaced separator joins years. In a separate signed
+// column ("2025 -1200"), the sign belongs to the measurement.
+const shortFiscalRange = /FY ?(?:\d{4}|\d{2}) ?[-–−] ?(?:FY ?)?\d{2}/;
+const yearRange = /(?:FY ?\d{2}|(?:FY ?)?\d{4})(?:[-–−] ?| [-–] | –)(?:FY ?)?(?:\d{4}|\d{2})/;
+const sign = /[-−+] ?(?:\$ ?)?|\$ ?(?:[-−+] ?)?/;
+const decimal = /(?:\d{1,3}(?:[ ,]\d{3}(?!\d))+|\d+)(?:\.\d+)?|\.\d+/;
+const suffix = / ?(?:%|(?:[kmb]|thousand|million|billion|bn|percent)\b)/;
+const quantity = new RegExp(
+  "\\b(" + shortFiscalRange.source + "|" + yearRange.source + ")\\b(?![.,]\\d)|" +
+  "(" + sign.source + ")?(" + decimal.source + ")(" + suffix.source + ")?",
+  "gi"
+);
+const compoundOperator = /^\)? ?(?:[×x*·⋅/^e⁄]|\*\*|times) ?\(?$/i;
+
+type MeasureToken = { start: number; end: number; range?: string; value?: string };
+
+/** Consume a compound expression as one span without a value. Neither a
+ * clipped quote nor the entire expression can verify an individual operand. */
+function measureTokens(passage: string): MeasureToken[] {
+  const tokens: MeasureToken[] = [];
+  for (const match of passage.matchAll(quantity)) {
+    const [text, range, prefix = "", number, trailing = ""] = match;
+    const start = match.index;
+    // Lowercase "m" can mean metres. Only uppercase "M" stands for million.
     const word = trailing.trim();
-    const scale = /^(?:thousand|million|billion|bn|percent)$/i.test(word) ? word.toLowerCase()
-      : /^(?:[kKMB]|%)$/.test(word) ? word : "";
-    const unsupported = /^(?:[eE][-+]?\d+|trillion)$/i.test(word);
-    const length = scale || unsupported ? text.length : sign.length + number.length;
-    // In 2020-2025 the hyphen separates years. In "2025 −12.5" the
-    // minus belongs to the measured change.
-    const before = passage.slice(Math.max(0, match.index - 6), match.index);
-    const shortYear = /^\d{2}$/.test(number) && sign.startsWith("-") && (!before.endsWith(" ") || sign === "- ");
-    const range = /(?:^|\D)\d{4} ?$/.test(before) && (/^\d{4}$/.test(number) || shortYear);
-    const negative = /[-−]/.test(sign) && !range;
-    const magnitude = number.replace(/^\./, "0.") + scale;
-    const core = unsupported ? undefined : numericCoresIn(magnitude).values().next().value;
-    return { start: match.index, end: match.index + length, value: negative && core && core !== "0" ? "-" + core : core };
-  });
+    const scale = /^[mb]$/.test(word) ? "" : word.length > 1 ? word.toLowerCase() : word;
+    const limit = start + text.length - (scale ? 0 : trailing.length);
+    const unsupported = /^ ?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+|trillion\b)/i.exec(passage.slice(limit));
+    const end = limit + (unsupported?.[0].length ?? 0);
+    const previous = tokens.at(-1);
+    if (previous && compoundOperator.test(passage.slice(previous.end, start).trim())) {
+      tokens[tokens.length - 1] = { start: previous.start, end };
+    } else if (unsupported) {
+      tokens.push({ start, end });
+    } else if (range) {
+      tokens.push({ start, end, range });
+    } else {
+      const magnitude = number.replace(/ /g, "").replace(/^\./, "0.") + scale;
+      const core = numericCoresIn(magnitude).values().next().value;
+      const negative = /[-−]/.test(prefix);
+      tokens.push({ start, end, value: negative && core && core !== "0" ? "-" + core : core });
+    }
+  }
+  return tokens;
+}
+
+/** All fields must be supported by the same uncut occurrence. */
+function measureCoresInQuote(passage: string, quote: string) {
+  const tokens = measureTokens(passage);
   for (let start = passage.indexOf(quote); start >= 0; start = passage.indexOf(quote, start + 1)) {
     const end = start + quote.length;
-    const cores = new Set<string>();
+    const values = new Set<string>();
+    const years = new Set<string>();
     let clipped = false;
     for (const token of tokens) {
       if (token.start >= end) break;
@@ -216,11 +248,16 @@ function measureCoresInQuote(passage: string, quote: string): Set<string> {
         clipped = true;
         break;
       }
-      if (token.value) cores.add(token.value);
+      if (token.range) {
+        for (const year of token.range.match(/\d{4}/g) ?? []) years.add(year);
+      } else if (token.value) {
+        values.add(token.value);
+        years.add(token.value);
+      }
     }
-    if (!clipped) return cores;
+    if (!clipped) return { values, years };
   }
-  return new Set();
+  return { values: new Set<string>(), years: new Set<string>() };
 }
 
 function verifyField(
@@ -228,7 +265,8 @@ function verifyField(
   rawValue: unknown,
   quote: string,
   quoteCores: ReadonlySet<string>,
-  foldedQuote: string
+  foldedQuote: string,
+  normalize: (text: string) => string
 ): FieldOutcome {
   if (typeof rawValue === "string" && IDENTIFIER_PATTERN.test(rawValue)) {
     return { ok: false, reason: "identifier_in_payload" };
@@ -279,7 +317,7 @@ function verifyField(
   // quoted_text
   if (typeof rawValue !== "string") return { ok: false, reason: "text_not_in_quote" };
   if (spec.maxChars && rawValue.length > spec.maxChars) return { ok: false, reason: "text_too_long" };
-  const normalized = normalizeForQuoteMatch(rawValue);
+  const normalized = normalize(rawValue);
   if (!normalized) return { ok: false, reason: "text_not_in_quote" };
   if (!foldedQuote.includes(normalized.toLowerCase())) {
     return { ok: false, reason: "text_not_in_quote" };
@@ -415,12 +453,13 @@ export function verifyExtractionCandidates(params: {
     }
 
     const quote = candidate.quote ?? "";
-    const normalizedQuote = normalizeForQuoteMatch(quote);
+    const normalize = params.targetKind === "performance_measure" ? normalizeMeasureQuote : normalizeForQuoteMatch;
+    const normalizedQuote = normalize(quote);
     if (!normalizedQuote) {
       drop("empty_quote", null, passage.chunkId);
       continue;
     }
-    const normalizedPassage = normalizeForQuoteMatch(passage.content);
+    const normalizedPassage = normalize(passage.content);
     if (!normalizedPassage.includes(normalizedQuote)) {
       drop("quote_not_in_passage", null, passage.chunkId);
       continue;
@@ -445,9 +484,10 @@ export function verifyExtractionCandidates(params: {
       continue;
     }
 
-    const quoteCores = params.targetKind === "performance_measure"
+    const measures = params.targetKind === "performance_measure"
       ? measureCoresInQuote(normalizedPassage, normalizedQuote)
-      : numericCoresIn(normalizedQuote);
+      : null;
+    const quoteCores = measures?.years ?? numericCoresIn(normalizedQuote);
     const foldedQuote = normalizedQuote.toLowerCase();
 
     const proposedJson: Record<string, unknown> = {};
@@ -456,7 +496,8 @@ export function verifyExtractionCandidates(params: {
 
     for (const [key, rawValue] of entries) {
       const fieldSpec = specByKey.get(key)!;
-      const outcome = verifyField(fieldSpec, rawValue, normalizedQuote, quoteCores, foldedQuote);
+      const cores = fieldSpec.measureValue && measures ? measures.values : quoteCores;
+      const outcome = verifyField(fieldSpec, rawValue, normalizedQuote, cores, foldedQuote, normalize);
       if (!outcome.ok) {
         failure = { reason: outcome.reason, field: key };
         break;

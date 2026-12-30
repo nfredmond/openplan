@@ -261,6 +261,32 @@ describe("a hallucinated figure produces zero rows", () => {
     ["Mileage 2020-25", "Mileage 2020-25", "-25"],
     ["Mileage 2020 - 2025", "Mileage 2020 - 2025", "-2025"],
     ["2020-2025 Mileage", "-2025 Mileage", "-2025"],
+    ["Mileage FY24-25", "Mileage FY24-25", "-25"],
+    ["Mileage FY 24 - 25", "Mileage FY 24 - 25", "-25"],
+    ["Mileage FY24 -25", "Mileage FY24 -25", "-25"],
+    ["Mileage FY2024 -25", "Mileage FY2024 -25", "-25"],
+    ["Mileage FY24−25", "Mileage FY24−25", "-25"],
+    ["Mileage FY24-25", "Mileage FY24-25", "25"],
+    ["Mileage 2025 −1200 miles", "Mileage 2025 −1200 miles", "1200"],
+    ["Mileage 2025 -1200 miles", "Mileage 2025 -1200 miles", "1200"],
+    ["Mileage 2025 −1,200 miles", "Mileage 2025 −1,200 miles", "1200"],
+    ["Mileage 2025 +1200 miles", "Mileage 2025 +1200 miles", "-1200"],
+    ["2025 −1200 Mileage", "1200 Mileage", "1200"],
+    ["Mileage 1\u202f234\u202f567 miles", "Mileage 1 234 567 miles", "1"],
+    ["Mileage 1\u00a0234\u00a0567 miles", "Mileage 1 234", "1234"],
+    ["1 234 567 Mileage", "567 Mileage", "567"],
+    ["Mileage 4.2 × 10⁶", "Mileage 4.2 × 10⁶", "4.2"],
+    ["Mileage 4.2 × 10⁶", "Mileage 4.2 × 10⁶", "106"],
+    ["Mileage 4.2 × 10⁶", "Mileage 4.2", "4.2"],
+    ["Mileage 4.2 x 10^6", "Mileage 4.2 x 10^6", "10"],
+    ["Mileage 4.2 × (10^6)", "Mileage 4.2 × (10^6)", "4.2"],
+    ["Mileage 4.2 times 10⁶", "Mileage 4.2 times 10⁶", "4.2"],
+    ["Mileage 4.2×10^(-6)", "Mileage 4.2×10^(-6)", "-6"],
+    ["Mileage 4.2e-6", "Mileage 4.2e-6", "-6"],
+    ["4.2 * 10^6 Mileage", "6 Mileage", "6"],
+    ["Mileage 4.2²", "Mileage 4.2²", "4.22"],
+    ["Mileage 10⁻⁶", "Mileage 10⁻⁶", "-6"],
+    ["Mileage 4.2 × 10⁶", "Mileage 4.2 × 10⁶", "4200000"],
   ])("requires a complete signed quantity in %s when quoting %s as %s", (content, quote, targetValue) => {
     const checked = verifyExtractionCandidates({
       targetKind: "performance_measure",
@@ -269,6 +295,32 @@ describe("a hallucinated figure produces zero rows", () => {
     });
     expect(checked.discarded[0]).toMatchObject({ reason: "figure_not_in_quote", field: "targetValue" });
     expect(checked.accepted).toEqual([]);
+  });
+
+  it.each([
+    ["2025 −1200", "-1200"],
+    ["FY2025 −1200", "-1200"],
+    ["FY2025 -1200", "-1200"],
+    ["2025 -1200", "-1200"],
+    ["2025 −1,200", "-1200"],
+    ["2025 −1\u202f200", "-1200"],
+    ["2025 -25", "-25"],
+    ["2025 +1200", "1200"],
+    ["2025 1200", "1200"],
+    ["2025 123", "123"],
+    ["123 2025", "123"],
+    ["2025 1\u00a0234\u00a0567.0001", "1234567.0001"],
+    ["2025 1 234 567", "1234567"],
+    ["FY2024-2025 1200", "1200"],
+    ["2025 1200 miles, compared with 4.2 × 10⁶", "1200"],
+  ])("keeps the year and the complete measurement in %s", (figures, targetValue) => {
+    const quote = "Mileage change " + figures + " miles";
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+      candidates: [candidate({ quote, fields: { label: "Mileage", targetYear: 2025, targetValue } })],
+    });
+    expect(checked.accepted[0]?.proposedJson).toMatchObject({ targetYear: 2025, targetValue });
   });
 
   it("distinguishes a signed result beside a year from a year range", () => {
@@ -289,7 +341,18 @@ describe("a hallucinated figure produces zero rows", () => {
       candidates: [candidate({ quote, fields: { label: "Mileage", baselineValue: "-0.25", targetValue: "4.2", targetYear: 2025 } })],
     });
     expect(check(quote + " million. " + quote + " miles.").accepted).toHaveLength(1);
+    expect(check(quote + " × 10⁶. " + quote + " miles.").accepted).toHaveLength(1);
     expect(check(quote + " million. " + quote + "5 miles.").accepted).toEqual([]);
+  });
+
+  it("preserves a superscript in a quoted unit without changing the measurement", () => {
+    const quote = "Mileage 2025 1200 mi²";
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+      candidates: [candidate({ quote, fields: { label: "Mileage", unit: "mi²", targetValue: "1200" } })],
+    });
+    expect(checked.accepted[0]?.proposedJson).toMatchObject({ targetValue: "1200", unit: "mi²" });
   });
 
   it("keeps adjacent four-place figures distinct and requires large measurements as text", () => {
