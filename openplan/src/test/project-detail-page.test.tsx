@@ -2627,6 +2627,13 @@ describe("ProjectDetailPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("withholds totals for duplicate awards even with an exact count", async () => {
+    const award = { id: "a", awarded_amount: 200000, match_amount: 50000 };
+    fundingAwardsLimitMock.mockResolvedValue({ data: [award, award], count: 2, error: null });
+    await renderPage("funding");
+    expect(document.body).toHaveTextContent("Complete project funding details are unavailable. Totals remain unassessed.");
+  });
+
   it("says a closed award was ASSERTED on import rather than earned against invoices", async () => {
     // The regression this pins: the closure-provenance columns
     // (20260729000001) existed, the API wrote them, and the panel knew how to

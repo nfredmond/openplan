@@ -4,21 +4,23 @@ import { countPlanCopiedText, readPlanProjectLinks } from "@/lib/rtp/plan-reads"
 type Client = Parameters<typeof readPlanProjectLinks>[0];
 
 describe("a plan's project list", () => {
-  it("lists a project once when another is added between two pages", async () => {
+  it("refuses a repeated link even if another link left and the total stayed the same", async () => {
     // Newest first, as the read asks. One link is added at the front after the first page.
     let links = Array.from({ length: 700 }, (_, index) => ({ id: `link-${index}` }));
     let pages = 0;
     const query: Record<string, unknown> = {
       range: async (from: number, to: number) => {
         const data = links.slice(from, to + 1);
-        if ((pages += 1) === 1) links = [{ id: "added" }, ...links];
-        return { data, error: null };
+        if ((pages += 1) === 1) links = [{ id: "added" }, ...links.slice(0, -1)];
+        return { data, count: links.length, error: null };
       },
     };
     for (const method of ["select", "in", "order"]) query[method] = () => query;
 
     const read = await readPlanProjectLinks<{ id: string }>({ from: () => query } as unknown as Client, ["plan"], "id");
-    expect(read.data?.map((link) => link.id)).toEqual(Array.from({ length: 700 }, (_, index) => `link-${index}`));
+    expect(pages).toBe(2);
+    expect(read.data).toBeNull();
+    expect(read.error).toBeTruthy();
   });
 });
 

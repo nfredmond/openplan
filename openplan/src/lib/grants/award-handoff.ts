@@ -1,3 +1,4 @@
+import { hasUniqueKeys } from "@/lib/supabase/paged-read";
 import { z } from "zod";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
@@ -405,14 +406,15 @@ export function readComparableFunding(value: unknown): ComparableFunding | undef
 
 type FundingRead = { data: unknown; error?: unknown; count?: unknown };
 
-function completeFundingRead(read: FundingRead) {
-  return !read.error && Array.isArray(read.data) && read.count === read.data.length;
+function completeFundingRead(read: FundingRead, uniqueBy?: string) {
+  return !read.error && Array.isArray(read.data) && read.count === read.data.length
+    && (!uniqueBy || hasUniqueKeys(read.data, uniqueBy));
 }
 
 /** Surface incomplete financial reads in the existing read-failure logs. */
-export function checkedFundingRead<T extends FundingRead>(read: T | null | undefined) {
+export function checkedFundingRead<T extends FundingRead>(read: T | null | undefined, uniqueBy?: string) {
   if (read?.error) return { ...read, data: null };
-  if (read && completeFundingRead(read)) return read;
+  if (read && completeFundingRead(read, uniqueBy)) return read;
   return {
     data: null,
     count: null,

@@ -104,7 +104,7 @@ import type {
 } from "./_components/_types";
 import { isUuid } from "@/lib/uuid";
 import { loadProjectRecordForRequest } from "./_components/project-record-for-request";
-import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
+import { checkedFundingRead, CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 
 // A pending COLUMN is a pending schema too, and looksLikePendingSchema used to
 // recognise only a pending TABLE. PostgREST answers a select naming a column the
@@ -633,7 +633,9 @@ export default async function ProjectDetailPage({
     ? null
     : ((projectFundingProfileResult.data ?? null) as ProjectFundingProfileRow | null);
 
-  if(!fundingAwardsResult.error && fundingAwardsResult.count!==fundingAwardsResult.data?.length)return <p>Complete project funding details are unavailable. Totals remain unassessed.</p>;
+  if (!fundingAwardsResult.error && checkedFundingRead(fundingAwardsResult, "id").error) {
+    return <p>Complete project funding details are unavailable. Totals remain unassessed.</p>;
+  }
   const fundingAwards = looksLikePendingSchema(fundingAwardsResult.error?.message)
     ? []
     : ((fundingAwardsResult.data ?? []) as FundingAwardRow[]).map((item) => ({

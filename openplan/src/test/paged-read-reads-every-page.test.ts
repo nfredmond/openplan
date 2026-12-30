@@ -202,6 +202,14 @@ describe("readEveryPage", () => {
 });
 
 describe("readEveryPageByIds", () => {
+  it("refuses a repeated identity across filter batches only when requested", async () => {
+    const ids = Array.from({ length: 101 }, (_, i) => String(i));
+    const fetch = async () => ({ data: [{ id: "a" }], count: 1, error: null });
+    const read = (uniqueBy?: string) => readEveryPageByIds(ids, fetch, "incomplete", { exactCount: "required", uniqueBy });
+    expect((await read()).data).toHaveLength(2);
+    expect(await read("id")).toEqual({ data: null, error: { message: "incomplete" } });
+  });
+
   const ids = Array.from({ length: 150 }, (_, index) => `id-${index}`);
   /** Twelve rows for every id asked for, capped at 1,000 a response like the server. */
   const rowsFor = (batch: string[]) => batch.flatMap((id) => Array.from({ length: 12 }, (_, row) => `${id}/${row}`));

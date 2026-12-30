@@ -1244,7 +1244,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   );
   const fundingAwards = readRows<WorkspaceOperationsFundingAwardSourceRow>(
     "funding awards",
-    checkedFundingRead(fundingAwardsResult)
+    checkedFundingRead(fundingAwardsResult, "id")
   );
   const fundingInvoices = readRows<WorkspaceOperationsBillingInvoiceSourceRow>(
     "grant reimbursement invoices",
@@ -1256,7 +1256,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   );
   const projectFundingProfiles = readRows<WorkspaceOperationsProjectFundingProfileSourceRow>(
     "project funding profiles",
-    checkedFundingRead(projectFundingProfilesResult)
+    checkedFundingRead(projectFundingProfilesResult, "project_id")
   );
 
   const safetyCrashIngests = readRows<WorkspaceSafetyIngestSourceRow>("safety crash data pulls", safetyCrashIngestsResult);

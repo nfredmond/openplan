@@ -37,7 +37,7 @@ function query(table: string) {
   for (const method of ["in", "not", "is", "order", "limit", "gte", "lte", "neq", "or"]) q[method] = () => q;
   q.maybeSingle = async () => result();
   q.single = async () => result();
-  q.range = pagingFake(result, { serverCap: 1000 }).range;
+  q.range = pagingFake(result, { serverCap: 1000, exactCount: true }).range;
   q.then = (resolve: (value: ReturnType<typeof result>) => unknown) => Promise.resolve(result()).then(resolve);
   return q;
 }

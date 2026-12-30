@@ -1348,11 +1348,14 @@ describe("GrantsPage", () => {
     expect(projectFundingProfilesSelectMock).toHaveBeenCalledWith(expect.stringContaining("local_match_need_amount"), { count: "exact" });
   });
 
-  it("keeps the award gap when the profile response is missing", async () => {
+  it.each([
+    { data: null, count: null, error: null },
+    { data: [90000, 50000].map(local_match_need_amount => ({ project_id: "project-1", local_match_need_amount })), count: 2, error: null },
+  ])("keeps the award gap with missing or conflicting profiles %j", async response => {
     seedComposerStackAward();
     const [award] = (await fundingAwardsOrderMock()).data;
     fundingAwardsOrderMock.mockResolvedValue({ data: [{ ...award, match_posture: "secured", match_amount: 50000 }], error: null });
-    projectFundingProfilesEqMock.mockResolvedValue({ data: null, count: null, error: null });
+    projectFundingProfilesEqMock.mockResolvedValue(response);
     await renderPage({ tab: "awards" });
     expect(document.body).toHaveTextContent("Project match target unavailable");
     expect(document.body).toHaveTextContent("Award shortfall $50,000.");
@@ -1527,9 +1530,12 @@ describe("GrantsPage", () => {
     expect(screen.getByText(/could not read this workspace's funding awards/i)).toBeInTheDocument();
   });
 
-  it.each(["unreadable invoices", "empty response", "failed retry", "truncated retry", "truncated opportunity retry"])(
+  it.each(["unreadable invoices", "empty response", "duplicate awards", "failed retry", "truncated retry", "truncated opportunity retry"])(
     "withholds the money summary after %s", async (failure) => {
-      if (failure === "unreadable invoices" || failure === "empty response") {
+      if (failure === "duplicate awards") {
+        const award = { id: "a", project_id: "project-1", awarded_amount: 200000, match_amount: 50000 };
+        fundingAwardsOrderMock.mockResolvedValueOnce({ data: [award, award], count: 2, error: null });
+      } else if (failure === "unreadable invoices" || failure === "empty response") {
         invoiceRecordsOrderMock.mockResolvedValueOnce({
           data: null, count: null, error: failure === "empty response" ? null : { message: "read denied" },
         });

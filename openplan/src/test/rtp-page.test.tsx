@@ -59,7 +59,12 @@ const rtpCyclesEqMock = vi.fn(paged(rtpCyclesOrderMock));
 const rtpCyclesSelectMock = vi.fn(() => ({ eq: rtpCyclesEqMock }));
 
 const projectRtpLinksInMock = vi.fn();
-const projectRtpLinksSelectMock = vi.fn(() => ({ in: paged(projectRtpLinksInMock) }));
+const projectRtpLinksSelectMock = vi.fn(() => ({
+  in: (column: string, ids: string[]) => pagingFake(async () => {
+    const result = await projectRtpLinksInMock(column, ids);
+    return { ...result, data: result.data?.filter((row: { rtp_cycle_id: string }) => ids.includes(row.rtp_cycle_id)) ?? null };
+  }, { serverCap: 1000, exactCount: true }).chain,
+}));
 
 const reportsOrderMock = vi.fn();
 const reportsInMock = vi.fn(paged(reportsOrderMock));

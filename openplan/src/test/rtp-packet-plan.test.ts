@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -57,9 +58,9 @@ function paidAward() {
 }
 const CLOSED = { spending_status: "fully_spent", closure_basis: "earned_coverage", closure_released_amount: 0, closed_at: LATER, updated_at: LATER };
 
-async function renderPacket(sectionKeys: string[], index = 0) {
+async function renderPacket(sectionKeys: string[], index = 0, client: unknown = createFakeSupabase(db).client) {
   const built = await buildRtpCycleExportInput({
-    supabase: createFakeSupabase(db).client as never, audit: { warn: vi.fn() }, cycle: db.rtp_cycles[index] as never,
+    supabase: client as never, audit: { warn: vi.fn() }, cycle: db.rtp_cycles[index] as never,
     reportId: REPORT, modelingCountyRunId: db.reports[0].modeling_county_run_id as string | undefined,
     packetRecords: { examined: true, generatedCount: 1, recordCount: 1 },
     presentation: { documentTitle: String(db.reports[0].title), composition: { kind: "report_sections", sectionKeys } },
@@ -67,6 +68,20 @@ async function renderPacket(sectionKeys: string[], index = 0) {
   if (!built.ok) throw new Error(JSON.stringify(built.refusal));
   return { html: renderRtpExportDocumentHtml(built.document, EARLIER), record: packetPlanRecord(built.document, false),
     scans: built.context.fundingProfileScans };
+}
+
+function withTransport(table: string, reply: (request: Request) => Response) {
+  const { client } = createFakeSupabase(db);
+  const transport = createClient("https://fixture.invalid", "fixture", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: async (input, init) => reply(new Request(input, init)) },
+  });
+  return {
+    from(name: string): unknown {
+      if (name === table) return transport.from(name);
+      return client.from(name);
+    },
+  };
 }
 
 let html: string;
@@ -360,6 +375,76 @@ describe("the packet and the rendered facts agree", () => {
     expect(fake.queries.map((q) => q.table)).not.toContain("engagement_closeloop_entries");
     expect(fake.queries.map((q) => q.table)).not.toContain("rtp_extraction_candidates");
     expect(fake.selects.engagement_items).not.toContain("body");
+  });
+
+  it("requires a counted link array for both a current packet and generation", async () => {
+    const keys = ["portfolio_posture"];
+    const links = db.project_rtp_cycle_links;
+    db.project_rtp_cycle_links = [];
+    await makePacket(keys);
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    db.project_rtp_cycle_links = links;
+    db.project_funding_profiles = [{ project_id: FRESH_P1, local_match_need_amount: 80000 }];
+    db.funding_awards = [{ id: "a", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 50000 }];
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
+    for (const status of [200, 204, 404]) {
+      const requests: Request[] = [];
+      const client = withTransport("project_rtp_cycle_links", request => {
+        requests.push(request);
+        return new Response(null, { status });
+      });
+      expect(await judge({}, undefined, client)).toMatchObject({ label: "Source evidence unassessed",
+        failures: ["the projects linked to this RTP cycle"] });
+      await expect(renderPacket(keys, 0, client)).rejects.toThrow("Failed to load RTP packet source records");
+      expect(requests.map(request => request.headers.get("Prefer"))).toEqual(["count=exact", "count=exact"]);
+    }
+    const unassigned = withTransport("project_rtp_cycle_links", () =>
+      Response.json([{ id: "link", project_id: FRESH_P1 }], { headers: { "Content-Range": "0-0/1" } }));
+    expect((await judge({}, undefined, unassigned)).label).toBe("Source evidence unassessed");
+  });
+
+  it("refuses to count the same project twice under different links on one plan", async () => {
+    db.project_rtp_cycle_links.push({ ...db.project_rtp_cycle_links[0], id: "another-link" });
+    await expect(renderPacket(["portfolio_posture"])).rejects.toThrow("Failed to load RTP packet source records");
+  });
+
+  it("refuses repeated award pages before totaling match", async () => {
+    const awards = [
+      { id: "a", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 50000 },
+      { id: "b", project_id: FRESH_P1, awarded_amount: 9000, match_amount: 7000 },
+    ];
+    const offsets: number[] = [];
+    const pages = (repeat: boolean) => withTransport("funding_awards", request => {
+      const params = new URL(request.url).searchParams;
+      expect(params.get("order")).toBe("id.asc");
+      expect(params.get("select")).toContain("project_id,id,awarded_amount,match_amount,match_posture");
+      const offset = Number(params.get("offset"));
+      offsets.push(offset);
+      return Response.json([awards[repeat ? 0 : offset]], {
+        status: 206, headers: { "Content-Range": `${offset}-${offset}/2` },
+      });
+    });
+    const keys = ["portfolio_posture"];
+    const packet = await renderPacket(keys, 0, pages(false));
+    expect(packet.html).toContain("$209,000");
+    expect(packet.scans[0].match?.recordedMatchRequirement).toBe(57000);
+    await expect(renderPacket(keys, 0, pages(true))).rejects.toThrow("Failed to load RTP packet funding records");
+    expect(await judge({}, undefined, pages(true))).toMatchObject({
+      label: "Source evidence unassessed", failures: ["the funding awards on the projects in this RTP cycle"],
+    });
+    expect(offsets).toEqual([0, 1, 0, 1, 0, 1]);
+  });
+
+  it("refuses conflicting profiles both in a portfolio join and on a separate read", async () => {
+    const keys = ["portfolio_posture"];
+    const profile = { project_id: FRESH_P1, local_match_need_amount: 60000 };
+    db.project_funding_profiles = [profile];
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    db.project_funding_profiles.unshift({ ...profile, local_match_need_amount: 90000 });
+    expect(await judge()).toMatchObject({ label: "Source evidence unassessed",
+      failures: ["the funding records of the linked projects"] });
+    await expect(renderPacket(keys)).rejects.toThrow("Failed to load RTP packet funding records");
   });
 
   it.each([50000, 0])("compares a verified blank target with a new $%i target and its date", async target => {

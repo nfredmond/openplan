@@ -179,7 +179,7 @@ function buildTableMock(table: string) {
 
   // The packet pages its project and campaign lists, held to the server's row cap.
   if (table === "engagement_campaigns" || table === "project_rtp_cycle_links") {
-    return { select: () => pagingFake(() => ({ data: [], error: null }), { serverCap: 1000 }).chain };
+    return { select: () => pagingFake(() => ({ data: [], error: null }), { serverCap: 1000, exactCount: true }).chain };
   }
 
   if (table === "rtp_cycle_chapters") {

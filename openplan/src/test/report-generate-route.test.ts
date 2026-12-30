@@ -236,7 +236,7 @@ const rtpChaptersEqMock = vi.fn(() => ({ order: () => ({ order: () => ({
 const rtpChaptersSelectMock = vi.fn(() => ({ eq: rtpChaptersEqMock }));
 
 const projectRtpLinksReadMock = vi.fn();
-const projectRtpLinksSelectMock = vi.fn(() => ({ in: paged(projectRtpLinksReadMock) }));
+const projectRtpLinksSelectMock = vi.fn(() => ({ in: paged(projectRtpLinksReadMock, true) }));
 
 const countyRunsLimitMock = vi.fn();
 const countyRunsOrderMock = vi.fn(() => ({ limit: countyRunsLimitMock }));
@@ -2595,6 +2595,16 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const failure = await response.json();
     expect(failure).toMatchObject({ error: expect.stringMatching(/agreement evidence is unreadable/i) });
     expect(JSON.stringify(failure)).not.toContain("artifact registry unavailable");
+    expect(artifactsInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses to save a project packet with duplicate awards", async () => {
+    const award = { id: "a", awarded_amount: 200000, match_amount: 50000 };
+    fundingAwardsOrderMock.mockResolvedValueOnce({ data: [award, award], count: 2, error: null });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }) }),
+      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(500);
     expect(artifactsInsertMock).not.toHaveBeenCalled();
   });
 

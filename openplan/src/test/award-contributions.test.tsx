@@ -108,6 +108,12 @@ describe("match contributions on the award", () => {
     range.mockResolvedValueOnce({ data: [row, { ...row, id: "w", withdrawn: true, corrects: row.id }], count: 2 });
     expect((await load()).histories?.get("first")?.current).toEqual([]);
   });
+  it.each(["history", "reference check"])("rejects a missing contribution identity in the %s", async stage => {
+    const { load, range } = database();
+    if (stage === "reference check") range.mockResolvedValueOnce({ data: [row], count: 1 });
+    range.mockResolvedValueOnce({ data: [{ ...row, id: "" }], count: 1 }).mockResolvedValueOnce({ data: [], count: 0 });
+    expect((await load()).histories).toBeNull();
+  });
   it("rejects a malformed duplicate-reference response even after a complete history", async () => {
     const { load, range, query } = database();
     range.mockResolvedValueOnce({ data: [row], count: 1 }).mockResolvedValueOnce({ data: {}, count: 0 });

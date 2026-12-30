@@ -85,7 +85,20 @@ export const DEFAULT_PAGED_READ_SIZE = 500;
  */
 export const DEFAULT_PAGED_READ_MAX_PAGES = 200;
 
+/** A repeated identity can hide a missing row even when the count is exact. */
+export function hasUniqueKeys(rows: readonly unknown[], key: string): boolean {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const id = (row as Record<string, unknown> | null)?.[key];
+    if (typeof id !== "string" || !id.trim() || seen.has(id)) return false;
+    seen.add(id);
+  }
+  return true;
+}
+
 export type PagedReadOptions = {
+  /** Require a distinct, nonempty string identity across all pages and filter batches. */
+  uniqueBy?: string;
   pageSize?: number;
   maxPages?: number;
   /** With `{ count: "exact" }`, true allows early completion. "required" also rejects missing pages or totals. */
@@ -152,7 +165,10 @@ export async function readEveryPage<Row, Err = { message: string }>(
       return { rows: [], complete: false, error: null };
     }
     // Rule 1. Only an empty page, or holding exactly the server's own total, proves exhaustion.
-    if (batch.length === 0 || (options.exactCount && rows.length === count)) return { rows, complete: true, error: null };
+    if (batch.length === 0 || (options.exactCount && rows.length === count)) {
+      if (options.uniqueBy && !hasUniqueKeys(rows, options.uniqueBy)) return { rows: [], complete: false, error: null };
+      return { rows, complete: true, error: null };
+    }
 
     from += batch.length;
   }
@@ -248,16 +264,19 @@ export async function readEveryPageByIds<Row, Err extends { message: string } = 
   incompleteMessage: string,
   options: PagedReadOptions = {}
 ): Promise<{ data: Row[] | null; error: Err | IncompletePagedRead | null }> {
+  const { uniqueBy, ...paging } = options;
   const results = await Promise.all(
     inBatches([...new Set(ids)]).map((batch) =>
       readEveryPageAsResult<Row, Err>(
         (from, to) => read(batch, from, to) as PromiseLike<PagedReadPage<Row, Err>>,
         incompleteMessage,
-        options
+        paging
       )
     )
   );
   const failed = results.find((result) => result.error);
   if (failed) return { data: null, error: failed.error };
-  return { data: results.flatMap((result) => result.data ?? []), error: null };
+  const data = results.flatMap((result) => result.data ?? []);
+  if (uniqueBy && !hasUniqueKeys(data, uniqueBy)) return { data: null, error: { message: incompleteMessage } };
+  return { data, error: null };
 }

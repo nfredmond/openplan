@@ -196,16 +196,16 @@ const paged = (read: (...args: unknown[]) => unknown, exactCount = false) => (..
   pagingFake(() => read(...args), { serverCap: 1000, exactCount }).chain;
 
 /** Records of this plan: `.select(...).in("rtp_cycle_id", [...])`, paged, saved before the packet was made. */
-const ofPlan = (read: () => Promise<{ data: object[] | null; error: unknown }>) => ({
+const ofPlan = (read: () => Promise<{ data: object[] | null; error: unknown }>, exactCount = false) => ({
   in: paged(async () => {
     const result = await read();
     return { ...result, data: result.data?.map((row) => ({ title: "Record", rtp_cycle_id: "cycle-1", updated_at: "2026-04-01T12:00:00.000Z", ...row })) ?? null };
-  }),
+  }, exactCount),
 });
 const rtpChaptersReadMock = vi.fn();
 const rtpChaptersSelectMock = vi.fn(() => ofPlan(rtpChaptersReadMock));
 const rtpProjectLinksInMock = vi.fn();
-const rtpProjectLinksSelectMock = vi.fn(() => ofPlan(rtpProjectLinksInMock));
+const rtpProjectLinksSelectMock = vi.fn(() => ofPlan(rtpProjectLinksInMock, true));
 const rtpCampaignsReadMock = vi.fn();
 const campaignSelectMock = vi.fn(() => ofPlan(rtpCampaignsReadMock));
 const noFinancialRowsSelectMock = vi.fn(() => ofPlan(async () => ({ data: [], error: null })));
@@ -384,6 +384,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       data: Array.from({ length: 42 }, (_unused, index) => ({
         id: `link-${index}`,
         project_id: `project-${index}`,
+        projects: { id: `project-${index}`, project_funding_profiles: null },
       })),
       error: null,
     });

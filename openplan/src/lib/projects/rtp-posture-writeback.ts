@@ -1,6 +1,7 @@
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
-import { FUNDING_AWARD_COLUMNS, assessedFundingNumber } from "@/lib/grants/award-handoff";
+import { readProjectFundingProfile } from "./funding-profile-read";
+import { FUNDING_AWARD_COLUMNS, assessedFundingNumber, checkedFundingRead } from "@/lib/grants/award-handoff";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   amountsLeftOut,
@@ -69,11 +70,7 @@ export async function rebuildProjectRtpPosture({
   if(isWriteFailure(invalidation.error))return {posture:null,updatedAt:null,error:{message:"Cannot invalidate previous RTP posture before rebuild",code:invalidation.error?.code}};
   const epoch: number | string | undefined = invalidation.data?.funding_source_epoch;
   if (epoch === undefined || (typeof epoch === 'number' ? !Number.isSafeInteger(epoch) || epoch < 0 : !/^\d+$/.test(epoch))) return {posture:null,updatedAt:null,error:{message:"Exact funding source epoch unavailable; posture remains invalidated"}};
-  const profileResult = await supabase
-    .from("project_funding_profiles")
-    .select("funding_need_amount, local_match_need_amount, updated_at")
-    .eq("project_id", projectId)
-    .maybeSingle();
+  const profileResult = await readProjectFundingProfile(supabase, projectId);
 
   if (profileResult.error) {
     return {
@@ -137,7 +134,9 @@ export async function rebuildProjectRtpPosture({
     };
   }
 
-  if([awardsResult,opportunitiesResult,invoicesResult].some((r)=>r.count!==r.data?.length))return {posture:null,updatedAt:null,error:{message:"Complete financial source sets unavailable; posture invalidated"}};
+  if (checkedFundingRead(awardsResult, "id").error || [opportunitiesResult, invoicesResult].some(r => r.count !== r.data?.length)) {
+    return { posture: null, updatedAt: null, error: { message: "Complete financial source sets unavailable; posture invalidated" } };
+  }
   const profile = (profileResult.data ?? null) as ProjectFundingProfileLike | null;
   const awards = (awardsResult.data ?? []) as FundingAwardLike[];
   const opportunities = (opportunitiesResult.data ?? []) as FundingOpportunityLike[];

@@ -56,6 +56,23 @@ const readRegionalCampaigns = (client: Pick<SupabaseClient, "from">, workspaceId
     .select(RTP_EXPORT_CAMPAIGN_COLUMNS + ", rtp_cycle_id, updated_at", count).in("rtp_cycle_id", ids).eq("workspace_id", workspaceId)
     .order("updated_at", { ascending: false }).order("id", { ascending: true }).range(from, to), incomplete, counted);
 
+/** The same project can appear on several plans, each with the same one-to-one profile. */
+function portfolioProfiles(links: ReturnType<typeof normalizeRtpLinkedProjects>): PlanFundingReads["profiles"] {
+  const byProject = new Map<string, PlanFundingProfileRow | null>();
+  const unread = { data: null, error: { message: "The linked project match targets could not be verified." } };
+  for (const { project_id, project } of links) {
+    const joined = (project as { project_funding_profiles?: PlanFundingProfileRow | PlanFundingProfileRow[] | null } | null)?.project_funding_profiles;
+    if (project?.id !== project_id || joined === undefined || (Array.isArray(joined) && joined.length > 1)) return unread;
+    const profile = Array.isArray(joined) ? joined[0] ?? null : joined;
+    if (profile && profile.project_id !== project_id) return unread;
+    const prior = byProject.get(project_id);
+    if (prior !== undefined && (prior?.local_match_need_amount !== profile?.local_match_need_amount
+      || prior?.funding_need_amount !== profile?.funding_need_amount || prior?.updated_at !== profile?.updated_at)) return unread;
+    byProject.set(project_id, profile);
+  }
+  return { data: [...byProject.values()].flatMap(row => row ?? []), error: null };
+}
+
 /** The registry already reads each report's cycle. A shared cycle needs one set of section inputs. */
 export async function loadRtpLivePlans(
   supabase: unknown, workspaceId: string, targets: readonly RtpPacketTarget[], detail = false, regional?: RegionalPlanReads
@@ -128,10 +145,6 @@ export async function loadRtpLivePlans(
   const campaignIds = (ids: string[]) => (campaigns.data ?? []).filter((c) => ids.includes(c.rtp_cycle_id)).map((c) => c.id);
   const funded = needs("portfolio_posture");
   const portfolio = normalizeRtpLinkedProjects((links.data ?? []).filter((link) => funded.includes(link.rtp_cycle_id)));
-  const profiles = portfolio.flatMap(({ project }) => {
-    const joined = (project as { project_funding_profiles?: PlanFundingProfileRow | PlanFundingProfileRow[] } | null)?.project_funding_profiles;
-    return joined ?? [];
-  });
   // trg_rtp_cycle_chapters_updated_at runs before every UPDATE (20260409000037).
   // The id is read on every pass so inserts, removals and changed revisions cannot disappear.
   const digests = printed("chapter_digest");
@@ -149,7 +162,7 @@ export async function loadRtpLivePlans(
     readEveryPageByIds<ResponseRow>(campaignIds(printed("comment_response")), (ids, from, to) => client.from("engagement_closeloop_entries")
       .select("id, campaign_id, you_said, we_did, status, source_item_ids, sort_order, published_at, created_at", count)
       .in("campaign_id", ids).order("id", { ascending: true }).range(from, to), incomplete, counted),
-    shared && portfolio.length ? shared.funding : readPlanFunding(client, portfolio.map((l) => l.project_id), profiles),
+    shared && portfolio.length ? shared.funding : readPlanFunding(client, portfolio.map((l) => l.project_id), portfolioProfiles(portfolio)),
     readEveryPageByIds<RtpExportChapter & OfPlan>(changed.map((c) => c.id), (ids, from, to) => client.from("rtp_cycle_chapters")
       .select("id, rtp_cycle_id, updated_at, summary, content_markdown", count).in("id", ids)
       .order("id", { ascending: true }).range(from, to), incomplete, counted),

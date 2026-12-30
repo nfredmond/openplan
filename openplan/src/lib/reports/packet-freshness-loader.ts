@@ -28,7 +28,7 @@ import { packetSafetyStanding, type PacketSafetyStanding } from "./packet-safety
 import { describeUncomparedSources, formatDriftLabelList, reportUncomparedSourceLabel, type ReportDriftSummary } from "./source-review-posture";
 import type { ProjectJurisdictionRow } from "@/lib/projects/project-jurisdiction";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
-import { inBatches, readEveryPageAsResult, type PagedReadOptions } from "@/lib/supabase/paged-read";
+import { hasUniqueKeys, inBatches, readEveryPageAsResult, type PagedReadOptions } from "@/lib/supabase/paged-read";
 
 /** The report columns the registry rule reads. */
 export type RegistryFreshnessReport = {
@@ -386,9 +386,14 @@ async function readPacketBatches(jobs: Array<() => Promise<PacketRead>>) {
   return results;
 }
 
-function completeRead(batches: PacketRead[]): PacketRead {
+function completeRead(batches: PacketRead[], identity?: { key: string; label: string }): PacketRead {
   const failed = batches.find((batch) => batch.failure);
-  return failed ?? { rows: batches.flatMap((batch) => batch.rows), failure: null };
+  if (failed) return failed;
+  const rows = batches.flatMap((batch) => batch.rows);
+  if (identity && !hasUniqueKeys(rows, identity.key)) {
+    return { rows: [], failure: failure(identity.label, { message: "The funding records could not be verified." }) };
+  }
+  return { rows, failure: null };
 }
 
 /**
@@ -507,8 +512,8 @@ async function readReportPacketFreshness(
   const batches = await readPacketBatches([...metadataReads, ...safetyReads, ...profileReads, ...awardReads]);
   const { rows: metadataRows, failure: metadataFailure } = completeRead(batches.splice(0, metadataReads.length));
   const { rows: safetyRows, failure: safetyFailure } = completeRead(batches.splice(0, safetyReads.length));
-  const profileRead = completeRead(batches.splice(0, profileReads.length));
-  const awardRead = completeRead(batches);
+  const profileRead = completeRead(batches.splice(0, profileReads.length), { key: "project_id", label: "project match targets" });
+  const awardRead = completeRead(batches, { key: "id", label: "award match requirements" });
   const targets = new Map(profileRead.rows.map(row => [row.project_id, row.local_match_need_amount as number | null]));
   const byProject = groupByProject(awardRead.rows as (ComparableAward & { project_id: string })[]);
   const contributions = await loadMatchEvidence(supabase as Parameters<typeof loadMatchEvidence>[0], options.workspaceId,

@@ -472,6 +472,16 @@ describe("/api/reports/[reportId]/narrative-draft", () => {
     }
   );
 
+  it("refuses to draft from repeated awards", async () => {
+    const reads = financialReads();
+    reads.funding_awards = { data: [{ id: "a" }, { id: "a" }], count: 2, error: null };
+    installClient({ financialReads: reads });
+    const response = await postNarrativeDraft(jsonRequest(), routeContext());
+    expect(response.status).toBe(500);
+    expect(generateTextMock).not.toHaveBeenCalled();
+    expect(draftInsertMock).not.toHaveBeenCalled();
+  });
+
   it("refuses to draft from a missing profile response", async () => {
     installClient({ profile: { data: null, count: null, error: null } });
     const response = await postNarrativeDraft(jsonRequest(), routeContext());

@@ -1,7 +1,7 @@
 import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
 import { loadMatchEvidence } from "@/lib/projects/match-coverage";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
-import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
+import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead, checkedFundingRead } from "@/lib/grants/award-handoff";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { generateText } from "ai";
@@ -317,7 +317,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: "Failed to load report source records" }, { status: 500 });
       }
 
-      assertCompleteFundingRead(fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult);
+      assertCompleteFundingRead(checkedFundingRead(fundingAwardsResult, "id"), fundingOpportunitiesResult, billingInvoicesResult);
       const reportRunLinkRows = (reportRunLinksResult.data ?? []) as Array<{
         run_id?: string | null;
         model_run_id?: string | null;

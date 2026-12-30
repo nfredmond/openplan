@@ -76,7 +76,7 @@ import {
   describeProjectGrantModelingReadiness,
 } from "@/lib/grants/modeling-evidence";
 import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
-import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { hasUniqueKeys, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type { createClient } from "@/lib/supabase/server";
 
 import {
@@ -290,7 +290,7 @@ export default async function GrantsPage({
           .eq("workspace_id", membership.workspace_id)
           .order("project_id", { ascending: true })
           .range(from, to),
-      "The project funding profiles could not be read in full.", { exactCount: "required" }
+      "The project funding profiles could not be read in full.", { exactCount: "required", uniqueBy: "project_id" }
     ),
     // Latest screening per project via the DISTINCT ON view â€” bounded by
     // project count, so no workspace-wide row cap can drop an older project's
@@ -374,7 +374,8 @@ export default async function GrantsPage({
     && /request_receipt_history|request_receipts/i.test(fundingInvoicesRead.error?.message ?? "");
   if (!depositsPending) reads.check("reimbursement invoices", fundingInvoicesRead);
   const financialReads = [opportunityResult, awardResult, ...(depositsPending ? [] : [fundingInvoicesRead])];
-  if (reads.any || financialReads.some(({ data, count }) => !Array.isArray(data) || count !== data.length)) {
+  if (reads.any || financialReads.some(({ data, count }) => !Array.isArray(data) || count !== data.length)
+    || !hasUniqueKeys(awardResult.data ?? [], "id")) {
     return (
       <section className="module-page">
         <ReadFailureNotice className="mb-4" reads={reads} />

@@ -397,6 +397,14 @@ describe("loadReportPacketFreshness", () => {
     expect(failed.data).toBeNull();
   });
 
+  it.each(["project_funding_profiles", "funding_awards"])("rejects repeated %s before comparing a project packet", async table => {
+    const db = matchDb();
+    db[table].unshift({ ...db[table][0], local_match_need_amount: 10000 });
+    const { result, byId } = await load(db);
+    expect(result.failures).toHaveLength(1);
+    expect(byId.get("r-current")?.standing.state).toBe("unassessed");
+  });
+
   it("keeps a verified withdrawal when the profile response is missing", async () => {
     const db = matchDb();
     db.award_contributions.push({ ...db.award_contributions[0], id: "two", corrects: "one", withdrawn: true, recorded_at: LATER });

@@ -17,12 +17,8 @@ export type PlanReadError = { message: string; code?: string | null };
 type PlanRead<Row> = { data: Row[] | null; error: PlanReadError | null };
 type PlanPage<Row> = PromiseLike<PagedReadPage<Row, PlanReadError>>;
 
-/**
- * Every project listed in these plans, newest first within a plan. The read is
- * refused when the total changes between two pages. Without a total from the
- * server, a link that comes back twice is kept once, so no cost counts twice.
- */
-export async function readPlanProjectLinks<Row extends { id: string }>(
+/** Every project link, newest first. A repeated link cannot establish a complete portfolio. */
+export async function readPlanProjectLinks<Row extends { id: string; project_id?: string; rtp_cycle_id?: string }>(
   supabase: PlanReadClient,
   rtpCycleIds: readonly string[],
   columns: string
@@ -37,9 +33,22 @@ export async function readPlanProjectLinks<Row extends { id: string }>(
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
         .range(from, to) as PlanPage<Row>,
-    "the plan's project list has more rows than could be read", { exactCount: true }
+    "The plan's project list could not be read in full.", { exactCount: "required", uniqueBy: "id" }
   );
-  return links.data ? { ...links, data: [...new Map(links.data.map((link) => [link.id, link])).values()] } : links;
+  // A project may belong to several plans, but only once in each plan.
+  if (!columns.includes("project_id")) return links;
+  const grouped = columns.includes("rtp_cycle_id");
+  const plans = new Set(rtpCycleIds);
+  const projects = new Set<string>();
+  for (const link of links.data ?? []) {
+    const planId = grouped ? link.rtp_cycle_id : rtpCycleIds[0];
+    const key = JSON.stringify([planId, link.project_id]);
+    if (!planId || !plans.has(planId) || !link.project_id || projects.has(key)) {
+      return { data: null, error: { message: "The plan's project links could not be verified." } };
+    }
+    projects.add(key);
+  }
+  return links;
 }
 
 /** How many figures copied out of a document each plan has saved and waiting, counted by the database. */
@@ -111,11 +120,11 @@ export type PlanFundingReads = {
 export async function readPlanFunding(
   supabase: PlanReadClient,
   projectIds: readonly string[],
-  joinedProfiles?: PlanFundingProfileRow[]
+  joinedProfiles?: PlanRead<PlanFundingProfileRow>
 ): Promise<PlanFundingReads> {
   const incomplete = "the funding records have more rows than could be read";
   const [profiles, awards, opportunities, invoices] = await Promise.all([
-    joinedProfiles ? { data: joinedProfiles, error: null } : readEveryPageByIds<PlanFundingProfileRow, PlanReadError>(
+    joinedProfiles ?? readEveryPageByIds<PlanFundingProfileRow, PlanReadError>(
       projectIds,
       (ids, from, to) =>
         supabase
@@ -124,7 +133,7 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      "The project match targets could not be read in full.", { exactCount: "required" }
+      "The project match targets could not be read in full.", { exactCount: "required", uniqueBy: "project_id" }
     ),
     readEveryPageByIds<PlanFundingAwardRow, PlanReadError>(
       projectIds,
@@ -135,7 +144,7 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      "The award records could not be read in full.", { exactCount: "required" }
+      "The award records could not be read in full.", { exactCount: "required", uniqueBy: "id" }
     ),
     readEveryPageByIds<PlanFundingOpportunityRow, PlanReadError>(
       projectIds,

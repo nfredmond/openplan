@@ -46,10 +46,9 @@ export async function loadContributions(client: Pick<SupabaseClient, "from">,
         .eq("workspace_id", workspaceId);
       return (ids.length === 1 ? query.eq("funding_awards.project_id", ids[0]) : query.in("funding_awards.project_id", ids))
         .order("recorded_at", { ascending: false }).order("id").range(from, to);
-    }, CONTRIBUTIONS_UNREAD, { exactCount: "required" });
+    }, CONTRIBUTIONS_UNREAD, { exactCount: "required", uniqueBy: "id" });
     if (!history.data) return isMissingPublicTable(history.error, "award_contributions") ? NOT_INSTALLED : UNREAD;
     const rows = history.data;
-    if (new Set(rows.map(row => row.id)).size !== rows.length) return UNREAD;
     const current = active(rows);
     const byReference = new Map<string, Set<string>>();
     function include(row: Link) {
@@ -75,8 +74,8 @@ export async function loadContributions(client: Pick<SupabaseClient, "from">,
         // A plan can have too many projects for a single exclusion filter.
         return (projects.length === 1 ? query.neq("funding_awards.project_id", projects[0]) : query)
           .order("recorded_at", { ascending: false }).order("id").range(from, to);
-      }, { exactCount: "required" });
-      if (!other.complete || new Set(other.rows.map(row => row.id)).size !== other.rows.length) return UNREAD;
+      }, { exactCount: "required", uniqueBy: "id" });
+      if (!other.complete) return UNREAD;
       other.rows.filter(active(other.rows)).filter(row => !histories.has(row.award_id)).forEach(include);
       for (const list of histories.values()) {
         list.repeated = list.current.filter(row => (byReference.get(referenceKey(row))?.size ?? 0) > 1).map(row => row.id);

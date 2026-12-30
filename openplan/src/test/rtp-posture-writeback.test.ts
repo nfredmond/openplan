@@ -9,6 +9,7 @@ type ProjectFundingProfileRow = {
 };
 
 type FundingAwardRow = {
+  id: string;
   awarded_amount: number | string;
   match_amount: number | string;
   risk_flag: string;
@@ -50,6 +51,7 @@ function buildSupabase({
   awards,
   opportunities,
   invoices,
+  missingProfileBody,
   profileError,
   awardsError,
   updateError,
@@ -60,6 +62,7 @@ function buildSupabase({
   awards: FundingAwardRow[];
   opportunities?: FundingOpportunityRow[];
   invoices?: BillingInvoiceRow[];
+  missingProfileBody?: boolean;
   profileError?: { message: string; code?: string };
   awardsError?: { message: string; code?: string };
   updateError?: { message: string; code?: string };
@@ -73,14 +76,16 @@ function buildSupabase({
   const from = vi.fn((table: string) => {
     if (table === "project_funding_profiles") {
       return {
-        select: vi.fn((projection:string) => { projections[table]=projection; return ({
-          eq: vi.fn(() => ({
-            maybeSingle: vi.fn(async () => ({
-              data: profile,
+        select: vi.fn((projection: string, options?: { count: string }) => {
+          projections[table] = projection;
+          return { eq: () => ({
+            limit: async () => ({
+              data: missingProfileBody ? null : profile ? [profile] : [],
+              count: !missingProfileBody && options?.count === "exact" ? Number(!!profile) : null,
               error: profileError ?? null,
-            })),
-          })),
-        }); }),
+            }),
+          }) };
+        }),
       };
     }
 
@@ -152,7 +157,7 @@ function buildSupabase({
 
 describe("rebuildProjectRtpPosture", () => {
   it("marks a project funded when committed awards meet the funding need", async () => {
-    const { supabase, capturedUpdate } = buildSupabase({
+    const { supabase, capturedUpdate, projections } = buildSupabase({
       profile: {
         funding_need_amount: 1_000_000,
         local_match_need_amount: 100_000,
@@ -160,6 +165,7 @@ describe("rebuildProjectRtpPosture", () => {
       },
       awards: [
         {
+          id: "award-1",
           awarded_amount: 1_250_000,
           match_amount: 150_000,
           risk_flag: "none",
@@ -179,6 +185,8 @@ describe("rebuildProjectRtpPosture", () => {
     });
 
     expect(result.error).toBeNull();
+    expect(projections.project_funding_profiles.split(", ")).toContain("local_match_need_amount");
+    expect(result.posture?.localMatchNeedAmount).toBe(100_000);
     expect(result.posture?.status).toBe("funded");
     expect(result.posture?.pipelineStatus).toBe("funded");
     expect(result.posture?.committedFundingAmount).toBe(1_250_000);
@@ -206,6 +214,7 @@ describe("rebuildProjectRtpPosture", () => {
       },
       awards: [
         {
+          id: "award-1",
           awarded_amount: 400_000,
           match_amount: 40_000,
           risk_flag: "watch",
@@ -300,6 +309,7 @@ describe("rebuildProjectRtpPosture", () => {
       },
       awards: [
         {
+          id: "award-1",
           awarded_amount: 500_000,
           match_amount: 0,
           risk_flag: "none",
@@ -322,6 +332,19 @@ describe("rebuildProjectRtpPosture", () => {
     expect(result.updatedAt).toBeNull();
   });
 
+  it.each(["missing profile response", "duplicate awards"])("keeps the posture invalidated after %s", async fault => {
+    const award = { id: "a", awarded_amount: 200000, match_amount: 50000, risk_flag: "none",
+      obligation_due_at: null, updated_at: null, created_at: null };
+    const { supabase, persisted, capturedUpdate } = buildSupabase({
+      profile: null, missingProfileBody: fault === "missing profile response",
+      awards: fault === "duplicate awards" ? [award, award] : [award],
+    });
+    const result = await rebuildProjectRtpPosture({ supabase, projectId: "project-1", workspaceId: "workspace-1" });
+    expect(result.error).toBeTruthy();
+    expect(capturedUpdate.values).toBeUndefined();
+    expect(persisted()).toBeNull();
+  });
+
   it("returns early with an error when the profile read fails", async () => {
     const { supabase } = buildSupabase({
       profile: null,
@@ -340,7 +363,7 @@ describe("rebuildProjectRtpPosture", () => {
     expect(result.updatedAt).toBeNull();
   });
   it("refuses stale funded persistence when a source changes after the award read",async()=>{
-    const {supabase,persisted,capturedUpdate,projections}=buildSupabase({profile:{funding_need_amount:100,local_match_need_amount:0,updated_at:null},awards:[{awarded_amount:100,match_amount:0,risk_flag:'none',obligation_due_at:null,updated_at:null,created_at:null}],advanceEpochAfterAwardRead:true});
+    const {supabase,persisted,capturedUpdate,projections}=buildSupabase({profile:{funding_need_amount:100,local_match_need_amount:0,updated_at:null},awards:[{id:"a",awarded_amount:100,match_amount:0,risk_flag:'none',obligation_due_at:null,updated_at:null,created_at:null}],advanceEpochAfterAwardRead:true});
     const result=await rebuildProjectRtpPosture({supabase,projectId:'project-1',workspaceId:'workspace-1'});
     expect(result.error?.code).toBe('PT409');expect(result.posture).toBeNull();expect(persisted()).toBeNull();
     expect(capturedUpdate.where).toContainEqual(['funding_source_epoch',7]);

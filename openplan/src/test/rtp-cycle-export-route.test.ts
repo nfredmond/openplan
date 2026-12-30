@@ -141,6 +141,7 @@ function baseRows(): Record<string, Row[]> {
     ],
     funding_awards: [
       {
+        id: "award-1",
         project_id: PROJECT_ID,
         awarded_amount: "8000000",
         match_amount: "800000",
@@ -158,13 +159,18 @@ function baseRows(): Record<string, Row[]> {
 function chainable(table: string) {
   const node: Record<string, unknown> = {};
   const self = () => node;
-  let count: number | undefined;
+  let selected = rows[table] ?? [];
+  let counted = false;
   node.select = (columns: string, options?: { count?: string }) => {
-    if (options?.count === "exact") count = rows[table]?.length ?? 0;
+    counted = options?.count === "exact";
     (selects[table] ??= []).push(columns);
     return node;
   };
-  for (const method of ["eq", "in", "order", "limit", "not", "is"]) node[method] = self;
+  node.in = (column: string, ids: string[]) => {
+    if (column === "project_id") selected = selected.filter(row => ids.includes(String(row.project_id)));
+    return node;
+  };
+  for (const method of ["eq", "order", "limit", "not", "is"]) node[method] = self;
   const result = () => ({
     data: (rows[table] ?? []).slice(0, 1000),
     error: errors[table] ?? null,
@@ -175,7 +181,7 @@ function chainable(table: string) {
   node.range = async (from: number, toInclusive: number) =>
     errors[table] || from >= (failFromRow[table] ?? Number.POSITIVE_INFINITY)
       ? { data: null, error: errors[table] ?? { message: "connection lost" } }
-      : { count, data: (rows[table] ?? []).slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
+      : { count: counted ? selected.length : undefined, data: selected.slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
   node.then = (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve);
   return node;
 }
@@ -253,7 +259,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     it("lists the same projects the document does", async () => {
       rows.project_rtp_cycle_links.push({
         ...rows.project_rtp_cycle_links[0],
-        id: "link-2",
+        id: "link-2", project_id: "p2",
         horizon_band_id: null,
         estimated_cost: null,
         projects: { id: "p2", name: "River Trail extension", status: "planned", delivery_phase: null, summary: null },
@@ -343,7 +349,8 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     );
     const link = rows.project_rtp_cycle_links[0];
     rows.project_rtp_cycle_links = [null, "late", "band-1", "middle"].map((horizon_band_id, index) => ({
-      ...link, id: `link-${index}`, horizon_band_id,
+      ...link, id: `link-${index}`, horizon_band_id, project_id: `p${index}`,
+      projects: { ...(link.projects as Row), id: `p${index}` },
     }));
     const html = await (await callExport()).text();
     // Project lists name a role after the period. The financial sources above them do not.

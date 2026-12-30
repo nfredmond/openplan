@@ -26,6 +26,17 @@ function assistantWorkspace(operationsSummary: WorkspaceAssistantContext["operat
 }
 
 describe("workspace summary RTP funding review", () => {
+  it.each(["funding awards", "project funding profiles"])("marks duplicate %s unreadable", async label => {
+    const profile = { project_id: "p", local_match_need_amount: 50000 };
+    const award = { id: "a", project_id: "p", match_amount: 50000, awarded_amount: 200000 };
+    const source = createWorkspaceOperationsSupabaseStub({
+      project_funding_profiles: label === "funding awards" ? [profile] : [profile, profile],
+      funding_awards: label === "funding awards" ? [award, award] : [award],
+    });
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(source, "workspace-1");
+    expect(summary.moduleObservations?.unreadable).toContainEqual({ label, message: expect.stringContaining("incomplete") });
+  });
+
   it.each([
     { awardCount: 1, invoiceCount: 0, starts: 1, missing: null },
     { awardCount: 2, invoiceCount: 0, starts: 0, missing: "funding awards" },
