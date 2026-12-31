@@ -143,6 +143,7 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 afterEach(() => {
+  refresh.mockReset();
   vi.restoreAllMocks();
   window.localStorage.clear();
 });
@@ -1266,11 +1267,24 @@ describe("a survey kept and sent as the resident gave it", () => {
       expect(localCopy().answers).toEqual(trees);
     });
 
+    // A 403 shows the closed heading before the refresh releases the recovery controls.
+    async function closeDuring(action: string, recovery: string) {
+      const pending = Promise.withResolvers<void>();
+      refresh.mockReturnValueOnce(pending.promise);
+      try {
+        press(action);
+        expect(await screen.findByText("Survey closed")).toBeVisible();
+        expect(screen.getByRole("button", { name: recovery })).toBeDisabled();
+      } finally {
+        await act(async () => pending.resolve());
+      }
+      expect(screen.getByRole("button", { name: recovery })).toBeEnabled();
+    }
+
     it("keeps the newer site answer when a stale tab clears Trees after closure", async () => {
       const { send, to } = await newerSiteAnswer();
       send.mockResolvedValueOnce(reply({ error: "Closed" }, 403));
-      press("Submit survey");
-      expect(await screen.findByText("Survey closed")).toBeVisible();
+      await closeDuring("Submit survey", "Clear the saved copy");
       expect(screen.getByText("Trees")).toBeVisible();
       press("Clear the saved copy");
       expect(send.mock.calls.filter(([, init]) => init.method === "DELETE")).toHaveLength(0);
@@ -1601,8 +1615,7 @@ describe("a survey kept and sent as the resident gave it", () => {
       fireEvent.change(document.getElementById("survey-submitted-by")!, { target: { value: "Pat" } });
       type("");
       send.mockResolvedValueOnce(reply({ error: "Closed" }, 403));
-      press("Save and finish later");
-      expect(await screen.findByText("Survey closed")).toBeVisible();
+      await closeDuring("Save and finish later", openSaved);
       expect(to("/resume")).toHaveLength(0);
       press(openSaved);
       expect(await screen.findByText("Trees")).toBeVisible();
