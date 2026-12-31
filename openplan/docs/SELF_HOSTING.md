@@ -488,23 +488,28 @@ work=$(mktemp -d)
 history='SELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version'
 identity='SELECT current_database(), current_user, system_identifier FROM pg_catalog.pg_control_system()'
 read_openplan_database() { psql -X -w -v ON_ERROR_STOP=1 -At -d "service=${1:?}" -c "${2:?}"; }
+check_openplan_identity() {
+  local actual
+  actual=$(read_openplan_database "${1:?}" "$identity") || return
+  test "$actual" = "postgres|postgres|${2:?}"
+}
 test "${source_id:?}" != "${rehearsal_id:?}"
-test "$(read_openplan_database op072_source "$identity")" = "postgres|postgres|$source_id"
-test "$(read_openplan_database op073_rehearsal "$identity")" = "postgres|postgres|$rehearsal_id"
+check_openplan_identity op072_source "$source_id"
+check_openplan_identity op073_rehearsal "$rehearsal_id"
 read_openplan_database op072_source "$history" > "$work/original"
 read_openplan_database op073_rehearsal "$history" > "$work/restored"
 cmp "$work/original" "$work/restored"
+service=op073_rehearsal
+expected_id=$rehearsal_id
 ```
 
-Set `expected_id` to the separately verified **rehearsal** identifier.
-Run this block once per target. After the rehearsal and fresh backup,
+Run this block once per target in the same Bash session. Start on the
+rehearsal copy. After the rehearsal and fresh backup,
 repeat this block with `service=op072_source` and `expected_id=$source_id`.
 Keep the original inventory. Each service gets its own directory.
 
 ```bash
-service=op073_rehearsal
-expected_id=$rehearsal_id
-test "$(read_openplan_database "$service" "$identity")" = "postgres|postgres|${expected_id:?}"
+check_openplan_identity "$service" "$expected_id"
 read_openplan_database "$service" "$history" > "$work/before"
 cmp "$work/original" "$work/before"
 out="$work/$service"
