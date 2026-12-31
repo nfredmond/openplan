@@ -37,6 +37,16 @@ lists the maintenance steps and recovery checkpoints.
 All three exercises used the same nine final migration files. None used
 a production database or verified an independent agency installation.
 
+A separate [installation rehearsal](../../ops/hosted-install-windows/20261231-planner-records/README.md)
+used a network-isolated PostgreSQL 17.11 schema fixture with a synthetic
+history ledger. On the nine files at `8fe962910`, the rollback trial
+left 478 versions and the original catalog. The installation reached
+487 and matched all 371 catalog changes. Lock times were 420 ms and
+592 ms respectively. The access probes rolled back without changing
+the catalog. The checks caught a missing prerequisite, a disabled
+trigger, missing row security and incorrect function permissions. This
+exercise does not predict locks or traffic on a populated installation.
+
 ## Workflow checks and limits
 
 On local build `081667c96e`, an agent entered a program schedule, amended it
