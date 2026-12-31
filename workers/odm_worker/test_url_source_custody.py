@@ -400,10 +400,13 @@ class Checks(unittest.TestCase):
         with self.runtime.owner():
             self.start()
             with patch('time.monotonic', return_value=10) as clock:
-                with self.assertRaisesRegex(TimeoutError, '^Original URL source deadline exceeded$'):
+                with self.assertRaisesRegex(TimeoutError, r'^Original URL source deadline exceeded\Z'):
                     self.source.prepare(self.request['requestId'], self.job)
         self.assertEqual(written, [len(self.raw[0])])
+        objects = (self.pack/'objects').glob('source-00000-*.bin')
+        self.assertEqual([path.read_bytes() for path in objects], [self.raw[0]])
         self.assertFalse((self.pack/'source-00000.complete.json').exists())
+        self.assertFalse((self.pack/'completed.json').exists())
 
     def test_new_source_root_synchronizes_parent_entry(self):
         root=self.fixture.base/'new-source-root'
