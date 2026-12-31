@@ -18,6 +18,15 @@ lists the maintenance steps and recovery checkpoints.
   applied all 57 changes. The 13 seeded rows across 11 tables and four
   file checksum fields survived. Three operational inserts passed. This
   checks file metadata only. It cannot establish that file contents restore.
+- **430 to 487 in eight transactions.** A second populated 0.72.0 copy
+  ran the independent upgrade files in the operator guide. The wrong
+  cluster, an out-of-order file and every repeated group were refused.
+  Deliberate failures before the first, second and last commits left the
+  starting history and sample records for each group intact. All 13 rows
+  and four checksum fields survived. Three new operational inserts passed.
+  All 487 versions had statement records and no index was invalid. The
+  generator reproduced the eight tested files byte for byte after the
+  change to support shallow checkouts.
 - **478 to 487.** A separate local stack rehearsed 133 statements from
   `15eae6c3665d` with 27 records in 12 tables. Existing draft, adopted and
   archived plans gained no invented adoption snapshot. The old and new
@@ -25,8 +34,8 @@ lists the maintenance steps and recovery checkpoints.
   the nine files then produced the complete 487-version history with no
   invalid indexes. All 259 tests in 12 selected database access suites passed.
 
-Both exercises used the same nine final migration files. Neither exercise
-used a production database or verified an independent agency installation.
+All three exercises used the same nine final migration files. None used
+a production database or verified an independent agency installation.
 
 ## Workflow checks and limits
 
@@ -37,6 +46,13 @@ line and balance downloads reconciled. A viewer could retrieve both files
 without edit controls. Additional exercises covered payment corrections,
 withdrawals, two submittal rounds and recovery after a lost delivery response.
 These earlier checks predate the final integration.
+
+On local build `7d0549242c`, desktop and 390-pixel exercises covered
+recording, correcting and withdrawing a contribution. The balance
+returned to $200.00 and history retained both earlier amounts. A separate
+regional plan exercise kept the current result and corrected source in
+the document without private notes or reasons. A viewer could inspect
+both histories at 390 pixels. These fixtures used local accounts.
 
 The [hosted engagement exercises](../../product/capability-evidence/second-proven-job/README.md)
 used synthetic comments. They leave screen reader use, sustained staff

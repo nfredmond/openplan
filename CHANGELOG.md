@@ -13,7 +13,8 @@ note under 0.3.0 first.
 **Upgrading from 0.72.0 requires a maintenance window and 57 database changes.**
 The release has 487 migrations. One file, `20261018000003_award_condition_handoff.sql`,
 sorts below the last migration in 0.70.0 through 0.72.0. Check the full history
-before using `supabase migration up --include-all` on a local copy. Use that
+before testing `supabase migration up --include-all` on a separate disposable
+copy with an explicit `--local --workdir` as in the guide below. Use that
 exception only if this is the sole missing file below the installed maximum
 and your base matches a listed release. Never replay an installed migration.
 
