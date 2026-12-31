@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { expectedUserHeader, SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
+import type { WorkProgramPreparation, WorkProgramRevision } from "@/lib/programs/work-program/types";
 import { ReportingDrafts } from "./reporting-drafts";
 
 type Scope = {
@@ -11,6 +12,7 @@ type Scope = {
   children: ReactNode;
 };
 type Access = {
+  preparation?: WorkProgramPreparation;
   request: (url: string, init?: RequestInit, current?: () => boolean) => Promise<Response>;
   withdraw: (reason: string | Response) => void;
   current: () => boolean;
@@ -31,13 +33,30 @@ export function WorkProgramAccess(props: Scope) {
   </ReportingDrafts>;
 }
 
+// Reporting can predate a concurrent save, but its immutable revisions must
+// still appear in the preparation returned by the later read.
+type Version = Pick<WorkProgramRevision, "id" | "revision" | "content_sha256">;
+function currentPreparation({ latest, revisions, sources }: WorkProgramPreparation, reported: Version[]) {
+  if (!Array.isArray(sources) || !Array.isArray(revisions) || !Array.isArray(reported)) return false;
+  if (latest === null) return revisions.length === 0 && reported.length === 0;
+  const history = new Map(revisions.map(row => [row.id, row]));
+  const matches = (row: Version) => {
+    const saved = history.get(row.id);
+    return saved && saved.revision === row.revision && saved.content_sha256 === row.content_sha256;
+  };
+  return Boolean(latest.content_json) && matches(latest) &&
+    revisions.every(row => row.revision <= latest.revision) && reported.every(matches);
+}
+
 function Session({ userId, programId, section, canWrite, children }: Scope) {
   const [denial, setDenial] = useState<string | null>(null);
+  const [preparation, setPreparation] = useState<WorkProgramPreparation>();
   const [checking, setChecking] = useState(false);
   const generation = useRef(0);
   const withdraw = useCallback((reason: string | Response) => {
     const attempt = ++generation.current;
     setChecking(false);
+    setPreparation(undefined);
     setDenial(typeof reason === "string" ? reason : unavailable);
     if (typeof reason !== "string") {
       // Withdraw at the headers. The original body still belongs to save settlement.
@@ -62,15 +81,23 @@ function Session({ userId, programId, section, canWrite, children }: Scope) {
       if (!canWrite) { window.location.reload(); return; }
       setChecking(true);
       try {
-        const response = await fetch(`/api/programs/${programId}/work-program/reporting`, {
-          cache: "no-store", headers: expectedUserHeader(userId),
-        });
+        const url = `/api/programs/${programId}/work-program`;
+        const options = { cache: "no-store", headers: expectedUserHeader(userId) } as const;
+        const response = await fetch(`${url}/reporting`, options);
         const permission = await response.json();
         if (attempt !== generation.current) return;
         if (!response.ok || permission.canWrite === false || !(permission.canManage === true || permission.canWrite === true)) {
           withdraw(typeof permission.error === "string" && permission.error ? permission.error : unavailable);
           return;
         }
+        // A new editor must match drafts against the current proposal and its
+        // immutable history, never the page snapshot from before withdrawal.
+        const proposal = await fetch(url, options);
+        if (!proposal.ok) throw new Error(unavailable);
+        const current: WorkProgramPreparation = await proposal.json();
+        if (attempt !== generation.current) return;
+        if (!currentPreparation(current, permission.revisions)) throw new Error(unavailable);
+        setPreparation(current);
       } catch {
         if (attempt === generation.current) withdraw(unavailable);
         return;
@@ -84,10 +111,10 @@ function Session({ userId, programId, section, canWrite, children }: Scope) {
     {section === "entries" && <p>Reporting unavailable. Reload entries to try again.</p>}
     <Button type="button" variant="outline" disabled={checking} onClick={reload}>Reload {section === "page" ? "work program" : section}</Button>
   </section>;
-  return <Authorized userId={userId} withdraw={withdraw}>{children}</Authorized>;
+  return <Authorized userId={userId} withdraw={withdraw} preparation={preparation}>{children}</Authorized>;
 }
 
-function Authorized({ userId, withdraw, children }: Pick<Scope, "userId" | "children"> & Pick<Access, "withdraw">) {
+function Authorized({ userId, withdraw, children, preparation }: Pick<Scope, "userId" | "children"> & Pick<Access, "withdraw" | "preparation">) {
   const active = useRef(true);
   useLayoutEffect(() => {
     active.current = true;
@@ -100,7 +127,7 @@ function Authorized({ userId, withdraw, children }: Pick<Scope, "userId" | "chil
       withdraw(response);
     }
     return {
-      withdraw, check, current: () => active.current,
+      preparation, withdraw, check, current: () => active.current,
       async request(url, init, current) {
         if (!active.current) throw new Error(unavailable);
         const headers = new Headers(init?.headers);
@@ -110,6 +137,6 @@ function Authorized({ userId, withdraw, children }: Pick<Scope, "userId" | "chil
         return response;
       },
     };
-  }, [userId, withdraw]);
+  }, [userId, withdraw, preparation]);
   return <Context.Provider value={access}>{children}</Context.Provider>;
 }

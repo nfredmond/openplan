@@ -17,6 +17,27 @@ import { mayHaveSaved } from "@/lib/http/recoverable-save";
 import { EARLIER_SAVED } from "./use-work-program-save";
 import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 
+// A withdrawn form can still be reading a response while its replacement
+// retries the same command. Count those attempts together, without retaining
+// any review text. A retry restored without its first attempt starts unknown.
+type ReviewAttempts = { open: number; unknown: boolean; onRefused?: () => void };
+const attempts = new Map<string, ReviewAttempts>();
+
+function beginReview(key: string, retry: boolean) {
+  const group: ReviewAttempts = attempts.get(key) ?? { open: 0, unknown: false };
+  const priorUnknown = retry && group.open === 0;
+  attempts.set(key, group);
+  group.open++;
+  return (refusedStatus?: number) => {
+    // Only a complete refusal of every outstanding attempt can release a
+    // command on access loss. A confirmed save settles separately by receipt.
+    group.unknown ||= refusedStatus === undefined || mayHaveSaved(refusedStatus, priorUnknown);
+    if (--group.open) return;
+    attempts.delete(key);
+    if (!group.unknown) return group;
+  };
+}
+
 const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({note:z.string().max(12000)});
 type Props = { programId: string; workspaceId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; /** The editor beside this form shows an older version than the latest. */ behind?: boolean; canWrite: boolean; saving?: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
 export function WorkProgramWorkflow(props: Props) {
@@ -47,6 +68,7 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
   const recoveryKey = `owp-review:${userId}:${programId}`;
   const revision = preparation.revisions.find(row => row.id === selected) ?? preparation.latest;
   useEffect(() => {
+    let group: ReviewAttempts | undefined;
     try {
       setUnreadableDraft(sessionStorage.getItem(`${recoveryKey}:unreadable`));
       const saved = sessionStorage.getItem(recoveryKey);
@@ -59,6 +81,12 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
         }
         // Validation trims text. Replay the original request, including its spacing.
         pending.current = command;
+        group = attempts.get(`${recoveryKey}:${command.requestId}`);
+        if (group) group.onRefused = () => {
+          if (pending.current !== command) return;
+          pending.current = null;
+          setMessage("The earlier review was refused. You can edit the note and save another action.");
+        };
       }
       const form = sessionStorage.getItem(`${recoveryKey}:draft`);
       if (form) {
@@ -78,6 +106,7 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
       }
     } catch { setMessage("An earlier review could not be read. Reload review history before you save another."); }
     setRecoveryReady(true);
+    return () => { if (group) delete group.onRefused; };
   }, [recoveryKey]);
   useEffect(() => {
     if (!recoveryReady || !canWrite || !revision) return;
@@ -85,15 +114,17 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
     try { if (!typed) sessionStorage.removeItem(`${recoveryKey}:draft`); else sessionStorage.setItem(`${recoveryKey}:draft`, JSON.stringify({revisionId:revision.id,revisionHash:revision.content_sha256,noteRequest,form:{kind,note,authority,scope,evidenceDate:evidenceDate||null,dueOn:dueOn||null,reviewerIds:reviewers,documentIds:evidence,visibility,targetEventId:target||null}})); } catch { /* The confirmed event remains in the database. */ }
   }, [recoveryReady,canWrite,recoveryKey,revision,kind,note,noteRequest,authority,scope,evidenceDate,dueOn,reviewers,evidence,visibility,target]);
   useEffect(() => {
+    if (!recoveryReady) return;
     let active = true;
     void requestProgram(`/api/programs/${programId}/work-program/workflow${revision?.id ? `?revisionId=${revision.id}` : ""}`, { cache: "no-store" }, () => active).then(async response => {
       const result = await response.json(); if (!response.ok) throw new Error(result.error);
       if (active) setData(result);
     }).catch(error => { if (active) { setData(null); setMessage(describeReadFailure(error, "read the review history")); } });
     return () => { active = false; };
-  }, [programId, userId, preparation.latest?.id, revision?.id, generation, requestProgram]);
+  }, [programId, userId, preparation.latest?.id, revision?.id, generation, requestProgram, recoveryReady]);
   async function record(retry = false) {
     if (!data || !revision || !preparation.latest) return;
+    if (retry && !pending.current) return;
     if (pending.current && !retry) { setMessage("An earlier save may have gone through. Retry it first."); return; }
     const command: WorkflowCommand = retry && pending.current ? pending.current : { requestId: crypto.randomUUID(), expectedSequence: data.state.sequence, expectedRevision: preparation.latest.revision, revisionId: revision.id, revisionHash: revision.content_sha256, kind, note, authority: authorityAction ? authority : "", scope: authorityAction ? scope : "", evidenceDate: authorityAction ? evidenceDate || null : null, dueOn: kind === "submit" ? dueOn || null : null, reviewerIds: kind === "submit" ? reviewers : [], documentIds: evidence, visibility, targetEventId: ["resolve_comment", "withdraw_authority"].includes(kind) ? target || null : null };
     if (!retry) setComment({ note, noteRequest: command.requestId });
@@ -101,19 +132,28 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
     setMessage(""); refusal.clear();
     const body = JSON.stringify(command);
     // A replacement editor may already have retried this command or sent another.
-    function settle() {
-      if (sessionStorage.getItem(recoveryKey) === body) sessionStorage.removeItem(recoveryKey);
-      pending.current = null;
+    function settle(refused?: ReviewAttempts) {
+      if (sessionStorage.getItem(recoveryKey) === body) {
+        sessionStorage.removeItem(recoveryKey);
+        refused?.onRefused?.();
+      }
+      if (pending.current === command) pending.current = null;
     }
     try { if (!sessionStorage.getItem(recoveryKey)) sessionStorage.setItem(recoveryKey, body); } catch { setMessage("This browser has no room to keep a copy of this save. Keep this page open until it is saved."); }
+    const finish = beginReview(`${recoveryKey}:${command.requestId}`, retry);
+    let refusedStatus: number | undefined;
     setBusy(true);
     try {
       const response = await requestProgram(`/api/programs/${programId}/work-program/workflow`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
       const result = await response.json();
+      // Headers withdraw access immediately. Only the body distinguishes an
+      // explicit refusal from a changed account or an unreadable answer.
+      if (!response.ok && result?.code !== SIGNED_IN_AS_ANOTHER.code && typeof result?.error === "string" && result.error.trim()) {
+        refusedStatus = response.status;
+      }
       if (!active.current || pending.current !== command) return;
       if (!response.ok) {
         if (result.code === SIGNED_IN_AS_ANOTHER.code) { setMessage(SIGNED_IN_AS_ANOTHER.error); return; }
-        if (!mayHaveSaved(response.status, retry)) settle();
         if (refusal.refuse(result)) return;
         throw new Error(result.error ?? "This was not saved. Try again.");
       }
@@ -128,7 +168,14 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
         if (sameNote) setSelected("");
       }
     } catch (error) { setMessage(pending.current ? "This may not have been saved. Retry it." : error instanceof Error ? error.message : "This was not saved. Try again."); }
-    finally { setBusy(false); }
+    finally {
+      const refused = finish(refusedStatus);
+      if (refused) {
+        try { settle(refused); }
+        catch { setMessage("This browser could not clear the refused review. Keep this page open and check site storage."); }
+      }
+      setBusy(false);
+    }
   }
   const disclosureIdentity = `${revision?.id}:${revision?.content_sha256}:${data?.state.sequence}`;
   const publicReviewed = publicReviewedFor === disclosureIdentity;

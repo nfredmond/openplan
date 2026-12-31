@@ -14,6 +14,144 @@ const props=(latest=one)=>({programId:'program',workspaceId:'team 1',userId:'use
 beforeEach(()=>{sequence=0;sessionStorage.clear();vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>response()})));});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 describe('exact version review form',()=>{
+ const keyForReview='owp-review:user:program';
+ const refusal={error:'You are not a reviewer of this version. Ask the person who submitted it to assign you.'};
+
+ function delayedApproval() {
+  const body=Promise.withResolvers<unknown>(), posts:string[]=[];
+  const denied=new Response(new ReadableStream({
+   async start(controller){
+    const result=await body.promise;
+    controller.enqueue(new TextEncoder().encode(JSON.stringify(result)));
+    controller.close();
+   },
+  }),{status:403});
+  const replies:(Response | Promise<Response>)[]=[denied];
+  vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>{
+   if(init.method!=='POST')return Response.json(response());
+   posts.push(String(init.body));
+   return replies.shift() ?? Response.json({});
+  });
+  const mount=()=>render(<WorkProgramWorkflow {...props()}/>);
+  const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
+  const note='Review note or requested changes';
+  const type=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  const reload=async()=>{
+   await waitFor(()=>expect(screen.queryByLabelText(note)).toBeNull());
+   click('Reload review history');
+   await screen.findByLabelText(note);
+  };
+  const finish=async(result:unknown)=>act(async()=>{body.resolve(result);});
+  const approve=async()=>{
+   await screen.findByLabelText(note);
+   type('Review action','approve');
+   type(note,' Private approval ');
+   click('Save selected action');
+   await waitFor(()=>expect(screen.queryByLabelText(note)).toBeNull());
+   expect(screen.queryByDisplayValue(' Private approval ')).toBeNull();
+   expect(sessionStorage.getItem(keyForReview)).toBe(posts[0]);
+  };
+  return {mount,click,note,type,reload,finish,approve,replies,posts};
+ }
+
+ it.each(['before reload','after reload','after remount','after refused retry'])('releases a refused approval %s and lets the writer comment',async timing=>{
+  const {mount,click,note,type,reload,finish,approve,replies,posts}=delayedApproval();
+  const view=mount();
+  await approve();
+  if(timing==='before reload')await finish(refusal);
+  if(timing==='after remount'){
+   view.unmount();mount();
+   await screen.findByLabelText(note);
+  } else await reload();
+  expect(screen.getByLabelText(note)).toHaveValue(' Private approval ');
+  if(timing==='after refused retry'){
+   replies.push(Response.json(refusal,{status:403}));
+   click('Retry');
+   await reload();
+   expect(posts).toEqual([posts[0],posts[0]]);
+  }
+  type('Review action','comment');
+  type(note,'New comment');
+  if(timing!=='before reload')await finish(refusal);
+  expect(screen.getByLabelText(note)).toHaveValue('New comment');
+  click('Save selected action');
+  expect(JSON.parse(posts.at(-1)!)).toMatchObject({kind:'comment',note:'New comment'});
+  await waitFor(()=>expect(screen.getByLabelText(note)).toHaveValue(''));
+  expect(sessionStorage.getItem(keyForReview)).toBeNull();
+  expect(screen.queryByRole('button',{name:'Retry'})).toBeNull();
+ });
+
+ it.each(['changed user','incomplete','unknown retry','unknown first','newer request'])('keeps the exact outstanding action after a delayed 403 and %s',async scenario=>{
+  const {mount,click,note,type,reload,finish,approve,replies,posts}=delayedApproval();
+  const view=mount();
+  await approve();
+  await reload();
+  const unknown=Response.json({error:'Not confirmed'},{status:503});
+  if(scenario==='changed user'||scenario==='incomplete'||scenario==='unknown first'){
+   await finish(scenario==='changed user'?SIGNED_IN_AS_ANOTHER:scenario==='incomplete'?{}:Promise.reject(new Error('Lost body')));
+   replies.push(Response.json(refusal,{status:403}));
+   click('Retry');
+   await reload();
+  } else {
+   if(scenario==='unknown retry')replies.push(unknown);
+   click('Retry');
+   if(scenario==='newer request'){
+    await waitFor(()=>expect(screen.getByLabelText(note)).toHaveValue(''));
+    type('Review action','comment');
+    type(note,'Newer request');
+    replies.push(unknown);
+    click('Save selected action');
+   }
+   await screen.findByRole('button',{name:'Retry'});
+   await finish(refusal);
+  }
+  expect(posts[1]).toBe(posts[0]);
+  const pending=scenario==='newer request'?posts[2]:posts[0];
+  expect(sessionStorage.getItem(keyForReview)).toBe(pending);
+  view.unmount();mount();
+  await screen.findByRole('button',{name:'Retry'});
+  click('Retry');
+  await waitFor(()=>expect(sessionStorage.getItem(keyForReview)).toBeNull());
+  expect(posts.at(-1)).toBe(pending);
+ });
+
+ it.each([403,503])('waits for an overlapping retry before settling a refused approval (retry %i)',async status=>{
+  const {mount,click,note,reload,finish,approve,replies,posts}=delayedApproval();
+  const retry=Promise.withResolvers<Response>();
+  replies.push(retry.promise);
+  mount();
+  await approve();
+  await reload();
+  click('Retry');
+  await finish(refusal);
+  expect(posts).toEqual([posts[0],posts[0]]);
+  expect(sessionStorage.getItem(keyForReview)).toBe(posts[0]);
+  await act(async()=>retry.resolve(Response.json(refusal,{status})));
+  if(status===403)await reload();
+  expect(screen.getByLabelText(note)).toHaveValue(' Private approval ');
+  expect(sessionStorage.getItem(keyForReview)).toBe(status===403?null:posts[0]);
+  expect(Boolean(screen.queryByRole('button',{name:'Retry'}))).toBe(status===503);
+ });
+
+ it('preserves an unknown first result when the retry loses access and its refusal arrives after remount',async()=>{
+  const {mount,click,note,reload,finish,replies,posts,type}=delayedApproval();
+  replies.unshift(Response.json({error:'Unconfirmed'},{status:503}));
+  mount();
+  await screen.findByLabelText(note);
+  type('Review action','approve');
+  type(note,' Exact approval ');
+  click('Save selected action');
+  fireEvent.click(await screen.findByRole('button',{name:'Retry'}));
+  await reload();
+  await finish(refusal);
+  expect(sessionStorage.getItem(keyForReview)).toBe(posts[0]);
+  type(note,'Later note');
+  click('Retry');
+  await waitFor(()=>expect(sessionStorage.getItem(keyForReview)).toBeNull());
+  expect(posts).toEqual([posts[0],posts[0],posts[0]]);
+  expect(screen.getByLabelText(note)).toHaveValue('Later note');
+ });
+
  it.each([200,409])('keeps the second pending comment across a late %i and reload',async status=>{
   const first=Promise.withResolvers<Response>(), posts:string[]=[];
   vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>{

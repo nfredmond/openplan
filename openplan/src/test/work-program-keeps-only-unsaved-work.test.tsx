@@ -8,6 +8,8 @@ import { WorkProgramWorkflow } from "@/components/programs/work-program/workflow
 import { workProgramDraftSchema } from "@/lib/programs/work-program/schema";
 import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 import { SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
+import { packetFixture } from "./helpers/owp-reimbursement-fixture";
+import { reimbursementCommandSchema } from "@/lib/programs/work-program/reimbursement";
 import { emptyWorkflow } from "@/lib/programs/work-program/workflow";
 
 vi.mock("@/components/programs/work-program/exports", () => ({ WorkProgramExports: () => null }));
@@ -60,6 +62,7 @@ describe("the work program editor", () => {
       }
       if (url.endsWith("/reimbursement")) return Response.json({ claims: [], reports: [], events: [] });
       if (url.includes("/workflow")) return Response.json({ state: emptyWorkflow, events: [], assignments: [], members: [] });
+      if (url.endsWith("/work-program")) return Response.json(preparation(v3));
       if (check === "late") return late.promise;
       if (check === "denied") return Response.json({ ...reporting, canManage: false, canWrite: false, ownTime: [] });
       return Response.json(reporting);
@@ -118,6 +121,89 @@ describe("the work program editor", () => {
     expect(posts).toHaveLength(loss.endsWith("refusal") ? 1 : 0);
     view.unmount();
     expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it.each(["sign-out", "packet denial", "newer version", "interrupted read", "failed read", "outdated read", "mismatched read", "incomplete read", "superseded read", "denied read"])("reopens the current proposal and the exact reviewed version after %s", async loss => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "synthetic");
+    const scope = { programId: "program", workspaceId: "workspace", userId: "planner", canWrite: true };
+    const { report, draft } = packetFixture();
+    draft.reportId = report.id;
+    const packet = { id: id(70), version: 2, state: "draft", draft };
+    const v5 = saved(5, "Colleague's latest");
+    const latest = loss === "newer version" ? v5 : v4;
+    const reporting = { canManage: true, staff: [], periods: [], reports: [report], events: [], revisions: [v3, v4] };
+    const delayed = Promise.withResolvers<Response>();
+    const reads: string[] = [], posts: string[] = [];
+    let readCount = 0, packetPost = "";
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (url.includes("/workflow")) {
+        if (init.method === "POST") posts.push(String(init.body));
+        else reads.push(url);
+        return Response.json({ state: { ...emptyWorkflow, sequence: readCount + 1 }, events: [], assignments: [], members: [] });
+      }
+      if (url.endsWith("/reporting")) return Response.json(reporting);
+      if (url.endsWith("/reimbursement")) {
+        if (init.method !== "POST") return Response.json({ claims: [packet], reports: [], events: [] });
+        packetPost = String(init.body);
+        return Response.json({ error: "Private reimbursement requires an owner or administrator" }, { status: 403 });
+      }
+      if (init.method === "POST") return Response.json({ revision: v4 });
+      expect(new Headers(init.headers).get("x-openplan-expected-user")).toBe("planner");
+      expect(init.cache).toBe("no-store");
+      if (++readCount === 1 && loss.endsWith("read")) return delayed.promise;
+      return Response.json(latest === v5 ? preparation(v5, v4, v3) : preparation(v4, v3));
+    });
+    render(<WorkProgramAccess section="page" {...scope}>
+      <ReportingPanel {...scope}/>
+      <WorkProgramEditor {...scope} agency="Agency" initial={preparation(v3)} documents={[]} projects={[]}/>
+    </WorkProgramAccess>);
+    const click = (text: string) => fireEvent.click(screen.getByText(text, { selector: "button" }));
+    const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const note = "Review note or requested changes";
+    await screen.findByLabelText(note);
+    type("Proposed program narrative", v4.content_json.introduction);
+    click("Save work program");
+    await screen.findByText("Saved as version 4.");
+    type("Review action", "comment");
+    type(note, "Private comment on four");
+    if (loss === "packet denial") {
+      fireEvent.click(await screen.findByText(/^Synthetic packet/, { selector: "button" }));
+      await act(async () => { click("Save packet draft"); });
+      reimbursementCommandSchema.parse(JSON.parse(packetPost));
+    } else act(() => auth("SIGNED_OUT", null));
+    const reload = "Reload work program";
+    await screen.findByText(reload);
+    reads.length = 0;
+    await act(async () => { click(reload); });
+    if (loss.endsWith("read")) {
+      expect(screen.queryByLabelText(note)).toBeNull();
+      if (loss === "interrupted read") act(() => auth("SIGNED_OUT", null));
+      const interrupted: Record<string, Response> = {
+        "failed read": new Response(null, { status: 503 }),
+        "denied read": Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 }),
+        "outdated read": Response.json(preparation(v3)),
+        "mismatched read": Response.json(preparation({ ...v4, content_sha256: v3.content_sha256 }, v3)),
+        "incomplete read": Response.json({ ...preparation(v4, v3), revisions: [v3] }),
+        "superseded read": Response.json(preparation(v3, v4)),
+      };
+      await act(async () => delayed.resolve(interrupted[loss] ?? Response.json(preparation(v4, v3))));
+      expect(screen.queryByLabelText("Proposed program narrative")).toBeNull();
+      expect(reads).toEqual([]);
+      click(reload);
+    }
+    await screen.findByLabelText(note);
+    expect(narrative()).toHaveValue(latest.content_json.introduction);
+    expect(document.body).toHaveTextContent(`You are editing version ${latest.revision}. The latest saved version is ${latest.revision}.`);
+    expect(screen.getByLabelText("Version to review")).toHaveValue(v4.id);
+    expect(screen.getByLabelText("Review action")).toHaveValue("comment");
+    expect(screen.getByLabelText(note)).toHaveValue("Private comment on four");
+    expect(screen.queryByText("Unsaved review text")).toBeNull();
+    expect(reads).toEqual([`/api/programs/program/work-program/workflow?revisionId=${v4.id}`]);
+    click("Save selected action");
+    await waitFor(() => expect(screen.getByLabelText(note)).toHaveValue(""));
+    expect(JSON.parse(posts[0])).toMatchObject({ kind: "comment", revisionId: v4.id, revisionHash: v4.content_sha256,
+      expectedRevision: latest.revision, expectedSequence: readCount + 1, note: "Private comment on four" });
   });
 
   it.each(["proposal", "review"])("keeps the %s request with its author across account changes", async kind => {

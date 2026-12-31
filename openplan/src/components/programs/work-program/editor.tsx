@@ -33,8 +33,10 @@ function emptyDraft(agency: string): WorkProgramDraft {
 export function WorkProgramEditor(props: Props) {
   return <WorkProgramAccess section="page" userId={props.userId} programId={props.programId} workspaceId={props.workspaceId} canWrite={props.canWrite}><WorkProgramEditorForm key={`${props.workspaceId}:${props.programId}:${props.userId}:${props.canWrite}`} {...props}/></WorkProgramAccess>;
 }
-function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial, documents, evidenceDocuments = documents, projects, canWrite, staff = [], contracts = [] }: Props) {
-  const requestProgram = useProgramAccess()?.request ?? fetch;
+function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial: pagePreparation, documents, evidenceDocuments = documents, projects, canWrite, staff = [], contracts = [] }: Props) {
+  const access = useProgramAccess();
+  const requestProgram = access?.request ?? fetch;
+  const initial = access?.preparation ?? pagePreparation;
   const savedTime = useSavedTime();
   const [preparation, setPreparation] = useState(initial);
   const [draft, setDraft] = useState(initial.latest?.content_json ?? emptyDraft(agency));
