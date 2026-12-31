@@ -79,6 +79,9 @@ function buildWorkspaceContext(overrides?: OperationsSummaryOverrides): Workspac
     ],
   };
 
+  const commandQueue = overrides?.commandQueue
+    ?? (overrides?.nextCommand ? [structuredClone(overrides.nextCommand)] : undefined);
+
   return {
     kind: "workspace",
     workspace: {
@@ -105,8 +108,8 @@ function buildWorkspaceContext(overrides?: OperationsSummaryOverrides): Workspac
         ...overrides?.counts,
       },
       nextCommand: overrides?.nextCommand ?? operationsSummary.nextCommand,
-      commandQueue: overrides?.commandQueue ?? operationsSummary.commandQueue,
-      fullCommandQueue: overrides?.fullCommandQueue ?? overrides?.commandQueue ?? operationsSummary.fullCommandQueue,
+      commandQueue: commandQueue ?? operationsSummary.commandQueue,
+      fullCommandQueue: overrides?.fullCommandQueue ?? commandQueue ?? operationsSummary.fullCommandQueue,
     },
     // No transit feeds, and the read answered. This file is about funding
     // quick links; a workspace with a stale feed would add one more link to
@@ -141,22 +144,6 @@ describe("assistant funding operations", () => {
             { label: "Funding review", value: 1 },
           ],
         },
-        commandQueue: [
-          {
-            key: "review-current-report-packets",
-            moduleKey: "grants",
-            moduleLabel: "Grants",
-            title: "Run release review on current packets",
-            detail: "1 current RTP packet still carries funding follow-up from linked projects.",
-            href: "/grants#grants-gap-resolution-lane",
-            tone: "warning",
-            priority: 2.5,
-            badges: [
-              { label: "Current", value: 1 },
-              { label: "Funding review", value: 1 },
-            ],
-          },
-        ],
       })
     );
 
@@ -194,25 +181,6 @@ describe("assistant funding operations", () => {
             { label: "Open", value: 3 },
           ],
         },
-        commandQueue: [
-          {
-            key: "resolve-overdue-funding-decisions",
-            moduleKey: "grants",
-            moduleLabel: "Grants",
-            title: "Resolve overdue funding decisions",
-            detail:
-              "2 monitored funding opportunities are past their decision deadline without a pursue or skip call. ATP Cycle 8 is the oldest lapsed decision.",
-            href: "/grants?focusOpportunityId=opp-overdue-1#funding-opportunity-opp-overdue-1",
-            targetOpportunityId: "opp-overdue-1",
-            targetOpportunityTitle: "ATP Cycle 8",
-            tone: "warning",
-            priority: 1.8,
-            badges: [
-              { label: "Overdue decisions", value: 2 },
-              { label: "Open", value: 3 },
-            ],
-          },
-        ],
       })
     );
 
@@ -245,19 +213,6 @@ describe("assistant funding operations", () => {
           priority: 1.8,
           badges: [{ label: "Overdue decisions", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "resolve-overdue-funding-decisions",
-            moduleKey: "grants",
-            moduleLabel: "Grants",
-            title: "Resolve overdue funding decisions",
-            detail: "1 monitored funding opportunity is past its decision deadline.",
-            href: "/grants",
-            tone: "warning",
-            priority: 1.8,
-            badges: [{ label: "Overdue decisions", value: 1 }],
-          },
-        ],
       })
     );
 
@@ -287,20 +242,6 @@ describe("assistant funding operations", () => {
           priority: 1.8,
           badges: [{ label: "Overdue decisions", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "resolve-overdue-funding-decisions",
-            moduleKey: "grants",
-            moduleLabel: "Grants",
-            title: "Resolve overdue funding decisions",
-            detail: "1 monitored funding opportunity is past its decision deadline.",
-            href: "/grants?focusOpportunityId=opp-overdue-solo#funding-opportunity-opp-overdue-solo",
-            targetOpportunityId: "opp-overdue-solo",
-            tone: "warning",
-            priority: 1.8,
-            badges: [{ label: "Overdue decisions", value: 1 }],
-          },
-        ],
       })
     );
 
@@ -344,19 +285,6 @@ describe("assistant funding operations", () => {
           priority: 4,
           badges: [{ label: "Needs sourcing", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "source-project-funding-opportunities",
-            title: "Source project funding opportunities",
-            detail: "Reopen Gap Project first and source candidate programs.",
-            href: "/projects/project-gap#project-funding-opportunities",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            tone: "warning",
-            priority: 4,
-            badges: [{ label: "Needs sourcing", value: 1 }],
-          },
-        ],
       })
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
@@ -388,19 +316,6 @@ describe("assistant funding operations", () => {
           priority: 4,
           badges: [{ label: "Needs sourcing", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "source-project-funding-opportunities",
-            title: "Source project funding opportunities",
-            detail: "Reopen Gap Project first and source candidate programs.",
-            href: "/projects/project-gap#project-funding-opportunities",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            tone: "warning",
-            priority: 4,
-            badges: [{ label: "Needs sourcing", value: 1 }],
-          },
-        ],
       })
     );
     const action = links.find((link) => link.id === "workspace-create-funding-opportunity");
@@ -438,20 +353,6 @@ describe("assistant funding operations", () => {
           priority: 5,
           badges: [{ label: "Decision gaps", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "advance-project-funding-decisions",
-            title: "Advance project funding decisions",
-            detail: "ATP Cycle 8 is the first grant decision to advance for Gap Project.",
-            href: "/projects/project-gap#project-funding-opportunities",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            targetOpportunityId: "opp-gap-1",
-            tone: "warning",
-            priority: 5,
-            badges: [{ label: "Decision gaps", value: 1 }],
-          },
-        ],
       })
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
@@ -484,20 +385,6 @@ describe("assistant funding operations", () => {
           priority: 5,
           badges: [{ label: "Decision gaps", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "advance-project-funding-decisions",
-            title: "Advance project funding decisions",
-            detail: "ATP Cycle 8 is the first grant decision to advance for Gap Project.",
-            href: "/projects/project-gap#project-funding-opportunities",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            targetOpportunityId: "opp-gap-1",
-            tone: "warning",
-            priority: 5,
-            badges: [{ label: "Decision gaps", value: 1 }],
-          },
-        ],
       })
     );
     const action = links.find((link) => link.id === "workspace-advance-funding-opportunity");
@@ -535,20 +422,6 @@ describe("assistant funding operations", () => {
           priority: 6,
           badges: [{ label: "Award records needed", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "record-awarded-funding",
-            title: "Record awarded funding",
-            detail: "Reopen Gap Project first and convert ATP Cycle 8 into a committed award entry.",
-            href: "/projects/project-gap#project-funding-opportunities",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            targetOpportunityId: "opp-gap-1",
-            tone: "warning",
-            priority: 6,
-            badges: [{ label: "Award records needed", value: 1 }],
-          },
-        ],
       })
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
@@ -582,19 +455,6 @@ describe("assistant funding operations", () => {
           priority: 6.2,
           badges: [{ label: "Packets needed", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "start-project-reimbursement-packets",
-            title: "Start reimbursement packets",
-            detail: "Reopen Gap Project first and start the packet against uninvoiced award dollars.",
-            href: "/projects/project-gap#project-submittals",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            tone: "warning",
-            priority: 6.2,
-            badges: [{ label: "Packets needed", value: 1 }],
-          },
-        ],
       })
     );
     const action = links.find((link) => link.id === "workspace-create-reimbursement-record");
@@ -633,19 +493,6 @@ describe("assistant funding operations", () => {
           priority: 6.2,
           badges: [{ label: "Packets needed", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "start-project-reimbursement-packets",
-            title: "Start reimbursement packets",
-            detail: "Reopen Gap Project first and start the packet against uninvoiced award dollars.",
-            href: "/projects/project-gap#project-submittals",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            tone: "warning",
-            priority: 6.2,
-            badges: [{ label: "Packets needed", value: 1 }],
-          },
-        ],
       })
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
@@ -680,19 +527,6 @@ describe("assistant funding operations", () => {
           priority: 6.3,
           badges: [{ label: "Reimbursement active", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "advance-project-reimbursement-invoicing",
-            title: "Advance reimbursement invoicing",
-            detail: "Reopen Gap Project first and move the existing reimbursement packet through invoicing.",
-            href: "/projects/project-gap#project-invoices",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            tone: "warning",
-            priority: 6.3,
-            badges: [{ label: "Reimbursement active", value: 1 }],
-          },
-        ],
       })
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
@@ -727,19 +561,6 @@ describe("assistant funding operations", () => {
           priority: 6.3,
           badges: [{ label: "Reimbursement active", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "advance-project-reimbursement-invoicing",
-            title: "Advance reimbursement invoicing",
-            detail: "Reopen Gap Project first and move the existing reimbursement packet through invoicing.",
-            href: "/projects/project-gap#project-invoices",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            tone: "warning",
-            priority: 6.3,
-            badges: [{ label: "Reimbursement active", value: 1 }],
-          },
-        ],
       })
     );
     const action = links.find((link) => link.id === "workspace-open-reimbursement-lane");
@@ -775,19 +596,6 @@ describe("assistant funding operations", () => {
           priority: 6.3,
           badges: [{ label: "Reimbursement active", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "advance-project-reimbursement-invoicing",
-            title: "Advance reimbursement invoicing",
-            detail: "Reopen Gap Project first and move the existing reimbursement packet through invoicing.",
-            href: "/projects/project-gap#project-invoices",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            tone: "warning",
-            priority: 6.3,
-            badges: [{ label: "Reimbursement active", value: 1 }],
-          },
-        ],
       })
     );
     const action = links.find((link) => link.id === "workspace-open-billing-reimbursement-triage");
@@ -825,21 +633,6 @@ describe("assistant funding operations", () => {
           priority: 6.25,
           badges: [{ label: "Possible links", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "relink-project-invoice-awards",
-            title: "Review possible invoice award links",
-            detail: "Review the possible invoice award link for Gap Project and confirm eligibility, award terms and responsible approval.",
-            href: "/projects/project-gap#project-invoices",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            targetInvoiceId: "invoice-1",
-            targetFundingAwardId: "award-1",
-            tone: "warning",
-            priority: 6.25,
-            badges: [{ label: "Possible links", value: 1 }],
-          },
-        ],
       })
     );
     const action = links.find((link) => link.id === "workspace-link-invoice-award");
@@ -895,20 +688,6 @@ describe("assistant funding operations", () => {
           priority: 5,
           badges: [{ label: "Decision gaps", value: 1 }, { label: "Modeling", value: "Appears decision-ready" }],
         },
-        commandQueue: [
-          {
-            key: "advance-project-funding-decisions",
-            title: "Advance project funding decisions",
-            detail: "ATP Cycle 8 is the first grant decision to advance for Modeled Project.",
-            href: "/projects/project-modeled#project-funding-opportunities",
-            targetProjectId: "project-modeled",
-            targetProjectName: "Modeled Project",
-            targetOpportunityId: "opp-modeled-1",
-            tone: "warning",
-            priority: 5,
-            badges: [{ label: "Decision gaps", value: 1 }, { label: "Modeling", value: "Appears decision-ready" }],
-          },
-        ],
       })
     );
 
@@ -950,20 +729,6 @@ describe("assistant funding operations", () => {
           priority: 5,
           badges: [{ label: "Decision gaps", value: 1 }, { label: "Modeling", value: "Appears thin" }],
         },
-        commandQueue: [
-          {
-            key: "advance-project-funding-decisions",
-            title: "Advance project funding decisions",
-            detail: "SB1 Local Partnership is the first grant decision to advance for Thin Project. Modeling posture for Thin Project: Appears thin.",
-            href: "/projects/project-thin#project-funding-opportunities",
-            targetProjectId: "project-thin",
-            targetProjectName: "Thin Project",
-            targetOpportunityId: "opp-thin-1",
-            tone: "warning",
-            priority: 5,
-            badges: [{ label: "Decision gaps", value: 1 }, { label: "Modeling", value: "Appears thin" }],
-          },
-        ],
       })
     );
 
@@ -997,21 +762,6 @@ describe("assistant funding operations", () => {
           priority: 2,
           badges: [{ label: "Closing soon", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "funding-windows-closing",
-            moduleKey: "grants",
-            moduleLabel: "Grants",
-            title: "Advance near-term funding windows",
-            detail: "1 open funding opportunity closes within 14 days. ATP Cycle 8 is the first deadline to reopen.",
-            href: "/grants?focusOpportunityId=opp-closing-1#funding-opportunity-opp-closing-1",
-            targetOpportunityId: "opp-closing-1",
-            targetOpportunityTitle: "ATP Cycle 8",
-            tone: "warning",
-            priority: 2,
-            badges: [{ label: "Closing soon", value: 1 }],
-          },
-        ],
       })
     );
 
@@ -1042,19 +792,6 @@ describe("assistant funding operations", () => {
           priority: 2,
           badges: [{ label: "Closing soon", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "funding-windows-closing",
-            moduleKey: "grants",
-            moduleLabel: "Grants",
-            title: "Advance near-term funding windows",
-            detail: "1 open funding opportunity closes within 14 days.",
-            href: "/grants",
-            tone: "warning",
-            priority: 2,
-            badges: [{ label: "Closing soon", value: 1 }],
-          },
-        ],
       })
     );
 
@@ -1087,23 +824,6 @@ describe("assistant funding operations", () => {
           priority: 6,
           badges: [{ label: "Award records needed", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "record-awarded-funding",
-            moduleKey: "grants",
-            moduleLabel: "Grants",
-            title: "Record awarded funding",
-            detail: "Reopen Gap Project first and convert ATP Cycle 8 into a committed award entry.",
-            href: "/grants?focusOpportunityId=opp-award-1#grants-award-conversion-composer",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            targetOpportunityId: "opp-award-1",
-            targetOpportunityTitle: "ATP Cycle 8",
-            tone: "warning",
-            priority: 6,
-            badges: [{ label: "Award records needed", value: 1 }],
-          },
-        ],
       })
     );
 
@@ -1135,21 +855,6 @@ describe("assistant funding operations", () => {
           priority: 5,
           badges: [{ label: "Decision gaps", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "advance-project-funding-decisions",
-            title: "Advance project funding decisions",
-            detail: "ATP Cycle 8 is the first grant decision to advance for Gap Project.",
-            href: "/projects/project-gap#project-funding-opportunities",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            targetOpportunityId: "opp-decision-1",
-            targetOpportunityTitle: "ATP Cycle 8",
-            tone: "warning",
-            priority: 5,
-            badges: [{ label: "Decision gaps", value: 1 }],
-          },
-        ],
       })
     );
 
@@ -1185,21 +890,6 @@ describe("assistant funding operations", () => {
           priority: 6.25,
           badges: [{ label: "Possible links", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "relink-project-invoice-awards",
-            title: "Review possible invoice award links",
-            detail: "Review the possible invoice award link for Gap Project and confirm eligibility, award terms and responsible approval.",
-            href: "/projects/project-gap#project-invoices",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            targetInvoiceId: "invoice-1",
-            targetFundingAwardId: "award-1",
-            tone: "warning",
-            priority: 6.25,
-            badges: [{ label: "Possible links", value: 1 }],
-          },
-        ],
       })
     );
     const triageLinks = buildAssistantOperations(
@@ -1221,19 +911,6 @@ describe("assistant funding operations", () => {
           priority: 6.3,
           badges: [{ label: "Reimbursement active", value: 1 }],
         },
-        commandQueue: [
-          {
-            key: "advance-project-reimbursement-invoicing",
-            title: "Advance reimbursement invoicing",
-            detail: "Reopen Gap Project first and move the existing reimbursement packet through invoicing.",
-            href: "/projects/project-gap#project-invoices",
-            targetProjectId: "project-gap",
-            targetProjectName: "Gap Project",
-            tone: "warning",
-            priority: 6.3,
-            badges: [{ label: "Reimbursement active", value: 1 }],
-          },
-        ],
       })
     );
     const allLinks = [...relinkLinks, ...triageLinks];
