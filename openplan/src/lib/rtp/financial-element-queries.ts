@@ -37,7 +37,7 @@ export const RTP_FINANCIAL_ASSUMPTION_COLUMNS =
 
 /** The projection every surface must select before rendering a measure. */
 export const RTP_PERFORMANCE_MEASURE_COLUMNS =
-  "id, measure_key, label, unit, baseline_value, baseline_year, target_value, target_year, data_source, notes, sort_order";
+  "id, measure_key, label, unit, baseline_value::text, baseline_year, target_value::text, target_year, data_source, notes, sort_order";
 
 export interface RtpPerformanceMeasureView {
   id: string;
@@ -133,7 +133,8 @@ export function toRtpFinancialLine(line: RtpFinancialAssumptionRow): RtpFinancia
 
 export async function loadRtpFinancialElement(
   supabase: RtpFinancialElementSupabaseLike,
-  rtpCycleId: string
+  rtpCycleId: string,
+  snapshot?: RtpPerformanceMeasureView[] | null
 ): Promise<RtpFinancialElement> {
   const [bandsResult, linesResult, measuresResult] = await Promise.all([
     readEveryPageAsResult<RtpHorizonBandRow>(
@@ -159,7 +160,7 @@ export async function loadRtpFinancialElement(
           .range(from, to),
       "this plan has more revenue and cost lines than could be read"
     ),
-    readEveryPageAsResult<MeasureRow>(
+    snapshot ? { data: [], error: null } : readEveryPageAsResult<MeasureRow>(
       (from, to) =>
         supabase
           .from("rtp_performance_measures")
@@ -176,7 +177,7 @@ export async function loadRtpFinancialElement(
 
   const lines = (linesResult.data ?? []).map(toRtpFinancialLine);
 
-  const measures = (measuresResult.data ?? []).map((measure) => ({
+  const measures = snapshot ?? (measuresResult.data ?? []).map((measure) => ({
     id: measure.id,
     measureKey: measure.measure_key,
     label: measure.label,
