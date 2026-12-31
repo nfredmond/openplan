@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { BILLING_INVOICE_STATUSES } from "@/lib/invoicing/invoice-records";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { readRequestCosts } from "@/lib/invoicing/request-costs-server";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { requestsBeforeObligationNotice } from "@/lib/invoicing/request-dates";
@@ -221,7 +222,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
         project_id: z.literal(award.project_id).nullable(),
       });
       const rows = z.array(identity).safeParse(invoiceResult.data);
-      if (!rows.success || invoiceResult.count !== rows.data.length ||
+      if (!rows.success || !invoiceResult.data || invoiceResult.count !== rows.data.length ||
+          !hasValidReceiptHistories(invoiceResult.data) ||
           new Set(rows.data.map((row) => row.id)).size !== rows.data.length) {
         return NextResponse.json({ error: "Complete invoice set unavailable. No partial worksheet total is accepted." }, { status: 503 });
       }

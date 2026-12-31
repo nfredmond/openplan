@@ -121,6 +121,7 @@ function setDefaults() {
           id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           funding_award_id: AWARD_ID, workspace_id: WORKSPACE_ID, project_id: PROJECT_ID,
           updated_at: seen,
+          request_receipts: [],
           invoice_number: "RB-2026-001",
           status: "paid",
           amount: "80000.00",
@@ -365,11 +366,81 @@ describe("GET the reimbursement worksheet", () => {
     expect(renderedHtml()).toContain(title);
   });
 
+  const deposit = {
+    id: handoffId(503), day: "2026-02-10", kind: "payment", amount: "980.00", disallowed: "20.00",
+    withdrawn: false, corrects: null, reference: "Current", note: "Excluded costs",
+  };
+
+  describe.each(["ordinary", "managed"])("%s receipt history", (kind) => {
+    it.each([
+      ["omitted", undefined], ["null", null], ["non-array", {}], ["partial row", [{ id: deposit.id }]],
+      ["missing denial", [{ ...deposit, disallowed: undefined }]],
+      ["invalid amount", [{ ...deposit, amount: "980.001" }]],
+      ["invalid withdrawal", [{ ...deposit, withdrawn: "false" }]],
+      ["partial settlement", [{ ...deposit, amount: "400" }]],
+      ["unknown kind", [{ ...deposit, kind: "other" }]],
+      ["invalid day", [{ ...deposit, day: "2026-02-30" }]],
+      ["duplicate", [deposit, deposit]],
+      ["missing original", [{ ...deposit, corrects: handoffId(504) }]],
+    ] as const)("refuses %s on a later invoice before assembly", async (_label, history) => {
+      const invoices = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+      const second: Record<string, unknown> = { ...invoices[0], id: handoffId(505) };
+      invoices.push(second);
+      if (kind === "managed") setManagedTerms();
+      Object.assign(second, { amount: "1000", net_amount: "1000", retention_amount: 0, retention_percent: 0 });
+      if (history === undefined) delete second.request_receipts;
+      else second.request_receipts = history;
+      expect((await GET(request(), context())).status).toBe(503);
+      expect(buildWorksheetHtmlMock).not.toHaveBeenCalled();
+      expect(renderReportPdfMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it("rejects a receipt repeated on two different requests", async () => {
+    const invoices = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+    Object.assign(invoices[0], { amount: "1000", retention_percent: 0, request_receipts: [deposit] });
+    invoices.push({ ...invoices[0], id: handoffId(505) });
+    expect((await GET(request(), context())).status).toBe(503);
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["settlement", "paid", 0, [
+      { ...deposit, corrects: handoffId(504) },
+      { ...deposit, id: handoffId(504), amount: "1000", disallowed: "0", reference: "Superseded" },
+    ], 980, "$980.00", 980, 0, "Not paid by the funder $20.00"],
+    ["partial deposit", "approved_for_payment", 0, [{ ...deposit, amount: "400", disallowed: "0" }],
+      0, "$0.00", 400, 600, "Still due $600.00"],
+    ["retention release", "paid", 100, [
+      { ...deposit, amount: "400", disallowed: "0" },
+      { ...deposit, id: handoffId(506), amount: "500", disallowed: "0" },
+      { ...deposit, id: handoffId(504), kind: "retention", amount: "100", disallowed: "0" },
+    ], 1000, "$1,000.00", 1000, 0, "Released retention"],
+    ["manual payment after withdrawal", "paid", 0, [
+      { ...deposit, amount: "400", disallowed: "0", reference: "Superseded" },
+      { ...deposit, id: handoffId(504), corrects: deposit.id, withdrawn: true },
+    ], 1000, "$1,000.00", 1000, 0, "Received so far $1,000.00"],
+  ] as const)("prints the claim, settled total and detail for a %s", async (_label, status, retention, history, paid, printedPaid, received, due, detail) => {
+    const [invoice] = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+    Object.assign(invoice, { amount: "1000", retention_percent: 0, retention_amount: retention,
+      status, paid_date: status === "paid" ? deposit.day : null, request_receipts: history });
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(buildWorksheetHtmlMock.mock.calls[0][0].ledger).toMatchObject({
+      claimedGrossToDate: 1000, paidToDate: paid, retentionHeld: 0,
+      lines: [{ deposits: { received, stillDue: due } }],
+    });
+    const html = renderedHtml();
+    const paidRow = html.split("Paid to date (net of retention)")[1].split("</tr>")[0];
+    expect(paidRow).toContain(printedPaid);
+    expect(html).toContain(detail);
+    expect(html).not.toContain("Superseded");
+  });
+
   it.each(["CAD", "USD", "ZZZ"])("checks the award's %s currency before printing a USD deposit", async currency_code => {
     Object.assign(tableResults.funding_awards.data as object, { currency_code });
     const invoices = tableResults.billing_invoice_records.data as Record<string, unknown>[];
     Object.assign(invoices[0], { currency_code: "USD", request_receipts: [{
-      id: handoffId(503), day: "2026-02-10", kind: "payment", amount: "76000", disallowed: "0",
+      ...deposit, amount: "76000", disallowed: "0",
     }] });
     const response = await GET(request(), context());
     expect(selects.funding_awards[0].split(", ")).toContain("currency_code");
@@ -391,6 +462,7 @@ describe("GET the reimbursement worksheet", () => {
     await GET(request(), context());
 
     const invoiceSelect = selects.billing_invoice_records?.[0] ?? "";
+    expect(invoiceSelect.split(", ")).toContain("request_receipts:request_receipt_history");
     for (const column of ["amount", "retention_percent", "retention_amount", "status", "paid_date", "over_ceiling_note"]) {
       expect(invoiceSelect, `the invoice read never asked for ${column}`).toContain(column);
     }
@@ -582,7 +654,7 @@ describe("a failed read never becomes a zero", () => {
     expect(selects.billing_invoice_records?.[0]).toContain("paid_date");
     expect(selects.billing_invoice_records?.[1]).not.toContain("paid_date");
     expect(selects.billing_invoice_records?.[1].split(", ")).toContain("over_ceiling_note");
-    expect(selects.billing_invoice_records?.[1].split(", ")).toEqual(expect.arrayContaining(["rejection_reason", "resubmits_invoice_id"]));
+    expect(selects.billing_invoice_records?.[1].split(", ")).toEqual(expect.arrayContaining(["rejection_reason", "resubmits_invoice_id", "request_receipts:request_receipt_history"]));
     expect(renderedHtml()).toContain("Payment dates are unavailable on this installation.");
     expect(renderedHtml()).not.toContain("OpenPlan does not record a payment date");
   });
@@ -964,7 +1036,7 @@ describe("worksheet completeness at the award and selected period", () => {
     }
   );
 
-  it.each(["rejection_reason", "resubmits_invoice_id", "over_ceiling_note"])(
+  it.each(["rejection_reason", "resubmits_invoice_id", "over_ceiling_note", "request_receipt_history"])(
     "does not retry a missing %s as a missing payment date", async (field) => {
       tableResults.billing_invoice_records = { data: null, error: { message: `column billing_invoice_records.${field} does not exist` } };
       expect((await GET(request(), context())).status).toBe(503);
