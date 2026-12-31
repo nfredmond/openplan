@@ -312,8 +312,7 @@ describe("the vote a resident can reach from the map", () => {
         onQueryChange={vi.fn()}
         selectedItemId="item-1"
         onSelect={vi.fn()}
-        onSupport={onSupport}
-        hasVoted={() => false}
+        support={{ submit: onSupport, votes: {} }}
         previewMode={false}
         translator={createPortalTranslator(EN_MESSAGES)}
         {...overrides}

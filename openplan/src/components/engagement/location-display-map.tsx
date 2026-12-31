@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -47,7 +48,7 @@ function safeHexColor(value: string | null | undefined): string | null {
   return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value.trim()) ? value.trim() : null;
 }
 
-type SupportHandler = (itemId: string) => Promise<number | null>;
+type OpenPopup = { item: MapItem; content: HTMLElement };
 
 function collectGeometryPositions(geometry: EngagementGeometry): [number, number][] {
   if (geometry.type === "Point") return [geometry.coordinates];
@@ -59,13 +60,7 @@ function collectGeometryPositions(geometry: EngagementGeometry): [number, number
  * Popup content is ALWAYS built via DOM nodes — title/body are public free
  * text and must never be interpolated into HTML strings.
  */
-function buildPopupContent(
-  item: MapItem,
-  options: {
-    onSupport?: SupportHandler;
-    hasVoted?: (itemId: string) => boolean;
-  }
-): HTMLElement {
+function buildPopupContent(item: MapItem): HTMLElement {
   const content = document.createElement("div");
   content.style.cssText = "padding: 4px; color: black;";
 
@@ -80,50 +75,12 @@ function buildPopupContent(
   body.textContent = item.body;
   content.appendChild(body);
 
-  if (typeof item.votesCount === "number" && options.onSupport) {
-    const voteRow = document.createElement("div");
-    voteRow.style.cssText = "margin-top: 6px; display: flex; align-items: center; gap: 6px;";
-
-    const voteButton = document.createElement("button");
-    voteButton.type = "button";
-    voteButton.style.cssText =
-      "font-size: 12px; font-weight: 600; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px 8px; background: #f8fafc; cursor: pointer; color: #0f172a;";
-
-    const renderLabel = (count: number, voted: boolean) => {
-      voteButton.textContent = voted ? `▲ Supported · ${count}` : `▲ Support · ${count}`;
-      voteButton.disabled = voted;
-      if (voted) {
-        voteButton.style.cursor = "default";
-        voteButton.style.opacity = "0.7";
-      }
-    };
-
-    renderLabel(item.votesCount, options.hasVoted?.(item.id) ?? false);
-
-    voteButton.addEventListener("click", () => {
-      if (voteButton.disabled) return;
-      voteButton.disabled = true;
-      const optimisticCount = (item.votesCount ?? 0) + 1;
-      renderLabel(optimisticCount, true);
-      void options.onSupport?.(item.id).then((confirmedCount) => {
-        if (typeof confirmedCount === "number") {
-          item.votesCount = confirmedCount;
-          renderLabel(confirmedCount, true);
-        }
-      });
-    });
-
-    voteRow.appendChild(voteButton);
-    content.appendChild(voteRow);
-  }
-
   return content;
 }
 
 export function LocationDisplayMap({
   items,
-  onSupport,
-  hasVoted,
+  renderSupport,
   contextLayers = null,
   privateAerialOrthos = false,
   onSelectItem,
@@ -133,8 +90,7 @@ export function LocationDisplayMap({
   /** The public portal's own translated words for a map that cannot draw. A resident is not told about keys. */
   residentNotice?: typeof EN_MAP_LEGEND_WORDS & { title: string; message: string; retry: string; loading: string };
   onSelectItem?: (id: string) => void;
-  onSupport?: SupportHandler;
-  hasVoted?: (itemId: string) => boolean;
+  renderSupport?: (item: MapItem) => ReactNode;
   /**
    * Operator-published GIS context, drawn under the community's own input.
    *
@@ -154,9 +110,9 @@ export function LocationDisplayMap({
   const [mapReady, setMapReady] = useState(false);
   const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
   const hasMapData = items.some(hasEngagementLocation) || Boolean(contextLayers?.layers.length);
-  const onSupportRef = useRef(onSupport);
+  const [popup, setPopup] = useState<OpenPopup | null>(null);
+  const offersSupport = Boolean(renderSupport);
   const onSelectRef = useRef(onSelectItem);
-  const hasVotedRef = useRef(hasVoted);
   // Read inside the map-creation effect for the opening frame only; the paint
   // effect below owns keeping the drawn layers in step.
   const contextLayersRef = useRef(contextLayers);
@@ -172,22 +128,13 @@ export function LocationDisplayMap({
   });
 
   useEffect(() => {
-    onSupportRef.current = onSupport;
     onSelectRef.current = onSelectItem;
-    hasVotedRef.current = hasVoted;
     contextLayersRef.current = contextLayers;
-  }, [onSupport, hasVoted, contextLayers, onSelectItem]);
+  }, [contextLayers, onSelectItem]);
 
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container || mapRef.current || MAP_ENGINE.kind === "none" || cannotStart || !hasMapData) return;
-
-    const popupOptions = {
-      onSupport: onSupportRef.current
-        ? (itemId: string) => onSupportRef.current?.(itemId) ?? Promise.resolve(null)
-        : undefined,
-      hasVoted: (itemId: string) => hasVotedRef.current?.(itemId) ?? false,
-    };
 
     // Split items into marker points (Point geometry or legacy lat/lng) and
     // shape items (LineString/Polygon rendered as styled layers).
@@ -246,6 +193,21 @@ export function LocationDisplayMap({
 
       const shapeItemById = new Map(shapeItems.map((item) => [item.id, item]));
       const markers: mapboxgl.Marker[] = [];
+
+      // Only the open popup needs a live vote control. It shares the list's
+      // state without replacing the map, its camera or the reader's marker.
+      function popupFor(item: MapItem, offset: number) {
+        const content = buildPopupContent(item);
+        const popup = new gl.Popup({ offset, maxWidth: "min(300px, calc(100% - 24px))" }).setDOMContent(content);
+        if (offersSupport) {
+          popup.on("open", () => {
+            if (mapRef.current === map) setPopup({ item, content });
+          });
+          popup.on("close", () => setPopup(active => active?.content === content ? null : active));
+        }
+        return popup;
+      }
+
       // A failed background can recover. A later tile error must not hide a usable map.
       let loaded = false;
       map.on("error", () => {
@@ -305,10 +267,7 @@ export function LocationDisplayMap({
             if (!item) return;
             if (onSelectRef.current) { onSelectRef.current(item.id); return; }
 
-            new gl.Popup({ offset: 12, maxWidth: "min(300px, calc(100% - 24px))" })
-              .setLngLat(event.lngLat)
-              .setDOMContent(buildPopupContent(item, popupOptions))
-              .addTo(map);
+            popupFor(item, 12).setLngLat(event.lngLat).addTo(map);
           };
 
           for (const layerId of ["engagement-shapes-fill", "engagement-shapes-line"]) {
@@ -337,8 +296,7 @@ export function LocationDisplayMap({
             .addTo(map);
           // Staff review opens the full item beside the map. Reading maps retain popups.
           if (onSelectRef.current) el.setAttribute("role", "button");
-          else marker.setPopup(new gl.Popup({ offset: 25, maxWidth: "min(300px, calc(100% - 24px))" })
-            .setDOMContent(buildPopupContent(item, popupOptions)));
+          else marker.setPopup(popupFor(item, 25));
           markers.push(marker);
         });
 
@@ -372,11 +330,12 @@ export function LocationDisplayMap({
         markers.forEach((marker) => marker.remove());
         map.remove();
         startup.onDelayed(false);
+        setPopup(null);
         setBuiltMap(null);
         setMapReady(false);
       };
     }, startup);
-  }, [items, hasMapData, cannotStart, attempt, startup]);
+  }, [items, hasMapData, cannotStart, attempt, startup, offersSupport]);
 
   // Operator context, painted UNDER the community's shapes. `beforeId` is the
   // first shape layer when one exists; a campaign with only points has no
@@ -435,6 +394,7 @@ export function LocationDisplayMap({
 
   return (
     <div className="space-y-4">
+      {popup && renderSupport ? createPortal(renderSupport(popup.item), popup.content) : null}
       {privateAerialOrthos ? (
         <div className="rounded-lg border border-border/60 bg-background/40 p-4">
           <AerialOrthoLayersPanel compact />

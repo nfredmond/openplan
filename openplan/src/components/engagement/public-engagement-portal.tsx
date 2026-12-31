@@ -1,7 +1,7 @@
 "use client";
 
 import { usePortalReady } from "./use-portal-ready";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   groupApprovedItems,
   type ApprovedItem,
@@ -10,7 +10,7 @@ import {
 import { usePublicCommentTranslations } from "./use-public-comment-translations";
 import { ClipboardCheck, ClipboardList, Loader2, MapPinned, MessageSquare, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { participantDeviceHeaders } from "@/lib/engagement/participant-device";
+import { CommentSupportButton, supportCount, useCommentSupport } from "./comment-support";
 import { readStoredEngagementGeometry } from "@/lib/engagement/geometry";
 import {
   TRANSLATION_LANGUAGES,
@@ -458,8 +458,8 @@ export function PublicEngagementPortal({
           : "feedback"
   );
   const [sortOrder, setSortOrder] = useState<"newest" | "most_supported">("newest");
-  const [supportedItemIds, setSupportedItemIds] = useState<Set<string>>(new Set());
-  const [voteCounts, setVoteCounts] = useState<Record<string, number>>({});
+  const support = useCommentSupport(shareToken, previewMode);
+  const { votes } = support;
   // E6 — the top-level comment the participant is replying to (null = a new
   // top-level submission). Set from a "Reply" button in the feed.
   const [replyTarget, setReplyTarget] = useState<{ id: string; label: string } | null>(null);
@@ -472,25 +472,7 @@ export function PublicEngagementPortal({
   const translator = useMemo(() => createPortalTranslator(messages), [messages]);
   const { t, bcp47 } = translator;
 
-  const supportedStorageKey = `openplan-engagement-supported-${shareToken}`;
-
-  // localStorage memory of supported items is a soft client hint only — the
-  // server-side unique constraint is the real idempotency guard.
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(supportedStorageKey);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as unknown;
-      if (Array.isArray(parsed)) {
-        setSupportedItemIds(new Set(parsed.filter((value): value is string => typeof value === "string")));
-      }
-    } catch {
-      // Ignore unreadable local storage.
-    }
-  }, [supportedStorageKey]);
-
   const categoryById = useMemo(() => new Map(categories.map(category => [category.id, category])), [categories]);
-  const displayedVotes = useCallback((item: ApprovedItem) => voteCounts[item.id] ?? item.votesCount ?? 0, [voteCounts]);
 
   // E6 — the feed is threaded: top-level comments with their approved replies
   // nested underneath. Sorting and the map operate on top-level items.
@@ -503,9 +485,9 @@ export function PublicEngagementPortal({
     title: item.title,
     body: item.body,
     geometry: item.geometry,
-    votesCount: displayedVotes(item),
+    votesCount: item.votesCount,
     color: item.categoryId ? categoryById.get(item.categoryId)?.color ?? null : null,
-  })), [activeTab, topLevel, displayedVotes, categoryById]);
+  })), [activeTab, topLevel, categoryById]);
   // A tab switch unmounts the comment. A second link to the same document
   // (even the same fragment) must put it back before the browser can focus it.
   const pendingComment = useRef<string | null>(null);
@@ -548,7 +530,7 @@ export function PublicEngagementPortal({
         },
       };
     };
-  }, [previewMode, readFailures.comments, activeTab, topLevel, repliesByParent, contextSearch, locale.locale, linkToMap, shareToken]);
+  }, [previewMode, readFailures.comments, activeTab, topLevel, repliesByParent, contextSearch, locale, linkToMap, shareToken]);
   /*
     The tab counts come from the function the review PDF, workbook and ZIP
     manifest count with, so a reader holding the public copy and this page sees
@@ -574,58 +556,15 @@ export function PublicEngagementPortal({
   const sortedItems = useMemo(() => {
     if (sortOrder === "newest") return topLevel;
     return [...topLevel].sort((left, right) => {
-      const voteDelta = displayedVotes(right) - displayedVotes(left);
+      const voteDelta = (supportCount(right, votes) ?? -1) - (supportCount(left, votes) ?? -1);
       if (voteDelta !== 0) return voteDelta;
       return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
     });
-  }, [topLevel, sortOrder, displayedVotes]);
-
-  function persistSupported(next: Set<string>) {
-    setSupportedItemIds(next);
-    try {
-      window.localStorage.setItem(supportedStorageKey, JSON.stringify([...next]));
-    } catch {
-      // Ignore unwritable local storage.
-    }
-  }
-
-  async function supportItem(itemId: string): Promise<number | null> {
-    // A preview vote would be an operator's thumb on their own public record.
-    if (previewMode) return null;
-    if (supportedItemIds.has(itemId)) return null;
-
-    const baseCount = voteCounts[itemId] ?? approvedItems.find((item) => item.id === itemId)?.votesCount ?? 0;
-
-    // Optimistic update; the server response (including alreadyVoted replays)
-    // settles the final count.
-    persistSupported(new Set([...supportedItemIds, itemId]));
-    setVoteCounts((previous) => ({ ...previous, [itemId]: baseCount + 1 }));
-
-    try {
-      const response = await fetch(`/api/engage/${shareToken}/items/${itemId}/vote`, {
-          method: "POST",
-          headers: participantDeviceHeaders(),
-        });
-      const payload = (await response.json()) as { error?: string; votesCount?: number };
-      if (!response.ok) {
-        throw new Error(payload.error || t("portal.supportFailed"));
-      }
-      const confirmed = typeof payload.votesCount === "number" ? payload.votesCount : baseCount + 1;
-      setVoteCounts((previous) => ({ ...previous, [itemId]: confirmed }));
-      return confirmed;
-    } catch {
-      setVoteCounts((previous) => ({ ...previous, [itemId]: baseCount }));
-      const reverted = new Set(supportedItemIds);
-      reverted.delete(itemId);
-      persistSupported(reverted);
-      return null;
-    }
-  }
+  }, [topLevel, sortOrder, votes]);
 
   function renderComment(item: ApprovedItem, options: { isReply: boolean }) {
     const category = item.categoryId ? categoryById.get(item.categoryId) : undefined;
     const categoryText = category?.labelText;
-    const supported = supportedItemIds.has(item.id);
     const replies = options.isReply ? [] : repliesByParent.get(item.id) ?? [];
     const translation = translations[item.id];
 
@@ -751,16 +690,7 @@ export function PublicEngagementPortal({
               </button>
             ) : null}
           </div>
-          <button
-            type="button"
-            onClick={() => void supportItem(item.id)}
-            disabled={supported || previewMode}
-            aria-pressed={supported}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground transition hover:border-[color:var(--pine)] hover:text-[color:var(--pine)] disabled:cursor-default disabled:opacity-70"
-          >
-            ▲ {supported ? t("portal.supported") : t("portal.support")} ·{" "}
-            {formatPortalNumber(displayedVotes(item), bcp47)}
-          </button>
+          <CommentSupportButton item={item} support={support} translator={translator} disabled={previewMode} />
         </div>
         {replies.length > 0 ? (
           // `border-s`/`ps` rather than `border-l`/`pl`: a reply thread has to
@@ -1002,8 +932,9 @@ export function PublicEngagementPortal({
                 <div className="portal-interactive">
                   <LocationDisplayMap
                     items={mapItems}
-                    onSupport={supportItem}
-                    hasVoted={(itemId) => supportedItemIds.has(itemId)}
+                    renderSupport={previewMode ? undefined : item => (
+                      <CommentSupportButton item={item} support={support} translator={translator} popup />
+                    )}
                     contextLayers={contextLayers}
                     residentNotice={{
                       ...mapLegendWords(translator),

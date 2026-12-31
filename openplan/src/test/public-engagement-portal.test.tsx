@@ -470,7 +470,7 @@ describe("PublicEngagementPortal", () => {
     expect(headingsAfter.indexOf("Bike route gap")).toBeLessThan(headingsAfter.indexOf("Crosswalk request"));
   });
 
-  it("supports an item optimistically, posts the vote, and remembers it locally", async () => {
+  it("posts support for an item and remembers the confirmed vote locally", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ success: true, alreadyVoted: false, votesCount: 2 }), {
         status: 201,

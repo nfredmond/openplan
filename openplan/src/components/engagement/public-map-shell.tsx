@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { participantDeviceHeaders } from "@/lib/engagement/participant-device";
+import { useCommentSupport } from "./comment-support";
 import type { MapViewState } from "@/lib/maps/map-engine";
 import type { EngagementGeometry } from "@/lib/engagement/geometry";
 import type { EngagementDrawMode } from "@/lib/engagement/draw-state";
@@ -158,7 +158,8 @@ export function PublicMapShell({
 }) {
   const translator = useMemo(() => createPortalTranslator(messages), [messages]);
   const { t } = translator;
-  const formReady = usePortalReady() && acceptingSubmissions;
+  const ready = usePortalReady();
+  const formReady = ready && acceptingSubmissions;
 
   /*
     BOTH ANSWERS HAVE TO AGREE. `mapAvailable` is the route's server-side
@@ -174,77 +175,7 @@ export function PublicMapShell({
   const canFrame = canShowMap && mapView !== "failed" && mapView !== "switchFailed";
   const canDraw = canShowMap && mapView === "loaded";
 
-  /*
-    SUPPORTING A COMMENT FROM THE MAP POPUP. Owned here rather than passed in
-    because the route above is a server component and cannot hand a function
-    across the boundary — and because this is the ONLY vote control on the
-    map-first surface, so a shell that forgot it would silently drop a
-    capability the feed has had for months.
-
-    `localStorage` is a soft client hint that keeps the button honest on a
-    reload; the server's unique constraint is the real idempotency guard.
-  */
-  const supportedStorageKey = `openplan-engagement-supported-${shareToken}`;
-  const [supportedItemIds, setSupportedItemIds] = useState<Set<string>>(new Set());
-  const [voteCounts, setVoteCounts] = useState<Record<string, number>>({});
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(supportedStorageKey);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as unknown;
-      if (Array.isArray(parsed)) {
-        setSupportedItemIds(new Set(parsed.filter((value): value is string => typeof value === "string")));
-      }
-    } catch {
-      // Unreadable local storage is not a reason to break the page.
-    }
-  }, [supportedStorageKey]);
-
-  const hasVoted = useCallback((itemId: string) => supportedItemIds.has(itemId), [supportedItemIds]);
-
-  const onSupport = useCallback(
-    async (itemId: string): Promise<number | null> => {
-      // A preview vote would be an operator's thumb on their own public record.
-      if (previewMode) return null;
-      if (supportedItemIds.has(itemId)) return null;
-
-      const baseCount = voteCounts[itemId] ?? items.find((item) => item.id === itemId)?.votesCount ?? 0;
-      const optimistic = new Set([...supportedItemIds, itemId]);
-      setSupportedItemIds(optimistic);
-      setVoteCounts((previous) => ({ ...previous, [itemId]: baseCount + 1 }));
-      try {
-        window.localStorage.setItem(supportedStorageKey, JSON.stringify([...optimistic]));
-      } catch {
-        // Unwritable local storage only costs the memory of the vote.
-      }
-
-      try {
-        const response = await fetch(`/api/engage/${shareToken}/items/${itemId}/vote`, {
-          method: "POST",
-          headers: participantDeviceHeaders(),
-        });
-        const payload = (await response.json()) as { votesCount?: number };
-        if (!response.ok) throw new Error("vote failed");
-        const confirmed = typeof payload.votesCount === "number" ? payload.votesCount : baseCount + 1;
-        setVoteCounts((previous) => ({ ...previous, [itemId]: confirmed }));
-        return confirmed;
-      } catch {
-        setVoteCounts((previous) => ({ ...previous, [itemId]: baseCount }));
-        const reverted = new Set(supportedItemIds);
-        reverted.delete(itemId);
-        setSupportedItemIds(reverted);
-        return null;
-      }
-    },
-    [items, previewMode, shareToken, supportedItemIds, supportedStorageKey, voteCounts]
-  );
-
-  /** The counts the map shows: an optimistic local count wins over the loaded one. */
-  const mapItems = useMemo(
-    () => items.map((item) => ({ ...item, votesCount: voteCounts[item.id] ?? item.votesCount ?? 0 })),
-    [items, voteCounts]
-  );
+  const support = useCommentSupport(shareToken, previewMode);
 
   /*
     THE COMMENT LIST AND THE MAP SHARE ONE SELECTION AND ONE FILTER, so what the
@@ -262,46 +193,48 @@ export function PublicMapShell({
     setFeedOpen(true);
     if (sheetToggleRef.current) sheetToggleRef.current.checked = false;
   }, []);
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string | null>();
   const [feedQuery, setFeedQuery] = useState("");
   const [hiddenCategoryIds, setHiddenCategoryIds] = useState<string[]>([]);
 
   const topicsInUse = useMemo(
-    () => [...new Set(mapItems.map((item) => item.categoryId ?? NO_TOPIC_FILTER_ID))],
-    [mapItems]
+    () => [...new Set(items.map((item) => item.categoryId ?? NO_TOPIC_FILTER_ID))],
+    [items]
   );
 
   const visibleItems = useMemo(() => {
     const needle = feedQuery.trim().toLocaleLowerCase();
     const hidden = new Set(hiddenCategoryIds);
-    return mapItems.filter((item) => {
+    return items.filter((item) => {
       if (hidden.has(item.categoryId ?? NO_TOPIC_FILTER_ID)) return false;
       if (!needle) return true;
       return `${item.title ?? ""} ${item.body}`.toLocaleLowerCase().includes(needle);
     });
-  }, [mapItems, feedQuery, hiddenCategoryIds]);
+  }, [items, feedQuery, hiddenCategoryIds]);
 
-  /*
-    A COMMENT HAS ITS OWN ADDRESS: `?item=<id>` opens it, and opening one puts
-    it in the address bar, so a resident can send a neighbour the exact comment.
-    Read after hydration because the route above is shared with the preview.
-  */
-  useEffect(() => {
+  // Read the link once after hydration. Back returns to the open comment list.
+  if (ready && selection === undefined) {
     const requested = new URLSearchParams(window.location.search).get("item");
-    if (requested && items.some((item) => item.id === requested)) {
-      setSelectedItemId(requested);
-      setFeedOpen(true);
-    }
-  }, [items]);
+    const initial = requested && items.some(item => item.id === requested) ? requested : null;
+    setSelection(initial);
+    if (initial) setFeedOpen(true);
+  }
+  const selectedItemId = selection ?? null;
+  if (selectedItemId && !visibleItems.some(item => item.id === selectedItemId)) setSelection(null);
 
   const selectItem = useCallback((itemId: string | null) => {
-    setSelectedItemId(itemId);
+    setSelection(itemId);
     if (itemId) openFeed();
+  }, [openFeed]);
+
+  useEffect(() => {
+    if (selection === undefined) return;
     const url = new URL(window.location.href);
-    if (itemId) url.searchParams.set("item", itemId);
+    if (url.searchParams.get("item") === selection) return;
+    if (selection) url.searchParams.set("item", selection);
     else url.searchParams.delete("item");
     window.history.replaceState(window.history.state, "", url);
-  }, [openFeed]);
+  }, [selection]);
 
   /*
     CLOSING THE LIST CLEARS WHAT IT WAS FILTERING. A search or topic filter
@@ -323,12 +256,6 @@ export function PublicMapShell({
       previous.includes(categoryId) ? previous.filter((id) => id !== categoryId) : [...previous, categoryId]
     );
   }, []);
-
-  // A filter that hides the open comment closes it rather than leaving the
-  // panel showing a comment the map no longer draws.
-  useEffect(() => {
-    if (selectedItemId && !visibleItems.some((item) => item.id === selectedItemId)) selectItem(null);
-  }, [visibleItems, selectedItemId, selectItem]);
 
   const [basemapId, setBasemapId] = useState<PublicBasemapId | null>(defaultBasemapId);
   const selectedBasemapId = basemapId ?? defaultBasemapId ?? basemapChoices[0]?.id ?? "streets";
@@ -627,8 +554,7 @@ export function PublicMapShell({
                 onQueryChange={setFeedQuery}
                 selectedItemId={selectedItemId}
                 onSelect={selectItem}
-                onSupport={(itemId) => void onSupport(itemId)}
-                hasVoted={hasVoted}
+                support={support}
                 previewMode={previewMode}
                 timeZone={timeZone}
                 translator={translator}
