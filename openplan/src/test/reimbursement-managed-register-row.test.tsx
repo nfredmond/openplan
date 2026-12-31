@@ -40,7 +40,7 @@ vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({from:(table:string
 }})}));
 
 function invoice(overrides:Record<string,unknown>={}) {
-  return {id:"i1",project_id:"p1",funding_award_id:"a1",invoice_number:"Synthetic invoice",consultant_name:null,billing_basis:"lump_sum",status:"paid",invoice_date:null,due_date:null,amount:"100.01",retention_amount:"0.00",retention_percent:"0",net_amount:"100.01",award_handoff_revision_id:"r1",handoff_applicable_revision_id:"r2",currency_code:"EUR",supporting_docs_status:"complete",submitted_to:null,caltrans_posture:"lapm_conformed",notes:null,created_at:null,funding_awards:{id:"a1",title:"Synthetic award"},...overrides};
+  return {request_receipts:[],id:"i1",project_id:"p1",funding_award_id:"a1",invoice_number:"Synthetic invoice",consultant_name:null,billing_basis:"lump_sum",status:"paid",invoice_date:null,due_date:null,amount:"100.01",retention_amount:"0.00",retention_percent:"0",net_amount:"100.01",award_handoff_revision_id:"r1",handoff_applicable_revision_id:"r2",currency_code:"EUR",supporting_docs_status:"complete",submitted_to:null,caltrans_posture:"lapm_conformed",notes:null,created_at:null,funding_awards:{id:"a1",title:"Synthetic award"},...overrides};
 }
 async function row(overrides:Record<string,unknown>={}) {
   sources.rows=[invoice(overrides)];
@@ -79,7 +79,7 @@ describe("reviewing award suggestions in the reimbursement register", () => {
 
   it("keeps a historical short payment visible after the award gains conditions", async () => {
     const item = await row({ ...draft, status: "paid", currency_code: "USD", funding_award_id: "a1",
-      amount: "1000", request_receipts: [{ id: "receipt", kind: "payment", amount: "980", disallowed: "20",
+      amount: "1000", net_amount: "1000", paid_date: "2026-01-01", request_receipts: [{ corrects: null, withdrawn: false, id: "receipt", kind: "payment", amount: "980", disallowed: "20",
         note: "Excluded costs", day: "2026-01-01", recorded_at: "2026-01-02T00:00:00Z" }] });
     expect(caller.projection).toHaveBeenCalledWith("billing_invoice_records",
       expect.stringContaining("request_receipts:request_receipt_history"), { count: "exact" });
@@ -144,7 +144,7 @@ it.each([false, true])("keeps a filtered correction through a held settlement an
   vi.spyOn(availability, "RECEIPT_ENTRY_NOTICE", "get").mockReturnValue(null);
   const seen = "2026-04-20T08:04:10.123456+00:00";
   const updatedAt = "2026-04-21T00:00:00Z";
-  const deposit = { id: crypto.randomUUID(), day: "2025-01-02", amount: "400", disallowed: "0",
+  const deposit = { corrects: null, withdrawn: false, id: crypto.randomUUID(), day: "2025-01-02", amount: "400", disallowed: "0",
     kind: "payment", recorded_at: seen, line: 1, reference: "First" };
   const entry = { kind: "payment", day: "2025-01-03", amount: "600" };
   const held = { requestId: crypto.randomUUID(), seen, entry: { rows: [entry] } };
@@ -152,7 +152,7 @@ it.each([false, true])("keeps a filtered correction through a held settlement an
   const lane = async (paid: boolean) => {
     const request = invoice({ amount: "1000", net_amount: "1000", due_date: "2025-01-05", currency_code: "USD",
       award_handoff_revision_id: null, handoff_applicable_revision_id: null, funding_award_id: null, funding_awards: null,
-      updated_at: paid ? updatedAt : seen, status: paid ? "paid" : "approved_for_payment",
+      updated_at: paid ? updatedAt : seen, paid_date: paid ? entry.day : null, status: paid ? "paid" : "approved_for_payment",
       request_receipts: paid ? [deposit, { ...deposit, ...entry, id: "final", reference: "Final" }] : [deposit] });
     sources.rows = [request, ...(other ? [invoice({ id: "i2", status: "submitted", due_date: "2025-01-03" })] : [])];
     return ReimbursementLane({ workspaceId: "w1", owner: "owner", canWriteInvoices: true, resolvedParams: { overdue: "overdue" } });
@@ -350,7 +350,7 @@ describe("the totals above requests bound to award terms", () => {
     sources.rows = [invoice({
       status: "approved_for_payment", award_handoff_revision_id: null, handoff_applicable_revision_id: null,
       currency_code: "USD", updated_at: "2026-12-29T01:00:00Z", request_receipts: [{
-        id: "deposit", day: "2025-01-02", amount: "40", kind: "payment", disallowed: "0", recorded_at: "2026-12-29T01:00:00Z", line: 1,
+        corrects: null, withdrawn: false, id: "deposit", day: "2025-01-02", amount: "40", kind: "payment", disallowed: "0", recorded_at: "2026-12-29T01:00:00Z", line: 1,
       }],
     })];
     render(await ReimbursementLane({ workspaceId: "w1", owner: "owner", canWriteInvoices, resolvedParams: {} }));

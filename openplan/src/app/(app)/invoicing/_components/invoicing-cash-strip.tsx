@@ -1,3 +1,4 @@
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import {
   filterBillingInvoiceRecordsByOverdueStatus,
@@ -35,7 +36,8 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
   const reimbursementPending = Boolean(reimbursementRead.error) && looksLikePendingSchema(reimbursementRead.error?.message);
   const reimbursementUnavailable =
     Boolean(reimbursementRead.error) || !Array.isArray(reimbursementRead.data) ||
-    reimbursementRead.count !== reimbursementRead.data.length;
+    reimbursementRead.count !== reimbursementRead.data.length ||
+    !hasValidReceiptHistories(reimbursementRead.data);
   const reimbursementRecords = reimbursementUnavailable
     ? []
     : ((reimbursementRead.data ?? []) as Array<BillingInvoiceRecordLike & { funding_awards?: RequestAward | RequestAward[] }>);

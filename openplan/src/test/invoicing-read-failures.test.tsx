@@ -1,3 +1,4 @@
+import { badHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
 import { exactCountResult } from "./helpers/exact-count-result";
 import { pagingFake } from "./helpers/paging-fake";
 import { act, render, screen } from "@testing-library/react";
@@ -97,7 +98,7 @@ import InvoicingPage from "@/app/(app)/invoicing/page";
 import { ReimbursementLane } from "@/app/(app)/invoicing/_components/reimbursement-lane";
 
 const INVOICE_ROW = {
-  id: "invoice-1",
+  id: "invoice-1", request_receipts: [],
   project_id: "project-1",
   funding_award_id: "award-1",
   invoice_number: "INV-2026-004",
@@ -161,6 +162,32 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
       error: null,
     });
     invoicesLimitMock.mockResolvedValue({ data: [INVOICE_ROW], error: null });
+  });
+
+  it.each(badHistories)("withholds the register for %s history on the second invoice", async (_, history) => {
+    invoicesLimitMock.mockResolvedValueOnce({ data: [INVOICE_ROW, { ...paidClaim, ...history }], error: null });
+    await act(async () => { await renderLane(); });
+    expect(screen.getByText(/Reimbursement records partly unavailable/i)).toBeInTheDocument();
+    expect(screen.queryByText("Net requested")).toBeNull();
+    expect(invoicesSelectMock).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])("checks the final register history after a profile retry (valid %s)", async valid => {
+    invoicesLimitMock.mockResolvedValueOnce({ data: null, error: { message: "column paid_date does not exist" } })
+      .mockResolvedValueOnce({ data: [INVOICE_ROW, { ...paidClaim, ...(valid ? { request_receipts: [deposit] } : {}) }], error: null });
+    await act(async () => { await renderLane(); });
+    expect(invoicesSelectMock).toHaveBeenCalledTimes(2);
+    for (const [columns] of invoicesSelectMock.mock.calls) {
+      expect(columns.split(", ")).toEqual(expect.arrayContaining([
+        "request_receipts:request_receipt_history", "amount", "status", "retention_amount", "retention_percent",
+      ]));
+    }
+    if (valid) {
+      expect(screen.getByText("Paid", { selector: "p" }).parentElement).toHaveTextContent("$980.00");
+    } else {
+      expect(screen.queryByText("Net requested")).toBeNull();
+      expect(screen.getByText(/Reimbursement records partly unavailable/i)).toBeInTheDocument();
+    }
   });
 
   it.each([false, true])("shows dedicated ceiling explanations beside original notes, fallback %s", async (fallback) => {
