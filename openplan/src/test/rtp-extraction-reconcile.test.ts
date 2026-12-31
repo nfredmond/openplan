@@ -328,6 +328,20 @@ describe("reconciling a transcribed performance measure", () => {
     ]);
   });
 
+  it("compares the digits retained by earlier proposals even beyond the plan’s four decimal places", () => {
+    const measure = { ...recordedState().measures[0], baselineValue: "1.2346", targetValue: "0" };
+    const state = recordedState({ measures: [measure] });
+    for (const baselineValue of [1.23456, "1.23456"]) {
+      const proposedJson = { label: measure.label, baselineValue, targetValue: 0.00004 };
+      const candidate = { targetKind: "performance_measure", proposedJson };
+      expect(reconcileExtractionCandidate(candidate, state).verdict).toBe("conflicts");
+      expect(transcriptionDivergence(candidate, state, measure.id)).toMatchObject([
+        { key: "baselineValue", documentValue: "1.23456", recordedValue: "1.2346" },
+        { key: "targetValue", documentValue: "0.00004", recordedValue: "0" },
+      ]);
+    }
+  });
+
   it("distinguishes adjacent exact targets for duplicate detection and provenance", () => {
     const measure = { ...recordedState().measures[0], targetValue: "90000000000000.0001" };
     const state = recordedState({ measures: [measure] });
