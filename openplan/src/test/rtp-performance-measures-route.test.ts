@@ -301,7 +301,7 @@ describe("POST /api/rtp-cycles/[rtpCycleId]/performance-measures — zero is a m
     );
 
     const row = insertedRow();
-    expect(row!.baseline_value).toBe(12.5);
+    expect(row!.baseline_value).toBe("12.5");
     expect(row!.baseline_year).toBe(2024);
   });
 
@@ -309,6 +309,15 @@ describe("POST /api/rtp-cycles/[rtpCycleId]/performance-measures — zero is a m
     await postMeasure(jsonRequest("POST", { ...VALID_CREATE, targetValue: -3.2 }), routeContext);
 
     expect(insertedRow()!.target_value).toBe(-3.2);
+  });
+
+  it("stores decimal text exactly on creation and edit and refuses excess precision", async () => {
+    expect((await postMeasure(jsonRequest("POST", { ...VALID_CREATE, targetValue: "90000000000000.0001" }), routeContext)).status).toBe(201);
+    expect(insertedRow()!.target_value).toBe("90000000000000.0001");
+    const update = (targetValue: string | number) => patchMeasure(jsonRequest("PATCH", { measureId: MEASURE_ID, targetValue }), routeContext);
+    expect((await update("-99999999999999.9999")).status).toBe(200);
+    expect(updatedRow()!.target_value).toBe("-99999999999999.9999");
+    for (const invalid of ["0.12345", "100000000000000", "1e7", 90000000000000]) expect((await update(invalid)).status).toBe(400);
   });
 
   it("refuses an unparseable number instead of quietly storing null", async () => {
@@ -613,9 +622,9 @@ describe("the route asks the database for what it claims to return", () => {
     "measure_key",
     "label",
     "unit",
-    "baseline_value",
+    "baseline_value::text",
     "baseline_year",
-    "target_value",
+    "target_value::text",
     "target_year",
     "data_source",
     "notes",
@@ -1073,7 +1082,7 @@ describe("yearly performance results", () => {
     expect((await create()).status).toBe(201);
     expect(insertedRow()?.measure_key).toBe("earlier");
     expect(dbCalls.filter((call) => call.table === "rtp_measure_results").map((call) => call.args)).toEqual([
-      ["measure_key"], ["workspace_id",WORKSPACE_ID], ["rtp_cycle_id",CYCLE_ID], ["id",MEASURE_ID],
+      ["measure_key"], ["workspace_id",WORKSPACE_ID], ["rtp_cycle_id",CYCLE_ID], ["in_editor",true], ["id",MEASURE_ID],
     ]);
     measureRead.data = null;
     expect((await create()).status).toBe(404);

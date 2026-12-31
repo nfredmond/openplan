@@ -15,7 +15,7 @@
  *    projects — these are the results an agency most wants to state, and a
  *    truthiness check (`value ? … : "not measured"`) erases exactly them. Every
  *    presence test in this file compares against `null`, never against
- *    falsiness, and `toFiniteNumber` is the single place that decides.
+ *    falsiness, and `measureDecimal` is the single place that decides.
  *
  * 2. **A missing data source is said out loud.** The column exists because a
  *    measure with no stated source is an assertion rather than evidence; a
@@ -37,6 +37,7 @@ import {
   transcriptionDocumentHref,
   type TranscriptionRecord,
 } from "@/lib/rtp/extraction/display";
+import { measureChange, measureDecimal, resultNumber } from "@/lib/rtp/performance-results";
 import { PerformanceResults, type PlanResults } from "./performance-results";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -82,32 +83,13 @@ export type RtpPerformanceMeasureEditorProps = {
   transcriptions?: Readonly<Record<string, TranscriptionRecord>>;
 };
 
-/** House convention for planner-facing numbers: a fixed locale, so a server render and a client render agree. */
-const MEASURE_NUMBER_FORMATTER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
-
-/** The one place presence is decided. `0` and `"0"` are present; `null`, `""` and `"abc"` are not. */
-function toFiniteNumber(value: MeasureNumber | undefined): number | null {
-  if (value === null || value === undefined) return null;
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
 /** Returns `null` only when there is no number to show — never for a zero. */
 function formatMeasureValue(value: MeasureNumber | undefined, unit: string | null): string | null {
-  const numeric = toFiniteNumber(value);
+  const numeric = measureDecimal(value);
   if (numeric === null) return null;
-  const formatted = MEASURE_NUMBER_FORMATTER.format(numeric);
+  const formatted = resultNumber(numeric);
   const trimmedUnit = unit?.trim();
   return trimmedUnit ? `${formatted} ${trimmedUnit}` : formatted;
-}
-
-/** A stored number back into a text input, without `NUMERIC(18,4)`'s trailing zeros. */
-function numberToInput(value: MeasureNumber | number | undefined): string {
-  const numeric = toFiniteNumber(value ?? null);
-  return numeric === null ? "" : String(numeric);
 }
 
 type MeasureDraft = {
@@ -140,13 +122,13 @@ function draftFromMeasure(measure: RtpPerformanceMeasureRow): MeasureDraft {
   return {
     label: measure.label,
     unit: measure.unit ?? "",
-    baselineValue: numberToInput(measure.baselineValue),
-    baselineYear: numberToInput(measure.baselineYear),
-    targetValue: numberToInput(measure.targetValue),
-    targetYear: numberToInput(measure.targetYear),
+    baselineValue: measureDecimal(measure.baselineValue) ?? "",
+    baselineYear: String(measure.baselineYear ?? ""),
+    targetValue: measureDecimal(measure.targetValue) ?? "",
+    targetYear: String(measure.targetYear ?? ""),
     dataSource: measure.dataSource ?? "",
     notes: measure.notes ?? "",
-    sortOrder: numberToInput(measure.sortOrder) || "0",
+    sortOrder: String(measure.sortOrder ?? 0),
   };
 }
 
@@ -170,35 +152,14 @@ const FIELD_LIMITS = {
   notes: 2000,
 } as const;
 
-/**
- * `baseline_value` / `target_value` are `NUMERIC(18, 4)` — fourteen digits ahead
- * of the decimal point — and `sort_order` is bounded by the route. Both bounds
- * are mirrored for the same reason as the text limits above: past them the route
- * answers "Invalid performance measure payload", and a planner who pasted a
- * figure in dollars rather than thousands cannot act on that sentence.
- *
- * NEGATIVE VALUES ARE ALLOWED ON PURPOSE, on both sides of zero. A measure is
- * often a change rather than a level — "net change in VMT per capita: -3.2" —
- * and clamping to positive here would refuse a legitimate baseline the column,
- * the route and the plan all accept.
- */
-const MEASURE_VALUE_LIMIT = 99_999_999_999_999;
-const SORT_ORDER_LIMIT = 100_000;
+type ParsedField<T = number> = { ok: true; value: T | null } | { ok: false; message: string };
 
-type ParsedField = { ok: true; value: number | null } | { ok: false; message: string };
-
-function parseOptionalDecimal(raw: string, fieldLabel: string, limit: number): ParsedField {
-  const trimmed = raw.trim();
-  if (!trimmed) return { ok: true, value: null };
-  const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed)) {
-    return { ok: false, message: `${fieldLabel} must be a number, or left empty.` };
-  }
-  if (Math.abs(parsed) > limit) {
-    const bound = MEASURE_NUMBER_FORMATTER.format(limit);
-    return { ok: false, message: `${fieldLabel} must be between -${bound} and ${bound}.` };
-  }
-  return { ok: true, value: parsed };
+function parseOptionalDecimal(raw: string, fieldLabel: string): ParsedField<string> {
+  if (!raw.trim()) return { ok: true, value: null };
+  const value = measureDecimal(raw);
+  return value === null
+    ? { ok: false, message: fieldLabel + " can have up to 14 whole digits and four decimal places." }
+    : { ok: true, value };
 }
 
 /** Mirrors the table's own CHECK (1900–2200) so a typo reads as a sentence rather than a 400. */
@@ -246,30 +207,32 @@ function buildMeasurePayload(draft: MeasureDraft): BuiltPayload {
   const tooLong = checkLengths({ label, unit: draft.unit.trim(), dataSource: draft.dataSource.trim(), notes: draft.notes.trim() });
   if (tooLong) return { ok: false, message: tooLong };
 
-  const baselineValue = parseOptionalDecimal(draft.baselineValue, "The baseline value", MEASURE_VALUE_LIMIT);
+  const baselineValue = parseOptionalDecimal(draft.baselineValue, "The baseline value");
   if (!baselineValue.ok) return baselineValue;
   const baselineYear = parseOptionalYear(draft.baselineYear, "The baseline year");
   if (!baselineYear.ok) return baselineYear;
-  const targetValue = parseOptionalDecimal(draft.targetValue, "The target value", MEASURE_VALUE_LIMIT);
+  const targetValue = parseOptionalDecimal(draft.targetValue, "The target value");
   if (!targetValue.ok) return targetValue;
   const targetYear = parseOptionalYear(draft.targetYear, "The target year");
   if (!targetYear.ok) return targetYear;
 
-  const sortOrder = parseOptionalDecimal(draft.sortOrder, "The display order", SORT_ORDER_LIMIT);
-  if (!sortOrder.ok) return sortOrder;
+  const sortOrder = draft.sortOrder.trim() ? Number(draft.sortOrder) : null;
   // A BLANK DISPLAY ORDER IS REFUSED RATHER THAN READ AS 0, which is the same
   // rule the route states for `sort_order` — "a blank box there is a caller
   // mistake, not an 'unset', and accepting it would mean writing a value the
   // planner did not choose." Sending 0 for an emptied box would silently move
   // an edited measure to the top of the plan's list; the box is pre-filled on
   // both paths, so a blank one is always something that was cleared on purpose.
-  if (sortOrder.value === null) {
+  if (sortOrder === null) {
     return {
       ok: false,
       message: "Give this measure a display order: the position it should hold in the list, such as 0 for first.",
     };
   }
-  if (!Number.isInteger(sortOrder.value)) {
+  if (Math.abs(sortOrder) > 100_000) {
+    return { ok: false, message: "The display order must be between -100,000 and 100,000." };
+  }
+  if (!Number.isInteger(sortOrder)) {
     return { ok: false, message: "The display order must be a whole number." };
   }
 
@@ -287,7 +250,7 @@ function buildMeasurePayload(draft: MeasureDraft): BuiltPayload {
       targetYear: targetYear.value,
       dataSource: draft.dataSource.trim() || null,
       notes: draft.notes.trim() || null,
-      sortOrder: sortOrder.value,
+      sortOrder,
     },
   };
 }
@@ -310,15 +273,14 @@ function isPercentUnit(unit: string): boolean {
  * table is expected to hold.
  */
 function describeDirection(measure: RtpPerformanceMeasureRow): string | null {
-  const baseline = toFiniteNumber(measure.baselineValue);
-  const target = toFiniteNumber(measure.targetValue);
+  const baseline = measureDecimal(measure.baselineValue);
+  const target = measureDecimal(measure.targetValue);
   if (baseline === null || target === null) return null;
 
-  const delta = target - baseline;
-  if (delta === 0) return "The target holds the baseline steady.";
+  const { delta, magnitude } = measureChange(baseline, target);
+  if (delta === BigInt(0)) return "The target holds the baseline steady.";
 
   const unit = measure.unit?.trim();
-  const magnitude = MEASURE_NUMBER_FORMATTER.format(Math.abs(delta));
   // The gap between two percentages is in percentage points. "5.5 percent below"
   // would mean a share of the baseline, which is a different number.
   const gapUnit = unit && isPercentUnit(unit) ? `percentage point${magnitude === "1" ? "" : "s"}` : unit;
@@ -347,7 +309,7 @@ function MeasurePoint({
         </>
       ) : (
         <>
-          <p className="text-sm font-semibold text-foreground">{valueText}</p>
+          <p className="break-words text-sm font-semibold text-foreground">{valueText}</p>
           <p className="text-label text-muted-foreground">{year !== null ? year : "Year not recorded"}</p>
         </>
       )}
@@ -422,8 +384,7 @@ function MeasureFields({
           </label>
           <Input
             id={`${idPrefix}-baseline-value`}
-            type="number"
-            step="any"
+            inputMode="decimal"
             value={draft.baselineValue}
             onChange={(event) => onChange({ baselineValue: event.target.value })}
             disabled={disabled}
@@ -453,8 +414,7 @@ function MeasureFields({
           </label>
           <Input
             id={`${idPrefix}-target-value`}
-            type="number"
-            step="any"
+            inputMode="decimal"
             value={draft.targetValue}
             onChange={(event) => onChange({ targetValue: event.target.value })}
             disabled={disabled}
@@ -566,8 +526,8 @@ export function RtpPerformanceMeasureEditor({
 
   const orderedMeasures = useMemo(() => {
     return [...measures].sort((left, right) => {
-      const leftOrder = toFiniteNumber(left.sortOrder) ?? 0;
-      const rightOrder = toFiniteNumber(right.sortOrder) ?? 0;
+      const leftOrder = left.sortOrder ?? 0;
+      const rightOrder = right.sortOrder ?? 0;
       if (leftOrder !== rightOrder) return leftOrder - rightOrder;
       return left.label.localeCompare(right.label);
     });
@@ -578,7 +538,7 @@ export function RtpPerformanceMeasureEditor({
 
   const nextSortOrder = useMemo(() => {
     if (measures.length === 0) return 0;
-    return measures.reduce((highest, measure) => Math.max(highest, toFiniteNumber(measure.sortOrder) ?? 0), 0) + 1;
+    return measures.reduce((highest, measure) => Math.max(highest, measure.sortOrder ?? 0), 0) + 1;
   }, [measures]);
 
   function openCreateForm() {

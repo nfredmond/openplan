@@ -317,6 +317,31 @@ describe("reconciling a transcribed performance measure", () => {
     expect(result.matches[0].rowId).toBe("measure-1");
   });
 
+  it("compares a previously staged numeric target with the digits that were stored", () => {
+    const measure = { ...recordedState().measures[0], targetValue: "90000000000000.0000" };
+    const state = recordedState({ measures: [measure] });
+    const candidate = { targetKind: "performance_measure", proposedJson: { label: measure.label, targetValue: 90000000000000 } };
+    expect(transcriptionDivergence(candidate, state, measure.id)).toEqual([]);
+    measure.targetValue = "90000000000000.0001";
+    expect(transcriptionDivergence(candidate, state, measure.id)).toMatchObject([
+      { key: "targetValue", documentValue: "90000000000000", recordedValue: measure.targetValue },
+    ]);
+  });
+
+  it("distinguishes adjacent exact targets for duplicate detection and provenance", () => {
+    const measure = { ...recordedState().measures[0], targetValue: "90000000000000.0001" };
+    const state = recordedState({ measures: [measure] });
+    const proposed = (targetValue: string) => ({
+      targetKind: "performance_measure", proposedJson: { label: measure.label, targetValue },
+    });
+    const candidate = proposed("90000000000000");
+    expect.soft(reconcileExtractionCandidate(candidate, state).verdict).toBe("conflicts");
+    expect(transcriptionDivergence(candidate, state, measure.id)).toMatchObject([
+      { key: "targetValue", documentValue: "90000000000000", recordedValue: measure.targetValue },
+    ]);
+    expect(reconcileExtractionCandidate(proposed("90,000,000,000,000.0001"), state).verdict).toBe("already_recorded");
+  });
+
   it("conflicts when the document's baseline differs from the recorded one", () => {
     const result = reconcileExtractionCandidate(
       {
@@ -333,8 +358,8 @@ describe("reconciling a transcribed performance measure", () => {
     expect(result.verdict).toBe("conflicts");
     expect(result.matches[0].fields.find((field) => field.key === "baselineValue")).toMatchObject({
       same: false,
-      recordedValue: 48,
-      documentValue: 52,
+      recordedValue: "48",
+      documentValue: "52",
     });
   });
 
@@ -368,7 +393,7 @@ describe("reconciling a transcribed performance measure", () => {
     expect(result.matches[0].fields.find((field) => field.key === "baselineValue")).toMatchObject({
       same: false,
       recordedValue: null,
-      documentValue: 0,
+      documentValue: "0",
     });
   });
 

@@ -45,14 +45,14 @@
  * second arithmetic over the same rows that could quietly disagree with it.
  */
 import { PerformanceResultTable } from "@/components/rtp/performance-result-table";
-import { resultTables } from "@/lib/rtp/performance-results";
+import { measureDecimal, resultNumber, resultTables } from "@/lib/rtp/performance-results";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { formatRecordedMoment, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+import { readPendingSchemaMissingColumn } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
@@ -70,11 +70,12 @@ import {
 } from "@/lib/rtp/fiscal-constraint";
 import {
   loadRtpFinancialElement, readPerformanceResults,
-  type RtpFinancialElementSupabaseLike,
+  type RtpFinancialElementSupabaseLike, type RtpPerformanceMeasureView,
 } from "@/lib/rtp/financial-element-queries";
 import {
   indexTranscriptions,
   loadRtpTranscriptionProvenance,
+  type LoadedTranscription,
   type RtpTranscriptionSupabaseLike,
 } from "@/lib/rtp/extraction/provenance-queries";
 import { ExtractionProvenanceCitation } from "@/components/rtp/extraction-provenance-chip";
@@ -127,6 +128,11 @@ const LINK_COLUMNS =
   "id, portfolio_role, priority_rationale, horizon_band_id, estimated_cost, cost_basis_year, " +
   "projects(id, workspace_id, name, summary)";
 
+type FrozenMeasure = RtpPerformanceMeasureView & {
+  // Null means no accepted citation. Older snapshots did not record this field.
+  citation?: Omit<LoadedTranscription, "acceptedRowId" | "targetKind"> | null;
+};
+
 type CycleRow = {
   id: string;
   workspace_id: string;
@@ -138,6 +144,7 @@ type CycleRow = {
   summary: string | null;
   public_review_open_at: string | null;
   public_review_close_at: string | null;
+  performance_snapshot?: FrozenMeasure[] | string | null;
   financial_basis_year: number | null;
   annual_inflation_rate: number | string | null;
 };
@@ -313,10 +320,9 @@ function Notice({
  * Zero is a real measurement here, not an absence.
  */
 function formatMeasureValue(value: number | string | null, unit: string | null): string {
-  if (value === null || value === undefined) return "Not recorded";
-  const parsed = typeof value === "number" ? value : Number.parseFloat(value);
-  if (!Number.isFinite(parsed)) return "Not recorded";
-  const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 }).format(parsed);
+  const decimal = measureDecimal(value);
+  if (decimal === null) return "Not recorded";
+  const formatted = resultNumber(decimal);
   return unit?.trim() ? `${formatted} ${unit.trim()}` : formatted;
 }
 
@@ -394,7 +400,8 @@ export default async function PublicRtpDocumentPage({
   // on and no render assertion can see a filter go missing.
   const wideCycleResult = await supabase
     .from("rtp_cycles")
-    .select(CYCLE_COLUMNS)
+    // A reopened legacy plan has JSON null. Only SQL NULL can mean an open draft.
+    .select(CYCLE_COLUMNS + ", performance_snapshot::text")
     .eq("public_share_token", shareToken)
     .eq("public_share_enabled", true)
     .maybeSingle();
@@ -402,11 +409,15 @@ export default async function PublicRtpDocumentPage({
   // A RETRY, NOT A SWALLOW. The narrower read runs only when the failure is a
   // migration this deployment has not applied; every other failure keeps the
   // ORIGINAL result — error and all — which is what gets checked below.
-  const cycleSchemaPending = looksLikePendingSchema(wideCycleResult.error?.message);
-  const cycleResult = cycleSchemaPending
+  const error = wideCycleResult.error;
+  const missing = readPendingSchemaMissingColumn(error?.message, "rtp_cycles");
+  // A cache outage is not evidence that the plan predates frozen targets.
+  const legacyColumn = (error?.code == null || error.code === "42703" || error.code === "PGRST204")
+    && (missing === "performance_snapshot" || missing === "financial_basis_year" || missing === "annual_inflation_rate");
+  const cycleResult = legacyColumn
     ? await supabase
         .from("rtp_cycles")
-        .select(CYCLE_COLUMNS_BEFORE_FINANCIAL_ELEMENT)
+        .select(missing === "performance_snapshot" ? CYCLE_COLUMNS : CYCLE_COLUMNS_BEFORE_FINANCIAL_ELEMENT)
         .eq("public_share_token", shareToken)
         .eq("public_share_enabled", true)
         .maybeSingle()
@@ -487,9 +498,15 @@ export default async function PublicRtpDocumentPage({
   // The shared loader, not a private copy of the same three reads — the export,
   // the board packet and this page must not drift in how they map a NUMERIC
   // that PostgREST returns as a string, or in treating an absent cost as absent.
+  const snapshot: FrozenMeasure[] | null | undefined = typeof cycle.performance_snapshot === "string"
+    ? JSON.parse(cycle.performance_snapshot) : cycle.performance_snapshot;
+  const historicalTargetsUnavailable = !snapshot && (
+    cycle.status === "adopted" || cycle.status === "archived" || cycle.performance_snapshot != null
+  );
   const financial = await loadRtpFinancialElement(
     supabase as unknown as RtpFinancialElementSupabaseLike,
-    cycle.id
+    cycle.id,
+    historicalTargetsUnavailable ? [] : snapshot
   );
   const published = financial.measures.some((m) => m.targetValue != null)
     ? await readPerformanceResults(supabase, cycle.workspace_id, [cycle.id], "public") : null;
@@ -532,7 +549,7 @@ export default async function PublicRtpDocumentPage({
   // Row id -> its citation. The comparison behind this is the same one the
   // review screen uses, so a figure the agency revised after copying says so on
   // the published page instead of citing a page that no longer matches it.
-  const citationByRowId = indexTranscriptions(transcriptionProvenance.transcriptions, {
+  const recorded = {
     lines: financial.lines,
     measures: financial.measures,
     bands: financial.bands,
@@ -546,7 +563,21 @@ export default async function PublicRtpDocumentPage({
       costBasisYear: link.cost_basis_year,
     })),
     cycle: { id: cycle.id, financialBasisYear: cycle.financial_basis_year ?? null },
-  });
+  };
+  // The project list remains current. A closed measure and its citation must
+  // come from the same copy, even after reopening or replacing the source.
+  const projectCitations = indexTranscriptions(
+    transcriptionProvenance.transcriptions.filter((entry) => entry.targetKind === "programmed_project"),
+    recorded
+  );
+  const measureCitations = indexTranscriptions(
+    snapshot
+      ? snapshot.flatMap(({ id, citation }) => citation
+          ? [{ ...citation, acceptedRowId: id, targetKind: "performance_measure" }]
+          : [])
+      : transcriptionProvenance.transcriptions.filter((entry) => entry.targetKind === "performance_measure"),
+    recorded
+  );
 
   /*
     RULE 3, IN ONE LINE. The fiscal engine is scrupulous about missing DATA and
@@ -874,7 +905,13 @@ export default async function PublicRtpDocumentPage({
         <p className={`mt-3 ${PROSE} text-muted-foreground`}>
           What the agency will measure to tell whether this plan worked.
         </p>
-        {measuresFailed ? (
+        {historicalTargetsUnavailable ? (
+          <div className="mt-3">
+            <Notice tone="warning">
+              <p>Historical performance targets are unavailable for this plan. Current monitoring figures are omitted.</p>
+            </Notice>
+          </div>
+        ) : measuresFailed ? (
           <div className="mt-3">
             <Notice tone="warning">
               <p>
@@ -918,11 +955,17 @@ export default async function PublicRtpDocumentPage({
                   measure somebody typed shows nothing at all, which is the
                   truth about it.
                 */}
-                <ExtractionProvenanceCitation
-                  record={citationByRowId.get(measure.id)}
-                  audience="public"
-                  className="mt-2"
-                />
+                {snapshot && !("citation" in measure) ? (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    The plan history does not show whether this measure had a citation.
+                  </p>
+                ) : (
+                  <ExtractionProvenanceCitation
+                    record={measureCitations.get(measure.id)}
+                    audience="public"
+                    className="mt-2"
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -1003,7 +1046,7 @@ export default async function PublicRtpDocumentPage({
                             "No description has been published for this project yet."}
                         </p>
                         <ExtractionProvenanceCitation
-                          record={citationByRowId.get(link.id)}
+                          record={projectCitations.get(link.id)}
                           audience="public"
                           className="mt-2"
                         />

@@ -77,7 +77,7 @@ let tableData: Record<string, unknown>;
  * it the fake fails both reads and the fallback path is unreachable — a fake
  * that cannot express the situation cannot test the code written for it.
  */
-let tableErrors: Record<string, { message: string; whenSelectIncludes?: string }>;
+let tableErrors: Record<string, { message: string; code?: string; whenSelectIncludes?: string }>;
 
 type FakeResult = { data: unknown; error: { message: string } | null };
 
@@ -87,7 +87,7 @@ function fakeQuery(tableName: string, columns: string, record: RecordedRead) {
     // A failed read carries no rows. Returning the fixture AND an error would
     // let the page look correct while ignoring the error entirely.
     if (error && (!error.whenSelectIncludes || columns.includes(error.whenSelectIncludes))) {
-      return { data: null, error: { message: error.message } };
+      return { data: null, error };
     }
     // An EXPLICIT null is a successful read that found nothing — the genuine
     // absence, which must stay distinguishable from a failure.
@@ -1530,6 +1530,103 @@ describe("public RTP document page — a failed read is disclosed, never rendere
     expect(screen.queryByText(/could not be read/)).toBeNull();
     expect(screen.queryByText(/could not be assembled/)).toBeNull();
   });
+});
+
+it.each([
+  ["PGRST002", "Could not query the database for the schema cache. Retrying.", false],
+  ["PGRST002", "column rtp_cycles.performance_snapshot does not exist", true],
+  ["42703", "column other.performance_snapshot does not exist", false],
+])("keeps an adopted plan unavailable on %s (%s) even if a narrower read would work", async (code, message, deleted) => {
+  Object.assign(tableData.rtp_cycles as object, { status: "adopted" });
+  if (deleted) tableData.rtp_performance_measures = [];
+  else (tableData.rtp_performance_measures as Array<{ target_value: string }>)[0].target_value = "18";
+  tableErrors.rtp_cycles = { code, message, whenSelectIncludes: "performance_snapshot" };
+  await renderPage();
+  expect(readsOf("rtp_cycles").map((read) => read.columns)).toEqual([expect.stringContaining("performance_snapshot")]);
+  expect(readsOf("rtp_performance_measures")).toHaveLength(0);
+  expect(screen.getByText("Plan unavailable")).toBeVisible();
+});
+
+it("keeps the share gate and fiscal columns when only the adoption snapshot is uninstalled", async () => {
+  tableErrors.rtp_cycles = { message: "column rtp_cycles.performance_snapshot does not exist", whenSelectIncludes: "performance_snapshot" };
+  await renderPage();
+  const [, fallback] = readsOf("rtp_cycles");
+  expect(filterValue(fallback, "public_share_token")).toBe(SHARE_TOKEN);
+  expect(filterValue(fallback, "public_share_enabled")).toBe(true);
+  expect(fallback.columns).toContain("annual_inflation_rate");
+  expect(fallback.columns).not.toContain("performance_snapshot");
+});
+
+it.each(["adopted", "archived"])("withholds editable targets on an older %s plan, including after reopening", async (status) => {
+  const cycle = tableData.rtp_cycles as Record<string, unknown>;
+  Object.assign(cycle, { status, performance_snapshot: null });
+  const measure = { label: "Travel time", unit: "days", target_value: "4", id: "m" };
+  tableData.rtp_performance_measures = [measure];
+  const check = async () => {
+    const view = await renderPage();
+    expect.soft(view.container.textContent).toContain("Historical performance targets are unavailable");
+    expect.soft(view.container.textContent).not.toMatch(/Travel time|Target: (4|18) days|No performance measures have been published/);
+    view.unmount();
+  };
+  await check();
+  measure.target_value = "18";
+  await check();
+  tableData.rtp_performance_measures = [];
+  await check();
+  // The migration marks a reopened legacy record with JSON null, distinct from SQL NULL.
+  Object.assign(cycle, { status: "draft", performance_snapshot: "null" });
+  tableData.rtp_performance_measures = [measure];
+  await check();
+  expect(readsOf("rtp_cycles")[0].columns).toContain("performance_snapshot::text");
+  expect(readsOf("rtp_performance_measures")).toHaveLength(0);
+  expect(readsOf("rtp_measure_results")).toHaveLength(0);
+});
+
+it("withholds historical targets without the migration and still shows draft measures", async () => {
+  tableErrors.rtp_cycles = { code: "42703", message: "column rtp_cycles.performance_snapshot does not exist", whenSelectIncludes: "performance_snapshot" };
+  const draft = await renderPage();
+  expect(draft.container.textContent).toContain("Target: 0");
+  draft.unmount();
+  Object.assign(tableData.rtp_cycles as object, { status: "adopted" });
+  const adopted = await renderPage();
+  expect(adopted.container.textContent).toContain("Historical performance targets are unavailable");
+  expect(adopted.container.textContent).not.toContain("Target: 0");
+});
+
+it("reads the archived copy as text and distinguishes a recorded empty list from unavailable history", async () => {
+  const cycle = tableData.rtp_cycles as Record<string, unknown>;
+  Object.assign(cycle, { status: "archived", performance_snapshot: JSON.stringify([
+    { id: "original", label: "Travel time", unit: "days", targetValue: "4" },
+  ]) });
+  const archived = await renderPage();
+  expect(archived.container.textContent).toContain("Target: 4 days");
+  archived.unmount();
+  cycle.performance_snapshot = "[]";
+  const empty = await renderPage();
+  expect(empty.container.textContent).toContain("No performance measures have been published");
+  expect(empty.container.textContent).not.toContain("Historical performance targets are unavailable");
+  expect(readsOf("rtp_performance_measures")).toHaveLength(0);
+});
+
+it("uses the adoption copy even after the measure and target have been deleted", async () => {
+  Object.assign(tableData.rtp_cycles as object, { status: "adopted", performance_snapshot: [
+    { id: "historic", label: "Original", unit: "days", targetValue: "99999999999999.9999" },
+  ] });
+  tableData.rtp_performance_measures = [];
+  tableData.rtp_measure_results = [{ id: "first", measure_id: "historic", own_plan: true, yr: 2020, value: "99999999999999.9998",
+    unit: "days", source: "Original survey", target_value: "99999999999999.9999", difference: "-0.0001" }];
+  const { container } = await renderPage();
+  expect(container.textContent).toContain("Target: 99,999,999,999,999.9999 days");
+  expect(screen.getByRole("region", { name: "Performance results" })).toHaveTextContent("-0.0001");
+  expect(readsOf("rtp_cycles")[0].columns).toContain("performance_snapshot");
+});
+
+it("reads both measure values as exact text and keeps the last target digit", async () => {
+  (tableData.rtp_performance_measures as Array<{ target_value: string }>)[0].target_value = "90000000000000.0001";
+  const { container } = await renderPage();
+  expect(container.textContent).toContain("Target: 90,000,000,000,000.0001");
+  expect(RTP_PERFORMANCE_MEASURE_COLUMNS).toContain("target_value::text");
+  expect(RTP_PERFORMANCE_MEASURE_COLUMNS).toContain("baseline_value::text");
 });
 
 it("publishes results only for this plan and a displayed target, with no private fields", async () => {

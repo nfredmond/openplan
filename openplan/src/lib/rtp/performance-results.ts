@@ -51,6 +51,36 @@ export function emptyYear({ withdrawn }: { withdrawn: boolean }) {
   return withdrawn ? "Withdrawn" : "No result";
 }
 
+/** NUMERIC(18,4) as decimal text, with no rounding at the JSON boundary. */
+export function measureDecimal(value: number | string | null | undefined): string | null {
+  const raw = String(value ?? "").trim().replace(/^−/, "-");
+  if (raw.includes(",") && !/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(raw)) return null;
+  const text = raw.replaceAll(",", "").replace(/^(-?)\./, (_, sign) => sign + "0.");
+  if (!/^-?\d{1,14}(?:\.\d{1,4})?$/.test(text)) return null;
+  const [integer, fraction] = text.split(".");
+  const whole = integer.replace(/^(-?)0+(?=\d)/, "$1");
+  const digits = fraction?.replace(/0+$/, "");
+  return digits ? whole + "." + digits : whole === "-0" ? "0" : whole;
+}
+
+/** Older clients send numbers. At 2^39 their spacing exceeds one ten-thousandth. */
+export function measureInput(value: unknown): string | null {
+  if (typeof value === "string") return measureDecimal(value);
+  return typeof value === "number" && Math.abs(value) < 2 ** 39 ? measureDecimal(value) : null;
+}
+
+/** Compute the change in ten-thousandths, including across zero. */
+export function measureChange(baseline: string, target: string) {
+  function scaled(text: string) {
+    const [whole, digits = ""] = text.split(".");
+    return BigInt(whole + digits.padEnd(4, "0"));
+  }
+  const delta = scaled(target) - scaled(baseline);
+  const parts = String(delta).replace(/^-/, "").padStart(5, "0");
+  const fraction = parts.slice(-4).replace(/0+$/, "");
+  return { delta, magnitude: resultNumber(parts.slice(0, -4) + (fraction ? "." + fraction : "")) };
+}
+
 /** Commas go into the decimal text itself, so no digit passes through a float. */
 export function resultNumber(value: string) {
   const [whole, fraction] = value.split(".");

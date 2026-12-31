@@ -87,17 +87,98 @@ const helpers = `
       SELECT pg_temp.save('{"source":"Other"}','${measure}','${request}'),pg_temp.save('{}','${later}','${request}');
       RESET ROLE;
       UPDATE public.rtp_cycles SET status='adopted' WHERE id='${plan}';
-      UPDATE public.rtp_cycles SET title='Renamed',performance_closed_at='infinity' WHERE id='${plan}';
+      UPDATE public.rtp_cycles SET title='Renamed',performance_closed_at='infinity',performance_snapshot='[]' WHERE id='${plan}';
       ${actor(member)}
       SELECT pg_temp.change_result(id,'{"value":"-3.1234"}','${later}') FROM public.measure_observations;
       SELECT pg_temp.change_result(id) FROM public.measure_observations WHERE corrects IS NULL;
       SELECT pg_temp.change_result(id,'{"withdrawn":true}') FROM public.measure_observations WHERE corrects IS NOT NULL;
       SELECT pg_temp.change_result(id) FROM public.measure_observations WHERE withdrawn;
-      SELECT yr,value,withdrawn,in_document,plan_title FROM public.rtp_measure_results WHERE measure_id='${measure}' ORDER BY recorded_at;
+      SELECT yr,value,withdrawn,plan_title FROM public.rtp_measure_results WHERE measure_id='${measure}' AND in_editor ORDER BY recorded_at;
+      SELECT yr,value,withdrawn,plan_title FROM public.rtp_measure_results WHERE measure_id='${measure}' AND in_document;
+      SELECT performance_snapshot->0->>'targetValue' FROM public.rtp_cycles WHERE id='${plan}';
       SELECT pg_temp.save();
     `);
     expect(answers).toEqual([id,answers[0],"PT409|PT409",id,"PT409",id,"PT409",
-      "2023|0|f|t|Earlier","2023|-3.1234|f|f|Earlier","2023|-3.1234|t|f|Earlier",id]);
+      "2023|0|f|Earlier","2023|-3.1234|f|Earlier","2023|-3.1234|t|Earlier","2023|0|f|Earlier","99999999999999.9999",id]);
+  });
+
+  it("keeps adopted labels, membership, unit comparisons and targets after monitoring changes", () => {
+    const document = `SELECT label,yr,own_plan,unit,difference FROM public.rtp_measure_results
+      WHERE rtp_cycle_id='${next}' AND in_document ORDER BY yr;`;
+    const adopted = ["Travel time|2022|f|minutes|-0.0001", "Travel time|2023|t|minutes|-8"];
+    expect(check(`
+      SELECT pg_temp.save('{"year":"2022","value":"99999999999999.9998"}');
+      SELECT pg_temp.save('{}','${later}');
+      SELECT pg_temp.save('{"year":"2021"}','${wrong}');
+      UPDATE public.rtp_cycles SET status='adopted' WHERE id='${next}';
+      ${document}
+      RESET ROLE;
+      SELECT performance_snapshot->0->>'targetValue',performance_snapshot->0->>'unit',
+        performance_snapshot->0->>'label',performance_snapshot->0->>'sortOrder' FROM public.rtp_cycles WHERE id='${next}';
+      UPDATE public.rtp_performance_measures SET label='Changed',unit='hours',target_value=NULL WHERE id='${later}';
+      ${document}
+      UPDATE public.rtp_cycles SET geography_label='Area B',status='archived' WHERE id='${next}';
+      ${document}
+      ${actor(member)}
+      SELECT pg_temp.save('{"year":"2024"}','${later}');
+      SELECT label,yr,unit FROM public.rtp_measure_results WHERE rtp_cycle_id='${next}' AND in_editor ORDER BY yr;
+      RESET ROLE;
+      DELETE FROM public.rtp_performance_measures WHERE id='${later}';
+      ${document}
+    `)).toEqual([id,id,id,...adopted,"8|minutes|Travel time|0",...adopted,...adopted,id,"Changed|2021|minutes","Changed|2023|minutes","Changed|2024|hours",...adopted]);
+  });
+
+  it("freezes the linked acceptance and explicit absence through replacement, reopening and source loss", () => {
+    const [document, runId, prior, accepted, replacement, typed, mismatched, matchedValue] =
+      Array.from({ length: 8 }, () => randomUUID());
+    const citations = `
+      SELECT m->>'measureKey', m->'citation' FROM public.rtp_cycles c,
+        jsonb_array_elements(c.performance_snapshot) m WHERE c.id='${plan}' ORDER BY 1;`;
+    const rows = check(`
+      RESET ROLE;
+      INSERT INTO public.kb_documents(id,workspace_id,title,source_kind,status)
+        VALUES ('${document}','${workspace}','Original plan','uploaded_pdf','ready');
+      INSERT INTO public.rtp_extraction_runs(id,workspace_id,rtp_cycle_id,kb_document_id,extraction_source,status)
+        VALUES ('${runId}','${workspace}','${plan}','${document}','text_layer','succeeded');
+      INSERT INTO public.rtp_extraction_candidates(id,workspace_id,rtp_cycle_id,run_id,target_kind,
+        proposed_json,source_page,source_quote,quote_verified,status,accepted_row_id,reviewed_at) VALUES
+        ('${prior}','${workspace}','${plan}','${runId}','performance_measure',
+         '{"targetValue":1}',1,'Earlier target 1',true,'accepted','${measure}',now()),
+        ('${accepted}','${workspace}','${plan}','${runId}','performance_measure',
+         '{"targetValue":99999999999999.9998,"unit":"minutes"}',7,'Original 99999999999999.9998 minutes',true,'accepted','${measure}',now());
+      UPDATE public.rtp_performance_measures SET extraction_candidate_id='${accepted}' WHERE id='${measure}';
+      INSERT INTO public.rtp_performance_measures(id,workspace_id,rtp_cycle_id,measure_key,label,target_value,extraction_candidate_id)
+        VALUES ('${typed}','${workspace}','${plan}','manual','Manual',4,NULL),
+               ('${mismatched}','${workspace}','${plan}','mismatch','Wrong row',1,'${prior}');
+      ${actor(member)}
+      UPDATE public.rtp_cycles SET status='adopted' WHERE id='${plan}';
+      ${citations}
+      RESET ROLE;
+      INSERT INTO public.rtp_extraction_candidates(id,workspace_id,rtp_cycle_id,run_id,target_kind,
+        proposed_json,source_page,source_quote,quote_verified,status,accepted_row_id,reviewed_at)
+        VALUES ('${replacement}','${workspace}','${plan}','${runId}','performance_measure',
+          '{"targetValue":4}',12,'Later target 4',true,'accepted','${measure}',now()),
+          ('${matchedValue}','${workspace}','${plan}','${runId}','performance_measure',
+          '{"targetValue":4}',13,'Same target 4',true,'accepted','${typed}',now());
+      UPDATE public.rtp_performance_measures SET extraction_candidate_id='${replacement}',target_value=4 WHERE id='${measure}';
+      UPDATE public.rtp_performance_measures SET extraction_candidate_id='${matchedValue}' WHERE id='${typed}';
+      UPDATE public.rtp_cycles SET status='draft' WHERE id='${plan}';
+      ${citations}
+      DELETE FROM public.rtp_extraction_runs WHERE id='${runId}';
+      UPDATE public.rtp_cycles SET status='archived' WHERE id='${plan}';
+      ${citations}
+    `);
+    expect(rows).toHaveLength(9);
+    for (const offset of [0, 3, 6]) {
+      expect(rows.slice(offset, offset + 2)).toEqual(["manual|null", "mismatch|null"]);
+      const [key, citation] = rows[offset + 2].split("|");
+      expect(key).toBe("travel");
+      expect(JSON.parse(citation)).toEqual({
+        candidateId: accepted, kbDocumentId: document, documentTitle: "Original plan",
+        page: 7, quote: "Original 99999999999999.9998 minutes",
+        proposedJson: { targetValue: "99999999999999.9998", unit: "minutes" },
+      });
+    }
   });
 
   it("keeps viewers read-only, strangers outside and direct writes closed", () => {
@@ -139,8 +220,12 @@ const helpers = `
       expect(String(saved).trim()).toEqual(id);
       const competing = run(`BEGIN; SET LOCAL lock_timeout='500ms'; ${helpers} ${actor(member)} SELECT pg_temp.save(); ROLLBACK;`);
       expect(competing).toEqual(["55P03"]);
+      // A result on the earlier plan is still uncommitted when the matching plan closes.
+      run(`UPDATE public.rtp_cycles SET status='adopted' WHERE id='${next}';`);
       first.stdin.end("COMMIT;\n");
       expect((await closed)[0]).toBe(0);
+      expect(run(`SELECT count(*),count(*) FILTER (WHERE in_document) FROM public.rtp_measure_results
+        WHERE rtp_cycle_id='${next}';`)).toEqual(["1|0"]);
       expect(run(`BEGIN; ${helpers} ${actor(member)} SELECT pg_temp.save(); ROLLBACK;`)).toEqual(["PT409"]);
     } finally {
       if (!first.stdin.writableEnded) first.stdin.end("ROLLBACK;\n");

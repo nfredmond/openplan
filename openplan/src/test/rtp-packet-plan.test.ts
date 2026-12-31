@@ -125,6 +125,38 @@ describe("the packet and the rendered facts agree", () => {
     expect(unread.detail).toContain("Could not check: Financial lines, totals and performance results");
   });
 
+  it("refuses export and marks comparison incomplete when a measure moves between pages", async () => {
+    db.rtp_measure_results = Array.from({ length: 501 }, (_, i) => ({
+      ...ofPlan, id: String(i), measure_id: "m-" + i, sort_order: i, workspace_id: FRESH_WS,
+      in_document: true, yr: 2022, label: "Measure " + i, source: "Count", value: "1",
+      own_plan: true, target_value: null, difference: null,
+    }));
+    const pages: number[] = [];
+    const moving = () => {
+      const rows = [...db.rtp_measure_results];
+      const fake = createFakeSupabase(db, {}, (result, query) => {
+        if (query.table !== "rtp_measure_results" || !query.range) return result;
+        // Simulate the server sorting by the unselected sort_order column.
+        const { from, to } = query.range;
+        pages.push(from);
+        const data = rows.slice(from, to + 1);
+        if (from === 0) rows.unshift(rows.pop()!);
+        return { ...result, data };
+      });
+      return fake.client;
+    };
+    const built = await buildRtpCycleExportInput({
+      supabase: moving() as never, audit: { warn: vi.fn() }, cycle: db.rtp_cycles[0] as never,
+      packetRecords: { examined: true, generatedCount: 1, recordCount: 1 },
+      presentation: { documentTitle: "Plan", composition: { kind: "report_sections", sectionKeys: ["financial_element"] } },
+    });
+    expect.soft(built.ok).toBe(false);
+    const unread = await judge({}, loadReportPacketFreshness, moving());
+    expect(pages).toEqual([0, 500, 0, 500]);
+    expect(unread.failures).toContain("the performance results of this RTP cycle");
+    expect(unread.detail).toContain("Could not check: Financial lines, totals and performance results");
+  });
+
   it("stays current on a site without the results view, where nobody can have entered a result", async () => {
     const packet = await judge({ rtp_measure_results: "Could not find the table 'public.rtp_measure_results' in the schema cache" });
     expect(packet).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, failures: [], changes: [] });
@@ -730,6 +762,11 @@ it("checks thirty packets on six plans with one batched results read and twelve 
     ...section, id: section.id + "-" + i, report_id: row.id,
   })));
   db.rtp_cycles = plans.map((id) => ({ ...db.rtp_cycles[0], id }));
+  // One historical result can legitimately appear once per plan in a batch.
+  db.rtp_measure_results = plans.map((id) => ({
+    rtp_cycle_id: id, id: "carried", measure_id: "m-" + id, workspace_id: FRESH_WS, in_document: true,
+    yr: 2022, label: "Time", plan_title: "Earlier plan", source: "Count", value: "1", target_value: null, difference: null,
+  }));
   for (const table of ["rtp_cycle_chapters", "project_rtp_cycle_links", "engagement_campaigns", "rtp_horizon_bands", "rtp_financial_assumptions"]) {
     db[table] = plans.flatMap((id, i) => db[table].map((row) => ({
       ...row, id: row.id + "-" + i, rtp_cycle_id: id, horizon_band_id: "band-1-" + i,
@@ -748,6 +785,7 @@ it("checks thirty packets on six plans with one batched results read and twelve 
   expect(result.failures).toEqual([]);
   const extra = fake.queries.filter((q) => q.table !== "reports");
   expect(extra.filter((q) => q.table === "rtp_measure_results")).toHaveLength(1);
+  expect(fake.selects.rtp_measure_results.split(/, */)).toEqual(expect.arrayContaining(["rtp_cycle_id", "id"]));
   expect(extra.filter((q) => q.table !== "rtp_measure_results")).toHaveLength(12);
   expect([...new Set(result.entries.map((entry) => entry.freshness.label))]).toEqual(["Packet current"]);
   expect(fake.selects.engagement_items).not.toContain("body");

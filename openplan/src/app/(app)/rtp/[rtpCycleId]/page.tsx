@@ -996,7 +996,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           bands={financialElement.bands}
           lines={financialElement.lines}
           measures={financialElement.measures}
-          results={{ rows: results.data, userId: user.id, calendar, planUpdatedAt: cycle.updated_at }}
+          results={{ rows: results.data, userId: user.id, workspaceId: cycle.workspace_id, calendar, planUpdatedAt: cycle.updated_at }}
           measuresReadFailed={performanceMeasuresState === "failed"}
           canWrite={canWritePlans}
           lineTranscriptions={transcriptionsByRowId}

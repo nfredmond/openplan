@@ -171,7 +171,7 @@ function chainable(table: string) {
   // The engagement comment read pages. A range answers its slice, held to the
   // server's 1,000-row cap, so an empty slice past the end ends the read.
   node.range = async (from: number, toInclusive: number) =>
-    errors[table] || from >= (failFromRow[table] ?? Number.POSITIVE_INFINITY)
+    from >= (failFromRow[table] ?? (errors[table] ? 0 : Number.POSITIVE_INFINITY))
       ? { data: null, error: errors[table] ?? { message: "connection lost" } }
       : { data: (rows[table] ?? []).slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
   node.then = (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve);
@@ -197,6 +197,7 @@ vi.mock("@/lib/reports/pdf", () => ({
   renderReportPdf: async () => ({ bytes: new Uint8Array([1]), engine: "builtin", pageCount: 1 }),
 }));
 
+import { readPerformanceResults, resultsNotInstalled } from "@/lib/rtp/financial-element-queries";
 import { GET } from "@/app/api/rtp-cycles/[rtpCycleId]/export/route";
 
 async function callExport(format = "html") {
@@ -535,6 +536,30 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     expect(html).toContain('<td style="min-width:12em;overflow-wrap:anywhere">Survey · Prior</td>');
     expect(html).not.toMatch(/<td>(old|removed)<|PRIVATE/);
     expect(selects.rtp_measure_results.join()).not.toMatch(/note|reason|recorded_by/);
+  });
+
+  it("stops the export if the results view disappears after the first page", async () => {
+    rows.rtp_measure_results = [{ id: "prefix" }];
+    failFromRow.rtp_measure_results = 1;
+    errors.rtp_measure_results = { message: "Could not find the table 'public.rtp_measure_results' in the schema cache", code: "PGRST205" };
+    const response = await callExport();
+    expect(response.status).toBe(500);
+    expect(response.headers.get("content-type")).not.toContain("text/html");
+  });
+
+  it.each(["next page", "later batch", "earlier batch"])("rejects a missing view on the %s after a partial read", async (caseName) => {
+    const missing = { data: null, error: { message: "Could not find the table 'public.rtp_measure_results' in the schema cache", code: "PGRST205" } };
+    const page = { data: [{ id: "first" }], count: caseName === "next page" ? 2 : 1, error: null };
+    const range = vi.fn().mockResolvedValueOnce(caseName === "earlier batch" ? missing : page)
+      .mockResolvedValueOnce(caseName === "earlier batch" ? page : missing);
+    const client = { from: () => ({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), range }) };
+    const ids = Array.from({ length: caseName === "next page" ? 1 : 101 }, (_, i) => String(i));
+    const read = await readPerformanceResults(client as never, WORKSPACE_ID, ids, "document");
+    expect(range).toHaveBeenCalledTimes(2);
+    expect(read.data).toBeNull();
+    expect(read.error).toBeTruthy();
+    expect(resultsNotInstalled(read.error)).toBe(false);
   });
 
   it("prints a plan as before without the results view, and stops when results could exist but cannot be read", async () => {

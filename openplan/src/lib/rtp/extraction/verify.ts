@@ -50,7 +50,7 @@
  *     table row both pass. Keeping quotes short is what limits this, and the
  *     quote is on the card the reviewer reads.
  *   - Unit-class blind. `4.5%` matches a bare `4.5` in the quote.
- *   - Signs are not captured; the write routes refuse negatives separately.
+ *   - Only performance measures check an explicit minus sign.
  *   - Spelled-out numbers ("nine million") are invisible, so a candidate whose
  *     figure the plan writes in words is discarded rather than accepted. That
  *     is the safe direction.
@@ -60,6 +60,8 @@
  *     marked so the surface can say so.
  */
 
+import { measureInput } from "../performance-results";
+import { magnitudeWord } from "@/lib/knowledge-base/normalize-page-text";
 import { readTypedNumber } from "@/lib/money/typed-amount";
 import { numericCoresIn } from "@/lib/planner-pack/grounding";
 
@@ -181,15 +183,293 @@ type FieldOutcome =
   | { ok: true; value: unknown }
   | { ok: false; reason: RtpExtractionDiscardReason };
 
+// NFKC would turn 10⁶ into 106 and narrow digit separators into ordinary
+// spaces. Keep each gap one character wide so a flattened quote still lines
+// up with the source tokens. Tabs, line breaks and wider gaps separate cells.
+type MeasureText = { cells: string; flat: string };
+
+function measureText(text: string): MeasureText {
+  const cells = text.replace(/[^\s⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/gu, (part) => part.normalize("NFKC"))
+    .replace(/\s+/g, (gap) => {
+      if (gap === " ") return " ";
+      if (/^[\u00a0\u2009\u202f]$/.test(gap)) return "\u202f";
+      return gap.includes("\t") ? "\t" : "\n";
+    }).trim();
+  return { cells, flat: cells.replace(/\s/g, " ") };
+}
+
+// Use the extraction contract's year limits. Four-digit ridership ranges
+// such as 3000-5000 are measurements.
+const fullYear = /(?:19\d{2}|2[01]\d{2}|2200)/;
+const fiscalYear = "FY\\s?(?:" + fullYear.source + "|\\d{2})";
+const suffix = "\\s?(?:%|percent\\b|" + magnitudeWord.source + ")";
+const scaledNumber = "\\d{2}(?:" + suffix + "|\\s?percentage\\b)";
+// FY24-25 345 has a separate value. A separated sign before a digit
+// group or a unit ("FY2025 −12 345", "FY2025 -15%") belongs to the figure.
+const fiscalRange = fiscalYear + "\\s[-−]\\s?(?:" + fullYear.source +
+  "|(?!" + scaledNumber + ")\\d{2}(?!\\s\\d{3}(?!\\d)))";
+// An explicit FY endpoint is a year even before a heading like "Million
+// vehicle miles". A minus sign can touch the preceding year in FY2025−15%.
+const yearRange = "(?:" + fiscalYear + "|" + fullYear.source + ")(?:" +
+  "\\s?[-–−]\\s?" + fiscalYear +
+  "|(?:[-–]\\s?|−\\s?(?!" + scaledNumber + ")|\\s[-–]\\s|\\s–)(?:" +
+  fullYear.source + "|\\d{2}(?!\\u202f\\d{3}(?!\\d))))";
+const sign = /[-−+]\s?(?:\$\s?)?|\$\s?(?:[-−+]\s?)?/;
+const decimal = /(?:\d{1,3}(?:[ ,\u202f]\d{3}(?!\d))+|\d+)(?:\.\d+)?|\.\d+/;
+const quantity = new RegExp(
+  "\\b(" + fiscalRange + "|" + yearRange + ")\\b(?![.,]\\d)|" +
+  "(" + sign.source + ")?(" + decimal.source + ")(" + suffix + ")?",
+  "gi"
+);
+const compoundOperator = /^[()\s]*(?:[×x*·⋅/÷∕^e⁄]|\*\*|times|(?:multiplied|divided)\sby)[()\s]*$/i;
+
+type MeasureToken = { start: number; end: number; range?: string; value?: string; joined?: boolean };
+
+// Older indexes joined any number of cells with ordinary spaces. Consume
+// the entire possible grouping, but only trust commas and narrow digit gaps.
+// Even after "to", a detached scale letter could start the next heading.
+function ambiguousSpacing(prefix: string, number: string, trailing: string): boolean {
+  return /^[-−+] $/.test(prefix) || number.includes(" ") || /^\s[kKMB]$/.test(trailing);
+}
+
+const referenceDate = new RegExp("\\b(?:" + fiscalYear + "|" + fullYear.source + ")\\b", "i");
+const comparison = /\b(?:prior|previous|actuals?|observed|baseline|from|relative to|compared|against|versus|vs)\b/i;
+const citation = /\bsources?\b/i;
+// Do not split abbreviated headings such as "veh. mi. Per Day: 7".
+const sentenceBreak = /[!?]\s|(?<=%|\)|\]|^[KMB])\.\s|(?<=\w{4})\.\s(?=[A-Z])|(?<!\bvs)\.\s(?=target\b|actual\b|baseline\b)/;
+const annotation = /\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\]/g;
+const target = /\b(?:target|goal)\b/i;
+const valueMarker = /[:=<>≤≥]/;
+const bareValue = /^(?:[:=<>≤≥$+−\d.-]|at (?:least|most)\b)/i;
+
+// Use the same complete quantities as the verifier. A labeled year on its
+// own is a qualifier, even after a colon. "2030: 7" supplies a value, while
+// "2024 actual: 7" and "FY2026 −28%" refer to separate observations.
+function hasCurrentFigure(field: string, first: number, span: number, changeNote: boolean): boolean {
+  const [current] = field.split(comparison, 1);
+  const [figure, next] = current.matchAll(quantity);
+  if (!figure) return false;
+  const [text, range, lead, number] = figure;
+  if (range) return false;
+  const declared = target.test(current);
+  // A prose gloss such as "(15 million fewer miles)" is not a declaration.
+  if (changeNote && !declared && !valueMarker.test(current)) return false;
+  const date = referenceDate.exec(current);
+  if (lead || !date || date.index + date[0].length !== figure.index + text.length) return true;
+
+  const before = current.slice(0, date.index);
+  // An unlabeled count after a unit heading can itself be year-sized.
+  if (!next) return valueMarker.test(before) && !declared && !/\byear\b/i.test(before);
+  const [, nextRange, , , nextScale] = next;
+  if (nextRange) return false;
+  if (!declared) {
+    // A dated note with its own units ("FY2030: 8%") reports another
+    // result. A year heading with a bare value uses the column's units.
+    if (changeNote && nextScale) return false;
+    if (!/^\s*[:=]/.test(current.slice(figure.index + text.length, next.index))) return false;
+  }
+  const year = Number(number);
+  const offset = first < 100 || year < 100 ? (year % 100 - first % 100 + 100) % 100 : year - first;
+  return offset >= 0 && offset <= span;
+}
+
+// A numbered citation can include a target of its own ("Table 2, Target:
+// 7"). A source name and date alone leave the next target field in scope.
+function hasDeclaredValue(text: string, first: number, span: number, changeNote = false): boolean {
+  return text.split(";").some(part => {
+    let inSource = false;
+    for (const field of part.split(/,(?!\d)/)) {
+      const [statement, source] = field.split(citation, 2);
+      if ((!inSource || target.test(statement)) && hasCurrentFigure(statement, first, span, changeNote)) return true;
+      if (source !== undefined) inSource = true;
+      if (inSource && /\d/.test((source ?? statement).replace(referenceDate, ""))) break;
+    }
+    return false;
+  });
+}
+
+// Join headings only for this scope check. Each actual measurement still
+// has to be present as a complete quantity within its own source cell.
+function hasColumnValue(tail: string, first: number, span: number, label: string): boolean {
+  const [cell, next = "", value = ""] = tail.split(/[|\t\n]/, 3);
+  const adjacent = next.replace(/^[\s[(]+/, "").trimEnd();
+  // Only the heading can name this column. A target-year note following
+  // another column's value does not turn that column into a target.
+  const [headingText, inline] = adjacent.split(valueMarker, 2);
+  const named = target.test(headingText);
+  const date = referenceDate.exec(adjacent);
+  const continuation = named || date?.index === 0 || bareValue.test(adjacent);
+  // A table can put the heading and its value in successive cells.
+  const split = !inline?.trim() && (named || date?.[0] === headingText.trimEnd()) && bareValue.test(value.trim());
+  const column = split ? headingText + ": " + value : next;
+  const [sentence] = (continuation ? cell + " " + column : cell).split(sentenceBreak, 1);
+  const change = /\bchange\b/i.test(label);
+  const heading = sentence.replace(annotation, note => {
+    const body = note.slice(1, -1).replace(annotation, " ");
+    return hasDeclaredValue(body, first, span, change) ? " " + body + " " : " ";
+  });
+  // A comparison can qualify a unit heading ("change from baseline: 7").
+  // An attached percent sign or "change from FY..." already names a change.
+  const title = /^\s/.test(tail) && !/\bfrom FY\s?$/i.test(label)
+    ? heading.replace(/\b(?:from|compared (?:to|with)|versus|vs\.?) (?:\d{4} )?baseline(?=\s?[:=])/gi, "")
+    : heading;
+  return hasDeclaredValue(title, first, span);
+}
+
+// A short end year normally runs forward, allowing a nearer date across
+// a century boundary. "Reporting period" alone also describes a single FY.
+// A joined range, a consecutive pair or an explicit multi-year program
+// can indicate a period without a value. A change label and a spaced sign,
+// or a unit attached to the digits, can instead support a measurement.
+function possibleFiscalEndpoint(context: string, year: MeasureToken, start: number, number: string): boolean {
+  if (!year.value || !/^\d{2}$/.test(number) || !/^\s?$/.test(context.slice(year.end, start))) return false;
+  const label = context.slice(0, year.start);
+  if (/\b(?:fiscal years|range)\s?[:=]?\s?FY\s?$/i.test(label)) return true;
+  const first = Number(year.value);
+  const difference = Number(number) - first % 100;
+  if (difference <= 0 && difference > -50) return false;
+  const tail = context.slice(start + 1 + number.length);
+  const consecutive = difference === 1 || difference === -99;
+  const duration = /\b\w+-year (?:program|period|plan)\b/i.test(label);
+  const possibleRange = year.end === start || ((consecutive || duration) && !/\bchange\b/i.test(label));
+  return (possibleRange && /^\s/.test(tail)) || hasColumnValue(tail, first, (difference + 100) % 100, label);
+}
+
+/** Parse signs, digit groups and scale factors only within their own cell. */
+function measureCellTokens(cell: string, context: string): MeasureToken[] {
+  const tokens: MeasureToken[] = [];
+  for (const match of cell.matchAll(quantity)) {
+    const [text, range, lead = "", number, trailing = ""] = match;
+    const start = match.index;
+    // Lowercase "m" can mean metres. Only uppercase "M" stands for million.
+    const word = trailing.trim();
+    const scale = /^(?:m|mm|b)$/.test(word) ? "" : word.length > 1 ? word.toLowerCase() : word;
+    const limit = start + text.length - (scale ? 0 : trailing.length);
+    const exponent = /^\s?[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/.exec(cell.slice(limit));
+    const end = limit + (exponent?.[0].length ?? 0);
+    const unsupported = exponent || /^(?:trillion|mn|mm|mln|bln|tn)$/.test(scale);
+    // A hyphen joining endpoints (10-15 or 10 - 15) is punctuation.
+    // A sign attached only to the right (2025 -15), or following an FY
+    // label rather than a measurement, still belongs to the number.
+    const previous = tokens.at(-1);
+    const fiscal = previous && /^[-−]/.test(lead) && /\bFY\s?$/i.test(cell.slice(0, previous.start));
+    if (fiscal && lead.length === 1 && possibleFiscalEndpoint(context, previous, start, number)) {
+      tokens[tokens.length - 1] = { start: previous.start, end, range: cell.slice(previous.start, end) };
+      continue;
+    }
+    const joined = lead.startsWith("-") && previous !== undefined &&
+      (previous.end === start || (/^\s$/.test(cell.slice(previous.end, start)) && /^-\s/.test(lead))) &&
+      !fiscal;
+    const prefix = joined ? lead.slice(1) : lead;
+    if (unsupported || (joined && !previous.value) || (!range && ambiguousSpacing(prefix, number, trailing))) {
+      tokens.push({ start, end });
+    } else if (range) {
+      tokens.push({ start, end, range });
+    } else {
+      const magnitude = number.replace(/\s/g, "").replace(/^\./, "0.") + scale;
+      const core = numericCoresIn(magnitude).values().next().value;
+      const negative = /[-−]/.test(prefix);
+      tokens.push({ start, end, joined, value: negative && core && core !== "0" ? "-" + core : core });
+    }
+  }
+  return tokens;
+}
+
+// A break may be a column boundary or a line wrap. The next cell can veto
+// a bare value, never supply its multiplier. Keep a standalone service grade
+// B and a section heading like "B. Safety" separate from a preceding figure.
+const startsWithScale = new RegExp("^" + magnitudeWord.source, "i");
+
+function possibleScaleAfter(passage: string, start: number, end: number): boolean {
+  if (!/\d/.test(passage[end - 1]) || !/[\t\n]/.test(passage[end])) return false;
+  const next = passage.slice(end + 1);
+  if (!startsWithScale.test(next) || /^(?:m|mm|b)\b|^B\.\s+[A-Z]/.test(next)) return false;
+  // DOCX stores separate cells as paragraphs. With no tab, require the
+  // figure to occupy its own cell before treating a lone B as a grade.
+  const column = passage[end] === "\t" || passage[start - 1] === "\n";
+  return !(column && /^B(?:$|[\t\n])/.test(next));
+}
+
+function measureTokens(passage: string): MeasureToken[] {
+  const tokens: MeasureToken[] = [];
+  for (const cell of passage.matchAll(/[^\t\n]+/g)) {
+    for (const token of measureCellTokens(cell[0], passage.slice(cell.index))) {
+      const start = cell.index + token.start;
+      const end = cell.index + token.end;
+      const previous = tokens.at(-1);
+      const between = previous ? passage.slice(previous.end, start) : "";
+      // A wrapped expression still disqualifies both operands. An explicit
+      // tab separates columns, even when the next cell starts with an operator.
+      if (previous && !between.includes("\t") && compoundOperator.test(between)) {
+        tokens[tokens.length - 1] = { start: previous.start, end };
+      } else if (token.value && possibleScaleAfter(passage, start, end)) {
+        tokens.push({ start, end });
+      } else {
+        tokens.push({ ...token, start, end });
+      }
+    }
+  }
+  return tokens;
+}
+
+/** The stored quote is flat. All complete occurrences must support the
+ * proposed figures, even if their original column boundaries differ. */
+function measureCoresInQuote(passage: MeasureText, quote: MeasureText) {
+  const tokens = measureTokens(passage.cells);
+  let common: { values: Set<string>; years: Set<string> } | undefined;
+  for (let start = passage.flat.indexOf(quote.flat); start >= 0; start = passage.flat.indexOf(quote.flat, start + 1)) {
+    const end = start + quote.flat.length;
+    const values = new Set<string>();
+    const years = new Set<string>();
+    let clipped = false;
+    for (const token of tokens) {
+      if (token.start >= end) break;
+      if (token.end <= start) continue;
+      // A quote may flatten a source break, but cannot introduce a break
+      // inside a source quantity or turn a range hyphen into a leading sign.
+      if (
+        token.start < start || token.end > end || (token.joined && token.start === start) ||
+        ((token.value || token.range) && /[\t\n]/.test(quote.cells.slice(token.start - start, token.end - start)))
+      ) {
+        clipped = true;
+        break;
+      }
+      if (token.range) {
+        for (const year of token.range.match(/\d{4}/g) ?? []) years.add(year);
+      } else if (token.value) {
+        values.add(token.value);
+        years.add(token.value);
+      }
+    }
+    if (clipped) continue;
+    if (!common) {
+      common = { values, years };
+    } else {
+      for (const value of common.values) if (!values.has(value)) common.values.delete(value);
+      for (const year of common.years) if (!years.has(year)) common.years.delete(year);
+    }
+  }
+  return common ?? { values: new Set<string>(), years: new Set<string>() };
+}
+
 function verifyField(
   spec: RtpExtractionFieldSpec,
   rawValue: unknown,
   quote: string,
   quoteCores: ReadonlySet<string>,
-  foldedQuote: string
+  foldedQuote: string,
+  normalize: (text: string) => string
 ): FieldOutcome {
   if (typeof rawValue === "string" && IDENTIFIER_PATTERN.test(rawValue)) {
     return { ok: false, reason: "identifier_in_payload" };
+  }
+
+  if (spec.measureValue) {
+    const value = measureInput(typeof rawValue === "string" ? rawValue.trim().replace(/^\$/, "") : rawValue);
+    if (value === null) return { ok: false, reason: "value_out_of_range" };
+    return quoteCores.has(value)
+      ? { ok: true, value }
+      : { ok: false, reason: "figure_not_in_quote" };
   }
 
   if (spec.kind === "numeric") {
@@ -229,7 +509,7 @@ function verifyField(
   // quoted_text
   if (typeof rawValue !== "string") return { ok: false, reason: "text_not_in_quote" };
   if (spec.maxChars && rawValue.length > spec.maxChars) return { ok: false, reason: "text_too_long" };
-  const normalized = normalizeForQuoteMatch(rawValue);
+  const normalized = normalize(rawValue);
   if (!normalized) return { ok: false, reason: "text_not_in_quote" };
   if (!foldedQuote.includes(normalized.toLowerCase())) {
     return { ok: false, reason: "text_not_in_quote" };
@@ -365,12 +645,15 @@ export function verifyExtractionCandidates(params: {
     }
 
     const quote = candidate.quote ?? "";
-    const normalizedQuote = normalizeForQuoteMatch(quote);
+    const measureQuote = params.targetKind === "performance_measure" ? measureText(quote) : null;
+    const normalizedQuote = measureQuote?.flat ?? normalizeForQuoteMatch(quote);
     if (!normalizedQuote) {
       drop("empty_quote", null, passage.chunkId);
       continue;
     }
-    if (!normalizeForQuoteMatch(passage.content).includes(normalizedQuote)) {
+    const measurePassage = measureQuote ? measureText(passage.content) : null;
+    const normalizedPassage = measurePassage?.flat ?? normalizeForQuoteMatch(passage.content);
+    if (!normalizedPassage.includes(normalizedQuote)) {
       drop("quote_not_in_passage", null, passage.chunkId);
       continue;
     }
@@ -394,7 +677,11 @@ export function verifyExtractionCandidates(params: {
       continue;
     }
 
-    const quoteCores = numericCoresIn(normalizedQuote);
+    const measures = measurePassage && measureQuote
+      ? measureCoresInQuote(measurePassage, measureQuote)
+      : null;
+    const normalize = measureQuote ? (text: string) => measureText(text).flat : normalizeForQuoteMatch;
+    const quoteCores = measures?.years ?? numericCoresIn(normalizedQuote);
     const foldedQuote = normalizedQuote.toLowerCase();
 
     const proposedJson: Record<string, unknown> = {};
@@ -403,7 +690,8 @@ export function verifyExtractionCandidates(params: {
 
     for (const [key, rawValue] of entries) {
       const fieldSpec = specByKey.get(key)!;
-      const outcome = verifyField(fieldSpec, rawValue, normalizedQuote, quoteCores, foldedQuote);
+      const cores = fieldSpec.measureValue && measures ? measures.values : quoteCores;
+      const outcome = verifyField(fieldSpec, rawValue, normalizedQuote, cores, foldedQuote, normalize);
       if (!outcome.ok) {
         failure = { reason: outcome.reason, field: key };
         break;

@@ -16,20 +16,38 @@ import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { PerformanceResultTable } from "./performance-result-table";
 
 export type PlanResults = {
-  userId: string; planUpdatedAt: string; calendar: WorkspaceCalendar | null; rows: ResultEntry[] | null;
+  workspaceId: string; userId: string; planUpdatedAt: string; calendar: WorkspaceCalendar | null; rows: ResultEntry[] | null;
 };
 
 type Command = { requestId: string; measureId: string; result: Record<string, string | boolean> };
 
-export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
+type Draft = {
+  requestId?: string; row?: Pick<ResultEntry, "id" | "yr" | "unit" | "plan_title">; withdraw: boolean; updatedAt: string; planUpdatedAt: string;
+  year: string; value: string; source: string; note: string; reason: string;
+};
+
+function pendingSave(key: string): Command | null {
+  return JSON.parse(localStorage.getItem(key) ?? "null");
+}
+
+type ResultProps = {
   plan: PlanResults; cycleId: string; measure: { id: string; label: string; updatedAt?: string; unit: string | null }; canWrite: boolean;
-}) {
+};
+
+export function PerformanceResults(props: ResultProps) {
+  const { plan, cycleId, measure } = props;
+  const scope = [plan.workspaceId, plan.userId, cycleId, measure.id].join(":");
+  return <ResultEditor key={scope} {...props} draftKey={"plan-result-draft:" + scope} />;
+}
+
+function ResultEditor({ plan, cycleId, measure, canWrite, draftKey }: ResultProps & { draftKey: string }) {
   const rows = plan.rows?.filter((row) => row.measure_id === measure.id) ?? [];
   const years = resultYears(rows);
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   const refusal = useEntryRefusal();
-  const [draft, setDraft] = useState<{ row?: ResultEntry; withdraw: boolean; updatedAt: string; planUpdatedAt: string } | null>(null);
+  const [draft, restoreDraft] = useState<Draft | null>(null);
+  const [storageError, setStorageError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<Command | null>(null);
@@ -38,17 +56,50 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
   useEffect(() => {
     if (!writable) return;
     try {
-      const raw = localStorage.getItem(key);
-      if (raw) setPending(JSON.parse(raw));
+      setPending(pendingSave(key));
     } catch { setMessage("Check the saved results before entering this one again."); }
   }, [key, writable]);
+  // A retry is shared across tabs. Unsent edits belong only to this tab, even
+  // when the whole measures section disappears after a failed read.
+  useEffect(() => {
+    if (!writable) return;
+    try {
+      const saved = sessionStorage.getItem(draftKey);
+      if (saved) {
+        const stored: Draft = JSON.parse(saved);
+        restoreDraft((current) => current ?? stored);
+      }
+    } catch { setStorageError(true); }
+  }, [draftKey, writable]);
+
+  function setDraft(next: Draft | null, confirmedId?: string) {
+    restoreDraft(next);
+    try {
+      if (next) sessionStorage.setItem(draftKey, JSON.stringify(next));
+      else {
+        const saved = sessionStorage.getItem(draftKey);
+        if (!confirmedId || (saved && JSON.parse(saved).requestId === confirmedId)) sessionStorage.removeItem(draftKey);
+      }
+      setStorageError(false);
+    } catch { setStorageError(true); }
+  }
+
   const focus = useInlineFormFocus<HTMLButtonElement>(!!draft);
-  useLeaveWarning(!!draft && !pending);
+  useLeaveWarning(!!draft && (!pending || pending.requestId !== draft.requestId));
+
+  function retryLabel(command: Command) {
+    const year = command.result?.year ?? rows.find((entry) => entry.id === command.result?.corrects)?.yr;
+    return (command.result?.withdrawn ? "Withdrawal" : "Result") + (year ? " for " + year : "");
+  }
 
   function open(row?: ResultEntry, withdraw = false) {
     setMessage("");
     refusal.clear();
-    setDraft({ row, withdraw, updatedAt: measure.updatedAt!, planUpdatedAt: plan.planUpdatedAt });
+    setDraft({
+      row: row && { id: row.id, yr: row.yr, unit: row.unit, plan_title: row.plan_title },
+      withdraw, updatedAt: measure.updatedAt!, planUpdatedAt: plan.planUpdatedAt,
+      year: String(row?.yr ?? ""), value: row?.value ?? "", source: row?.source ?? "", note: row?.note ?? "", reason: "",
+    });
   }
 
   async function save(command: Command) {
@@ -62,14 +113,22 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
         setPending(result.outcome === "held" ? result.command : command);
         return;
       }
+      // The save helper clears only this request. Another tab may have
+      // replaced it while the request was in flight.
+      if (result.outcome === "refused" && result.kept) setPending(command);
+      else {
+        try { setPending(pendingSave(key)); } catch { setPending(null); }
+      }
       if (result.outcome === "refused") {
-        setPending(result.kept ? command : null);
         if (pending || !refusal.refuse(result.body)) setMessage(result.body.error ?? "Check the result and try again.");
         return;
       }
-      setPending(null);
-      setDraft(null);
-      setMessage("Result saved.");
+      if (pending && draft && command.requestId !== draft.requestId) {
+        setMessage(retryLabel(command) + " saved. Your entry below is still unsent.");
+      } else {
+        setDraft(null, command.requestId);
+        setMessage("Result saved.");
+      }
       router.refresh();
     } finally { setBusy(false); }
   }
@@ -78,17 +137,26 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
     event.preventDefault();
     if (!draft || busy || pending) return;
     const { row, withdraw, updatedAt, planUpdatedAt } = draft;
-    const fields = new FormData(event.currentTarget);
-    const field = (name: string) => String(fields.get(name) ?? "").trim();
     if (withdraw && !(await confirm({
       headline: "Withdraw result", prompt: "Withdraw the result for " + row?.yr + "?",
       consequence: "It stays in the history.", confirmLabel: "Withdraw result",
     }))) return;
-    await save({ requestId: crypto.randomUUID(), measureId: measure.id, result: {
+    const requestId = crypto.randomUUID();
+    setDraft({ ...draft, requestId });
+    await save({ requestId, measureId: measure.id, result: {
       updatedAt, planUpdatedAt,
-      ...(row ? { corrects: row.id, reason: field("reason") } : {}),
-      ...(withdraw ? { withdrawn: true } : { year: field("year"), value: field("value"), source: field("source"), note: field("note") }),
+      ...(row ? { corrects: row.id, reason: draft.reason.trim() } : {}),
+      ...(withdraw ? { withdrawn: true } : { year: draft.year.trim(), value: draft.value.trim(), source: draft.source.trim(), note: draft.note.trim() }),
     } });
+  }
+
+  function field(name: "year" | "value" | "source" | "note" | "reason") {
+    return {
+      name, value: draft?.[name] ?? "",
+      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        if (draft) setDraft({ ...draft, requestId: undefined, [name]: event.target.value });
+      },
+    };
   }
 
   const row = draft?.row;
@@ -113,19 +181,20 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
           {entry.reason && <p>Reason: {entry.reason}</p>}
         </li>)}</ol>
     </details>}
+    {writable && storageError && <p role="alert">This tab could not update the draft. Copy your entry before reloading.</p>}
     {message && <p role="status">{message}</p>}
-    {writable && pending && <RetrySave busy={busy} onRetry={() => void save(pending)} />}
+    {writable && pending && <RetrySave what={retryLabel(pending)} busy={busy} onRetry={() => void save(pending)} />}
     {writable && !pending && !draft && <Button ref={focus.triggerRef} type="button" size="sm" variant="outline" onClick={() => open()}>Add result</Button>}
     {writable && draft && <form ref={focus.formRef} onSubmit={submit}>
       <fieldset className="grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-2" disabled={busy || !!pending}>
         <legend className="font-semibold">{draft.withdraw ? "Withdraw result" : row ? "Correct result" : "New result"} · {row ? row.plan_title + " · " + row.yr : measure.label}</legend>
         {!draft.withdraw && <>
-          <label>Year<Input name="year" required inputMode="numeric" maxLength={4} defaultValue={row?.yr} /></label>
-          <label>Result {row ? row.unit : measure.unit}<Input name="value" required inputMode="decimal" defaultValue={row?.value} /></label>
-          <label className="col-span-full">Source<Input name="source" required maxLength={500} defaultValue={row?.source} /></label>
-          <label className="col-span-full">Note<Textarea name="note" maxLength={1000} defaultValue={row?.note ?? ""} /></label>
+          <label>Year<Input {...field("year")} required inputMode="numeric" maxLength={4} /></label>
+          <label>Result {row ? row.unit : measure.unit}<Input {...field("value")} required inputMode="decimal" /></label>
+          <label className="col-span-full">Source<Input {...field("source")} required maxLength={500} /></label>
+          <label className="col-span-full">Note<Textarea {...field("note")} maxLength={1000} /></label>
         </>}
-        {row && <label className="col-span-full">Reason<Input name="reason" required maxLength={500} /></label>}
+        {row && <label className="col-span-full">Reason<Input {...field("reason")} required maxLength={500} /></label>}
         <div className="col-span-full flex flex-wrap gap-2">
           <Button type="submit" size="sm">{busy ? "Saving…" : draft.withdraw ? "Withdraw result" : "Save result"}</Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
