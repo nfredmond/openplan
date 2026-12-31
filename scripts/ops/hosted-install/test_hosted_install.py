@@ -1052,20 +1052,28 @@ class PlannerImageTest(unittest.TestCase):
         image = "sha256:" + "a" * 64
         other = "sha256:" + "b" * 64
         stub = r"""
+git() {
+  # A second lookup of HEAD can archive different files under the first tag.
+  if [[ "$1" == archive && "$2" != "$FROZEN_HEAD" ]]; then return 1; fi
+  if [[ "$1" == status && "$FAIL_AT" == status ]]; then return 1; fi
+  command git "$@"
+}
 docker() {
   case "$1" in
     build) echo "build $4" >&2
            [[ "$2 $3" == "--quiet -t" ]] || return 1
-           echo "$BUILT" ;;
+           echo "$BUILT"
+           [[ "$FAIL_AT" != build ]] ;;
     run)   echo "smoke $5" >&2
-           [[ "$2 $3 $4" == "--rm --network none" ]] ;;
-    image) [[ "$2 $3 $4" == 'inspect --format {{.Id}}' ]] || return 1
+           [[ "$2 $3 $4" == "--rm --network none" && "$FAIL_AT" != smoke ]] ;;
+    image) echo "inspect $5" >&2
+           [[ "$2 $3 $4" == 'inspect --format {{.Id}}' ]] || return 1
            [[ "$5" == "openplan-hosted-install:${FROZEN_HEAD:0:12}" ]] || return 1
            echo "$TAGGED" ;;
     *) return 1 ;;
   esac
 }
-export -f docker
+export -f git docker
 """
         with tempfile.TemporaryDirectory() as tmp:
             repo = pathlib.Path(tmp)
@@ -1082,9 +1090,9 @@ export -f docker
             git(repo, "add", ".")
             git(repo, "commit", "-qm", "reviewed builder")
 
-            def run(script=setup, *, built=image, tagged=image):
+            def run(script=setup, *, built=image, tagged=image, fail_at=""):
                 head = git(repo, "rev-parse", "HEAD")
-                env = dict(os.environ, FROZEN_HEAD=head, BUILT=built, TAGGED=tagged)
+                env = dict(os.environ, FROZEN_HEAD=head, BUILT=built, TAGGED=tagged, FAIL_AT=fail_at)
                 env.pop("KIT_IMAGE", None)
                 if os.name == "nt":
                     # Nested bash calls must use Git Bash too, even when WSL is first on PATH.
@@ -1104,6 +1112,17 @@ bash -c 'echo "$KIT_IMAGE"'
             legacy = run("bash scripts/ops/hosted-install/image/build.sh")
             self.assertEqual(legacy.returncode, 0, legacy.stderr)
             self.assertEqual(legacy.stdout.strip(), tag)
+            no_status = run("bash scripts/ops/hosted-install/image/build.sh", fail_at="status")
+            self.assertNotEqual(no_status.returncode, 0)
+            self.assertNotIn("build ", no_status.stderr)
+            for step in ("build", "smoke"):
+                with self.subTest(failure=step):
+                    failed = run(setup + '\necho "$KIT_IMAGE"', fail_at=step)
+                    self.assertNotEqual(failed.returncode, 0)
+                    self.assertIn(f"build {tag}", failed.stderr)
+                    self.assertEqual(f"smoke {image}" in failed.stderr, step == "smoke")
+                    self.assertNotIn("inspect ", failed.stderr)
+                    self.assertEqual(failed.stdout, "")
             malformed = run(built="sha256:bad", tagged="sha256:bad")
             self.assertNotEqual(malformed.returncode, 0)
             self.assertIn(f"build {tag}", malformed.stderr)

@@ -6,18 +6,19 @@
 set -euo pipefail
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$repo"
-if [ -n "$(git status --porcelain -- scripts/ops/hosted-install workers/hosted-backup)" ]; then
+changes=$(git status --porcelain -- scripts/ops/hosted-install workers/hosted-backup)
+if [[ -n "$changes" ]]; then
   echo "refusing: uncommitted changes under scripts/ops/hosted-install or workers/hosted-backup" >&2
   exit 2
 fi
-sha=$(git rev-parse --short=12 HEAD)
+sha=$(git rev-parse --verify HEAD)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-# git archive copies committed bytes only, never the working tree.
-git archive HEAD workers/hosted-backup/backup.py workers/hosted-backup/verify_capture.py \
+# Resolve once so a checkout change cannot put different bytes under this tag.
+git archive "$sha" workers/hosted-backup/backup.py workers/hosted-backup/verify_capture.py \
   scripts/ops/hosted-install | tar -x -C "$stage"
 rm -rf "$stage/scripts/ops/hosted-install/rehearsal"
-tag="openplan-hosted-install:$sha"
+tag="openplan-hosted-install:${sha:0:12}"
 id=$(docker build --quiet -t "$tag" -f "$stage/scripts/ops/hosted-install/image/Dockerfile" "$stage")
 if [[ ! "$id" =~ ^sha256:[0-9a-f]{64}$ ]]; then
   echo "refusing: docker build did not return a full image ID" >&2
