@@ -143,6 +143,7 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 afterEach(() => {
+  refresh.mockReset();
   vi.restoreAllMocks();
   window.localStorage.clear();
 });
