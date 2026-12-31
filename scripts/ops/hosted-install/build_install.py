@@ -57,7 +57,7 @@ _NAME = re.compile(r"^[a-z0-9_]+$")
 
 # 0.74.0 only. The earlier receipt-enabled trial also had 133 statements.
 PLANNER_FILES = "80bf3eb2b5665aef7d0b1368e3f1df00b4fd96ad18c19a2b98f89f32bb297418"
-PLANNER_POSTCHECK = "dfb0271a661e821d807575a229f835190c937672fdc6b90e5d2c383d40827f9e"
+PLANNER_POSTCHECK = "b48ec39a6213d511cf47e1b8f4f4248c17fc5ff4f90abec5071d90ff59c61e44"
 
 
 def planner_records(plan: dict) -> bool:

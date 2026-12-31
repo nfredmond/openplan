@@ -3,14 +3,34 @@
 This packet covers 20261230000100 through 20261230000900. Use the
 [hosted installation procedure](../../../../scripts/ops/hosted-install/README.md)
 and the coordination record. This packet gives no authorization to install.
+
+**For Phase C, steps 14–20, use these counts and recovery rules in place
+of the earlier window's examples.** Install nine files in one transaction.
+Use the pinned postcheck unchanged. Do not rebase it.
+
+- After a rollback trial on either target, require 478 history rows and
+  that target's before digest. If the trial result is uncertain, read
+  the catalog and stop. Require a completed trial before installation.
+- If installation fails or its outcome is uncertain, keep writers stopped.
+  Never replay the installation. A lost connection can leave the server
+  running the transaction. Confirm it has ended before interpreting the
+  full catalog. Compare it with the same target's completed trial.
+  - If all keys and values match the after map with 487 history rows,
+    the installation committed. Continue at step 20.
+  - If they match the before map with 478 history rows, the installation
+    did not commit. Stop.
+  - Stop for review on any other result, including an incomplete read
+    or an unresolved transaction. Counts alone cannot establish either state.
+
 For an independent installation, start at the [0.73.0 upgrade](../../../../openplan/docs/SELF_HOSTING.md#upgrading-to-0730)
 if the site is still on 0.72.0. Use the [0.74.0 procedure](../../../../openplan/docs/SELF_HOSTING.md#upgrading-to-0740)
 once the site has the complete 478-migration history.
 
 ## Release identity
 
-Use the reviewed files below. Both older plans are obsolete. Preserve their
-evidence and generate fresh plans, maps, trial results and installation hashes.
+Preserve prior evidence. Rebuild plans, transactions, maps, trial results,
+pins and installation hashes even for the same 133 migration statements.
+The earlier postcheck did not verify the writer's table and helper rights.
 Rehearse again on an isolated populated restore before opening a window.
 
 | Migration set | Statements in the nine files | SHA-256 of all 487 migration inputs |
@@ -24,7 +44,7 @@ of its contents. The same calculation for just the nine new files gives
 `80bf3eb2b5665aef7d0b1368e3f1df00b4fd96ad18c19a2b98f89f32bb297418`.
 Set `postchecks` in the plan to a byte-for-byte copy of [postchecks.sql](postchecks.sql).
 Require `postchecksSha256` of
-`dfb0271a661e821d807575a229f835190c937672fdc6b90e5d2c383d40827f9e`
+`b48ec39a6213d511cf47e1b8f4f4248c17fc5ff4f90abec5071d90ff59c61e44`
 and 144 statement checks in the bundle. These cover 133 migration statements,
 nine history inserts, the catalog comparison and one postcheck.
 
@@ -72,13 +92,15 @@ The postcheck verifies the always-generated bigint identity, its internal
 dependency, the table and writer owners, all three owner rights and the
 absence of effective access for `anon`, `authenticated` and `service_role`.
 Review memberships that allow switching roles separately. Do not advance
-or reset the counter to check access. Test the authenticated cost writer
-on the isolated restore.
+or reset the counter to check access. The owner must also be able to read
+and insert on all eight record tables, delete report deliveries when a
+report is removed and execute the helpers called by the definers. On the
+isolated restore, verify two authenticated edits to the same request and
+check both entries in the cost history.
 
-Never replay an uncertain installation. Compare the catalog with both
-trial states first. After adoption records exist, roll back only to a
-build that reads frozen targets and their original citations. Preserve
-new records. Never backfill adopted plans from current values.
+After adoption records exist, roll back only to a build that reads
+frozen targets and their original citations. Preserve new records.
+Never backfill adopted plans from current values.
 
 ## Separate window for deposit entry
 

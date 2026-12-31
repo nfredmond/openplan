@@ -1,5 +1,8 @@
 -- One kit postcheck, after all nine history inserts and the catalog comparison.
 DO $checks$
+DECLARE
+  helper text;
+  bad_relation text;
 BEGIN
   IF (SELECT count(*)=487 AND max(version)='20261230000900'
       AND md5(string_agg(version,',' ORDER BY version COLLATE "C"))='a57b56150b35f075e200b47378c49779'
@@ -111,6 +114,18 @@ WITH expected(sig,args,result,lang,vol,definer,member_exec,service_exec,body_md5
 SELECT FROM bad_functions)
   THEN RAISE EXCEPTION 'Function or permission check failed'; END IF;
 
+  -- The definers run as postgres. Check only helpers they call directly.
+  FOREACH helper IN ARRAY ARRAY[
+    'auth.uid()', 'public.record_writer(uuid,boolean)', 'public.record_money(text)',
+    'public.record_day(text,date)', 'public.check_schedule_content(uuid,jsonb)',
+    'public.report_delivery_identity(public.report_artifacts)', 'public.can_read_engagement_report(uuid)',
+    'public.work_program_claimed_entries(uuid[])', 'public.request_receipt_totals(uuid)',
+    'public.reimbursement_workspace_zone(uuid)', 'public.reimbursement_request_net(numeric,numeric,numeric)'
+  ] LOOP
+    IF has_function_privilege(current_user,to_regprocedure(helper),'EXECUTE') IS NOT TRUE
+    THEN RAISE EXCEPTION 'Record owner cannot execute %', helper; END IF;
+  END LOOP;
+
   -- tgtype combines row level, timing and events. Keep UPDATE OF order and move arguments.
   IF EXISTS (
     SELECT FROM (VALUES
@@ -140,9 +155,9 @@ SELECT FROM bad_functions)
           ORDER BY u.i)=string_to_array(e.cols,',')))
   THEN RAISE EXCEPTION 'Custody trigger check failed'; END IF;
 
-  -- The API roles can only read. Require one scoped member policy per table.
-  IF EXISTS (
-    SELECT FROM (VALUES
+  -- API roles can only read. Definers append to tables and remove deliveries on report deletion.
+  SELECT e.rel INTO bad_relation
+    FROM (VALUES
     ('submittal_steps','%project_submittals%submittal_id%'),
     ('report_deliveries','%workspace_member_can_write%report_artifacts%reports%report_delivery_identity%file_identity%'),
     ('measure_retention_payments','%measure_claims%claim_id%'),
@@ -168,15 +183,17 @@ SELECT FROM bad_functions)
         OR NOT coalesce(c.reloptions @> ARRAY['security_invoker=true'],false)
         OR lower(pg_get_viewdef(c.oid)) NOT LIKE '%in_document%in_editor%performance_snapshot%union all%jsonb_to_recordset%performance_closed_at%measure_observations%workspace_id%result_id%'
       ELSE c.relkind<>'r' OR NOT c.relrowsecurity OR c.relforcerowsecurity
+        OR NOT has_table_privilege(c.relowner,c.oid,'SELECT')
+        OR NOT has_table_privilege(c.relowner,c.oid,'INSERT')
+        OR (e.rel='report_deliveries' AND NOT has_table_privilege(c.relowner,c.oid,'DELETE'))
         OR (SELECT count(*) FROM pg_catalog.pg_policy WHERE polrelid=c.oid)<>1
         OR NOT EXISTS (SELECT FROM pg_catalog.pg_policy p WHERE p.polrelid=c.oid
           AND p.polname=e.rel||'_read' AND p.polcmd='r' AND p.polpermissive
           AND p.polroles=ARRAY['authenticated'::regrole::oid]
           AND lower(pg_get_expr(p.polqual,c.oid)) LIKE e.scope
           AND lower(pg_get_expr(p.polqual,c.oid)) NOT LIKE '% or %')
-      END)
-  THEN RAISE EXCEPTION 'Record access check failed'; END IF;
-
+      END;
+  IF FOUND THEN RAISE EXCEPTION 'Record access check failed for %', bad_relation; END IF;
 
   -- Compare complete key sets. In particular, no account or file deletion may erase history.
   IF EXISTS (

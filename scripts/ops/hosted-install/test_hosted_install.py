@@ -369,21 +369,33 @@ class IndependentUpgradeTest(unittest.TestCase):
             with self.assertRaisesRegex(kc.KitError, "after 478"):
                 build_install.load_plan(fx.write_plan(history={**fx.plan["history"], "count": 477}))
             plan = fx.write_plan()
+            reviewed = local074.POSTCHECK.read_text(encoding="utf-8")
             with mock.patch.object(local074, "POSTCHECK", post):
                 with self.assertRaisesRegex(kc.KitError, "missing"):
                     local074.groups("123")
                 with self.assertRaisesRegex(kc.KitError, "missing"):
                     build_install.load_postchecks(fx.plan, root)
-                post.write_bytes(b"SELECT 1;\n")
-                with self.assertRaisesRegex(kc.KitError, "reviewed postcheck"):
-                    local074.groups("123")
-                with self.assertRaisesRegex(kc.KitError, "reviewed postcheck"):
-                    fx.build("dryrun", plan, out)
+                # Both generators must refuse even a single weakened permission check.
+                variants = {"unrelated": "SELECT 1;\n"}
+                for right in ("SELECT", "INSERT", "DELETE"):
+                    guard = rf"has_table_privilege\(c\.relowner,\s*c\.oid,\s*'{right}'\)"
+                    variants[right] = re.sub(guard, "true", reviewed, flags=re.I)
+                variants["EXECUTE"] = reviewed.replace("'public.record_writer(uuid,boolean)'", "'auth.uid()'")
+                for change, sql in variants.items():
+                    with self.subTest(change=change):
+                        self.assertNotEqual(sql, reviewed)
+                        post.write_bytes(sql.encode())
+                        with self.assertRaisesRegex(kc.KitError, "reviewed postcheck"):
+                            local074.groups("123")
+                        with self.assertRaisesRegex(kc.KitError, "reviewed postcheck"):
+                            fx.build("dryrun", plan, out)
             self.assertFalse(out.exists())
             post.write_bytes(local074.POSTCHECK.read_bytes())
             bundle = fx.build("dryrun", plan, out)
             self.assertEqual(bundle["statementChecks"], 144)
             self.assertEqual(bundle["postchecksSha256"], kc.sha256_file(post))
+            packet = local074.POSTCHECK.with_name("README.md").read_text(encoding="utf-8")
+            self.assertIn(bundle["postchecksSha256"], packet)
             self.check_records((out / "DRYRUN.sql").read_text(encoding="utf-8"), "dryrun")
             pins = root / "synthetic.json"
             pins.write_text(json.dumps({"status": "dry-run-complete", "sha256": bundle["dryrunSha256"],
