@@ -1,7 +1,7 @@
 "use client";
 
 import { usePortalReady } from "./use-portal-ready";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   groupApprovedItems,
   type ApprovedItem,
@@ -488,34 +488,23 @@ export function PublicEngagementPortal({
     }
   }, [supportedStorageKey]);
 
-  // The operator's own words for each topic, in the participant's language and
-  // carrying their provenance — not the source label, which is what the feed
-  // used to show a Spanish reader.
-  const categoryMap = useMemo(() => {
-    const map = new Map<string, PortalText>();
-    for (const category of categories) {
-      map.set(category.id, category.labelText);
-    }
-    return map;
-  }, [categories]);
-
-  // The label each topic has now, as the agency wrote it. A comment's
-  // received-under definition is worth printing only when it differs.
-  const categorySourceLabelMap = useMemo(() => new Map(categories.map((category) => [category.id, category.label])), [categories]);
-
-  const categoryColorMap = useMemo(() => {
-    const map = new Map<string, string | null>();
-    for (const category of categories) {
-      map.set(category.id, category.color ?? null);
-    }
-    return map;
-  }, [categories]);
-
-  const displayedVotes = (item: ApprovedItem): number => voteCounts[item.id] ?? item.votesCount ?? 0;
+  const categoryById = useMemo(() => new Map(categories.map(category => [category.id, category])), [categories]);
+  const displayedVotes = useCallback((item: ApprovedItem) => voteCounts[item.id] ?? item.votesCount ?? 0, [voteCounts]);
 
   // E6 — the feed is threaded: top-level comments with their approved replies
   // nested underneath. Sorting and the map operate on top-level items.
   const { topLevel, repliesByParent } = useMemo(() => groupApprovedItems(approvedItems), [approvedItems]);
+  // A new items array rebuilds the map and resets the reader's zoom, even on a list sort.
+  const mapItems = useMemo(() => activeTab !== "feedback" ? [] : topLevel.map(item => ({
+    id: item.id,
+    latitude: item.latitude,
+    longitude: item.longitude,
+    title: item.title,
+    body: item.body,
+    geometry: item.geometry,
+    votesCount: displayedVotes(item),
+    color: item.categoryId ? categoryById.get(item.categoryId)?.color ?? null : null,
+  })), [activeTab, topLevel, displayedVotes, categoryById]);
   const linkToMap = usePortalReady() && mapConfigured;
   const sourceLink = useMemo(() => {
     if (previewMode || activeTab !== "closeloop") return null;
@@ -556,12 +545,11 @@ export function PublicEngagementPortal({
   const sortedItems = useMemo(() => {
     if (sortOrder === "newest") return topLevel;
     return [...topLevel].sort((left, right) => {
-      const voteDelta =
-        (voteCounts[right.id] ?? right.votesCount ?? 0) - (voteCounts[left.id] ?? left.votesCount ?? 0);
+      const voteDelta = displayedVotes(right) - displayedVotes(left);
       if (voteDelta !== 0) return voteDelta;
       return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
     });
-  }, [topLevel, sortOrder, voteCounts]);
+  }, [topLevel, sortOrder, displayedVotes]);
 
   function persistSupported(next: Set<string>) {
     setSupportedItemIds(next);
@@ -606,7 +594,8 @@ export function PublicEngagementPortal({
   }
 
   function renderComment(item: ApprovedItem, options: { isReply: boolean }) {
-    const categoryText = item.categoryId ? categoryMap.get(item.categoryId) ?? null : null;
+    const category = item.categoryId ? categoryById.get(item.categoryId) : undefined;
+    const categoryText = category?.labelText;
     const supported = supportedItemIds.has(item.id);
     const replies = options.isReply ? [] : repliesByParent.get(item.id) ?? [];
     const translation = translations[item.id];
@@ -627,7 +616,7 @@ export function PublicEngagementPortal({
                   <OperatorText as="span" value={categoryText} translator={translator} compact />
                 </span>
               ) : null}
-              {item.historicalCategoryLabel && item.historicalCategoryLabel !== (item.categoryId ? categorySourceLabelMap.get(item.categoryId) : undefined) ? <span lang="en" className="public-inline-label">Category definition in original form: <span dir="auto">{item.historicalCategoryLabel}</span></span> : null}
+              {item.historicalCategoryLabel && item.historicalCategoryLabel !== category?.label ? <span lang="en" className="public-inline-label">Category definition in original form: <span dir="auto">{item.historicalCategoryLabel}</span></span> : null}
               {itemIsLocated(item) ? (
                 <span className="inline-flex items-center gap-1">
                   <MapPinned className="h-3 w-3" aria-hidden="true" />
@@ -981,16 +970,7 @@ export function PublicEngagementPortal({
                 <h2 className="public-section-title">{t("portal.feedOpen")}</h2>
                 <div className="portal-interactive">
                   <LocationDisplayMap
-                    items={topLevel.map((item) => ({
-                      id: item.id,
-                      latitude: item.latitude,
-                      longitude: item.longitude,
-                      title: item.title,
-                      body: item.body,
-                      geometry: item.geometry,
-                      votesCount: displayedVotes(item),
-                      color: item.categoryId ? categoryColorMap.get(item.categoryId) ?? null : null,
-                    }))}
+                    items={mapItems}
                     onSupport={supportItem}
                     hasVoted={(itemId) => supportedItemIds.has(itemId)}
                     contextLayers={contextLayers}

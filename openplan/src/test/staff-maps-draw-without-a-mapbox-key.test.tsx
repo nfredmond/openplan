@@ -14,6 +14,7 @@
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 
 import type { ParticipantContextLayer } from "@/lib/engagement/context-layers";
 import type { SafetyCrashCollection } from "@/lib/safety/client-types";
@@ -235,6 +236,49 @@ describe("engagement geometry picker", () => {
 
 describe("engagement location map", () => {
   const ITEMS = [{ id: "item-1", latitude: 39.96, longitude: -83.0, title: "Crossing", body: "Hard to cross.", geometry: null }];
+
+  it.each(["error", "delay"])("offers recovery for a background %s, and keeps a usable map", async (failure) => {
+    const { LocationDisplayMap } = await import("@/components/engagement/location-display-map");
+    const words = { title: "Mapa no disponible", message: "", retry: "Volver a intentarlo", loading: "Cargando el mapa…" };
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(
+        <LocationDisplayMap items={ITEMS} residentNotice={words} contextLayers={{ layers: [CONTEXT_LAYER], readFailure: null }} />
+      );
+      await mapLibraryLoaded();
+      const first = lastFakeMap();
+      expect(screen.queryByText("Community Input Map")).toBeNull();
+      act(() => {
+        if (failure === "error") first.failStyle();
+        else vi.advanceTimersByTime(15_000);
+      });
+      const notice = screen.getByTestId("engagement-map-unavailable");
+      expect(notice).toHaveTextContent(words.title);
+      expect(screen.getByText(CONTEXT_LAYER.name)).toBeInTheDocument();
+      expect(notice.querySelector("details")).toBeNull();
+      expect(screen.queryByText(words.loading)).toBeNull();
+      const retry = screen.getByRole("button", { name: words.retry });
+      if (failure === "error") {
+        fireEvent.click(retry);
+        await mapLibraryLoaded();
+        expect(first.removed).toBe(true);
+        act(() => { first.loadStyle(); first.emit("load"); first.failStyle(); });
+        expect(first.liveMarkers()).toHaveLength(0);
+        expect(screen.getByText(words.loading)).toBeInTheDocument();
+      } else {
+        expect(first.removed).toBe(false);
+      }
+      const ready = lastFakeMap();
+      act(() => { ready.loadStyle(); ready.emit("load"); ready.failStyle("Later tile error"); });
+      expect(screen.queryByText(words.title)).toBeNull();
+      expect(screen.queryByText(words.loading)).toBeNull();
+      expect(ready.liveMarkers()).toHaveLength(1);
+      unmount();
+      expect(ready.liveMarkers()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("draws with MapLibre, pins included", async () => {
     const { LocationDisplayMap } = await import("@/components/engagement/location-display-map");

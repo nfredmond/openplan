@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -444,7 +444,7 @@ describe("the participant maps render the operator's layers and their legend", (
 // ── 5. The surface a resident actually opens ─────────────────────────────────
 
 describe("the public engagement portal", () => {
-  async function renderPortal(contextLayers: ParticipantContextLayerSet, acceptingSubmissions = true) {
+  async function renderPortal(contextLayers: ParticipantContextLayerSet, acceptingSubmissions = true, withComment = false) {
     const [{ PublicEngagementPortal }, { resolvePortalMapFraming }, { resolvePortalLocale }, { buildPortalMessageBundle }] =
       await Promise.all([
         import("@/components/engagement/public-engagement-portal"),
@@ -470,7 +470,10 @@ describe("the public engagement portal", () => {
         acceptingSubmissions={acceptingSubmissions}
         engagementType="map_feedback"
         categories={[]}
-        approvedItems={[]}
+        approvedItems={withComment ? [{
+          id: "stop", title: "Bus stop", body: "There is no shade.", latitude: 39, longitude: -121,
+          submittedBy: null, categoryId: null, createdAt: "2026-01-01T00:00:00Z", votesCount: 1, photoUrl: null,
+        }] : []}
         contextLayers={contextLayers}
         locale={locale}
         messages={buildPortalMessageBundle(locale)}
@@ -506,6 +509,18 @@ describe("the public engagement portal", () => {
     const map = mapboxMocks.instances.at(-1) as { addSource: ReturnType<typeof vi.fn> };
     expect(map.addSource).toHaveBeenCalledWith(contextLayerSourceId("a"), expect.objectContaining({ type: "geojson" }));
     expect(screen.getByText("Existing bike network")).toBeInTheDocument();
+  });
+
+  it("keeps the reader's map when the comment list is sorted", async () => {
+    await renderPortal({ layers: [], readFailure: null }, false, true);
+    await mapLibraryLoaded();
+    const map = mapboxMocks.instances.at(-1)!;
+    expect(map).toBeDefined();
+    fireEvent.change(screen.getByLabelText(/Sort by/), { target: { value: "most_supported" } });
+    await mapLibraryLoaded();
+    expect(screen.getByLabelText(/Sort by/)).toHaveValue("most_supported");
+    expect(map.remove).not.toHaveBeenCalled();
+    expect(mapboxMocks.instances.at(-1)).toBe(map);
   });
 
   it("tells a resident the layers could not be loaded rather than showing a bare basemap", async () => {
@@ -555,6 +570,7 @@ it("opens complete staff detail for point and shape selection without a duplicat
   act(()=>{const load=map.on.mock.calls.find(call=>call[0]==="load")?.[1] as ()=>void;load();});
   const marker=mapboxMocks.Marker.mock.results[0].value;
   expect(marker.setPopup).not.toHaveBeenCalled();
+  expect(mapboxMocks.Popup).not.toHaveBeenCalled();
   const element=(mapboxMocks.Marker.mock.calls[0] as unknown as [{element:HTMLElement}])[0].element;
   expect(element).toHaveAttribute("role", "button");
   const canvasClick = vi.fn();
