@@ -520,8 +520,8 @@ const RELEASES: ReadonlyArray<{ tag: string; lastMigration: string; migrationsAt
  * Files that sort below a shipped mark because the hosted installation already
  * applied them under that version. Renaming would orphan the hosted history row,
  * so the file keeps its version and each listed release's count gains one.
- * Deployments already on a listed release must apply it with
- * `supabase migration up --include-all`. Keep that guidance when cutting the release.
+ * Installed sites follow the grouped upgrade in SELF_HOSTING.md. Reserve
+ * `supabase migration up --include-all` for a verified disposable CLI copy.
  * Name exact tags. A future release row counts the file from its own tag tree.
  * The upgrade-path workflow reads the same file, so CI passes --include-all only
  * for these files and these tags.

@@ -51,6 +51,11 @@ GPT-6.3 Astra ran these checks on synthetic records at 1,440 and 390 pixels.
   at each width using a simulated local API. They included original
   citations, missing history and unavailable records. Both unshared links
   returned the expected 404. The source tree matches `3a38c3090`.
+- At `4a47a586413c`, the Windows production build reported version
+  0.73.0 and 478 expected migrations. All 18 shared-plan views passed
+  again against the simulated API. The only console errors came from
+  the two unshared links. The independent review confirmed that the seven
+  generated files match the rehearsal, including both history checks.
 
 The [hosted engagement exercises](../../product/capability-evidence/second-proven-job/README.md)
 used synthetic submissions. Sustained intake, assistive technology and
