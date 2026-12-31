@@ -170,7 +170,7 @@ def run(repo, out):
         try:
             helpers.wait_for(listener.exists, process)
         except RuntimeError as error:
-            if name in ('initial', 'replacement') and type(process.returncode) is int:
+            if name in ('initial', 'replacement') and type(process.returncode) is int and hasattr(error, 'add_note'):
                 error.add_note(f'{name} worker exit={process.returncode}' + startup_detail(listener))
             raise
         return process, json.loads(listener.read_text())['port']
