@@ -1,4 +1,5 @@
 "use client";
+import { useProgramAccess } from "./access";
 import { useImperativeHandle, useState, type Ref } from "react";
 import { describeReadFailure } from "@/lib/http/request-failure";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,7 @@ function correction(v: ActualVersion): ActualCommand {
 export type SaveEntry<T = ActualCommand> = (command: T, refused?: (why: Refusal) => unknown) => Promise<boolean>;
 const focusWhenShown = (node: HTMLElement | null) => node?.focus();
 export function ActualEntry({ programId, data, save, disabled, ref }: { ref?: Ref<OpenSource>; programId: string; data: ReportingData; save: SaveEntry; disabled: boolean }) {
+  const requestProgram = useProgramAccess()?.request ?? fetch;
  const { timeZone } = useEntryZone();
  const [command, setCommand] = useReportingDraft(data.canManage ? "managerEntry" : "staffEntry", () => newActual(data.revisions.at(-1)?.id ?? "", data.canManage, timeZone));
  const [csv, setCsv] = useState(""), [filename, setFilename] = useState("");
@@ -74,7 +76,7 @@ export function ActualEntry({ programId, data, save, disabled, ref }: { ref?: Re
  async function previewCsv() {
   setMessage(""); setRefusedRow("");
   try {
-   const response = await fetch(`/api/programs/${programId}/work-program/reporting/import`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ csv, filename, mapping: Object.fromEntries(Object.entries(mapping).filter(([, v]) => v)), defaults: { ...command, sourceKey: command.sourceKey || "From the CSV", sourceReference: command.sourceReference || "CSV file", description: command.description || "From the CSV" } }) });
+   const response = await requestProgram(`/api/programs/${programId}/work-program/reporting/import`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ csv, filename, mapping: Object.fromEntries(Object.entries(mapping).filter(([, v]) => v)), defaults: { ...command, sourceKey: command.sourceKey || "From the CSV", sourceReference: command.sourceReference || "CSV file", description: command.description || "From the CSV" } }) });
    const result = await response.json(); if (!response.ok) throw new Error(result.error); setPreview(result.rows); setMessage(`${counted(result.rows.length, "row")} read. Repeated and invalid rows will not be imported.`);
   } catch (e) { setMessage(describeReadFailure(e, "check the file")); }
  }

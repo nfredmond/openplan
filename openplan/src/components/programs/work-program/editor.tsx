@@ -1,5 +1,5 @@
 "use client";
-import { expectedUserHeader } from "@/lib/http/expected-user";
+import { WorkProgramAccess, useProgramAccess } from "./access";
 import { WorkProgramWorkflow } from "./workflow";
 import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import { WorkProgramComparison } from "./comparison";
@@ -31,9 +31,10 @@ function emptyDraft(agency: string): WorkProgramDraft {
   return { schemaVersion: 1, documentKind: "owp", agency, responsibleAuthority: "", authorityBasis: "", periodStart: "", periodEnd: "", introduction: "", staffing: "", financialNotes: "", currency: "USD", priorBalance: null, priorBalanceBasis: "", elements: [] };
 }
 export function WorkProgramEditor(props: Props) {
-  return <WorkProgramEditorForm key={`${props.workspaceId}:${props.programId}:${props.userId}:${props.canWrite}`} {...props}/>;
+  return <WorkProgramAccess section="page" userId={props.userId} programId={props.programId} workspaceId={props.workspaceId} canWrite={props.canWrite}><WorkProgramEditorForm key={`${props.workspaceId}:${props.programId}:${props.userId}:${props.canWrite}`} {...props}/></WorkProgramAccess>;
 }
 function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial, documents, evidenceDocuments = documents, projects, canWrite, staff = [], contracts = [] }: Props) {
+  const requestProgram = useProgramAccess()?.request ?? fetch;
   const savedTime = useSavedTime();
   const [preparation, setPreparation] = useState(initial);
   const [draft, setDraft] = useState(initial.latest?.content_json ?? emptyDraft(agency));
@@ -81,7 +82,7 @@ function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial
   useLeaveWarning(dirty);
   const update = <K extends keyof WorkProgramDraft>(key: K, value: WorkProgramDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
   async function refreshSources() {
-    const response = await fetch(`/api/programs/${programId}/work-program`, { cache: "no-store", headers: expectedUserHeader(userId) });
+    const response = await requestProgram(`/api/programs/${programId}/work-program`, { cache: "no-store" });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error ?? "Could not reload the saved sources");
     setPreparation(result);
@@ -101,7 +102,7 @@ function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial
     if (!pending.current || JSON.stringify(pending.current.draft) !== JSON.stringify(parsed.data) || pending.current.expectedRevision !== baseRevision) pending.current = { expectedRevision: baseRevision, requestId: crypto.randomUUID(), draft: parsed.data };
     try {
       try { sessionStorage.setItem(storageKey, JSON.stringify({ draft, baseRevision, pending: pending.current })); } catch { /* The confirmed server revision is the durable record. */ }
-      const response = await fetch(`/api/programs/${programId}/work-program`, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(userId) }, body: JSON.stringify(pending.current) });
+      const response = await requestProgram(`/api/programs/${programId}/work-program`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pending.current) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "This was not saved. Try again.");
       const revision = result.revision as WorkProgramRevision;
@@ -114,7 +115,7 @@ function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial
   async function loadLatest() {
     setBusy(true);
     try {
-      const response = await fetch(`/api/programs/${programId}/work-program`, { cache: "no-store", headers: expectedUserHeader(userId) });
+      const response = await requestProgram(`/api/programs/${programId}/work-program`, { cache: "no-store" });
       const result = await response.json() as WorkProgramPreparation & { error?: string };
       if (!response.ok) throw new Error(result.error ?? "The saved version could not be loaded.");
       setReload((version) => version + 1);

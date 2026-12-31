@@ -183,7 +183,7 @@ describe("saved closeout evidence and recovery", () => {
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
       requests.push(init);
       if (init.method === "POST") return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
-      return requests.length === 1 ? Response.json(data) : Response.json({ error: "Read failed" }, { status: 503 });
+      return [1, 4].includes(requests.length) ? Response.json(data) : Response.json({ error: "Read failed" }, { status: 503 });
     }));
     const form = (editor: string) => <CloseoutPanel programId={programId} userId={editor} reports={[data.source.report]}/>;
     const view = render(form(userId));
@@ -191,18 +191,22 @@ describe("saved closeout evidence and recovery", () => {
     fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: data.source.report.id } });
     fireEvent.click(await screen.findByRole("button", { name: "Save reconciliation draft" }));
     await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
-    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByLabelText("Reconciliation source report")).toBeNull();
     expect(localStorage.getItem(key)).toBe(requests[1].body);
     view.rerender(form("other"));
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     view.rerender(form(userId));
     await screen.findByText("Read failed");
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reload reconciliation" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
     await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
-    expect(requests.map(r => new Headers(r.headers).get("x-openplan-expected-user"))).toEqual(Array(4).fill(userId));
-    expect(JSON.parse(String(requests[3].body))).toEqual(JSON.parse(String(requests[1].body)));
+    expect(requests.map(r => new Headers(r.headers).get("x-openplan-expected-user"))).toEqual(Array(5).fill(userId));
+    expect(JSON.parse(String(requests[4].body))).toEqual(JSON.parse(String(requests[1].body)));
     expect(localStorage.getItem(key)).toBe(requests[1].body);
-    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByLabelText("Reconciliation source report")).toBeNull();
   });
   it("keeps typed reconciliation and evidence when another save is confirmed", async () => {
     const data = example(), userId = randomUUID(), programId = randomUUID(), reportId = data.source.report.id;
@@ -247,7 +251,8 @@ describe("saved closeout evidence and recovery", () => {
     await screen.findByText(/Access withdrawn/);
     expect(screen.queryByLabelText("Earlier reconciliation draft")).toBeNull();
     denied = false;
-    fireEvent.click(screen.getByRole("button", { name: "Reload reconciliation" }));
+    expect(screen.queryByLabelText("Hours")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reload entries" }));
     const copy = await screen.findByLabelText<HTMLTextAreaElement>("Earlier reconciliation draft");
     expect(JSON.parse(copy.value)).toEqual(assessment);
     fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: other.source.report.id } });

@@ -76,6 +76,10 @@ describe('exact version review form',()=>{
   fireEvent.change(note(),{target:{value:' Original note '}});
   fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
   await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  expect(screen.queryByDisplayValue(' Original note ')).toBeNull();
+  expect(screen.queryByText('Retry',{selector:'button'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Reload review history'}));
+  await screen.findByText(/Review status: Draft/);
   fireEvent.change(note(),{target:{value:'Newer note'}});
   if(remount){view.unmount();view=open();await screen.findByText(/Review status: Draft/);}
   fireEvent.click(screen.getByRole('button',{name:'Retry'}));
@@ -182,6 +186,31 @@ describe('exact version review form',()=>{
   expect(screen.getByDisplayValue(raw)).toBeInTheDocument();
  });
 
+ it('keeps recovered text and retry private until review history confirms access',async()=>{
+  const key='owp-review:user:program';
+  let offline=false;
+  vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>init.method==='POST'||offline
+   ? Response.json({error:'Offline'},{status:503}) : Response.json(response()));
+  const view=render(<WorkProgramWorkflow {...props()}/>);
+  await screen.findByText(/Review status: Draft/);
+  fireEvent.change(screen.getByLabelText('Review action'),{target:{value:'comment'}});
+  fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Private note'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
+  await screen.findByRole('button',{name:'Retry'});
+  view.unmount();
+  sessionStorage.setItem(key+':unreadable','Private backup');
+  offline=true;
+  render(<WorkProgramWorkflow {...props()}/>);
+  await screen.findByText('Offline');
+  expect(screen.queryByDisplayValue('Private note')).toBeNull();
+  expect(screen.queryByDisplayValue('Private backup')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Retry'})).toBeNull();
+  offline=false;
+  fireEvent.click(screen.getByRole('button',{name:'Reload review history'}));
+  await screen.findByRole('button',{name:'Retry'});
+  expect(screen.getByDisplayValue('Private note')).toBeInTheDocument();
+  expect(screen.getByDisplayValue('Private backup')).toBeInTheDocument();
+ });
  it('lets the planner remove unavailable selections from a recovered form',async()=>{
   sessionStorage.setItem('owp-review:user:program:draft',JSON.stringify({revisionId:one.id,revisionHash:one.content_sha256,form:{kind:'submit',note:'Saved review request',visibility:'internal',reviewerIds:[two.id],documentIds:[one.id]}}));
   render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: Draft/);

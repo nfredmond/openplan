@@ -62,7 +62,7 @@ const BLOCKED = "The browser could not coordinate this retry. Check site storage
 /** Preserve the exact command across tabs. A superseded refusal cannot settle a later attempt. */
 export async function sendRecoverableSave<T extends Command>(
   url: string, key: string, command: T, retry: T | null, owner?: string,
-  options?: { keepOnRetryConflict?: boolean },
+  options?: { keepOnRetryConflict?: boolean; request?: (url: string, init: RequestInit) => Promise<Response> },
 ): Promise<SaveOutcome<T>> {
   const again = retry?.requestId === command.requestId;
   const initial = `openplan:first-save:${key}:${command.requestId}`;
@@ -105,7 +105,7 @@ export async function sendRecoverableSave<T extends Command>(
     let response: Response | undefined;
     let body: (Refusal & Record<string, unknown>) | undefined;
     try {
-      response = await fetch(url, {
+      response = await (options?.request ?? fetch)(url, {
         ...(mark ? {} : { signal: AbortSignal.timeout(15_000) }),
         method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(owner) }, body: JSON.stringify(command),
       });

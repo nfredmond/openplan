@@ -1,4 +1,5 @@
 "use client";
+import { WorkProgramAccess } from "./access";
 import { useCallback, useEffect, useState, type SetStateAction } from "react";
 import { closeoutActions, closeoutVersion, useActionNote, useReportingDraft } from "./reporting-drafts";
 import { describeReadFailure } from "@/lib/http/request-failure";
@@ -15,7 +16,7 @@ import { entryName, TechnicalDetails, useSavedTime, workProgramWord } from "./di
 const buttonClass = "h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground";
 type Props = { programId: string; userId: string; reports: PeriodReport[] };
 export function CloseoutPanel(props: Props) {
-  return <CloseoutPanelEditor key={`${props.userId}:${props.programId}`} {...props}/>;
+  return <WorkProgramAccess section="reconciliation" userId={props.userId} programId={props.programId}><CloseoutPanelEditor key={`${props.userId}:${props.programId}`} {...props}/></WorkProgramAccess>;
 }
 function CloseoutPanelEditor({ programId, userId, reports }: Props) {
   const savedTime = useSavedTime();
@@ -31,7 +32,7 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
   const { note, setNote, startAction, settleNote, available, previous } = useActionNote(
     `${noteScope}:${data?.sourceHash}`, closeoutVersion(version, closureVersion), noteScope);
   const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave(url, recoveryKey, userId, useReportingDraft("pendingCloseout", null), settleNote);
-  const { read } = useHistoryRead<CloseoutData>(userId);
+  const { read } = useHistoryRead<CloseoutData>();
   const load = useCallback(async (selected: string) => {
     setData(null);
     if (!selected) { setInitial(null); return; }
@@ -108,7 +109,7 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
     <fieldset disabled={busy || !!pending} className="min-w-0"><SelectField label="Reconciliation source report" value={reportId} onChange={setReportId}><option value="">Select an issued management report</option>{reports.map(report => <option key={report.id} value={report.id}>{report.snapshot.period.name} · version {report.version}</option>)}</SelectField></fieldset>
     <Button className={buttonClass} variant="outline" disabled={busy || !reportId} onClick={() => { setBusy(true); setMessage(""); void load(reportId).catch(error => setMessage(describeReadFailure(error, "read the closeout"))).finally(() => setBusy(false)); }}>Reload reconciliation</Button>
     <div ref={notice.ref} tabIndex={-1} className="space-y-3">{message && <p role="status" className="break-words rounded-lg border p-3">{message}</p>}
-    {pending && <RetrySave what={guidance} busy={busy} onRetry={() => void send(pending)}/>}</div>
+    {data && pending && <RetrySave what={guidance} busy={busy} onRetry={() => void send(pending)}/>}</div>
     {data && data.source.report.id === reportId && assessment && <>
       <p>Version {data.source.report.snapshot.baseline.revision}. Report through {data.source.report.snapshot.period.ends_on}. {latest ? `Latest reconciliation: version ${latest.version}, ${workProgramWord(latest.state)}.` : "No reconciliation saved yet."}</p>
       {data.source.report.snapshot.period.ends_on !== data.source.report.snapshot.baseline.content_json.periodEnd && <p role="status">The report ends before the cycle does, so this is not final.</p>}

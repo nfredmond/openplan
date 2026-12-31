@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WorkProgramAccess } from "@/components/programs/work-program/access";
+import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
 import { WorkProgramEditor } from "@/components/programs/work-program/editor";
 import { WorkProgramWorkflow } from "@/components/programs/work-program/workflow";
 import { workProgramDraftSchema } from "@/lib/programs/work-program/schema";
@@ -12,6 +14,15 @@ vi.mock("@/components/programs/work-program/exports", () => ({ WorkProgramExport
 vi.mock("@/components/programs/work-program/sources", () => ({
   WorkProgramSources: ({ onAttached }: { onAttached: () => Promise<void> }) => <button type="button" onClick={() => void onAttached()}>Attach</button>,
 }));
+
+const unsubscribe = vi.fn();
+let auth: (event: string, session: { user: { id: string } } | null) => void;
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({
+  auth: { onAuthStateChange(listener: typeof auth) {
+    auth = listener;
+    return { data: { subscription: { unsubscribe } } };
+  } },
+}) }));
 
 const KEY = "openplan-work-program:workspace:planner:program", BACK = /Your unsaved changes are back/, NEWER = "A newer version was saved. Load it before you save a review action.";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -30,9 +41,85 @@ beforeEach(() => {
   server = () => Response.json(preparation(v4, v3));
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => String(url).includes("/workflow") ? Response.json({ state: emptyWorkflow, events: [], assignments: [], members: [] }) : server(init)));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe("the work program editor", () => {
+  it.each(["account", "sign-out", "read-only", "review refusal", "packet refusal"])("withdraws the whole page on %s and rechecks the original account", async loss => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "synthetic");
+    const scope = { programId: "program", workspaceId: "workspace", userId: "planner", canWrite: true };
+    const late = Promise.withResolvers<Response>();
+    const reporting = { canManage: true, staff: [], periods: [], reports: [], events: [], revisions: [v3] };
+    const headers: (string | null)[] = [], posts: string[] = [];
+    let check = "ready";
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      headers.push(new Headers(init.headers).get("x-openplan-expected-user"));
+      if (init.method === "POST") {
+        posts.push(String(init.body));
+        return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+      }
+      if (url.endsWith("/reimbursement")) return Response.json({ claims: [], reports: [], events: [] });
+      if (url.includes("/workflow")) return Response.json({ state: emptyWorkflow, events: [], assignments: [], members: [] });
+      if (check === "late") return late.promise;
+      if (check === "denied") return Response.json({ ...reporting, canManage: false, canWrite: false, ownTime: [] });
+      return Response.json(reporting);
+    });
+    const view = render(<WorkProgramAccess section="page" {...scope}>
+      <ReportingPanel {...scope}/>
+      <WorkProgramEditor {...scope} agency="Agency" initial={preparation(v3)} documents={[]} projects={[]}/>
+    </WorkProgramAccess>);
+    const click = (text: string) => fireEvent.click(screen.getByText(text, { selector: "button" }));
+    const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const session = (id: string) => ({ user: { id } });
+    const review = "Review note or requested changes";
+    await screen.findByLabelText("Packet title");
+    await screen.findByLabelText(review);
+    type("Description", "Private entry");
+    type("Packet title", "Private packet");
+    type("Review action", "comment");
+    type(review, "Private review");
+    act(() => auth("TOKEN_REFRESHED", session("planner")));
+    fireEvent(window, new StorageEvent("storage", { key: "other-tab", newValue: "changed" }));
+    expect(screen.getByLabelText(review)).toHaveValue("Private review");
+    await act(async () => {
+      if (loss === "read-only") { check = "denied"; click("Reload entries"); }
+      else if (loss === "packet refusal") click("Save packet draft");
+      else if (loss === "review refusal") click("Save selected action");
+      else if (loss === "account") auth("SIGNED_IN", session("other"));
+      else auth("SIGNED_OUT", null);
+    });
+    const reload = "Reload work program";
+    const withdrawn = () => {
+      for (const label of [review, "Proposed program narrative", "Hours", "Packet title", "Reconciliation source report"]) {
+        expect(screen.queryByLabelText(label)).toBeNull();
+      }
+      expect(screen.queryByText("Retry", { selector: "button" })).toBeNull();
+      expect(screen.queryByText(/Discard changes/)).toBeNull();
+    };
+    withdrawn();
+    check = "late";
+    click(reload);
+    act(() => auth("SIGNED_OUT", null));
+    await act(async () => late.resolve(Response.json(reporting)));
+    withdrawn();
+    check = "denied";
+    const before = headers.length;
+    await act(async () => { click(reload); });
+    expect(headers).toHaveLength(before + 1);
+    withdrawn();
+    act(() => auth("SIGNED_IN", session("planner")));
+    withdrawn();
+    check = "ready";
+    click(reload);
+    expect(await screen.findByLabelText(review)).toHaveValue("Private review");
+    expect(await screen.findByLabelText("Description")).toHaveValue("Private entry");
+    expect(await screen.findByLabelText("Packet title")).toHaveValue("Private packet");
+    expect(headers.every(id => id === "planner")).toBe(true);
+    expect(posts).toHaveLength(loss.endsWith("refusal") ? 1 : 0);
+    view.unmount();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
   it.each(["proposal", "review"])("keeps the %s request with its author across account changes", async kind => {
     const review = kind === "review", key = review ? "owp-review:planner:program" : KEY;
     const requests: RequestInit[] = [];
@@ -51,7 +138,10 @@ describe("the work program editor", () => {
     await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
     const stored = JSON.parse(sessionStorage.getItem(key)!);
     expect(review ? stored : stored.pending).toEqual(JSON.parse(String(requests[0].body)));
+    expect(screen.queryByDisplayValue("Original work")).toBeNull();
+    expect(screen.queryByText("Retry", { selector: "button" })).toBeNull();
     view.rerender(form("other"));
+    await screen.findByText(/Review status: Draft/);
     expect(field()).not.toHaveValue("Original work");
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     view.rerender(form("planner"));

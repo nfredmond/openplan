@@ -1,5 +1,6 @@
 "use client";
-import { expectedUserHeader, SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
+import { WorkProgramAccess, useProgramAccess } from "./access";
+import { SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { z } from "zod";
 import { describeReadFailure } from "@/lib/http/request-failure";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -19,9 +20,10 @@ import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({note:z.string().max(12000)});
 type Props = { programId: string; workspaceId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; /** The editor beside this form shows an older version than the latest. */ behind?: boolean; canWrite: boolean; saving?: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
 export function WorkProgramWorkflow(props: Props) {
-  return <WorkProgramWorkflowForm key={`${props.workspaceId}:${props.programId}:${props.userId}:${props.canWrite}`} {...props}/>;
+  return <WorkProgramAccess section="review history" userId={props.userId} programId={props.programId} workspaceId={props.workspaceId} canWrite={props.canWrite}><WorkProgramWorkflowForm key={`${props.workspaceId}:${props.programId}:${props.userId}:${props.canWrite}`} {...props}/></WorkProgramAccess>;
 }
 function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, dirty, behind = false, canWrite, saving = false, documents, onAmendment }: Props) {
+  const requestProgram = useProgramAccess()?.request ?? fetch;
   const savedTime = useSavedTime(), refusal = useEntryRefusal();
   const [data, setData] = useState<WorkflowData | null>(null), [message, setMessage] = useState("");
   const [selected, setSelected] = useState(""), [kind, setKind] = useState<WorkflowCommand["kind"]>("submit");
@@ -84,12 +86,12 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
   }, [recoveryReady,canWrite,recoveryKey,revision,kind,note,noteRequest,authority,scope,evidenceDate,dueOn,reviewers,evidence,visibility,target]);
   useEffect(() => {
     let active = true;
-    void fetch(`/api/programs/${programId}/work-program/workflow${revision?.id ? `?revisionId=${revision.id}` : ""}`, { cache: "no-store", headers: expectedUserHeader(userId) }).then(async response => {
+    void requestProgram(`/api/programs/${programId}/work-program/workflow${revision?.id ? `?revisionId=${revision.id}` : ""}`, { cache: "no-store" }, () => active).then(async response => {
       const result = await response.json(); if (!response.ok) throw new Error(result.error);
       if (active) setData(result);
     }).catch(error => { if (active) { setData(null); setMessage(describeReadFailure(error, "read the review history")); } });
     return () => { active = false; };
-  }, [programId, userId, preparation.latest?.id, revision?.id, generation]);
+  }, [programId, userId, preparation.latest?.id, revision?.id, generation, requestProgram]);
   async function record(retry = false) {
     if (!data || !revision || !preparation.latest) return;
     if (pending.current && !retry) { setMessage("An earlier save may have gone through. Retry it first."); return; }
@@ -106,7 +108,7 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
     try { if (!sessionStorage.getItem(recoveryKey)) sessionStorage.setItem(recoveryKey, body); } catch { setMessage("This browser has no room to keep a copy of this save. Keep this page open until it is saved."); }
     setBusy(true);
     try {
-      const response = await fetch(`/api/programs/${programId}/work-program/workflow`, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(userId) }, body });
+      const response = await requestProgram(`/api/programs/${programId}/work-program/workflow`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
       const result = await response.json();
       if (!active.current || pending.current !== command) return;
       if (!response.ok) {
@@ -146,7 +148,7 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
     {revision && <SelectField label="Version to review" name="revisionId" value={revision.id} onChange={setSelected}>{preparation.revisions.map(row => <option key={row.id} value={row.id}>Version {row.revision}{row.id === data?.state.effective_revision_id ? " · adopted" : ""}</option>)}</SelectField>}
     {revision && <TechnicalDetails>Version checksum (SHA-256): {revision.content_sha256}</TechnicalDetails>}
     {data?.assignments.length ? <ul className="space-y-2 text-sm">{data.assignments.map(row => <li key={row.id}>{name(row.assignee_user_id)}: {workProgramWord(row.status)}. {row.due_on ? `Due ${row.due_on}` : "No due date assigned"}. <a className="underline" href="/my-work">Open My work</a></li>)}</ul> : null}
-    {canWrite && <><fieldset disabled={!data || !revision || busy || saving || dirty || behind} className="min-w-0 space-y-4">
+    {canWrite && data && <><fieldset disabled={!data || !revision || busy || saving || dirty || behind} className="min-w-0 space-y-4">
       <legend className="font-medium">Save a review action</legend>
       <SelectField label="Review action" value={kind} onChange={value => setKind(value as WorkflowCommand["kind"])}>{workflowKinds.map(value => <option key={value} value={value}>{workflowLabels[value]}</option>)}</SelectField>
       {kind === "submit" && <><fieldset className="space-y-2"><legend>Assign independent reviewers</legend>{eligibleReviewers.map(member => <label key={member.id} className="flex items-start gap-2 text-sm"><input type="checkbox" name="reviewerIds" checked={reviewers.includes(member.id)} onChange={event => setReviewers(current => event.target.checked ? [...current, member.id] : current.filter(id => id !== member.id))} /><span className="break-all">{member.label}</span></label>)}{unavailableReviewers.map(id => <label key={id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked onChange={() => setReviewers(current => current.filter(value => value !== id))} /><span className="break-all">Unavailable reviewer. Uncheck to remove.</span></label>)}</fieldset><Field label="Review due date, optional" type="date" name="dueOn" value={dueOn} onChange={setDueOn} /></>}
@@ -162,7 +164,7 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
     {behind && !dirty && <p role="status">A newer version was saved. Load it before you save a review action.</p>}
     {pending.current && !busy && <RetrySave busy={busy} onRetry={() => void record(true)}/>}</>}
     <Button type="button" variant="outline" disabled={busy} onClick={() => setGeneration(value => value + 1)}>Reload review history</Button>
-    {canWrite && unreadableDraft && <details><summary>Unsaved review text</summary><p>This text was not saved as a decision.</p><textarea className="w-full min-w-0" rows={6} readOnly aria-label="Unsaved review text" value={unreadableDraft} /></details>}
+    {canWrite && data && unreadableDraft && <details><summary>Unsaved review text</summary><p>This text was not saved as a decision.</p><textarea className="w-full min-w-0" rows={6} readOnly aria-label="Unsaved review text" value={unreadableDraft} /></details>}
     {message && <p role="status" className="break-words">{message}</p>}
     {revision && data && <section className="min-w-0 space-y-3"><h4 className="font-semibold">Selected review and amendment files</h4>
       <p className="text-sm">Includes this version, its review history, open comments and changes from the adopted version. Copies are kept in Documents.</p>

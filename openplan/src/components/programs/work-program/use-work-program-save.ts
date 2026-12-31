@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { expectedUserHeader } from "@/lib/http/expected-user";
+import { useProgramAccess } from "./access";
 import { useEntryRefusal, type Refusal } from "@/components/ui/entry-refusal";
 import { useFocusNotice } from "@/components/ui/retry-save";
 import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
@@ -10,22 +10,17 @@ export const EARLIER_SAVED = "The earlier request was saved. Your changes here a
 
 /** A newer read or a replacement editor supersedes both the response and
  * its body. Withdraw private records even when a refusal has no JSON. */
-export function useHistoryRead<T>(userId: string) {
+export function useHistoryRead<T>() {
   const sequence = useRef(0);
   const [state, setState] = useState<"idle" | "reading" | "ready">("idle");
-  // A save can deny access while an earlier history read is still in flight.
-  function invalidate() {
-    sequence.current++;
-    setState("idle");
-  }
+  const access = useProgramAccess()!;
   useLayoutEffect(() => () => { sequence.current++; }, []);
-  const read = useCallback(async (url: string, withdraw?: () => void): Promise<T | undefined> => {
+  const read = useCallback(async (url: string): Promise<T | undefined> => {
     const attempt = ++sequence.current;
     setState("reading");
     try {
-      const response = await fetch(url, { cache: "no-store", headers: expectedUserHeader(userId) });
+      const response = await access.request(url, { cache: "no-store" }, () => attempt === sequence.current);
       if (attempt !== sequence.current) return;
-      if ([401, 403, 404].includes(response.status)) withdraw?.();
       const body = await response.json();
       if (attempt !== sequence.current) return;
       if (!response.ok) throw new Error(body.error);
@@ -36,8 +31,8 @@ export function useHistoryRead<T>(userId: string) {
       setState("idle");
       throw error;
     }
-  }, [userId]);
-  return { read, reading: state === "reading", historyAvailable: state === "ready", invalidate };
+  }, [access]);
+  return { read, reading: state === "reading", historyAvailable: state === "ready" };
 }
 
 /** Keep the exact local submission until its outcome is known here. Another
@@ -46,8 +41,9 @@ export function useWorkProgramSave<T extends ReportingCommand>(
   url: string, key: string, userId: string,
   [recovery, setRecovery]: readonly [PendingSave<T>, Dispatch<SetStateAction<PendingSave<T>>>, boolean],
   settleNote: (command: T, outcome: "saved" | "refused") => void,
-  reporting?: { data: ReportingData | null; invalidate: () => void },
+  reporting?: ReportingData | null,
 ) {
+  const access = useProgramAccess()!;
   const active = useRef(true);
   useLayoutEffect(() => {
     active.current = true;
@@ -72,16 +68,15 @@ export function useWorkProgramSave<T extends ReportingCommand>(
     let staffAuthor = held ? undefined : recovery?.staffAuthor;
     if (!pending) {
       setStarting(true);
-      staffAuthor = reporting?.data && ownStaffTime(command, reporting.data, userId) ? userId : undefined;
+      staffAuthor = reporting && ownStaffTime(command, reporting, userId) ? userId : undefined;
       setRecovery({ submitted: command, staffAuthor });
     }
     try {
       if (held && localStorage.getItem(origin) === userId) staffAuthor = userId;
       if (!pending && staffAuthor) localStorage.setItem(origin, staffAuthor);
     } catch { /* Without a recorded author, a shared retry stays private to managers. */ }
-    const result = await sendRecoverableSave(url, key, command, pending, userId);
+    const result = await sendRecoverableSave(url, key, command, pending, userId, { request: access.request });
     setStarting(false);
-    if ("status" in result && result.status && [401, 403, 404].includes(result.status)) reporting?.invalidate();
     const settled = result.outcome === "saved" || (result.outcome === "refused" && !result.kept);
     if (staffAuthor && (settled || (result.outcome === "held" && !pending))) {
       try { localStorage.removeItem(origin); } catch { /* The marker contains only the author ID. */ }

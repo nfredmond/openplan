@@ -1,4 +1,5 @@
 "use client";
+import { useProgramAccess } from "./access";
 import {useEffect,useState} from "react";
 import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import {downloadAuthenticatedArtifact} from "@/lib/export/download";
@@ -8,6 +9,8 @@ const formats = ["html","pdf","xlsx"] as const;
 type Format = typeof formats[number];
 type State = {status:string; job?:{failure_detail?:string};artifact?:{checksum:string|null}};
 export function WorkProgramExports({programId,revision,packet}:{programId:string;revision:number;packet?:{sequence:number;audience:"internal"|"public";publicReviewed:boolean}}) {
+  const access = useProgramAccess();
+  const requestProgram = access?.request ?? fetch;
   const [states,setStates]=useState<Partial<Record<Format,State>>>({});
   const [error,setError]=useState<string|null>(null);
   const [downloading,setDownloading]=useState<Format|null>(null);
@@ -22,7 +25,7 @@ export function WorkProgramExports({programId,revision,packet}:{programId:string
     const read=async()=>{
       try {
         const results=await Promise.all(formats.map(async(format)=>{
-          const response=await fetch(`${endpoint}?revision=${revision}&format=${format}${suffix}`);
+          const response=await requestProgram(`${endpoint}?revision=${revision}&format=${format}${suffix}`);
           if(!response.ok) throw new Error("Review file status could not be read. Saved proposals remain available.");
           return [format,await response.json()] as const;
         }));
@@ -31,12 +34,12 @@ export function WorkProgramExports({programId,revision,packet}:{programId:string
     };
     void read();
     return ()=>{active=false;clearTimeout(timer);};
-  },[programId,revision,generation,endpoint,suffix]);
+  },[programId,revision,generation,endpoint,suffix,requestProgram]);
   async function download(format:Format) {
     const checksum=states[format]?.artifact?.checksum;
     if(!checksum)return;
     setDownloading(format);setError(null);
-    try {await downloadAuthenticatedArtifact(`${url(format)}&download=1`,`work-program-revision-${revision}${packet?`-review-${packet.sequence}-${packet.audience}`:""}.${format}`,checksum);}
+    try {await downloadAuthenticatedArtifact(`${url(format)}&download=1`,`work-program-revision-${revision}${packet?`-review-${packet.sequence}-${packet.audience}`:""}.${format}`,checksum,access);}
     catch(e){setError(describeReadFailure(e,"download the file"));}
     finally{setDownloading(null);}
   }
@@ -44,7 +47,7 @@ export function WorkProgramExports({programId,revision,packet}:{programId:string
     setBusy(true);setError(null);
     try {
       for(const format of formats) {
-        const response=await fetch(url(format),{method:"POST"});
+        const response=await requestProgram(url(format),{method:"POST"});
         const result=await response.json();
         if(!response.ok) throw new Error(result.error??"Review files could not be queued");
         setStates(current=>({...current,[format]:{status:result.job.status,job:result.job}}));

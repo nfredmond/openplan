@@ -19,6 +19,68 @@ const type = (label: string, value: string) => fireEvent.change(screen.getByLabe
 const panel = (canWrite = true, owner: string = userId) => <ReportingPanel userId={owner} programId={programId} workspaceId="team" canWrite={canWrite}/>;
 const retry = () => screen.getByRole("button", { name: "Retry" });
 
+it.each([401, 403, 404, 409])("withdraws all private work on access loss, including a packet read already in flight (%i)", async status => {
+  const { report, draft } = packetFixture();
+  const key = `owp-decisions:team:${programId}:${userId}`;
+  const copy = { requestId: randomUUID(), label: "Packet", packet: true, text: "Private allocation" };
+  sessionStorage.setItem(key, JSON.stringify({ refused: [copy] }));
+  const late = Promise.withResolvers<Response>();
+  const packets = () => Response.json({ ...history, claims: [{ id: randomUUID(), version: 2, state: "draft", draft }] });
+  let reads = 0, manager = true;
+  const posts: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      posts.push(String(init.body));
+      return Response.json(status === 403 ? SIGNED_IN_AS_ANOTHER : { error: "Refused" }, { status });
+    }
+    if (url.endsWith("/reimbursement")) return ++reads === 2 ? late.promise : packets();
+    return Response.json({ ...history, canManage: manager, staff: [], revisions: [report.snapshot.baseline], periods: [] });
+  });
+  const view = render(panel());
+  const label = "Earlier financial draft";
+  expect(await screen.findByLabelText(label)).toHaveValue(copy.text);
+  type("Description", "Private entry");
+  type("Packet title", "Private packet");
+  click("Reload packet history");
+  click("Save entry");
+  await screen.findByText(status === 403 ? SIGNED_IN_AS_ANOTHER.error : "Refused");
+  await act(async () => late.resolve(packets()));
+  if (status === 409) {
+    expect(screen.getByLabelText(label)).toHaveValue(copy.text);
+    expect(screen.getByLabelText("Description")).toHaveValue("Private entry");
+    return;
+  }
+  const withdrawn = () => {
+    for (const field of [label, "Description", "Packet title", "Reconciliation source report"]) expect(screen.queryByLabelText(field)).toBeNull();
+    expect(screen.queryByText("Discard this copy")).toBeNull();
+    expect(screen.queryByText("Retry", { selector: "button" })).toBeNull();
+  };
+  withdrawn();
+  fireEvent(window, new StorageEvent("storage", { key: "unrelated", newValue: "changed" }));
+  withdrawn();
+  manager = false;
+  view.rerender(panel(true, randomUUID()));
+  await screen.findByLabelText("Hours");
+  expect(screen.queryByDisplayValue("Private entry")).toBeNull();
+  expect(screen.queryByText("Retry", { selector: "button" })).toBeNull();
+  expect(screen.queryByText("Discard this copy")).toBeNull();
+  view.rerender(panel());
+  await screen.findByLabelText("Hours");
+  expect(screen.queryByLabelText(label)).toBeNull();
+  manager = true;
+  click("Reload entries");
+  expect(await screen.findByLabelText(label)).toHaveValue(copy.text);
+  expect(screen.getByLabelText("Packet title")).toHaveValue("Private packet");
+  expect(screen.getByLabelText("Description")).toHaveValue("Private entry");
+  expect(posts).toHaveLength(1);
+});
+
+async function reauthorize(section = "entries") {
+  expect(screen.queryByText("Retry", { selector: "button" })).toBeNull();
+  click("Reload " + section);
+  await screen.findByRole("button", { name: "Retry" });
+}
+
 it.each(["reporting", "reimbursement"] as const)("binds %s saves and exact retries to the editor even after a failed read", async section => {
   const key = `owp-${section}-pending:${userId}:${programId}`;
   const requests: RequestInit[] = [];
@@ -26,7 +88,7 @@ it.each(["reporting", "reimbursement"] as const)("binds %s saves and exact retri
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
     requests.push(init);
     if (init.method === "POST") return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
-    return requests.length === 1 ? Response.json(data) : Response.json({ error: "History unavailable" }, { status: 503 });
+    return [1, 5].includes(requests.length) ? Response.json(data) : Response.json({ error: "History unavailable" }, { status: 503 });
   }));
   const form = (editor: string) => section === "reporting"
     ? <ReportingPanel userId={editor} programId={programId} workspaceId="team" canWrite/>
@@ -34,20 +96,21 @@ it.each(["reporting", "reimbursement"] as const)("binds %s saves and exact retri
   const view = render(form(userId));
   fireEvent.click(await screen.findByRole("button", { name: section === "reporting" ? "Save entry" : "Save packet draft" }));
   await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
-  expect(retry()).toBeEnabled();
+  expect(screen.queryByText("Retry", { selector: "button" })).toBeNull();
   const original = localStorage.getItem(key);
   expect(original).toBe(requests[1].body);
   view.rerender(form("someone-else"));
   await screen.findByText("History unavailable");
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   view.rerender(form(userId));
-  await waitFor(() => expect(retry()).toBeEnabled());
+  await screen.findByText("History unavailable");
+  await reauthorize(section === "reporting" ? "entries" : "packet history");
   click("Retry");
   await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
-  expect(retry()).toBeEnabled();
+  expect(screen.queryByText("Retry", { selector: "button" })).toBeNull();
   expect(localStorage.getItem(key)).toBe(original);
   expect(requests.filter(r => r.method === "POST").map(r => r.body)).toEqual([original, original]);
-  expect(requests.map(r => new Headers(r.headers).get("x-openplan-expected-user"))).toEqual([userId, userId, "someone-else", userId, userId]);
+  expect(requests.map(r => new Headers(r.headers).get("x-openplan-expected-user"))).toEqual([userId, userId, "someone-else", userId, userId, userId]);
 });
 
 it.each([true, false])("keeps the unsent packet after another tab's retry succeeds (history available %s)", async available => {
@@ -66,7 +129,7 @@ it.each([true, false])("keeps the unsent packet after another tab's retry succee
     return Response.json({ ...history, claims: [{ id: other.claimId, version: 1, state: "draft", draft }] });
   }));
   render(<ReimbursementPanel userId={userId} programId={programId} reports={[]}/>);
-  const title = screen.getByLabelText("Packet title");
+  const title = await screen.findByLabelText("Packet title");
   fireEvent.change(title, { target: { value: "Local Y" } });
   localStorage.setItem(key, JSON.stringify(other));
   click("Save packet draft");
@@ -88,16 +151,19 @@ it.each([true, false])("keeps the unsent packet after another tab's retry succee
   expect(posts[2].claimId).not.toBe(other.claimId);
 });
 
-it("keeps changed-account instructions by Retry when a late history read fails", async () => {
+it("keeps changed-account instructions and withdraws Retry when a late history read fails", async () => {
   const historyRead = Promise.withResolvers<Response>();
+  let reads = 0;
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => init.method === "POST"
-    ? Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 }) : historyRead.promise));
+    ? Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 }) : ++reads === 1 ? Response.json(history) : historyRead.promise));
   render(<ReimbursementPanel userId={userId} programId={programId} reports={[]}/>);
+  await screen.findByLabelText("Packet title");
+  click("Reload packet history");
   click("Save packet draft");
   await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
   await act(async () => historyRead.resolve(Response.json({ error: "History unavailable" }, { status: 503 })));
   expect(screen.getByText(SIGNED_IN_AS_ANOTHER.error)).toBeInTheDocument();
-  expect(retry()).toBeEnabled();
+  expect(screen.queryByText("Retry", { selector: "button" })).toBeNull();
 });
 
 it.each([false, true])("keeps packet evidence with its own claim through a new save (retry %s)", async retryFirst => {
@@ -126,6 +192,7 @@ it.each([false, true])("keeps packet evidence with its own claim through a new s
   click("Save packet draft");
   if (retryFirst) {
     await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+    await reauthorize("packet history");
     click("Retry");
   }
   await screen.findByText(/Saved version 1/);
@@ -153,10 +220,12 @@ it.each(["New", "Original"])("keeps a later packet review edit (%s) when retry c
   }));
   render(<ReimbursementPanel userId={userId} programId={programId} reports={[]}/>);
   fireEvent.click(await screen.findByRole("button", { name: /Synthetic packet/ }));
-  const note = screen.getByLabelText("Review note, or the receipt from the funder");
+  let note = screen.getByLabelText("Review note, or the receipt from the funder");
   fireEvent.change(note, { target: { value: "Original" } });
   click("Freeze packet for review");
   await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  await reauthorize("packet history");
+  note = screen.getByLabelText("Review note, or the receipt from the funder");
   fireEvent.change(note, { target: { value: "" } });
   fireEvent.change(note, { target: { value: later } });
   click("Retry");
@@ -217,13 +286,12 @@ it.each([200, 401, 403, 404, 503])("keeps the typed entry distinct from a held r
   localStorage.setItem(`owp-reporting-pending:${userId}:${programId}`, JSON.stringify(command));
   click("Save entry");
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-  const warning = await screen.findByText(/earlier.*saved.*still unsaved/i);
-  expect(posts).toEqual([command]);
-  if (status === 403) expect(warning.textContent).toContain(SIGNED_IN_AS_ANOTHER.error);
   if ([401, 403, 404].includes(status)) {
+    await screen.findByText(status === 403 ? SIGNED_IN_AS_ANOTHER.error : "Unavailable");
     expect(screen.queryByLabelText("Hours")).toBeNull();
     click("Reload entries");
-  }
+  } else await screen.findByText(/earlier.*saved.*still unsaved/i);
+  expect(posts).toEqual([command]);
   expect(await screen.findByLabelText("Hours")).toHaveValue("3");
   expect(screen.getByLabelText("Hours")).toBeEnabled();
   click("Save entry");
@@ -284,9 +352,11 @@ it.each([
   const expected = [posts[0]];
   if (phase === "retry") {
     await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
-    click("Retry");
-    await screen.findByText(/Reporting unavailable/);
     click("Reload entries");
+    await screen.findByText(/Reporting unavailable/);
+    await reauthorize();
+    click("Retry");
+    await waitFor(() => expect(screen.getByLabelText("Hours")).toBeEnabled());
     expected.push(posts[0]);
   } else if (phase.startsWith("external")) {
     const next = fixture().command;
@@ -474,16 +544,18 @@ function periodEditor(post: (index: number) => Response | Promise<Response>, nex
   const august = { ...snapshot.period, state };
   const september = { ...august, id: randomUUID(), name: "September", state: "draft", version: nextVersion };
   const posts: unknown[] = [];
-  let deny = false;
+  let deny = false, reauthorizing = false;
   const data = { ...history, canManage: true, staff: [], revisions: [snapshot.baseline], periods: [august, september] };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (init.method !== "POST") {
       if (deny) { deny = false; return Response.json({}, { status: 403 }); }
-      if (offline && posts.length) return Response.json({ error: "Offline" }, { status: 503 });
+      if (offline && posts.length && !reauthorizing) return Response.json({ error: "Offline" }, { status: 503 });
       return Response.json(url.endsWith("/reimbursement") ? history : data);
     }
     posts.push(JSON.parse(String(init.body)));
-    return post(posts.length);
+    const response = await post(posts.length);
+    reauthorizing = response.status === 403;
+    return response;
   });
   const view = render(panel());
   return { posts, august, september, view, denyRead: () => { deny = true; } };
@@ -665,6 +737,7 @@ it.each([
   type(actionLabel, "Freeze");
   click("Freeze report for review");
   await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  await reauthorize();
   type(actionLabel, "Later note");
   if (selection !== "stay") click("September · Draft");
   click("Retry");
@@ -716,7 +789,7 @@ function packetEditor(read: (index: number) => Response | Promise<Response>, ret
   const second = { ...first, id: randomUUID(), version: 6, draft: { ...draft, title: "Second private packet" } };
   const packets = () => Response.json({ ...history, claims: [first, second] });
   const posts: unknown[] = [];
-  let entries = 0, reads = 0;
+  let deny = false, reads = 0;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (init.method === "POST") {
       posts.push(JSON.parse(String(init.body)));
@@ -725,17 +798,20 @@ function packetEditor(read: (index: number) => Response | Promise<Response>, ret
       first.version = 4;
       return Response.json({ claimId: first.id, state: "draft", version: 4, reportId: null });
     }
-    if (url.endsWith("/reimbursement")) return ++reads === 1 ? packets() : read(reads);
-    if (++entries === 2) return new Response(null, { status: 401 });
+    if (url.endsWith("/reimbursement")) {
+      if (retryFirst && posts.length === 1) return packets();
+      return ++reads === 1 ? packets() : read(reads);
+    }
+    if (deny) { deny = false; return new Response(null, { status: 401 }); }
     return Response.json({ ...history, canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [] });
   });
   render(panel());
-  return { first, second, packets, posts };
+  return { first, second, packets, posts, denyEntries: () => { deny = true; } };
 }
 
 it.each([false, true])("ignores a packet refresh from a replaced editor (retry %s)", async retryFirst => {
   const late = Promise.withResolvers<Response>(), started = vi.fn();
-  const { packets, posts, second } = packetEditor(index => {
+  const { packets, posts, second, denyEntries } = packetEditor(index => {
     if (index !== 2) return packets();
     started();
     return late.promise;
@@ -744,9 +820,11 @@ it.each([false, true])("ignores a packet refresh from a replaced editor (retry %
   click("Save packet draft");
   if (retryFirst) {
     await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+    await reauthorize();
     click("Retry");
   }
   await waitFor(() => expect(started).toHaveBeenCalledOnce());
+  denyEntries();
   click("Reload entries");
   await screen.findByText(/Reporting unavailable/);
   click("Reload entries");
@@ -780,12 +858,23 @@ it.each([401, 403, 404])("withdraws packet records on %i until a newer authorize
   hidden();
   await act(async () => late.resolve(packets()));
   hidden();
-  click("Reload packet history");
+  click("Reload entries");
   await screen.findByText("Offline");
   hidden();
   click("Reload packet history");
   await screen.findByText(/Second private packet/);
   expect(screen.getByLabelText("Packet title")).toHaveValue("Local changes");
+});
+
+it("ignores a superseded packet denial after a newer authorized read", async () => {
+  const late = Promise.withResolvers<Response>();
+  const { packets } = packetEditor(index => index === 2 ? late.promise : packets());
+  await screen.findByLabelText("Packet title");
+  type("Packet title", "Owner edit");
+  click("Reload packet history");
+  await act(async () => { click("Reload packet history"); });
+  await act(async () => late.resolve(new Response(null, { status: 403 })));
+  expect(screen.getByLabelText("Packet title")).toHaveValue("Owner edit");
 });
 
 it("does not roll a confirmed packet back to an older history version", async () => {
@@ -827,6 +916,7 @@ it("requires period edits to be saved before review and retains the review note 
   expect(posts[0]).toMatchObject({ kind: "period", note: "Add a receipt", expectedVersion: 1 });
   fireEvent.click(freeze);
   await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  await reauthorize();
   click("Retry");
   await screen.findByRole("button", { name: "Issue reviewed report" });
   expect(posts[1]).toMatchObject({ kind: "review", expectedVersion: 2, note: "Ready" });
@@ -870,7 +960,7 @@ it("does not restore a withdrawn claim when a new authorized list omits it", asy
   type("Packet title", "Unsent edits");
   click("Reload packet history");
   await waitFor(() => expect(screen.queryByLabelText("Packet title")).toBeNull());
-  await act(async () => { click("Reload packet history"); });
+  await act(async () => { click("Reload entries"); });
   expect(screen.queryByDisplayValue("Unsent edits")).toBeNull();
   expect(screen.queryByDisplayValue(first.draft.authorityEvidence)).toBeNull();
   click("Reload packet history");
@@ -909,10 +999,11 @@ it("keeps the confirmed period transition across re-entry while its history is d
 it("discards an old receipt after the replacement editor retried and moved on", async () => {
   const late = Promise.withResolvers<Response>();
   const read = vi.fn((): Response => packets());
-  const { first, packets, posts } = packetEditor(read, false, late.promise);
+  const { first, packets, posts, denyEntries } = packetEditor(read, false, late.promise);
   fireEvent.click(await screen.findByRole("button", { name: /Synthetic packet/ }));
   click("Save packet draft");
   await waitFor(() => expect(posts).toHaveLength(1));
+  denyEntries();
   click("Reload entries");
   await screen.findByText(/Reporting unavailable/);
   click("Reload entries");
@@ -933,7 +1024,7 @@ it.each([false, true])("keeps the submitted fields when the same period reopens 
   type("Period notes", "Submitted fields");
   click("Save reporting period");
   await waitFor(() => expect(posts).toHaveLength(1));
-  if (retryFirst) await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
+  if (retryFirst) { await screen.findByText(SIGNED_IN_AS_ANOTHER.error); await reauthorize(); }
   click("Synthetic August · Draft");
   if (retryFirst) click("Retry");
   await act(async () => receipt.resolve(Response.json({ version: 2 })));
@@ -1087,7 +1178,7 @@ it.each(["member", "full tab", "incomplete", "demoted manager"])("shows refused 
     click("Reload entries");
     await screen.findByLabelText(label);
     click("Save entry");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save entry" })).toBeEnabled());
+    await waitFor(() => expect(screen.queryByLabelText("Hours")).toBeNull());
     expect(screen.queryByLabelText(label)).toBeNull();
   }
   canManage = false;

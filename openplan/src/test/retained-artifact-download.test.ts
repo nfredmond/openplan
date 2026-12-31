@@ -24,6 +24,19 @@ describe("retained artifact browser delivery", () => {
     expect(h.revoke).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(30_000); expect(h.revoke).toHaveBeenCalledWith("blob:test-artifact");
   });
+  it("stops a verified file if the requesting editor loses access during delivery", async () => {
+    const h = harness();
+    const read = Promise.withResolvers<Response>();
+    const request = vi.fn(() => read.promise);
+    let active = true;
+    const delivery = downloadAuthenticatedArtifact("/api/retained-file", "proposal.pdf", checksum, { request, current: () => active });
+    expect(request).toHaveBeenCalledOnce();
+    active = false;
+    read.resolve(new Response(bytes));
+    await expect(delivery).rejects.toThrow("Access changed");
+    expect(h.create).not.toHaveBeenCalled();
+    expect(h.click).not.toHaveBeenCalled();
+  });
   it("withholds a corrupted successful response and keeps the download guard consequential", async () => {
     const h = harness(new TextEncoder().encode("Wrong revision"));
     await expect(downloadAuthenticatedArtifact("/api/retained-file", "proposal.pdf", checksum)).rejects.toThrow("differs");
