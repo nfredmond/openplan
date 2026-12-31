@@ -418,7 +418,7 @@ export function PublicMapFeedPanel({
               <p className="px-4 py-4 text-sm text-muted-foreground">{t("portal.feedbackUnavailable")}</p>
             ) : items.length === 0 ? (
               <p className="px-4 py-4 text-sm text-muted-foreground">
-                {totalCount === 0 ? t("portal.feedEmpty") : t("portal.feedNoMatches")}
+                {totalCount === 0 ? t("portal.noFeedbackYet") : t("portal.feedNoMatches")}
               </p>
             ) : (
               <ul role="list" className="divide-y divide-border/60" data-testid="portal-feed-list">

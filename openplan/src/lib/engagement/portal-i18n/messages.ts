@@ -195,7 +195,7 @@ export const EN_PORTAL_MESSAGES = {
   "portal.reply": "Reply",
   "portal.replyingTo": "Replying to:",
   "portal.located": "Located",
-  "portal.noFeedbackYet": "No published feedback yet. Be the first to share something.",
+  "portal.noFeedbackYet": "No published feedback yet.",
   // Shown INSTEAD of noFeedbackYet when the comment read failed. "No feedback
   // yet" is a claim about this campaign; a query that failed cannot make it, and
   // on a public portal it tells residents nobody took part.
@@ -456,7 +456,6 @@ export const EN_PORTAL_MESSAGES = {
   "portal.feedClose": "Close comments",
   "portal.feedSearch": "Search comments",
   "portal.feedShowing": "{shown} of {total}",
-  "portal.feedEmpty": "No comments yet.",
   "portal.feedNoMatches": "No comments match.",
   "portal.feedBack": "All comments",
   "portal.feedPrevious": "Previous comment",
@@ -740,7 +739,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.reply": "Responder",
   "portal.replyingTo": "Respondiendo a:",
   "portal.located": "Ubicado",
-  "portal.noFeedbackYet": "Todavía no hay comentarios publicados. Sea la primera persona en compartir algo.",
+  "portal.noFeedbackYet": "Todavía no hay comentarios publicados.",
   "portal.feedbackUnavailable":
     "No se pudieron cargar los comentarios publicados, por lo que no se muestran. Esto no significa que nadie haya comentado.",
   "portal.partOfPageUnavailable":
@@ -852,7 +851,6 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.feedClose": "Cerrar comentarios",
   "portal.feedSearch": "Buscar comentarios",
   "portal.feedShowing": "{shown} de {total}",
-  "portal.feedEmpty": "Todavía no hay comentarios.",
   "portal.feedNoMatches": "Ningún comentario coincide.",
   "portal.feedBack": "Todos los comentarios",
   "portal.feedPrevious": "Comentario anterior",

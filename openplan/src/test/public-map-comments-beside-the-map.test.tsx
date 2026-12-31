@@ -346,6 +346,10 @@ describe("the list and the map show the same comments", () => {
     expect(listTitles()).toHaveLength(1);
     expect(listTitles()[0]).toContain("Later evening bus");
     expect(pointIds(map)).toEqual(["item-bus"]);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search comments" }), { target: { value: "airport" } });
+    expect(screen.getByText("No comments match.")).toBeInTheDocument();
+    expect(pointIds(map)).toEqual([]);
   });
 
   it("steps through comments in list order with previous and next", async () => {
@@ -485,6 +489,12 @@ describe("a comment has its own address", () => {
 });
 
 describe("a count is a claim", () => {
+  it("only describes published comments when the list is empty and submissions are closed", async () => {
+    await renderShell({ items: [], acceptingSubmissions: false });
+    fireEvent.click(screen.getByTestId("portal-feed-open"));
+    expect(screen.getByText("No published feedback yet.")).toBeInTheDocument();
+  });
+
   it("prints no count when the comments could not be read", async () => {
     await renderShell({
       items: [],
@@ -495,7 +505,7 @@ describe("a count is a claim", () => {
 
     fireEvent.click(button);
     expect(screen.getByText(EN_MESSAGES.messages["portal.feedbackUnavailable"])).toBeInTheDocument();
-    expect(screen.queryByText(EN_MESSAGES.messages["portal.feedEmpty"])).not.toBeInTheDocument();
+    expect(screen.queryByText(EN_MESSAGES.messages["portal.noFeedbackYet"])).not.toBeInTheDocument();
   });
 });
 

@@ -1062,7 +1062,7 @@ describe("PublicEngagementPage", () => {
     render(await PublicEngagementPage({ params: Promise.resolve({ shareToken: "share-token-12345" }) }));
     openFeedbackTab();
 
-    expect(screen.getByText(/No published feedback yet/i)).toBeInTheDocument();
+    expect(screen.getByText("No published feedback yet.")).toBeInTheDocument();
     expect(screen.queryByText(/Part of this page could not be loaded/i)).toBeNull();
   });
 
