@@ -35,7 +35,7 @@ const saved = (revision: number, introduction: string) => ({
 });
 const v3 = saved(3, "Version three"), v4 = saved(4, "A colleague's version four");
 const preparation = (...revisions: (typeof v3)[]) => ({ latest: revisions[0], revisions, sources: [] }) as unknown as WorkProgramPreparation;
-const open = (current: WorkProgramPreparation) => render(<WorkProgramEditor programId="program" workspaceId="workspace" userId="planner" agency="Agency" initial={current} documents={[]} projects={[]} canWrite />);
+const open = (current: WorkProgramPreparation) => render(<WorkProgramEditor programId="program" workspaceId="workspace" userId="planner" agency="Agency" initial={current} documents={[{ id: id(18), title: "Board minutes" }]} projects={[]} canWrite />);
 const narrative = () => screen.getByLabelText("Proposed program narrative");
 let server: (init?: RequestInit) => Response;
 beforeEach(() => {
@@ -348,7 +348,9 @@ describe("starting an amendment", () => {
       }
       if (init.method !== "POST") return (await history.promise).clone();
       saves.push(String(init.body));
-      return saves.length === 1 ? receipt.promise : unavailable();
+      if (saves.length === 1) return receipt.promise;
+      return saves[1] === saves[0] ? Response.json({ revision: { ...saved(5, ""), content_json: JSON.parse(saves[0]).draft } })
+        : Response.json({ error: "Version changed" }, { status: 409 });
     });
     const view = open(preparation(v3));
     await screen.findByLabelText(note);
@@ -386,6 +388,124 @@ describe("starting an amendment", () => {
       expect(actions).toEqual([actions[0], actions[0]]);
       expect(await screen.findByLabelText(note)).toHaveValue("Check version three");
       expect(screen.getByLabelText("Version to review")).toHaveValue(v3.id);
+    }
+  });
+
+  const reviewKey = "owp-review:planner:program:draft";
+  const version = "Version to review";
+  const choice = "Review action";
+
+  it.each(["external_acceptance", "approve", "submit", "document", "disclosure", "reselected amendment"])("keeps a later %s on its version before its own note is entered", async change => {
+    const { view, action, actions, history } = await start();
+    await act(async () => action.resolve(unavailable()));
+    if (change === "document") fireEvent.click(screen.getByLabelText("Board minutes"));
+    else if (change === "disclosure") type("Disclosure in review copies", "public");
+    else if (change === "reselected amendment") {
+      type(choice, "comment");
+      type(choice, "start_amendment");
+    } else type(choice, change);
+    if (change === "external_acceptance") {
+      type("Who decided", " Funding agency ");
+      type("Decision or authorization date", "2026-10-01");
+      type("What it covers, and any conditions", "Only the adopted work");
+      fireEvent.click(screen.getByLabelText("Board minutes"));
+    }
+    const original = JSON.parse(sessionStorage.getItem(reviewKey)!);
+    expect(original).toMatchObject({ revisionId: v3.id, revisionHash: v3.content_sha256, form: { note: "Open the amendment" } });
+    if (change === "external_acceptance") {
+      // A tab opened before whole-form tracking has only the note link.
+      delete original.formRequest;
+      sessionStorage.setItem(reviewKey, JSON.stringify(original));
+    }
+    view.unmount();
+    const retry = open(preparation(v3));
+    await screen.findByText("Retry", { selector: "button" });
+    await act(async () => { click("Retry"); history.resolve(Response.json(preparation(amendment, v3))); });
+    expect(actions).toEqual([actions[0], actions[0]]);
+    expect(screen.getByLabelText(version)).toHaveValue(v3.id);
+    expect(screen.getByText(/still unsaved/)).toBeInTheDocument();
+    expect(JSON.parse(sessionStorage.getItem(reviewKey)!)).toMatchObject({
+      revisionId: v3.id, revisionHash: v3.content_sha256, form: { ...original.form, note: "" },
+    });
+    retry.unmount();
+    open(preparation(amendment, v3));
+    expect(await screen.findByLabelText(note)).toHaveValue("");
+    expect(screen.getByLabelText(choice)).toHaveValue(original.form.kind);
+    expect(screen.getByLabelText(version)).toHaveValue(v3.id);
+    if (change === "external_acceptance") {
+      type(note, "Acceptance of version three");
+      await act(async () => { click("Save selected action"); });
+      expect(JSON.parse(actions[2])).toMatchObject({ kind: change, revisionId: v3.id, revisionHash: v3.content_sha256, expectedRevision: 4,
+        authority: " Funding agency ", scope: "Only the adopted work", evidenceDate: "2026-10-01", documentIds: [id(18)], note: "Acceptance of version three" });
+      expect(sessionStorage.getItem(reviewKey)).toBeNull();
+    }
+  });
+
+  it("keeps a deliberate version choice during the delayed amendment read", async () => {
+    const { view, action, history } = await start();
+    await act(async () => action.resolve(unavailable()));
+    view.unmount();
+    open(preparation(amendment, v3));
+    await screen.findByLabelText(note);
+    await act(async () => { click("Retry"); });
+    type(version, amendment.id);
+    type(version, v3.id);
+    await act(async () => history.resolve(Response.json(preparation(saved(5, "Later"), amendment, v3))));
+    expect(screen.getByLabelText(version)).toHaveValue(v3.id);
+  });
+
+  it.each(["unchanged", "amount", "staffing", "structured", "invalid then corrected"])("compares the whole proposal on automatic budget retry after reopening (%s)", async edit => {
+    const { view, action, history, receipt, saves } = await start();
+    await act(async () => action.resolve(unavailable()));
+    view.unmount();
+    const proposal = open(preparation(amendment, v3));
+    await screen.findByLabelText(note);
+    click("Add work element manually");
+    type("Work element title", "Transit study");
+    const amount = "Line 1 amount, blank if not known";
+    click("Add budget line");
+    type("Line 1 funding source or cost category", "Study grant");
+    type(amount, "125");
+    click("Add budget line");
+    type("Line 2 kind", "cost");
+    type("Line 2 amount, blank if not known", "75");
+    click("Save work program");
+    const sent = JSON.parse(saves[0]);
+    expect(sent).toMatchObject({ expectedRevision: 4, draft: { preparation: {
+      funds: [{ amount: 125 }], allocations: [{ fundId: sent.draft.preparation.funds[0].id, amount: 125 }], costs: [{ amount: 75 }],
+    } } });
+    await act(async () => { click("Retry"); receipt.resolve(unavailable()); });
+    const five = { ...saved(5, ""), content_json: sent.draft };
+    if (edit === "invalid then corrected") type("Work element title", "");
+    if (edit === "amount") type(amount, "126");
+    if (edit === "staffing") type("Proposed agency staffing and organization", "Later edit");
+    if (edit === "structured") click("Prepare structured funding and staffing tables");
+    const latest = preparation(saved(6, "A later proposal"), five, amendment, v3);
+    await act(async () => history.resolve(Response.json(latest)));
+    proposal.unmount();
+    open(latest);
+    await screen.findByText(BACK);
+    expect(JSON.parse(sessionStorage.getItem(KEY)!).pending).toEqual(sent);
+    if (edit === "invalid then corrected") {
+      await act(async () => { click("Save work program"); });
+      expect(saves).toHaveLength(1);
+      expect(JSON.parse(sessionStorage.getItem(KEY)!).pending).toEqual(sent);
+      type("Work element title", "Transit study");
+    }
+    await act(async () => { click("Save work program"); });
+    if (edit === "unchanged" || edit === "invalid then corrected") {
+      expect(saves[1]).toBe(saves[0]);
+      expect(sessionStorage.getItem(KEY)).toBeNull();
+      expect(document.body).toHaveTextContent("editing version 5. The latest saved version is 6.");
+      expect(screen.getByLabelText(note)).toBeDisabled();
+    } else {
+      const next = JSON.parse(saves[1]);
+      expect(next.requestId).not.toBe(sent.requestId);
+      expect(next.draft.preparation.funds[0].amount).toBe(edit === "amount" ? 126 : 125);
+      expect(next.draft.staffing).toBe(edit === "staffing" ? "Later edit" : "");
+      expect(next.draft.preparation.funds[0].id).not.toBe(sent.draft.preparation.funds[0].id);
+      expect(JSON.parse(sessionStorage.getItem(KEY)!)).toMatchObject({ baseRevision: 4, pending: next });
+      expect(screen.getByText(/Version changed/)).toBeInTheDocument();
     }
   });
 

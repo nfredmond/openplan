@@ -9,11 +9,11 @@ import { focusInvalidAmount } from "@/components/ui/money-field";
 import { Button } from "@/components/ui/button";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkProgramProposalText, rowsToRead } from "./proposal-text";
-import { reconcileWorkProgram, workProgramDraftSchema, type WorkProgramDraft, type WorkProgramElement } from "@/lib/programs/work-program/schema";
+import { reconcileWorkProgram, type WorkProgramDraft, type WorkProgramElement } from "@/lib/programs/work-program/schema";
 import { proposeSourceElement } from "@/lib/programs/work-program/source-review";
 import type { WorkProgramPreparation, WorkProgramRevision } from "@/lib/programs/work-program/types";
 import { StructuredWorkProgramEditor } from "./structured-editor";
-import { recoverWorkProgramDraft, upgradeWorkProgramDraft, type PendingWorkProgramSave } from "@/lib/programs/work-program/draft-recovery";
+import { prepareWorkProgramSave, recoverWorkProgramDraft, upgradeWorkProgramDraft, type PendingWorkProgramSave } from "@/lib/programs/work-program/draft-recovery";
 import { reconcileStructuredWorkProgram } from "@/lib/programs/work-program/reconciliation";
 import { selectWorkProgramSources, workProgramCoverage } from "@/lib/programs/work-program/source-review";
 import { refusedForm } from "@/lib/programs/work-program/refusals";
@@ -106,11 +106,10 @@ function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial
   }
   async function save() {
     if (!amountsReady()) return;
-    const parsed = workProgramDraftSchema.safeParse(upgradeWorkProgramDraft(draft));
+    const parsed = prepareWorkProgramSave(draft, baseRevision, pending);
     if (!parsed.success) { setMessage(refusedForm(parsed.error.issues).error); return; }
     setBusy(true); setMessage("");
-    const request = pending?.expectedRevision === baseRevision && JSON.stringify(pending.draft) === JSON.stringify(parsed.data)
-      ? pending : { expectedRevision: baseRevision, requestId: crypto.randomUUID(), draft: parsed.data };
+    const request = parsed.data;
     setEditor(current => ({ ...current, pending: request }));
     try {
       try { sessionStorage.setItem(storageKey, JSON.stringify({ draft, baseRevision, pending: request })); } catch { /* The confirmed server revision is the durable record. */ }
