@@ -1,4 +1,4 @@
-import { badHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
+import { invalidHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { render } from "@testing-library/react";
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -161,7 +161,7 @@ describe("one invoice figure, two surfaces", () => {
     expect(summarizeBillingInvoiceRecords([late, draft, draft]).overdueCount).toBe(1);
   });
 
-  it.each(badHistories)("withholds the cash balance for %s history on the second invoice", async (_, history) => {
+  it.each(invalidHistories)("withholds the cash balance for $problem history on the second invoice", async ({ fields: history }) => {
     const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
     const db = supabaseReturning([INVOICE_RECORDS[0], { ...paidClaim, ...history }]);
     createClientMock.mockResolvedValue(db);

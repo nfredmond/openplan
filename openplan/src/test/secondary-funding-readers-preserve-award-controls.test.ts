@@ -1,4 +1,4 @@
-import { deposit } from "./helpers/receipt-reads";
+import { deposit } from "./helpers/request-receipt-rows";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";

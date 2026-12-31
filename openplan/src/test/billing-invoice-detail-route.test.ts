@@ -1,4 +1,4 @@
-import { badHistories, deposit } from "./helpers/request-receipt-rows";
+import { invalidHistories, deposit } from "./helpers/request-receipt-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
@@ -770,7 +770,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       if (kind === "managed") expect(state.saved[0]).toMatchObject({ award_handoff_revision_id: revisionId, currency_code: "USD" });
       if (kind === "unlink") expect(fundingAwardsSelectMock).not.toHaveBeenCalled();
     });
-    it.each(badHistories)("refuses an award link for %s receipt history on the request", async (_, history) => {
+    it.each(invalidHistories)("refuses an award link for $problem receipt history on the request", async ({ fields: history }) => {
       const state = arrange();
       delete state.invoice.request_receipts;
       Object.assign(state.invoice, { status: "paid", currency_code: "USD", amount: "1000.00" }, history);

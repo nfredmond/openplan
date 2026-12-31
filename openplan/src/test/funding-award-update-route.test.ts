@@ -1,4 +1,4 @@
-import { deposit, invalidHistories } from "./helpers/receipt-reads";
+import { deposit, invalidHistories } from "./helpers/request-receipt-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 vi.mock("server-only", () => ({}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -355,9 +355,18 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
 
     const earlier = { id: "earlier", status: "paid", amount: 50, request_receipts: [], paid_date: null };
     const later = { id: "later", status: "paid", amount: 1000, paid_date: deposit.day };
-    it.each(invalidHistories)("refuses an award edit for $fault on a later claim", async ({ fields }) => {
+    it.each(invalidHistories)("refuses an award edit for $problem history on a later claim", async ({ fields }) => {
       invoicesEqSecondMock.mockResolvedValue({ data: [earlier, { ...later, ...fields }], count: 2, error: null });
       const response = await patchFundingAward(patchRequest({ awardedAmount: 110_000 }), context());
+      expect(response.status).toBe(500);
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("withholds the award edit if a settled deposit is missing its selected payment date", async () => {
+      const data = [earlier, { ...later, paid_date: undefined, request_receipts: [deposit] }];
+      invoicesEqSecondMock.mockResolvedValue({ data, count: data.length, error: null });
+      const response = await patchFundingAward(patchRequest({ awardedAmount: 110_000 }), context());
+      expect(invoicesSelectMock).toHaveBeenCalledWith(expect.stringContaining("paid_date"), { count: "exact" });
       expect(response.status).toBe(500);
       expect(awardUpdateMock).not.toHaveBeenCalled();
     });

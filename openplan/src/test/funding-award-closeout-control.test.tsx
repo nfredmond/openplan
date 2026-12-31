@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RECEIPT_ENTRY_NOTICE } from "@/lib/invoicing/receipt-entry";
 
 const refreshMock = vi.fn();
 
@@ -178,7 +179,7 @@ describe("FundingAwardCloseoutPanel", () => {
       json: async () => ({
         code: "retention_held",
         error: "Close-out is blocked by held retention on paid requests",
-        details: "$40.00 remains held on paid requests. The gross claim already includes this money. Record released retention on the original request. Keep the award open. Do not remove retention or create another claim for it.",
+        details: `$40.00 remains held on paid requests. The gross claim already includes this money. ${RECEIPT_ENTRY_NOTICE} Keep the award open. Do not remove retention or create another claim for it.`,
         retentionHeld: 40,
         coverage: { awardedAmount: 1000, paidAmount: 360, outstandingAmount: 640, retentionHeld: 40 },
       }),
@@ -194,7 +195,8 @@ describe("FundingAwardCloseoutPanel", () => {
     expect(screen.getByRole("alert")).toHaveClass("text-foreground");
     expect(text).toContain("$40.00 remains held on paid requests");
     expect(text).toContain("paid requests. $40.00 remains held");
-    expect(text).toContain("Record released retention on the original request");
+    expect(text).toContain("Individual deposits and retention releases are read-only until the upgrade is complete.");
+    expect(text).not.toContain("Record released retention");
     expect(text).toContain("Do not remove retention or create another claim for it.");
     expect(text).not.toContain("coverage is short");
     expect(text).not.toContain("$640.00 is still short");

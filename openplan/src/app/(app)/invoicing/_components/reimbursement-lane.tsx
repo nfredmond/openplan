@@ -116,20 +116,21 @@ export async function ReimbursementLane({
   // deliberately (clients are untyped by convention).
   type InvoiceRegisterQueryResult = { count:number|null; data: unknown[] | null; error: { message?: string } | null };
 
-  const readInvoiceRegister = async (): Promise<InvoiceRegisterQueryResult> => {
+  const readInvoiceRegister = async () => {
     const read = (await supabase
       .from("billing_invoice_records")
       .select(invoiceRegisterSelect,{count:"exact"})
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false })) as InvoiceRegisterQueryResult;
-    if (!read.error || !looksLikePendingSchema(read.error.message)) return read;
+    if (!read.error || !looksLikePendingSchema(read.error.message)) return { ...read, paidDateSelected: true };
     // A database that has the register but not the profile columns yet still
     // gets its register; rows from this path simply carry no profile fields.
-    return (await supabase
+    const legacy = (await supabase
       .from("billing_invoice_records")
       .select(invoiceRegisterSelectLegacy,{count:"exact"})
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false })) as InvoiceRegisterQueryResult;
+    return { ...legacy, paidDateSelected: false };
   };
 
   // None of these needs another's answer, so the page waits for the slowest
@@ -190,7 +191,8 @@ export async function ReimbursementLane({
 
   const registerRows = invoiceRecordsResult.data;
   const registerError = invoiceRecordsResult.error ??
-    (!Array.isArray(registerRows) || invoiceRecordsResult.count !== registerRows.length || !hasValidReceiptHistories(registerRows)
+    (!Array.isArray(registerRows) || invoiceRecordsResult.count !== registerRows.length ||
+      !hasValidReceiptHistories(registerRows, { paidDateSelected: invoiceRecordsResult.paidDateSelected })
       ? { message: "Complete invoice register unavailable. No partial totals are presented." }
       : null);
   const invoiceRegisterPending = looksLikePendingSchema(registerError?.message);

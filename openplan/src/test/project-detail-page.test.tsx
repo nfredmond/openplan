@@ -1,4 +1,4 @@
-import { deposit, invalidHistories } from "./helpers/receipt-reads";
+import { deposit, invalidHistories } from "./helpers/request-receipt-rows";
 import { meetingNotes } from "@/lib/projects/meeting-date";
 import { area } from "./fixtures/comparison-area";
 import { currentArtifactMetadata, GENERATED, EARLIER, LATER } from "./helpers/report-freshness-fixtures";
@@ -3434,7 +3434,7 @@ describe("ProjectDetailPage", () => {
 
     const { request_receipts: _history, ...base } = twelve[1];
     const paid = { ...base, status: "paid", amount: 1000, net_amount: 1000 };
-    it.each(invalidHistories)("withholds both project and award reads for $fault on a later request", async ({ fields }) => {
+    it.each(invalidHistories)("withholds both project and award reads for $problem history on a later request", async ({ fields }) => {
       seedAward();
       const result = { data: [twelve[0], { ...paid, ...fields }], count: 2, error: null };
       invoicesLimitMock.mockResolvedValue(result);

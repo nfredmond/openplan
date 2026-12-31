@@ -1,5 +1,5 @@
 import { awardDrawdownTotals } from "@/lib/dashboard/chart-series";
-import { invalidHistories, settlement } from "./helpers/summary-receipts";
+import { invalidHistories, deposit as settlement } from "./helpers/request-receipt-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { describe, expect, it } from "vitest";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";

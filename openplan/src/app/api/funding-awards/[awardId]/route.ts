@@ -614,7 +614,8 @@ async function readClaimedGross({
     .eq("funding_award_id", award.id);
   const invoices = (data ?? null) as unknown as DrawdownInvoiceLike[] | null;
   const built =
-    error || !Array.isArray(invoices) || count !== invoices.length || !hasValidReceiptHistories(invoices)
+    error || !Array.isArray(invoices) || count !== invoices.length ||
+      !hasValidReceiptHistories(invoices, { paidDateSelected: true })
       ? null
       : buildAwardDrawdownLedger({ award, invoiceRead: { ok: true, invoices } });
   if (built?.ok) return built.ledger.claimedGrossToDate;

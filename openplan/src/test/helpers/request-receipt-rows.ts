@@ -13,8 +13,11 @@ export const paidClaim = {
   due_date: null,
 };
 
-export const badHistories = [
-  ["omitted", {}],
-  ["malformed", { request_receipts: [{ ...deposit, disallowed: "unknown" }] }],
-  ["short", { request_receipts: [{ ...deposit, disallowed: "0" }] }],
-] as const;
+// Spread onto a second $1,000 paid request. Keep the first one valid and
+// the invoice count unchanged so a count check alone cannot pass.
+export const invalidHistories = [
+  { problem: "omitted", fields: {} },
+  { problem: "fractional-cent", fields: { request_receipts: [{ ...deposit, amount: "980.001" }] } },
+  { problem: "undated", fields: { request_receipts: [{ ...deposit, day: null }] } },
+  { problem: "short by one cent", fields: { request_receipts: [{ ...deposit, amount: "979.99" }] } },
+];

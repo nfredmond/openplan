@@ -1,4 +1,4 @@
-import { invalidHistories, settlement } from "./helpers/summary-receipts";
+import { invalidHistories, deposit as settlement } from "./helpers/request-receipt-rows";
 import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { createPacketReader } from "@/lib/assistant/packet-reader";

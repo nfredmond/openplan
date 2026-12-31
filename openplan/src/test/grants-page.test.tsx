@@ -1,4 +1,4 @@
-import { badHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
+import { invalidHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
 vi.mock("server-only", () => ({}));
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
@@ -1556,7 +1556,7 @@ describe("GrantsPage", () => {
     expect(screen.getByText(/could not read this workspace's funding awards/i)).toBeInTheDocument();
   });
 
-  it.each(badHistories)("withholds grants totals for %s history on the second invoice", async (_, history) => {
+  it.each(invalidHistories)("withholds grants totals for $problem history on the second invoice", async ({ fields: history }) => {
     seedComposerStackAward();
     invoiceRecordsOrderMock.mockResolvedValueOnce({ data: [
       { ...paidClaim, id: "legacy", invoice_number: "LEGACY", request_receipts: [] },

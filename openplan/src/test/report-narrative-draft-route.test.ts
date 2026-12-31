@@ -1,4 +1,4 @@
-import { deposit } from "./helpers/receipt-reads";
+import { deposit } from "./helpers/request-receipt-rows";
 import { openAward } from "./helpers/funding-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";

@@ -1,4 +1,4 @@
-import { badHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
+import { invalidHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
 import { exactCountResult } from "./helpers/exact-count-result";
 import { pagingFake } from "./helpers/paging-fake";
 import { act, render, screen } from "@testing-library/react";
@@ -164,7 +164,7 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
     invoicesLimitMock.mockResolvedValue({ data: [INVOICE_ROW], error: null });
   });
 
-  it.each(badHistories)("withholds the register for %s history on the second invoice", async (_, history) => {
+  it.each(invalidHistories)("withholds the register for $problem history on the second invoice", async ({ fields: history }) => {
     invoicesLimitMock.mockResolvedValueOnce({ data: [INVOICE_ROW, { ...paidClaim, ...history }], error: null });
     await act(async () => { await renderLane(); });
     expect(screen.getByText(/Reimbursement records partly unavailable/i)).toBeInTheDocument();
@@ -172,11 +172,20 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
     expect(invoicesSelectMock).toHaveBeenCalledOnce();
   });
 
+  it("withholds a settled deposit missing the payment date the register requested", async () => {
+    invoicesLimitMock.mockResolvedValueOnce({ data: [INVOICE_ROW, { ...paidClaim, request_receipts: [deposit] }], error: null });
+    await act(async () => { await renderLane(); });
+    expect(invoicesSelectMock.mock.calls[0][0].split(", ")).toContain("paid_date");
+    expect(screen.getByText(/Reimbursement records partly unavailable/i)).toBeInTheDocument();
+    expect(screen.queryByText("Net requested")).toBeNull();
+  });
+
   it.each([false, true])("checks the final register history after a profile retry (valid %s)", async valid => {
     invoicesLimitMock.mockResolvedValueOnce({ data: null, error: { message: "column paid_date does not exist" } })
       .mockResolvedValueOnce({ data: [INVOICE_ROW, { ...paidClaim, ...(valid ? { request_receipts: [deposit] } : {}) }], error: null });
     await act(async () => { await renderLane(); });
     expect(invoicesSelectMock).toHaveBeenCalledTimes(2);
+    expect(invoicesSelectMock.mock.calls[1][0].split(", ")).not.toContain("paid_date");
     for (const [columns] of invoicesSelectMock.mock.calls) {
       expect(columns.split(", ")).toEqual(expect.arrayContaining([
         "request_receipts:request_receipt_history", "amount", "status", "retention_amount", "retention_percent",

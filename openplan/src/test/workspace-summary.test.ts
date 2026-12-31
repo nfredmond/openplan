@@ -1,4 +1,4 @@
-import { invalidHistories, settlement } from "./helpers/summary-receipts";
+import { invalidHistories, deposit as settlement } from "./helpers/request-receipt-rows";
 import { comparableAwardFunding } from "@/lib/grants/award-handoff";
 import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { buildAssistantOperations } from "@/lib/assistant/operations";

@@ -1,4 +1,4 @@
-import { deposit } from "./helpers/receipt-reads";
+import { deposit } from "./helpers/request-receipt-rows";
 import { pagingFake } from "./helpers/paging-fake";
 import { openAward } from "./helpers/funding-rows";
 import { describe, expect, it, vi } from "vitest";

@@ -1,4 +1,4 @@
-import { invalidHistories, settlement } from "./helpers/summary-receipts";
+import { invalidHistories, deposit as settlement } from "./helpers/request-receipt-rows";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {

@@ -1,4 +1,4 @@
-import { deposit, invalidHistories } from "./helpers/receipt-reads";
+import { deposit, invalidHistories } from "./helpers/request-receipt-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -239,7 +239,7 @@ describe("assembleOpportunityEvidence — a failed read is reported, never answe
     }), opportunity());
   }
 
-  it.each(invalidHistories)("refuses grant evidence for $fault on a later invoice", async ({ fields }) => {
+  it.each(invalidHistories)("refuses grant evidence for $problem history on a later invoice", async ({ fields }) => {
     await expect(readInvoices(fields)).rejects.toThrow(/incomplete/i);
   });
 

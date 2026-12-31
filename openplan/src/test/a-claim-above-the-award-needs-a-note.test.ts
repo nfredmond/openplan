@@ -1,4 +1,4 @@
-import { badHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
+import { invalidHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -160,7 +160,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     awardInvoices = { data: [...others, { id: INVOICE_ID, status: "draft", amount: 15000, request_receipts: [] }], error: null, count: 5 };
   });
 
-  it.each(badHistories)("refuses a ceiling check for %s history on the second claim", async (_, history) => {
+  it.each(invalidHistories)("refuses a ceiling check for $problem history on the second claim", async ({ fields: history }) => {
     awardInvoices = { data: [others[0], { ...paidClaim, ...history }], count: 2, error: null };
     const response = await patch({ status: "internal_review" });
     expect(response.status).toBe(503);
