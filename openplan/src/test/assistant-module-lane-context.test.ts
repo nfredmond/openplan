@@ -1,3 +1,4 @@
+import { invalidHistories, settlement } from "./helpers/summary-receipts";
 import { describe, expect, it, vi } from "vitest";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
 
@@ -491,7 +492,7 @@ describe("module lane loaders", () => {
   it.each([
     { kind: "grants", table: "funding_awards", field: "awards", row: award },
     { kind: "grants", table: "funding_opportunities", field: "opportunities", row: opportunity },
-    { kind: "invoicing", table: "billing_invoice_records", field: "reimbursements", row: () => ({ funding_award_id: "a", status: "submitted", amount: 1, net_amount: 1 }) },
+    { kind: "invoicing", table: "billing_invoice_records", field: "reimbursements", row: () => ({ request_receipts: [], funding_award_id: "a", status: "submitted", amount: 1, net_amount: 1 }) },
     { kind: "invoicing", table: "client_invoices", field: "receivables", row: () => ({ status: "sent", total_amount: 1 }) },
   ] as const)("$kind: a failed second page of $table is unknown, never a partial total", async ({ kind, table, field, row }) => {
     const rows = manyOf(1500, row);
@@ -515,7 +516,7 @@ describe("module lane loaders", () => {
       maxRows: 200,
       responses: {
         billing_invoice_records: {
-          data: manyOf(250, (index) => ({ funding_award_id: `award-${index}`, funding_awards: { id: `award-${index}`, latest_handoff_revision_id: null, current_handoff_revision_id: null }, status: "submitted", amount: 1000, retention_amount: 100, net_amount: 900 })),
+          data: manyOf(250, (index) => ({ request_receipts: [], funding_award_id: `award-${index}`, funding_awards: { id: `award-${index}`, latest_handoff_revision_id: null, current_handoff_revision_id: null }, status: "submitted", amount: 1000, retention_amount: 100, net_amount: 900 })),
           error: null,
         },
         client_invoices: { data: manyOf(250, () => ({ status: "sent", total_amount: 10, currency_code: "USD" })), error: null },
@@ -553,10 +554,23 @@ describe("module lane loaders", () => {
     });
   });
 
+  it.each(invalidHistories)("keeps client bills when a later reimbursement history is $problem", async ({ fields }) => {
+    const supabase = createRecordingSupabase({ workspaceId: "ws-open", responses: {
+      billing_invoice_records: { data: [
+        { id: "legacy", status: "submitted", amount: 90, request_receipts: [] },
+        { id: "paid", status: "paid", amount: 1000, ...fields },
+      ], error: null },
+      client_invoices: { data: [{ id: "client", status: "draft" }], error: null },
+    } });
+    const context = await loadLane("invoicing", supabase, "ws-open");
+    expect(context.moduleLane).toMatchObject({ reimbursements: null, receivables: { draft: 1 } });
+    expect(context.unreadable?.map(row => row.label)).toEqual(["reimbursement invoices"]);
+  });
+
   it("shows an open request with a deposit in both the answer and model context", async () => {
     const supabase = createRecordingSupabase({ workspaceId: "ws-open", responses: {
       billing_invoice_records: { data: [{ id: "partial", status: "approved_for_payment", amount: "100.00",
-        request_receipts: [{ id: "deposit", kind: "payment", amount: "19.99", disallowed: "1.01" }] }], error: null },
+        request_receipts: [{ ...settlement, amount: "19.99", disallowed: "1.01" }] }], error: null },
       client_invoices: { data: [], error: null },
     } });
     const context = await loadLane("invoicing", supabase, "ws-open");
@@ -573,13 +587,13 @@ describe("module lane loaders", () => {
       responses: {
         billing_invoice_records: {
           data: [
-            { id: "r-1", ...terms, amount: "300.00", net_amount: "300.00", currency_code: "CAD" },
-            { id: "r-2", funding_award_id: null, status: "approved_for_payment", amount: "40.00", retention_amount: "0.00", net_amount: "40.00" },
-            { id: "r-3", ...terms, amount: "70.00", net_amount: "70.00", currency_code: null },
+            { id: "r-1", request_receipts: [], ...terms, amount: "300.00", net_amount: "300.00", currency_code: "CAD" },
+            { id: "r-2", request_receipts: [], funding_award_id: null, status: "approved_for_payment", amount: "40.00", retention_amount: "0.00", net_amount: "40.00" },
+            { id: "r-3", request_receipts: [], ...terms, amount: "70.00", net_amount: "70.00", currency_code: null },
             // Recorded before the award's terms were applied, so nothing on it says which currency it is in.
-            { id: "r-5", ...award, status: "submitted", amount: "1000.00", retention_amount: "0.00", net_amount: "1000.00", award_handoff_revision_id: null, currency_code: null },
+            { id: "r-5", request_receipts: [], ...award, status: "submitted", amount: "1000.00", retention_amount: "0.00", net_amount: "1000.00", award_handoff_revision_id: null, currency_code: null },
             // Not yet sent, so it is not waiting for payment.
-            { id: "r-4", ...terms, status: "internal_review", amount: "9.00", net_amount: "9.00", currency_code: "CAD" },
+            { id: "r-4", request_receipts: [], ...terms, status: "internal_review", amount: "9.00", net_amount: "9.00", currency_code: "CAD" },
           ],
           error: null,
         },
@@ -609,9 +623,9 @@ describe("module lane loaders", () => {
       responses: {
         billing_invoice_records: {
           data: [
-            { id: "inv-1", funding_award_id: "award-1", funding_awards: { id: "award-1", latest_handoff_revision_id: null, current_handoff_revision_id: null }, status: "submitted", amount: 1000, retention_amount: 50, net_amount: 950 },
-            { id: "inv-2", funding_award_id: "award-1", status: "paid", amount: 2000, net_amount: 1900 },
-            { id: "inv-3", funding_award_id: null, status: "draft", amount: 500, net_amount: 500 },
+            { id: "inv-1", request_receipts: [], funding_award_id: "award-1", funding_awards: { id: "award-1", latest_handoff_revision_id: null, current_handoff_revision_id: null }, status: "submitted", amount: 1000, retention_amount: 50, net_amount: 950 },
+            { id: "inv-2", request_receipts: [], funding_award_id: "award-1", status: "paid", amount: 2000, net_amount: 1900 },
+            { id: "inv-3", request_receipts: [], funding_award_id: null, status: "draft", amount: 500, net_amount: 500 },
           ],
           error: null,
         },
@@ -646,6 +660,9 @@ describe("module lane loaders", () => {
 
     const reimbursementQuery = findQuery(supabase, "billing_invoice_records");
     expect(reimbursementQuery.select).toBe(MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS);
+    expect(reimbursementQuery.select?.split(/,\s*/)).toEqual(expect.arrayContaining([
+      "status", "amount", "retention_amount", "retention_percent", "request_receipts:request_receipt_history",
+    ]));
     expect(reimbursementQuery.filters).toContainEqual(["workspace_id", "ws-inv-1"]);
     const receivableQuery = findQuery(supabase, "client_invoices");
     expect(receivableQuery.select).toBe(MODULE_LANE_CLIENT_INVOICE_COLUMNS);

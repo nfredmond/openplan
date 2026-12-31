@@ -1,4 +1,5 @@
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded, unsettledObligationFilter } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT, submittalAwardRescinded } from "@/lib/projects/submittal-award";
 /**
@@ -898,7 +899,7 @@ async function loadAwardDrawdownLedgers(
     // An unfinished invoice read understates what has been claimed and
     // therefore OVERSTATES what is left to spend. Wrong in the direction that
     // tells an agency it has money it does not, so it is reported as unread.
-    if (!read.ok) return unavailable;
+    if (!read.ok || !hasValidReceiptHistories(read.invoices)) return unavailable;
 
     const byAward = new Map<string, DrawdownInvoiceLike[]>();
     for (const invoice of read.invoices) {

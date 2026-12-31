@@ -222,7 +222,7 @@ describe("workspace lane counts", () => {
       projects: [{ id: "p", name: "Crossing", status: "active", delivery_phase: "delivery", updated_at: null }],
       funding_awards: [{ id: "award", project_id: "p", title: "Access", awarded_amount: 1000, spending_status: "active" }],
       billing_invoice_records: [{
-        id: "claim", project_id: "p", funding_award_id: "award", status: "submitted", amount: 400,
+        id: "claim", project_id: "p", funding_award_id: "award", request_receipts: [], status: "submitted", amount: 400,
         retention_percent: 0, retention_amount: 0, due_date: null,
       }],
       client_invoices: [{ id: "client", status: "draft" }],
