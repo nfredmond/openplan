@@ -330,6 +330,142 @@ describe("the work program editor", () => {
   });
 });
 
+describe("starting an amendment", () => {
+  const amendment = saved(4, v3.content_json.introduction);
+  const note = "Review note or requested changes";
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const click = (text: string) => fireEvent.click(screen.getByText(text, { selector: "button" }));
+  const unavailable = () => Response.json({ error: "Unknown" }, { status: 503 });
+
+  async function start() {
+    const action = Promise.withResolvers<Response>(), history = Promise.withResolvers<Response>(), receipt = Promise.withResolvers<Response>();
+    const actions: string[] = [], saves: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (url.includes("/workflow")) {
+        if (init.method !== "POST") return Response.json({ state: { ...emptyWorkflow, effective_revision_id: v3.id }, events: [], assignments: [], members: [] });
+        actions.push(String(init.body));
+        return actions.length === 1 ? action.promise : Response.json({});
+      }
+      if (init.method !== "POST") return (await history.promise).clone();
+      saves.push(String(init.body));
+      return saves.length === 1 ? receipt.promise : unavailable();
+    });
+    const view = open(preparation(v3));
+    await screen.findByLabelText(note);
+    type("Review action", "start_amendment");
+    type(note, "Open the amendment");
+    click("Save selected action");
+    expect(JSON.parse(actions[0])).toMatchObject({ kind: "start_amendment", revisionId: v3.id });
+    return { view, action, history, receipt, actions, saves };
+  }
+
+  it.each(["delayed receipt", "retry", "delayed history"])("keeps local proposal changes through a %s and reopening", async timing => {
+    const { view, action, history, actions } = await start();
+    if (timing === "retry") {
+      await act(async () => action.resolve(unavailable()));
+      type("Review action", "comment");
+      type(note, "Check version three");
+    }
+    if (timing === "delayed history") await act(async () => action.resolve(Response.json({})));
+    expect(narrative()).toBeEnabled();
+    fireEvent.change(narrative(), { target: { value: "Later proposal" } });
+    await act(async () => {
+      if (timing === "retry") click("Retry");
+      else if (timing === "delayed receipt") action.resolve(Response.json({}));
+      history.resolve(Response.json(preparation(amendment, v3)));
+    });
+    expect(narrative()).toHaveValue("Later proposal");
+    expect(document.body).toHaveTextContent("editing version 3. The latest saved version is 4.");
+    expect(screen.getByLabelText(note)).toBeDisabled();
+    expect(JSON.parse(sessionStorage.getItem(KEY)!)).toMatchObject({ baseRevision: 3, draft: { introduction: "Later proposal" } });
+    view.unmount();
+    open(preparation(amendment, v3));
+    await screen.findByText(BACK);
+    expect(narrative()).toHaveValue("Later proposal");
+    if (timing === "retry") {
+      expect(actions).toEqual([actions[0], actions[0]]);
+      expect(await screen.findByLabelText(note)).toHaveValue("Check version three");
+      expect(screen.getByLabelText("Version to review")).toHaveValue(v3.id);
+    }
+  });
+
+  it("loads the new amendment without claiming the writer discarded anything", async () => {
+    const { action, history } = await start();
+    await act(async () => {
+      action.resolve(Response.json({}));
+      history.resolve(Response.json(preparation(amendment, v3)));
+    });
+    expect(document.body).toHaveTextContent("editing version 4. The latest saved version is 4.");
+    expect(screen.getByLabelText("Version to review")).toHaveValue(amendment.id);
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(screen.queryByText(/unsaved changes are gone/)).toBeNull();
+  });
+
+  it("preserves an incomplete amount in the open form", async () => {
+    const { action, history } = await start();
+    const label = "Prior-year balance for reference, blank if not known";
+    type(label, "1,");
+    await act(async () => {
+      action.resolve(Response.json({}));
+      history.resolve(Response.json(preparation(amendment, v3)));
+    });
+    expect(screen.getByLabelText(label)).toHaveValue("1,");
+    expect(screen.getByLabelText(note)).toBeDisabled();
+    await act(async () => { click("Discard changes and load the saved version"); });
+    expect(screen.getByLabelText(label)).toHaveValue("");
+  });
+
+  it.each(["pending", "uncertain"])("keeps the %s proposal request even when the proposal text is unchanged", async timing => {
+    const { view, action, history, receipt, saves } = await start();
+    click("Save work program");
+    if (timing === "uncertain") await act(async () => receipt.resolve(unavailable()));
+    await act(async () => {
+      action.resolve(Response.json({}));
+      history.resolve(Response.json(preparation(amendment, v3)));
+    });
+    expect(document.body).toHaveTextContent("editing version 3. The latest saved version is 4.");
+    expect(JSON.parse(sessionStorage.getItem(KEY)!)).toMatchObject({ baseRevision: 3, pending: JSON.parse(saves[0]) });
+    if (timing === "pending") {
+      expect(narrative()).toBeDisabled();
+      await act(async () => receipt.resolve(unavailable()));
+    }
+    view.unmount();
+    open(preparation(amendment, v3));
+    await screen.findByText(BACK);
+    await act(async () => { click("Save work program"); });
+    expect(saves).toEqual([saves[0], saves[0]]);
+  });
+
+  it.each(["history first", "receipt first", "newer history after receipt"])("keeps the newest saved revision when an amendment retry overlaps a save, %s", async order => {
+    const { view, action, history, receipt, saves } = await start();
+    await act(async () => action.resolve(unavailable()));
+    view.unmount();
+    open(preparation(amendment, v3));
+    await screen.findByText("Retry", { selector: "button" });
+    const v5 = saved(5, "After the amendment");
+    fireEvent.change(narrative(), { target: { value: v5.content_json.introduction } });
+    click("Save work program");
+    expect(JSON.parse(saves[0])).toMatchObject({ expectedRevision: 4 });
+    await act(async () => { click("Retry"); });
+    const confirm = () => receipt.resolve(Response.json({ revision: v5 }));
+    const newer = order === "newer history after receipt";
+    const v6 = saved(6, "Another proposal");
+    const refresh = () => history.resolve(Response.json(newer ? preparation(v6, v5, amendment, v3) : preparation(amendment, v3)));
+    if (order !== "history first") await act(async () => confirm());
+    await act(async () => refresh());
+    if (order === "history first") {
+      expect(narrative()).toBeDisabled();
+      expect(narrative()).toHaveValue(v5.content_json.introduction);
+      await act(async () => confirm());
+    }
+    expect(narrative()).toHaveValue(v5.content_json.introduction);
+    expect(document.body).toHaveTextContent(`editing version 5. The latest saved version is ${newer ? 6 : 5}.`);
+    expect(screen.getByLabelText("Version to review")).toHaveValue(newer ? v6.id : v5.id);
+    if (newer) expect(screen.getByLabelText(note)).toBeDisabled();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+});
+
 describe("the review form", () => {
   it("does not stay on an older version when nothing was typed in it", async () => {
     const form = (current: WorkProgramPreparation) => render(<WorkProgramWorkflow programId="program" workspaceId="workspace" userId="planner" preparation={current} dirty={false} canWrite documents={[]} onAmendment={vi.fn()} />);
