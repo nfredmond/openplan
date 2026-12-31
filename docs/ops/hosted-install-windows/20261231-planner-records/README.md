@@ -4,6 +4,46 @@ This packet covers 20261230000100 through 20261230000900. Use the
 [hosted installation procedure](../../../../scripts/ops/hosted-install/README.md)
 and the coordination record. This packet gives no authorization to install.
 
+**Use the frozen integration checkout for this window.** This replaces the
+merged `main` checkout and image setup in the kit's “Before you start”.
+An earlier builder omits the ledger lock even with the right migrations,
+postcheck hash and statement count. From the clean repository root in Git
+Bash, set `FROZEN_HEAD` to the full reviewed PR head that passed GitHub
+checks. Take it from the frozen review record, independently of the local
+checkout. Run this in a dedicated shell before the capture and rehearsal.
+
+```bash
+KIT=scripts/ops/hosted-install
+check_planner_kit() {
+  local head changes builder
+  [[ "$FROZEN_HEAD" =~ ^[0-9a-f]{40}$ ]] || return 1
+  head=$(git rev-parse --verify HEAD) || return 1
+  [[ "$head" == "$FROZEN_HEAD" ]] || return 1
+  changes=$(git status --porcelain --untracked-files=all) || return 1
+  [[ -z "$changes" ]] || return 1
+  builder=$(git hash-object --no-filters "$KIT/build_install.py") || return 1
+  [[ "$builder" == 610fade5e90ce30d7019d7291d90c46c6532dca6 ]]
+}
+check_planner_kit || exit 1
+kit_tag=$(bash "$KIT/image/build.sh") || exit 1
+check_planner_kit || exit 1
+[[ "$kit_tag" == "openplan-hosted-install:${FROZEN_HEAD:0:12}" ]] || exit 1
+KIT_IMAGE=$(MSYS_NO_PATHCONV=1 docker image inspect --format '{{.Id}}' "$kit_tag") || exit 1
+[[ "$KIT_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+export KIT_IMAGE
+```
+
+Keep the kit's other setup instructions. Record the head, builder blob and
+image ID. Use that checkout for all host commands, the same image throughout
+and that head for every file in the plan. Keep `KIT_IMAGE` set to the
+immutable ID. Run `check_planner_kit || exit 1` again before steps 16, 18
+and 19. Stop if the image ID changes. On the
+restored copy and before sending each hosted transaction, verify the actual
+SQL has one `SHARE ROW EXCLUSIVE` lock on `supabase_migrations.schema_migrations`,
+then a history hash comparison under that lock before any migration.
+Require the catalog comparison and the pinned postcheck before `NOTIFY`.
+Reject older outputs even when the catalog changes match.
+
 **For Phase C, steps 14–20, use these counts and recovery rules in place
 of the earlier window's examples.** Install nine files in one transaction.
 Use the pinned postcheck unchanged. Do not rebase it.

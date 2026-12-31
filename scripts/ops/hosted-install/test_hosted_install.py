@@ -396,6 +396,9 @@ class IndependentUpgradeTest(unittest.TestCase):
             self.assertEqual(bundle["postchecksSha256"], kc.sha256_file(post))
             packet = local074.POSTCHECK.with_name("README.md").read_text(encoding="utf-8")
             self.assertIn(bundle["postchecksSha256"], packet)
+            # The previous builder gives the same count and postcheck hash without locking the ledger.
+            builder = subprocess.check_output(["git", "hash-object", "--no-filters", build_install.__file__], text=True).strip()
+            self.assertIn(f'[[ "$builder" == {builder} ]]', packet)
             self.check_records((out / "DRYRUN.sql").read_text(encoding="utf-8"), "dryrun")
             pins = root / "synthetic.json"
             pins.write_text(json.dumps({"status": "dry-run-complete", "sha256": bundle["dryrunSha256"],
