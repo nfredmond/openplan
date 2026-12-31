@@ -1,35 +1,111 @@
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useProgramAccess } from "./access";
 import { useEntryRefusal, type Refusal } from "@/components/ui/entry-refusal";
 import { useFocusNotice } from "@/components/ui/retry-save";
 import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
+import type { ReportingData } from "./actual-entry";
+import { ownStaffTime, useRefusedDrafts, type PendingSave, type ReportingCommand } from "./reporting-drafts";
 
 export const EARLIER_SAVED = "The earlier request was saved. Your changes here are still unsaved.";
 
-/** A held command belongs to another save, even if both edit the same record.
- * Keep that distinction through lost responses and changes of sign-in. */
-export function useWorkProgramSave<T extends { requestId: string }>(url: string, key: string, userId: string) {
+/** A newer read or a replacement editor supersedes both the response and
+ * its body. Withdraw private records even when a refusal has no JSON. */
+export function useHistoryRead<T>() {
+  const sequence = useRef(0);
+  const [state, setState] = useState<"idle" | "reading" | "ready">("idle");
+  const access = useProgramAccess()!;
+  useLayoutEffect(() => () => { sequence.current++; }, []);
+  const read = useCallback(async (url: string): Promise<T | undefined> => {
+    const attempt = ++sequence.current;
+    setState("reading");
+    try {
+      const response = await access.request(url, { cache: "no-store" }, () => attempt === sequence.current);
+      if (attempt !== sequence.current) return;
+      const body = await response.json();
+      if (attempt !== sequence.current) return;
+      if (!response.ok) throw new Error(body.error);
+      setState("ready");
+      return body as T;
+    } catch (error) {
+      if (attempt !== sequence.current) return;
+      setState("idle");
+      throw error;
+    }
+  }, [access]);
+  return { read, reading: state === "reading", historyAvailable: state === "ready" };
+}
+
+/** Keep the exact local submission until its outcome is known here. Another
+ * editor can clear or replace the storage slot while this one is withdrawn. */
+export function useWorkProgramSave<T extends ReportingCommand>(
+  url: string, key: string, userId: string,
+  [recovery, setRecovery]: readonly [PendingSave<T>, Dispatch<SetStateAction<PendingSave<T>>>, boolean],
+  settleNote: (command: T, outcome: "saved" | "refused") => void,
+  reporting?: ReportingData | null,
+) {
+  const access = useProgramAccess()!;
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  const { keep, earlier } = useRefusedDrafts(userId);
   const refusal = useEntryRefusal(), notice = useFocusNotice();
   const [message, setMessage] = useState("");
-  const [pending, setPending] = useState<T | null>(null);
-  const [held, setHeld] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const pending = recovery?.other ?? (starting ? null : recovery?.submitted) ?? null;
+  const held = !!recovery?.other;
+  const restore = useCallback((other: T) => {
+    setRecovery(current => current?.submitted?.requestId === other.requestId ? current : { ...current, other });
+  }, [setRecovery]);
   const [guidance, setGuidance] = useState<string>();
 
-  async function submit(command: T, refusedRow?: (why: Refusal) => unknown) {
+  async function submit<R>(command: T, confirm: (body: Record<string, unknown>) => R, refusedRow?: (why: Refusal) => unknown) {
     setMessage(""); refusal.clear();
-    const result = await sendRecoverableSave(url, key, command, pending, userId);
+    // The shared retry can outlive a full tab's backup. Keep its origin
+    // separate from the exact POST body. Never infer it from the retrying role.
+    const origin = `${key}:staff:${command.requestId}`;
+    let staffAuthor = held ? undefined : recovery?.staffAuthor;
+    if (!pending) {
+      setStarting(true);
+      staffAuthor = reporting && ownStaffTime(command, reporting, userId) ? userId : undefined;
+      setRecovery({ submitted: command, staffAuthor });
+    }
+    try {
+      if (held && localStorage.getItem(origin) === userId) staffAuthor = userId;
+      if (!pending && staffAuthor) localStorage.setItem(origin, staffAuthor);
+    } catch { /* Without a recorded author, a shared retry stays private to managers. */ }
+    const result = await sendRecoverableSave(url, key, command, pending, userId, { request: access.request });
+    setStarting(false);
+    const settled = result.outcome === "saved" || (result.outcome === "refused" && !result.kept);
+    if (staffAuthor && (settled || (result.outcome === "held" && !pending))) {
+      try { localStorage.removeItem(origin); } catch { /* The marker contains only the author ID. */ }
+    }
+    if (result.outcome === "held") {
+      // A blocked first attempt was never sent. A blocked retry is still unresolved.
+      setRecovery(current => {
+        if (current?.submitted?.requestId !== command.requestId && current?.other?.requestId !== command.requestId) return current;
+        const submitted = pending ? current.submitted : undefined;
+        const retained = submitted ? { submitted, staffAuthor: current.staffAuthor } : {};
+        return submitted?.requestId === result.command.requestId ? retained : { ...retained, other: result.command };
+      });
+    } else if (settled) {
+      // Settle evidence even if this editor does not own the active form.
+      settleNote(command, result.outcome);
+      if (pending && result.outcome === "refused") keep(command, staffAuthor);
+      setRecovery(current => {
+        if (current?.submitted?.requestId === command.requestId) return current.other ? { other: current.other } : null;
+        if (current?.other?.requestId === command.requestId) return current.submitted ? { submitted: current.submitted, staffAuthor: current.staffAuthor } : null;
+        return current;
+      });
+    }
+    if (result.outcome === "saved") {
+      const confirmed = held ? undefined : confirm(result.body);
+      return active.current ? { ...result, confirmed } : null;
+    }
+    if (!active.current) return null;
     // A late history read can replace the status message. Keep sign-in instructions with Retry.
     setGuidance(result.outcome === "refused" && result.kept ? result.body.error : undefined);
-    if (result.outcome === "held") {
-      setPending(result.command);
-      setHeld(true);
-    } else if (result.outcome === "unknown" || (result.outcome === "refused" && result.kept)) {
-      setPending(command);
-    } else {
-      setPending(null);
-      setHeld(false);
-    }
-
-    if (result.outcome === "saved") return result;
     if (result.outcome === "refused" && result.kept) notice.focus();
     else if (result.outcome === "refused" && refusedRow) refusedRow(result.body);
     else {
@@ -42,5 +118,5 @@ export function useWorkProgramSave<T extends { requestId: string }>(url: string,
     return null;
   }
 
-  return { pending, restore: setPending, held, submit, message, setMessage, notice, refusal, guidance };
+  return { pending, restore, held, earlier, submit, message, setMessage, notice, refusal, guidance };
 }

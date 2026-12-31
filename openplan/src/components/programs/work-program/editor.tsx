@@ -1,5 +1,5 @@
 "use client";
-import { expectedUserHeader } from "@/lib/http/expected-user";
+import { WorkProgramAccess, useProgramAccess } from "./access";
 import { WorkProgramWorkflow } from "./workflow";
 import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import { WorkProgramComparison } from "./comparison";
@@ -9,11 +9,11 @@ import { focusInvalidAmount } from "@/components/ui/money-field";
 import { Button } from "@/components/ui/button";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkProgramProposalText, rowsToRead } from "./proposal-text";
-import { reconcileWorkProgram, workProgramDraftSchema, type WorkProgramDraft, type WorkProgramElement } from "@/lib/programs/work-program/schema";
+import { reconcileWorkProgram, type WorkProgramDraft, type WorkProgramElement } from "@/lib/programs/work-program/schema";
 import { proposeSourceElement } from "@/lib/programs/work-program/source-review";
 import type { WorkProgramPreparation, WorkProgramRevision } from "@/lib/programs/work-program/types";
 import { StructuredWorkProgramEditor } from "./structured-editor";
-import { recoverWorkProgramDraft, upgradeWorkProgramDraft } from "@/lib/programs/work-program/draft-recovery";
+import { prepareWorkProgramSave, recoverWorkProgramDraft, upgradeWorkProgramDraft, type PendingWorkProgramSave } from "@/lib/programs/work-program/draft-recovery";
 import { reconcileStructuredWorkProgram } from "@/lib/programs/work-program/reconciliation";
 import { selectWorkProgramSources, workProgramCoverage } from "@/lib/programs/work-program/source-review";
 import { refusedForm } from "@/lib/programs/work-program/refusals";
@@ -26,28 +26,38 @@ import { WorkProgramElementEditor } from "./element-editor";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 type Props = { programId: string; workspaceId: string; userId: string; agency: string; initial: WorkProgramPreparation; documents: { id: string; title: string }[]; evidenceDocuments?: { id: string; title: string }[]; projects: { id: string; name: string }[]; canWrite: boolean; staff?: { value: string; label: string }[]; contracts?: { value: string; label: string }[] };
-type PendingSave = { expectedRevision: number; requestId: string; draft: WorkProgramDraft };
+function newestHistory(current: WorkProgramPreparation, incoming: WorkProgramPreparation) {
+  return (current.latest?.revision ?? 0) > (incoming.latest?.revision ?? 0) ? current : incoming;
+}
 function emptyDraft(agency: string): WorkProgramDraft {
   return { schemaVersion: 1, documentKind: "owp", agency, responsibleAuthority: "", authorityBasis: "", periodStart: "", periodEnd: "", introduction: "", staffing: "", financialNotes: "", currency: "USD", priorBalance: null, priorBalanceBasis: "", elements: [] };
 }
-export function WorkProgramEditor(props: Props) {
-  return <WorkProgramEditorForm key={`${props.workspaceId}:${props.programId}:${props.userId}:${props.canWrite}`} {...props}/>;
+function loadedEditor(preparation: WorkProgramPreparation, agency: string, reload = 0) {
+  const draft = preparation.latest?.content_json ?? emptyDraft(agency);
+  return {
+    preparation, draft, baseRevision: preparation.latest?.revision ?? 0, savedText: JSON.stringify(draft),
+    pending: null as PendingWorkProgramSave | null, recovered: false, reload,
+  };
 }
-function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial, documents, evidenceDocuments = documents, projects, canWrite, staff = [], contracts = [] }: Props) {
+export function WorkProgramEditor(props: Props) {
+  return <WorkProgramAccess section="page" userId={props.userId} programId={props.programId} workspaceId={props.workspaceId} canWrite={props.canWrite}><WorkProgramEditorForm key={`${props.workspaceId}:${props.programId}:${props.userId}:${props.canWrite}`} {...props}/></WorkProgramAccess>;
+}
+function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial: pagePreparation, documents, evidenceDocuments = documents, projects, canWrite, staff = [], contracts = [] }: Props) {
+  const access = useProgramAccess();
+  const requestProgram = access?.request ?? fetch;
+  const initial = access?.preparation ?? pagePreparation;
   const savedTime = useSavedTime();
-  const [preparation, setPreparation] = useState(initial);
-  const [draft, setDraft] = useState(initial.latest?.content_json ?? emptyDraft(agency));
-  const [baseRevision, setBaseRevision] = useState(initial.latest?.revision ?? 0);
+  // A save receipt and an amendment read can arrive together. Reconcile each
+  // against the same history, editable proposal and outstanding request.
+  const [editor, setEditor] = useState(() => loadedEditor(initial, agency));
+  const { preparation, draft, baseRevision, savedText, pending, recovered, reload } = editor;
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [recovered, setRecovered] = useState(false);
   const [suggestions, setSuggestions] = useState<{ existingId: string; proposed: WorkProgramElement }[]>([]);
   const [corruptRecovery, setCorruptRecovery] = useState<string | null>(null);
-  const pending = useRef<PendingSave | null>(null);
   const storageKey = `openplan-work-program:${workspaceId}:${userId}:${programId}`;
   // The text of the version being edited, which is not always the latest one.
-  const [savedText, setSavedText] = useState(() => JSON.stringify(draft));
   const dirty = JSON.stringify(draft) !== savedText;
   const openedText = useRef(savedText);
   useEffect(() => {
@@ -60,7 +70,7 @@ function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial
         if (local && !local.pending && JSON.stringify(local.draft) === openedText.current) {
           // Nothing here was unsaved.
         } else if (local) {
-          setDraft(local.draft); setBaseRevision(local.baseRevision); pending.current = local.pending; setRecovered(true);
+          setEditor(current => ({ ...current, ...local, recovered: true }));
           setMessage("Your unsaved changes are back. Check them against the saved version before you save.");
         } else {
           setCorruptRecovery(saved);
@@ -74,20 +84,21 @@ function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial
   useEffect(() => {
     if (!ready || !canWrite) return;
     try {
-      if (dirty || pending.current) sessionStorage.setItem(storageKey, JSON.stringify({ draft, baseRevision, pending: pending.current }));
+      if (dirty || pending) sessionStorage.setItem(storageKey, JSON.stringify({ draft, baseRevision, pending }));
       else sessionStorage.removeItem(storageKey);
     } catch { /* Saving to the server remains available when browser storage is full. */ }
-  }, [draft, dirty, baseRevision, storageKey, ready, canWrite]);
+  }, [draft, dirty, baseRevision, pending, storageKey, ready, canWrite]);
   useLeaveWarning(dirty);
-  const update = <K extends keyof WorkProgramDraft>(key: K, value: WorkProgramDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
+  const setDraft = (draft: WorkProgramDraft) => setEditor(current => ({ ...current, draft }));
+  const update = <K extends keyof WorkProgramDraft>(key: K, value: WorkProgramDraft[K]) =>
+    setEditor(current => ({ ...current, draft: { ...current.draft, [key]: value } }));
   async function refreshSources() {
-    const response = await fetch(`/api/programs/${programId}/work-program`, { cache: "no-store", headers: expectedUserHeader(userId) });
+    const response = await requestProgram(`/api/programs/${programId}/work-program`, { cache: "no-store" });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error ?? "Could not reload the saved sources");
-    setPreparation(result);
+    setEditor(current => ({ ...current, preparation: { ...newestHistory(current.preparation, result), sources: result.sources } }));
   }
   const proposal = useRef<HTMLFieldSetElement>(null);
-  const [reload, setReload] = useState(0);
   function amountsReady() {
     if (!focusInvalidAmount(proposal.current)) return true;
     setMessage("Check the amount before continuing.");
@@ -95,34 +106,51 @@ function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial
   }
   async function save() {
     if (!amountsReady()) return;
-    const parsed = workProgramDraftSchema.safeParse(upgradeWorkProgramDraft(draft));
+    const parsed = prepareWorkProgramSave(draft, baseRevision, pending);
     if (!parsed.success) { setMessage(refusedForm(parsed.error.issues).error); return; }
     setBusy(true); setMessage("");
-    if (!pending.current || JSON.stringify(pending.current.draft) !== JSON.stringify(parsed.data) || pending.current.expectedRevision !== baseRevision) pending.current = { expectedRevision: baseRevision, requestId: crypto.randomUUID(), draft: parsed.data };
+    const request = parsed.data;
+    setEditor(current => ({ ...current, pending: request }));
     try {
-      try { sessionStorage.setItem(storageKey, JSON.stringify({ draft, baseRevision, pending: pending.current })); } catch { /* The confirmed server revision is the durable record. */ }
-      const response = await fetch(`/api/programs/${programId}/work-program`, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(userId) }, body: JSON.stringify(pending.current) });
+      try { sessionStorage.setItem(storageKey, JSON.stringify({ draft, baseRevision, pending: request })); } catch { /* The confirmed server revision is the durable record. */ }
+      const response = await requestProgram(`/api/programs/${programId}/work-program`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "This was not saved. Try again.");
       const revision = result.revision as WorkProgramRevision;
-      setBaseRevision(revision.revision); setDraft(revision.content_json); setSavedText(JSON.stringify(revision.content_json)); pending.current = null; setRecovered(false);
-      setPreparation((current) => ({ ...current, latest: revision, revisions: [revision, ...current.revisions.filter((row) => row.id !== revision.id)] }));
+      // An idempotent retry can confirm an edit already in the history we just loaded.
+      setEditor(current => {
+        const history = current.preparation;
+        return {
+          ...current, pending: null, recovered: false, baseRevision: revision.revision,
+          draft: current.draft === draft ? revision.content_json : current.draft, savedText: JSON.stringify(revision.content_json),
+          preparation: history.latest && history.latest.revision >= revision.revision ? history
+            : { ...history, latest: revision, revisions: [revision, ...history.revisions.filter(row => row.id !== revision.id)] },
+        };
+      });
       setMessage(`Saved as version ${revision.revision}.`);
     } catch (error) { setMessage(describeRequestFailure(error, "save the work program")); }
     finally { setBusy(false); }
   }
-  async function loadLatest() {
-    setBusy(true);
+  async function loadLatest(discard = false) {
+    if (discard) setBusy(true);
     try {
-      const response = await fetch(`/api/programs/${programId}/work-program`, { cache: "no-store", headers: expectedUserHeader(userId) });
+      const response = await requestProgram(`/api/programs/${programId}/work-program`, { cache: "no-store" });
       const result = await response.json() as WorkProgramPreparation & { error?: string };
       if (!response.ok) throw new Error(result.error ?? "The saved version could not be loaded.");
-      setReload((version) => version + 1);
-      const loaded = result.latest?.content_json ?? emptyDraft(agency);
-      setPreparation(result); setDraft(loaded); setSavedText(JSON.stringify(loaded)); setBaseRevision(result.latest?.revision ?? 0); pending.current = null; setRecovered(false);
-      setMessage("The saved version is loaded. Your unsaved changes are gone.");
+      // An incomplete amount still lives in its input, outside the proposal.
+      const invalidAmount = Boolean(proposal.current?.querySelector('input[data-money][aria-invalid="true"]'));
+      setEditor(current => {
+        const preparation = newestHistory(current.preparation, result);
+        // A concurrent save may already have settled on a different version.
+        const changed = current.baseRevision !== baseRevision || JSON.stringify(current.draft) !== current.savedText;
+        if (!discard && (current.pending || changed || invalidAmount)) {
+          return { ...current, preparation };
+        }
+        return loadedEditor(preparation, agency, current.reload + 1);
+      });
+      if (discard) setMessage("The saved version is loaded. Your unsaved changes are gone.");
     } catch (error) { setMessage(describeReadFailure(error, "load the saved version")); }
-    finally { setBusy(false); }
+    finally { if (discard) setBusy(false); }
   }
   const money = (amount: number | null) => formatMoney(amount, { precision: "auto", currency: draft.currency, absent: "not known yet" });
   const totals = reconcileWorkProgram(draft);
@@ -169,7 +197,7 @@ function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial
     {reconciliation && <section className="space-y-3 rounded border p-4"><h3 className="font-semibold">Things to check</h3><p className="text-sm">Funding so far: {money(reconciliation.knownRevenue)}. Cost so far: {money(reconciliation.knownCost)}. Elements still missing amounts are left out.</p>{reconciliation.issues.length ? reconciliation.issues.map((issue, index) => <p key={index} className="text-sm">{issue.message} {issue.rowIds.filter((id) => canWrite || readable.has(id)).map((id, i) => <a key={id + i} className="mr-2 underline" href={`#owp-row-${id}`} onClick={() => { const node = document.getElementById(`owp-row-${id}`); if (node) { let parent: HTMLElement | null = node; while (parent) { if (parent instanceof HTMLDetailsElement) parent.open = true; parent = parent.parentElement; } } }}>Row {i + 1}</a>)}</p>) : <p>Nothing to check in the rows you entered.</p>}</section>}
     <section className="space-y-3 rounded border p-4"><h3 className="font-semibold">Source coverage</h3>{!coverage.length && <p className="text-sm text-muted-foreground">No documents added yet.</p>}{coverage.map((row) => <p key={row.sourceId} className="text-sm">{row.title}: {row.unmappedElements.length} unmatched work elements ({row.unmappedElements.map((element) => element.code).join(", ") || "none"}); {row.uncoveredPages.length} PDF pages without a recorded passage ({row.uncoveredPages.join(", ") || "none"}).{row.amendmentUnresolved ? " Say which document this amendment changes." : ""}</p>)}</section>
     {message && <p role="status" className="break-words rounded border p-3 text-sm">{message}</p>}
-    {canWrite && <div className="flex flex-wrap gap-3"><Button type="button" disabled={busy || !ready} onClick={() => void save()}>{busy ? "Saving or loading…" : "Save work program"}</Button><Button type="button" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={busy || !ready} onClick={() => void loadLatest()}>Discard changes and load the saved version</Button></div>}
+    {canWrite && <div className="flex flex-wrap gap-3"><Button type="button" disabled={busy || !ready} onClick={() => void save()}>{busy ? "Saving or loading…" : "Save work program"}</Button><Button type="button" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={busy || !ready} onClick={() => void loadLatest(true)}>Discard changes and load the saved version</Button></div>}
     <section className="space-y-3"><h3 className="text-xl font-semibold">Saved versions</h3>{preparation.revisions.length === 0 ? <p>No saved versions yet.</p> : preparation.revisions.map((revision) => <div key={revision.id} className="rounded border p-3 text-sm"><p>Version {revision.revision} · {savedTime(revision.created_at)}</p><WorkProgramExports programId={programId} revision={revision.revision} /><TechnicalDetails>Version checksum (SHA-256): {revision.content_sha256}</TechnicalDetails></div>)}</section>
   </div>;
 }

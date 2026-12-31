@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
+const activeEditors = new Set<string>();
+
 /**
  * Keeps text a person has typed but not saved.
  *
@@ -20,10 +22,13 @@ import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
  * `restore` receives whatever was stored, or null when there was nothing to
  * read. Check its shape before using it.
  *
+ * With exclusive access, a second mounted editor for the same key stays
+ * in memory. It cannot take over the first editor's draft or retire it.
+ *
  * Returns whether this tab can keep a copy: false without a key, or when the
  * browser refused the write (storage full or blocked).
  */
-export function useKeptDraft<T>(key: string | null, draft: T | null, restore: (kept: unknown) => void): boolean {
+export function useKeptDraft<T>(key: string | null, draft: T | null, restore: (kept: unknown) => void, { exclusive = false } = {}): boolean {
   const [refused, setRefused] = useState(false);
   // The key whose copy has been read. Nothing is written or removed before
   // that, so the first render can never replace a kept copy.
@@ -36,16 +41,19 @@ export function useKeptDraft<T>(key: string | null, draft: T | null, restore: (k
   // Read after mount, not during render, so the server and the browser draw
   // the same first screen.
   useEffect(() => {
+    const slot = exclusive && key !== null && activeEditors.has(key) ? null : key;
+    if (exclusive && slot !== null) activeEditors.add(slot);
     let kept: unknown = null;
     try {
-      kept = key === null ? null : JSON.parse(window.sessionStorage.getItem(key) ?? "null");
+      kept = slot === null ? null : JSON.parse(window.sessionStorage.getItem(slot) ?? "null");
     } catch {
       // Storage is off or the copy is damaged. The saved version is on screen.
     }
     restoreRef.current(kept);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- storage can only be read after mount
-    setReadKey(key);
-  }, [key]);
+    setReadKey(slot);
+    return () => { if (exclusive && slot !== null) activeEditors.delete(slot); };
+  }, [exclusive, key]);
 
   const text = draft === null ? null : JSON.stringify(draft);
   useEffect(() => {
@@ -64,5 +72,5 @@ export function useKeptDraft<T>(key: string | null, draft: T | null, restore: (k
 
   useLeaveWarning(draft !== null);
 
-  return key !== null && !refused;
+  return key !== null && (!exclusive || readKey === key) && !refused;
 }

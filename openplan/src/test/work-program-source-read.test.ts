@@ -67,7 +67,11 @@ it("scopes both source reads to the approved workspace and skips management read
  expect(await (await request()).json()).toMatchObject({ timeSources: [], spendSources: [] });
  const calls = database("viewer", "first");
  const result = await (await request()).json();
- expect(result.canManage).toBe(false);
+ expect(result).toMatchObject({ canManage: false, canWrite: false });
+ expect(calls.workspace_members).toBe("role");
+ const member = database("member", "first");
+ expect(await (await request()).json()).toMatchObject({ canManage: false, canWrite: true });
+ expect(member.invoicing_staff).toBe("id, name, user_id, active");
  for (const key of ["reports", "actuals", "timeSources", "spendSources", "rates"]) expect(result).not.toHaveProperty(key);
  for (const key of ["work_program_period_reports", "invoicing_time_entries", "project_spend_entries"]) expect(calls).not.toHaveProperty(key);
 });

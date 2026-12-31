@@ -100,6 +100,20 @@ describe("useKeptSectionText", () => {
 });
 
 describe("useKeptDraft", () => {
+  it("keeps a second editor out of an exclusive draft until its owner unmounts", () => {
+    const first = renderHook(() => useKeptDraft(KEY, "Private", vi.fn(), { exclusive: true }));
+    const restore = vi.fn();
+    const second = renderHook(() => useKeptDraft(KEY, "Other", restore, { exclusive: true }));
+    expect(second.result.current).toBe(false);
+    expect(restore).toHaveBeenCalledWith(null);
+    expect(window.sessionStorage.getItem(KEY)).toBe(JSON.stringify("Private"));
+    second.unmount();
+    first.unmount();
+    const reopened = renderHook(() => useKeptDraft(KEY, "Private", restore, { exclusive: true }));
+    expect(reopened.result.current).toBe(true);
+    expect(restore).toHaveBeenLastCalledWith("Private");
+  });
+
   it("never removes or replaces a kept copy before reading it", () => {
     window.sessionStorage.setItem(KEY, JSON.stringify("Kept"));
     const removed = vi.spyOn(Storage.prototype, "removeItem");

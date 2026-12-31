@@ -6,6 +6,7 @@ import { carryoverAllocations, closeoutRefundBalance, closeoutClaimBalance, clos
 import { refusedForm } from "@/lib/programs/work-program/refusals";
 import { SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { CloseoutPanel } from "@/components/programs/work-program/closeout-panel";
+import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
 
 function example(): CloseoutData {
   const { report, actual, draft } = packetFixture();
@@ -13,8 +14,39 @@ function example(): CloseoutData {
   const source: CloseoutSource = { report: sourceReport, actuals: [{ ...actual, currency: "USD" }, ...["USD", "EUR"].map(currency => ({ ...actual, id: randomUUID(), entry_id: randomUUID(), currency, source_key: `synthetic-${currency}-receipt`, kind: "payment" as const, amount: "7.00", hours: null, detail: { ...actual.detail, description: `Synthetic ${currency} receipt`, kind: "payment" as const, amount: "7.00", hours: null } }))], successors: [], reimbursement: { claims: [{ id: report.snapshot.reimbursement!.claimId, version: 2, state: "reviewed", current_report_id: report.id, draft }], reports: [report], events: [] } };
   return { source, sourceHash: "a".repeat(64), records: [] };
 }
-afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+function savedRecord(data: CloseoutData, assessment = initialCloseoutAssessment(data.source)) {
+  return { id: randomUUID(), version: 1, state: "draft" as const, report_id: data.source.report.id, source_hash: data.sourceHash, content_hash: "b".repeat(64), actor_id: randomUUID(), created_at: "2026-09-09T00:00:00Z", content: { source: data.source, assessment, note: "" } };
+}
+afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 describe("saved closeout evidence and recovery", () => {
+  it("restores unsent reconciliation after losing reporting access and keeps the note out of a draft save", async () => {
+    const data = example(), report = data.source.report;
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      if (init.method === "POST") return Response.json({ version: 1 });
+      if (url.includes("/closeout")) return Response.json(data);
+      if (url.endsWith("/reimbursement")) return Response.json(data.source.reimbursement);
+      if (++reads === 2) return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+      return Response.json({ canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [], events: [], reports: [report] });
+    }));
+    render(<ReportingPanel programId={randomUUID()} workspaceId="team" userId={randomUUID()} canWrite/>);
+    const selector = await screen.findByLabelText("Reconciliation source report");
+    await waitFor(() => expect(selector).toBeEnabled());
+    fireEvent.change(selector, { target: { value: report.id } });
+    const field = "Register completeness and reconciliation evidence", note = "Reconciliation approval or reopening evidence";
+    fireEvent.change(await screen.findByLabelText(field), { target: { value: "Evidence" } });
+    fireEvent.change(screen.getByLabelText(note), { target: { value: "Unsent note" } });
+    const reload = () => fireEvent.click(screen.getByRole("button", { name: "Reload entries" }));
+    reload();
+    await screen.findByText(/Reporting unavailable/);
+    expect(screen.queryByLabelText(field)).toBeNull();
+    reload();
+    expect(await screen.findByLabelText(field)).toHaveValue("Evidence");
+    expect(screen.getByLabelText(note)).toHaveValue("Unsent note");
+    fireEvent.click(screen.getByRole("button", { name: "Save reconciliation draft" }));
+    await screen.findByText(/Saved reconciliation version 1/);
+    expect(screen.getByLabelText(note)).toHaveValue("Unsent note");
+  });
   it("starts amounts and work unassessed and never converts accepted claims to cash", () => {
     const { source } = example(); source.reimbursement.claims[0].state = "accepted";
     const assessment = initialCloseoutAssessment(source);
@@ -151,7 +183,7 @@ describe("saved closeout evidence and recovery", () => {
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
       requests.push(init);
       if (init.method === "POST") return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
-      return requests.length === 1 ? Response.json(data) : Response.json({ error: "Read failed" }, { status: 503 });
+      return [1, 4].includes(requests.length) ? Response.json(data) : Response.json({ error: "Read failed" }, { status: 503 });
     }));
     const form = (editor: string) => <CloseoutPanel programId={programId} userId={editor} reports={[data.source.report]}/>;
     const view = render(form(userId));
@@ -159,18 +191,22 @@ describe("saved closeout evidence and recovery", () => {
     fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: data.source.report.id } });
     fireEvent.click(await screen.findByRole("button", { name: "Save reconciliation draft" }));
     await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
-    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByLabelText("Reconciliation source report")).toBeNull();
     expect(localStorage.getItem(key)).toBe(requests[1].body);
     view.rerender(form("other"));
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     view.rerender(form(userId));
     await screen.findByText("Read failed");
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reload reconciliation" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
     await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
-    expect(requests.map(r => new Headers(r.headers).get("x-openplan-expected-user"))).toEqual(Array(4).fill(userId));
-    expect(JSON.parse(String(requests[3].body))).toEqual(JSON.parse(String(requests[1].body)));
+    expect(requests.map(r => new Headers(r.headers).get("x-openplan-expected-user"))).toEqual(Array(5).fill(userId));
+    expect(JSON.parse(String(requests[4].body))).toEqual(JSON.parse(String(requests[1].body)));
     expect(localStorage.getItem(key)).toBe(requests[1].body);
-    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByLabelText("Reconciliation source report")).toBeNull();
   });
   it("keeps typed reconciliation and evidence when another save is confirmed", async () => {
     const data = example(), userId = randomUUID(), programId = randomUUID(), reportId = data.source.report.id;
@@ -196,6 +232,162 @@ describe("saved closeout evidence and recovery", () => {
     expect(screen.getByLabelText(note)).toHaveValue("Local note");
     expect(screen.getByText(/earlier.*saved.*still unsaved/i)).toBeInTheDocument();
   });
+  it("opens an older tab's displaced reconciliation only after reading that report", async () => {
+    const data = example(), report = data.source.report, other = example();
+    const programId = randomUUID(), userId = randomUUID();
+    const assessment = { ...initialCloseoutAssessment(data.source), registerEvidence: "Earlier register" };
+    sessionStorage.setItem(`owp-decisions:team:${programId}:${userId}`, JSON.stringify({
+      reconciliation: { reportId: report.id, sourceHash: data.sourceHash, version: 0, assessment },
+    }));
+    data.records.push(savedRecord(data));
+    let denied = true;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.includes("/closeout")) return denied ? Response.json({ error: "Access withdrawn" }, { status: 403 })
+        : Response.json(url.includes(report.id) ? data : other);
+      if (url.endsWith("/reimbursement")) return Response.json(data.source.reimbursement);
+      return Response.json({ canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [], events: [], reports: [report, other.source.report] });
+    });
+    render(<ReportingPanel programId={programId} workspaceId="team" userId={userId} canWrite/>);
+    await screen.findByText(/Access withdrawn/);
+    expect(screen.queryByLabelText("Earlier reconciliation draft")).toBeNull();
+    denied = false;
+    expect(screen.queryByLabelText("Hours")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reload entries" }));
+    const copy = await screen.findByLabelText<HTMLTextAreaElement>("Earlier reconciliation draft");
+    expect(JSON.parse(copy.value)).toEqual(assessment);
+    fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: other.source.report.id } });
+    await screen.findByLabelText("Register completeness and reconciliation evidence");
+    expect(screen.queryByLabelText("Earlier reconciliation draft")).toBeNull();
+  });
+  it.each(["unchanged", "version", "source", "full tab", "partial tab", "confirmed"])("recovers the exact reconciliation after retry (%s)", async scenario => {
+    const data = example(), report = data.source.report, posts: string[] = [];
+    const props = { programId: randomUUID(), workspaceId: "team", userId: randomUUID(), canWrite: true };
+    const editor = <ReportingPanel {...props}/>;
+    const unchanged = scenario === "unchanged" || scenario === "partial tab";
+    const tab = sessionStorage;
+    const fillTab = () => vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => tab.getItem(key), removeItem: (key: string) => tab.removeItem(key),
+      setItem: () => { throw new DOMException("Full", "QuotaExceededError"); },
+    });
+    if (scenario === "full tab") fillTab();
+    const field = "Register completeness and reconciliation evidence", amount = "Claim 1 receipt 1 amount";
+    const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (init.method === "POST") {
+        posts.push(String(init.body));
+        if (posts.length === 1) return Response.json({}, { status: 503 });
+        if (posts.length === 2 && scenario !== "confirmed") return unchanged
+          ? Response.json({ error: "Receipt allocations exceed payment" }, { status: 400 })
+          : Response.json({ error: "Closeout changed" }, { status: 409 });
+        return Response.json({ version: data.records.length + 1 });
+      }
+      if (url.includes("/closeout")) return Response.json(data);
+      if (url.endsWith("/reimbursement")) return Response.json(data.source.reimbursement);
+      return Response.json({ canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [], events: [], reports: [report] });
+    });
+    const view = render(editor);
+    const selector = await screen.findByLabelText("Reconciliation source report");
+    await waitFor(() => expect(selector).toBeEnabled());
+    change("Reconciliation source report", report.id);
+    await screen.findByLabelText(field);
+    change(field, "  Checked  ");
+    if (scenario === "partial tab") fillTab();
+    click("Match receipt to claim 1");
+    const payment = data.source.actuals.find(a => a.kind === "payment" && a.currency === "USD")!;
+    change("Claim 1 receipt 1", payment.id);
+    change(amount, unchanged ? "8.00" : "7.00");
+    change("Claim 1 reconciliation evidence", "  Original bank reference  ");
+    click("Save reconciliation draft");
+    await screen.findByRole("button", { name: "Retry" });
+    view.unmount();
+    const original = JSON.parse(posts[0]);
+    expect(closeoutCommandSchema.safeParse(original).success).toBe(true);
+    if (scenario === "version" || scenario === "confirmed") {
+      data.records.push(savedRecord(data, { ...initialCloseoutAssessment(data.source), registerEvidence: "Current register" }));
+    } else if (!unchanged) {
+      data.source.actuals = data.source.actuals.filter(row => row.id !== payment.id);
+      data.sourceHash = "d".repeat(64);
+    }
+    const reopened = render(editor);
+    await screen.findByLabelText(field);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
+    click("Retry");
+    await screen.findByText(scenario === "confirmed" ? /Saved reconciliation version/ : /retry was refused/i);
+    expect(posts).toEqual([posts[0], posts[0]]);
+    const earlier = "Earlier reconciliation draft";
+    if (scenario === "confirmed") {
+      expect(screen.queryByLabelText(earlier)).toBeNull();
+      expect(JSON.stringify(sessionStorage)).not.toContain("Original bank reference");
+      return;
+    }
+    const checkCopy = () => {
+      const copy = screen.getByLabelText<HTMLTextAreaElement>(earlier);
+      expect(copy).toHaveAttribute("readonly");
+      expect(JSON.parse(copy.value)).toEqual(original.assessment);
+    };
+    if (scenario === "partial tab") {
+      expect(screen.getByLabelText(field)).toHaveValue("  Checked  ");
+      checkCopy();
+      vi.stubGlobal("sessionStorage", tab);
+      change(field, "Review in progress");
+      click("Save reconciliation draft");
+      await screen.findByText(/Saved reconciliation version/);
+      checkCopy();
+      expect(screen.queryByLabelText(amount)).toBeNull();
+      return;
+    }
+    if (!unchanged) {
+      expect(screen.getByLabelText(field)).toHaveValue(scenario === "version" ? "Current register" : "");
+      expect(screen.queryByLabelText(amount)).toBeNull();
+      checkCopy();
+      if (scenario === "full tab") {
+        expect(screen.getByText(/could not update the review notes/)).toBeInTheDocument();
+        vi.stubGlobal("sessionStorage", tab);
+      }
+      change(field, "Later edit");
+      checkCopy();
+      reopened.unmount();
+      const other = render(<ReportingPanel {...props} userId={randomUUID()}/>);
+      const selector = await screen.findByLabelText("Reconciliation source report");
+      await waitFor(() => expect(selector).toBeEnabled());
+      change("Reconciliation source report", report.id);
+      await screen.findByLabelText(field);
+      expect(screen.queryByLabelText(earlier)).toBeNull();
+      other.unmount();
+      const again = render(editor);
+      expect(await screen.findByLabelText(field)).toHaveValue("Later edit");
+      checkCopy();
+      click("Save reconciliation draft");
+      await screen.findByText(/Saved reconciliation version/);
+      expect(JSON.parse(posts[2])).toMatchObject({
+        expectedVersion: data.records.length, sourceHash: data.sourceHash,
+        assessment: { ...initialCloseoutAssessment(data.source), registerEvidence: "Later edit" },
+      });
+      checkCopy();
+      again.unmount();
+      render(editor);
+      await screen.findByLabelText(earlier);
+      checkCopy();
+      expect(screen.getByLabelText(field)).not.toHaveValue("Later edit");
+      return;
+    }
+    expect(screen.queryByLabelText(earlier)).toBeNull();
+    expect(screen.getByLabelText(field)).toHaveValue("  Checked  ");
+    expect(screen.getByLabelText("Claim 1 receipt 1")).toHaveValue(payment.id);
+    expect(screen.getByLabelText(amount)).toHaveValue("8.00");
+    change(amount, payment.amount!);
+    click("Save reconciliation draft");
+    await screen.findByText(/Saved reconciliation version 1/);
+    expect(JSON.parse(posts[2]).requestId).not.toBe(JSON.parse(posts[0]).requestId);
+    reopened.unmount();
+    render(editor);
+    const selected = await screen.findByLabelText("Reconciliation source report");
+    await waitFor(() => expect(selected).toBeEnabled());
+    change("Reconciliation source report", report.id);
+    expect(await screen.findByLabelText(field)).toHaveValue("");
+    expect(screen.queryByLabelText(amount)).toBeNull();
+  });
   it("retains an uncertain save across remount and retries exactly once without allowing a second command", async () => {
     const data = example(), programId = randomUUID(), userId = randomUUID(), bodies: string[] = [];
     const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
@@ -205,7 +397,7 @@ describe("saved closeout evidence and recovery", () => {
     const view = render(<CloseoutPanel programId={programId} userId={userId} reports={[data.source.report]}/>);
     await act(async () => {});
     fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: data.source.report.id } });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save reconciliation draft" })).not.toBeDisabled());
+    fireEvent.change(await screen.findByLabelText("Register completeness and reconciliation evidence"), { target: { value: "  Reviewed  " } });
     fireEvent.click(screen.getByRole("button", { name: "Save reconciliation draft" }));
     await screen.findByText(/Your last save may have gone through/);
     expect(screen.getByRole("button", { name: "Save reconciliation draft" })).toBeDisabled();
@@ -214,12 +406,88 @@ describe("saved closeout evidence and recovery", () => {
     render(<CloseoutPanel programId={programId} userId={userId} reports={[data.source.report]}/>);
     await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).not.toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(bodies).toHaveLength(2)); expect(bodies[1]).toBe(bodies[0]);
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[0]).toContain("  Reviewed  ");
+    expect(bodies[1]).toBe(bodies[0]);
     expect(JSON.parse(localStorage.getItem(`owp-closeout-pending:${userId}:${programId}`)!)).toEqual(JSON.parse(bodies[0]));
   });
+  it("keeps refused closing evidence out of reopening and a later closure", async () => {
+    const data = example(), report = data.source.report;
+    data.records = [{ ...savedRecord(data), state: "approved" }];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => init.method === "POST"
+      ? Response.json({}, { status: 409 }) : Response.json(data));
+    render(<CloseoutPanel programId={randomUUID()} userId={randomUUID()} reports={[report]}/>);
+    await act(async () => {});
+    fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: report.id } });
+    const label = "Reconciliation approval or reopening evidence";
+    fireEvent.change(await screen.findByLabelText(label), { target: { value: "Close only" } });
+    const close = screen.getByRole("button", { name: "Close accounting period" });
+    fireEvent.click(close);
+    await waitFor(() => expect(close).toBeEnabled());
+    expect(screen.getByRole("button", { name: "Reopen approved reconciliation" })).toBeDisabled();
+    data.closures = [{ id: randomUUID(), period_id: report.period_id, version: 1, kind: "close_period",
+      starts_on: "2026-07-01", ends_on: "2026-08-31", reconciliation_id: data.records[0].id,
+      content: { note: "Other approval" }, content_hash: "c".repeat(64), actor_id: randomUUID(), created_at: report.issued_at }];
+    fireEvent.click(screen.getByRole("button", { name: "Reload reconciliation" }));
+    expect(await screen.findByRole("button", { name: "Reopen accounting period" })).toBeDisabled();
+    expect(screen.getByText("Close only")).toBeInTheDocument();
+  });
+  it.each(["saved report", "new draft", "changed source", "changed version"])("isolates approval evidence for a %s", async scenario => {
+    const first = example(), second = example();
+    first.records = [savedRecord(first)];
+    const sameReport = scenario === "changed source" || scenario === "changed version";
+    if (sameReport) {
+      second.source.report = first.source.report;
+      if (scenario === "changed source") second.sourceHash = "c".repeat(64);
+      else second.source = first.source;
+    }
+    if (scenario !== "new draft") second.records = [savedRecord(second)];
+    if (scenario === "changed version") second.records[0].version = 2;
+    const posts: unknown[] = [];
+    let selected = first;
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") return Response.json(selected);
+      const command = closeoutCommandSchema.parse(JSON.parse(String(init.body)));
+      posts.push(command);
+      if (command.kind === "save") selected.records = [savedRecord(selected, command.assessment)];
+      return Response.json({ version: command.expectedVersion + 1 });
+    });
+    const reports = sameReport ? [first.source.report] : [first.source.report, second.source.report];
+    render(<CloseoutPanel programId={randomUUID()} userId={randomUUID()} reports={reports}/>);
+    const label = "Reconciliation approval or reopening evidence";
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    async function open(data: CloseoutData) {
+      selected = data;
+      const selector = screen.getByLabelText("Reconciliation source report");
+      await waitFor(() => expect(selector).toBeEnabled());
+      if (sameReport && screen.queryByLabelText(label)) click("Reload reconciliation");
+      else fireEvent.change(selector, { target: { value: data.source.report.id } });
+      await screen.findByLabelText(label);
+    }
+    await open(first);
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "August only" } });
+    await open(second);
+    if (sameReport) expect(screen.getByText("August only")).toBeInTheDocument();
+    else expect(screen.queryByText("August only")).toBeNull();
+    if (scenario === "new draft") {
+      fireEvent.change(screen.getByLabelText("Register completeness and reconciliation evidence"), { target: { value: "September register" } });
+      click("Save reconciliation draft");
+      await screen.findByText(/Saved reconciliation version 1/);
+    }
+    expect(screen.getByLabelText(label)).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Save reconciliation approval" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "Current evidence" } });
+    click("Save reconciliation approval");
+    await screen.findByText(scenario === "changed version" ? /Saved reconciliation version 3/ : /Saved reconciliation version 2/);
+    expect(posts.at(-1)).toMatchObject({ kind: "approve", reportId: second.source.report.id, sourceHash: second.sourceHash, note: "Current evidence" });
+    expect(screen.getByLabelText(label)).toHaveValue("");
+    await open(first);
+    expect(screen.getByLabelText(label)).toHaveValue("August only");
+  });
+
   it("requires a saved current assessment for approval and hides private exports after a failed reload", async () => {
     const data = example();
-    data.records = [{ id: randomUUID(), version: 1, state: "draft", report_id: data.source.report.id, source_hash: data.sourceHash, content_hash: "b".repeat(64), actor_id: randomUUID(), created_at: "2026-09-09T00:00:00Z", content: { source: data.source, assessment: initialCloseoutAssessment(data.source), note: "" } }];
+    data.records = [savedRecord(data)];
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json(data)).mockResolvedValueOnce(Response.json({ error: "Synthetic history unavailable" }, { status: 503 })).mockImplementation(async () => Response.json(data)); vi.stubGlobal("fetch", fetcher);
     render(<CloseoutPanel programId={randomUUID()} userId={randomUUID()} reports={[data.source.report]}/>);
     await act(async () => {});
@@ -239,6 +507,12 @@ describe("saved closeout evidence and recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reload reconciliation" }));
     await screen.findByRole("button", { name: "Save reconciliation version 1 JSON" });
     expect(screen.queryByText("Synthetic history unavailable")).not.toBeInTheDocument();
+    const evidence = "Register completeness and reconciliation evidence";
+    expect(screen.getByLabelText(evidence)).toHaveValue("Unsaved edits");
+    data.sourceHash = "f".repeat(64);
+    fireEvent.click(screen.getByRole("button", { name: "Reload reconciliation" }));
+    expect(await screen.findByLabelText(evidence)).not.toHaveValue("Unsaved edits");
+    expect(screen.getByRole("button", { name: "Save reconciliation approval" })).toBeDisabled();
   });
   it("closes separately from approval, retains uncertain decisions and requires period reopening before correction", async () => {
     const data = example(), programId = randomUUID(), userId = randomUUID(), bodies: Record<string, unknown>[] = [];
@@ -278,4 +552,43 @@ describe("saved closeout evidence and recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reopen accounting period" }));
     await waitFor(() => expect(bodies[2]).toMatchObject({ kind: "reopen_period", expectedClosureVersion: 1, note: "Synthetic authorized correction" }));
   });
+});
+
+it("keeps unsent reconciliation when access recovery discovers a different request for the same report", async () => {
+  const data = example(), report = data.source.report, programId = randomUUID(), userId = randomUUID();
+  const other = { kind: "save", requestId: randomUUID(), reportId: report.id, expectedVersion: 0, sourceHash: data.sourceHash,
+    assessment: { ...initialCloseoutAssessment(data.source), registerEvidence: "Earlier evidence" } };
+  const key = `owp-closeout-pending:${userId}:${programId}`, posts: unknown[] = [];
+  let reads = 0;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      posts.push(JSON.parse(String(init.body)));
+      data.records.push({ id: randomUUID(), version: 1, state: "draft", report_id: report.id, source_hash: data.sourceHash, content_hash: "b".repeat(64), actor_id: userId, created_at: report.issued_at, content: { source: data.source, assessment: other.assessment, note: "" } });
+      return Response.json({ version: 1 });
+    }
+    if (url.includes("/closeout")) return Response.json(data);
+    if (url.endsWith("/reimbursement")) return Response.json(data.source.reimbursement);
+    if (++reads === 2) return Response.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+    return Response.json({ canManage: true, staff: [], revisions: [report.snapshot.baseline], periods: [], events: [], reports: [report] });
+  });
+  render(<ReportingPanel programId={programId} workspaceId="team" userId={userId} canWrite/>);
+  const selector = await screen.findByLabelText("Reconciliation source report");
+  await waitFor(() => expect(selector).toBeEnabled());
+  fireEvent.change(selector, { target: { value: report.id } });
+  const field = "Register completeness and reconciliation evidence";
+  fireEvent.change(await screen.findByLabelText(field), { target: { value: "Unsent evidence" } });
+  localStorage.setItem(key, JSON.stringify(other));
+  const reload = () => fireEvent.click(screen.getByRole("button", { name: "Reload entries" }));
+  reload();
+  await screen.findByText(/Reporting unavailable/);
+  expect(screen.queryByLabelText(field)).toBeNull();
+  reload();
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  await waitFor(() => expect(retry).toBeEnabled());
+  fireEvent.click(retry);
+  await waitFor(() => expect(screen.getByLabelText(field)).toBeEnabled());
+  expect(posts).toEqual([other]);
+  expect(localStorage.getItem(key)).toBeNull();
+  expect(screen.getByLabelText(field)).toHaveValue("Unsent evidence");
+  expect(screen.getByText(/earlier.*saved.*still unsaved/i)).toBeInTheDocument();
 });
