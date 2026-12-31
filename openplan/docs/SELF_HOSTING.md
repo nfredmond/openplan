@@ -82,7 +82,10 @@ Restart server processes after changing their private environment. A worker
 container's environment file is read when the container is created; changing
 the file and restarting only the app leaves that worker with old values.
 
-For local evaluation, these are the existing database and app commands:
+For a fresh local evaluation or a verified, in-order update, use the
+commands below. For an existing installation, first follow
+[Upgrading to 0.73.0](#upgrading-to-0730). The automatic demo updater and
+`predev` cannot fill a gap below the last installed version.
 
 ```bash
 npm exec -- supabase migration up --local
@@ -100,10 +103,9 @@ npm start
 
 `npm start` does not apply migrations, configure TLS, supervise services or
 install Supabase. Apply release-appropriate migrations to the intended target
-before admitting traffic. A linked managed project uses
-`npm exec -- supabase migration up --linked` after linking that project; this
-is not the command for an independently self-hosted Supabase deployment.
-The latter's migration/role/extension setup still needs a tested OpenPlan recipe.
+before admitting traffic. A linked project targets a remote database. Keep
+local rehearsals on `--local`. Independent Supabase provisioning, roles and
+extensions still need a tested OpenPlan installation recipe.
 
 ### Limits on public signup and public input
 
@@ -431,6 +433,165 @@ populated data. Coordinate migrations and app/worker rollout rather than racing
 an automatic deployment. Forward migrations are not an automatic rollback path;
 old-code compatibility must be established for the particular release. Keep the
 previous instance and recovery point until the new one is accepted.
+
+### Upgrading to 0.73.0
+
+**Use a maintenance window for a direct upgrade from 0.72.0.** That release
+contains 430 migrations. The new release contains 478. The 48 additions
+include a file that sorts below the previous maximum.
+
+1. Identify the running commit, database, Storage and workers. Save the full
+   ordered list of migration versions and names for the original database.
+   Compare it to the files shipped in the running release, including their
+   contents and any local changes. Stop on unexpected gaps, extra versions,
+   edited files or schema drift. Reconcile any prerelease October award
+   renumbering described in the [changelog](../../CHANGELOG.md) first.
+2. Restore a populated copy to a new, isolated PostgreSQL cluster with a
+   distinct system identifier. Disable outbound integrations and workers.
+   Rehearse **all seven groups** below on that copy. Check representative
+   records, file contents and permissions. Verify that the original history
+   remains unchanged. A physical clone can share a system identifier. Use
+   a logical restore into a freshly initialized cluster for this exercise.
+3. Drain writes, scheduled tasks and workers, including crash retrieval.
+   Stop old app instances. An old client can fail to close an award or
+   read comments after these changes. Make and verify a fresh database
+   and private Storage backup. Retain integration keys, worker journals,
+   volumes and local files separately. Test restoration before proceeding.
+4. For an independent installation, repeat the rehearsed steps with a new
+   set of files bound to the original cluster. For the OpenPlan hosted
+   site use the [hosted installation kit](../../scripts/ops/hosted-install/README.md)
+   and its own reviewed plan, restored-copy rehearsal and rollback trial.
+   The hosted kit rejects versions below the installed maximum. Never use
+   these independent upgrade files on that site.
+
+#### Apply one group at a time
+
+The [offline generator](../../scripts/ops/hosted-install/prepare_local_073.py)
+supports the exact 430-file 0.72.0 baseline on PostgreSQL 17 with the
+Supabase schema, the `postgres` role and database, and permission to read
+`pg_control_system()`. It requires Python 3.11 or later and unmodified
+release files. Use a direct connection. If any prerequisite is missing,
+stop. A custom or managed installation needs its own reviewed procedure.
+
+Configure separate libpq service profiles named `op072_source` and
+`op073_rehearsal` with explicit hosts, ports, database, user and appropriate
+transport verification. Keep credentials out of commands and logs. From
+the repository root in Bash, save the original history to a **new** private
+directory and identify both targets. Compare each result with the endpoint
+and system identifier recorded when that cluster was provisioned.
+Set `source_id` and `rehearsal_id` from those separate records.
+
+```bash
+set -euo pipefail
+umask 077
+work=$(mktemp -d)
+history='SELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version'
+identity='SELECT current_database(), current_user, system_identifier FROM pg_catalog.pg_control_system()'
+read_openplan_database() { psql -X -w -v ON_ERROR_STOP=1 -At -d "service=${1:?}" -c "${2:?}"; }
+check_openplan_identity() {
+  local actual
+  actual=$(read_openplan_database "${1:?}" "$identity") || return
+  test "$actual" = "postgres|postgres|${2:?}"
+}
+test "${source_id:?}" != "${rehearsal_id:?}"
+check_openplan_identity op072_source "$source_id"
+check_openplan_identity op073_rehearsal "$rehearsal_id"
+read_openplan_database op072_source "$history" > "$work/original"
+read_openplan_database op073_rehearsal "$history" > "$work/restored"
+cmp "$work/original" "$work/restored"
+service=op073_rehearsal
+expected_id=$rehearsal_id
+```
+
+Run this block once per target in the same Bash session. Start on the
+rehearsal copy. After the rehearsal and fresh backup,
+repeat this block with `service=op072_source` and `expected_id=$source_id`.
+Keep the original inventory. Each service gets its own directory.
+
+```bash
+check_openplan_identity "$service" "$expected_id"
+read_openplan_database "$service" "$history" > "$work/before"
+cmp "$work/original" "$work/before"
+out="$work/$service"
+python3 scripts/ops/hosted-install/prepare_local_073.py \
+  --system-id "$expected_id" --output "$out"
+```
+
+Review the generated SQL. Each file checks the cluster and exact starting
+history, locks the migration ledger, runs one READ COMMITTED transaction
+and records the statements for each new version. The first group includes
+the earlier award file. The generator removes the seven known outer
+transaction wrappers, including both November commits, and checks the
+new history before committing. It requests an API schema reload.
+
+Run the checks in the table for each group. Use this command for the first
+one, then change `group` to the next filename, such as `448-to-455`, only
+after checking the result and preparing the next checkpoint. Keep the
+same verified service and generated directory. Do not run a loop.
+
+```bash
+group=430-to-448
+psql -X -w -v ON_ERROR_STOP=1 -d "service=${service:?}" -f "${out:?}/$group.sql"
+read_openplan_database "$service" "$history" > "$work/$service-$group"
+test "$(wc -l < "$work/$service-$group")" -eq "${group##*-}"
+```
+
+On any error or lost connection, stop. Read the actual history in a
+fresh session, verify all records at the last committed checkpoint and
+resolve the cause before continuing. Earlier groups may already be
+committed. Never replay a completed group or edit the history to force
+progress. After the rehearsal, check that the original did not change.
+
+```bash
+read_openplan_database op072_source "$history" > "$work/after-rehearsal"
+cmp "$work/original" "$work/after-rehearsal"
+```
+
+| History | Check before advancing |
+|---|---|
+| 430 to 448 | Check the award exception, the October grants and constraints and the final safety seed lock. Refresh the API schema cache. |
+| 448 to 455 | Apply the [seven November files](../../docs/ops/hosted-install-windows/20261114-seven-migrations/README.md) in one transaction. |
+| 455 to 458 | Check duplicate request numbers on each award, ignoring case. Apply [award custody](../../docs/ops/hosted-install-windows/20261117-award-custody/README.md) in one transaction. |
+| 458 to 459 | Check historic closures and review outstanding handoffs under the [reimbursement controls](../../docs/ops/hosted-install-windows/20261212-reimbursement-controls/README.md). |
+| 459 to 461 | Apply both [measure controls](../../docs/ops/hosted-install-windows/20261215-measure-controls/README.md) in one READ COMMITTED transaction. |
+| 461 to 462 | Take a new backup. Install the [award calendar](../../docs/ops/hosted-install-windows/20261215-award-calendar/README.md) separately. |
+| 462 to 478 | Check workspace links, crash geometry, reminder recipients and billing. Only sites already at this starting history can use the [rolling comment reader sequence](../../docs/ops/hosted-install-windows/20261229-private-comment-codes/README.md). |
+
+Check the entire final history through `20261229050000`, then deploy the
+matching app and workers. Build AequilibraE from the repository root and
+include the shared modeling code for both engines. If using aerial processing,
+rebuild that worker and regenerate saved flight lines. Verify the commit on
+each instance, authorized reads, saved records and private downloads before
+restoring traffic. Review signup limits, staged-upload cleanup and reminder
+delivery before resuming scheduled work. Keep the previous build and recovery
+materials until these checks pass.
+
+#### Optional local CLI compatibility test
+
+Use a **different disposable copy** for this test. It cannot replace the
+grouped rehearsal. In the nested `openplan/` app directory, set `copy` to
+the absolute work directory of that local Supabase CLI stack. Check its
+`supabase/config.toml`, unique project ID, API and database ports, running
+container and database identifier against the rehearsal inventory. Confirm
+that the directory contains exactly the 478 migration files from 0.73.0.
+Compare the original and copy histories before the test. Verify the original
+again afterward. Never point this command at an installed service.
+
+```bash
+npm exec -- supabase migration list --local --workdir "${copy:?}"
+```
+
+Only if the history matches a listed 0.70.0, 0.71.0 or 0.72.0 base, and
+`20261018000003_award_condition_handoff.sql` is the **only** missing file
+below its maximum, use the [listed exception](../supabase/inserted-below-shipped-mark.json).
+Stop on any unexplained difference.
+
+```bash
+npm exec -- supabase migration up --include-all --local --workdir "${copy:?}"
+npm exec -- supabase migration list --local --workdir "${copy:?}"
+```
+
+### Updating a local walkthrough
 
 The [safe walkthrough updater](../scripts/ops/safe-refresh-walkthrough.py)
 maintains an already configured local service. The desktop control uses this
