@@ -647,28 +647,11 @@ export function PublicMapShell({
         />
       </div>
 
-      {/*
-        THE BOTTOM SHEET, AND IT OPENS WITHOUT JAVASCRIPT.
-
-        A checkbox and its `peer` classes rather than React state, for the same
-        reason the language picker is a list of links: this is the main path for
-        public comment, residents reach it on phones over bad connections, and a
-        sheet that needs hydration to open is a sheet that is shut when it
-        matters. On `lg` the classes are overridden and it is simply the rail —
-        the checkbox has no effect there and the handle is hidden.
-
-        A collapsed sheet shows only the handle and the link to project
-        details. The campaign heading and language picker remain visible.
-
-        HOW THE COLLAPSED STATE REACHES THE BODY WITHOUT JAVASCRIPT. The toggle
-        checkbox moved INSIDE the section, so the handle, the body and the door
-        are all following siblings of it and `peer-checked:` reaches them. The
-        section's own height then keys off `has-[:checked]` instead, because a
-        parent cannot be its child's peer. No JS anywhere in the path: the sheet
-        still opens on a phone that never runs the bundle.
-      */}
+      {/* Keep the native toggle before its siblings so the phone sheet opens
+          without JavaScript. The section reads :checked for its height and
+          the body uses peer-checked for visibility. Desktop stays open. */}
       <section
-        aria-label={t("portal.stepsHeading")}
+        aria-label={t(acceptingSubmissions ? "portal.stepsHeading" : "portal.openDetails")}
         data-testid="portal-input-sheet"
         className={cn(
           "z-20 flex max-h-[9.5rem] min-h-0 flex-col overflow-hidden rounded-t-2xl border-t border-border/70 bg-background shadow-[0_-8px_30px_-12px_rgba(0,0,0,0.35)] transition-[max-height] duration-200",
@@ -683,22 +666,9 @@ export function PublicMapShell({
           onChange={(event) => {
             if (event.currentTarget.checked) setFeedOpen(false);
           }}
-          aria-label={t("portal.addYourInput")}
           className="peer sr-only lg:hidden"
           defaultChecked={false}
         />
-        {/*
-          The handle. Deliberately a `<label>` for the checkbox above and NOT a
-          button: a button needs JavaScript to do anything.
-
-          The wording does not change between states, and that is a limitation
-          rather than a choice — the label is the checkbox's sibling now, but
-          Tailwind's `peer-*` variants cannot restyle it based on a state whose
-          own element it labels without also making the collapsed and expanded
-          captions two different strings in the catalog. The checkbox is
-          `sr-only` rather than hidden, so a screen reader announces the real
-          state ("Add your input, checkbox, checked") regardless.
-        */}
         <label
           htmlFor="portal-sheet-toggle"
           className="flex min-h-11 shrink-0 cursor-pointer select-none flex-col items-center justify-center gap-1 border-b border-border/50 py-2 text-sm font-semibold text-foreground lg:hidden"
@@ -706,15 +676,9 @@ export function PublicMapShell({
           <span aria-hidden="true" className="h-1 w-10 rounded-full bg-border" />
           <span className="flex items-center gap-1.5">
             <ChevronUp className="h-4 w-4" aria-hidden="true" />
-            {t("portal.addYourInput")}
+            {t(acceptingSubmissions ? "portal.addYourInput" : "page.submissionsClosed")}
           </span>
         </label>
-        {/*
-          `hidden` until the sheet is open, so nothing is half-shown and no
-          scrollbar appears in a 50px slot. `lg:block` because on a wide screen
-          this is not a sheet at all — it is the rail, always open, and the
-          checkbox there has no effect.
-        */}
         {railBody("hidden min-h-0 flex-1 overflow-y-auto peer-checked:block lg:block")}
         {railDoor}
       </section>

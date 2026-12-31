@@ -123,6 +123,12 @@ describe("support for one comment from one connection", () => {
 
   it("asks for exactly this comment, this connection and the last day", async () => {
     await vote(ITEM, device(1));
+    // The fake returns full rows. Check what the route actually asks for
+    // before it records support or decides whether to check a reply's parent.
+    const selected = (table: string) => db.queriesFor(table)[0]?.projection?.split(",").map((key) => key.trim());
+    expect(selected("engagement_campaigns")).toContain("id");
+    expect(selected("engagement_public_items")).toEqual(expect.arrayContaining(["id", "parent_item_id"]));
+
     const connection = buildPublicSubmissionClientFingerprint(
       new NextRequest("http://localhost/", { headers: { "x-forwarded-for": ROOM_IP } })
     );

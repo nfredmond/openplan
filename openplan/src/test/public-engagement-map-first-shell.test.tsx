@@ -1,34 +1,7 @@
 /**
- * THE MAP-FIRST PARTICIPANT SURFACE — what it renders, and what it must never
- * stop rendering when the map cannot be drawn.
- *
- * ============================================================================
- * WHAT THIS FILE CANNOT PROVE, STATED FIRST SO NOBODY READS IT AS MORE
- * ============================================================================
- *
- * jsdom applies NO stylesheet, has NO box model, and does not run Mapbox GL at
- * all (the `mapboxgl` module is mocked below, and even unmocked it needs WebGL).
- * Therefore NOTHING here is evidence that:
- *
- *   - the map fills the viewport, or is even visible;
- *   - the bottom sheet peeks above the fold on a phone, or opens when tapped;
- *   - the rail scrolls independently of the map;
- *   - a tap target is 44 pixels.
- *
- * Every one of those is a browser fact and has to be checked by opening the
- * page. What CAN be proved here is structural, and it is the part that silently
- * regresses: which elements exist, which do not, what the one link points at,
- * and — the case this surface is most likely to break — that a resident on a
- * deployment with no map key can still send their input.
- *
- * ============================================================================
- * THE TOKEN IS READ AT MODULE SCOPE
- * ============================================================================
- *
- * `public-map-stage.tsx` resolves `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` once when
- * the module is first evaluated, so every case here resets the module registry
- * and imports fresh under the environment it wants. A single import shared
- * between the two cases would test one branch twice.
+ * Check map, fallback form and navigation structure. Only a browser can
+ * verify WebGL, layout, scrolling, tap size and the sheet opening on a phone.
+ * Import the shell afresh in each case since the map reads its key at import.
  */
 import type { ComponentProps } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -263,18 +236,23 @@ describe("the map-first participant surface, with a map key", () => {
     expect(onwardLinks[0]).toBe(onward);
   });
 
-  it("keeps the sheet openable without JavaScript", async () => {
+  it.each([
+    ["en", true, "Tell us what you think", "Comment form"],
+    ["es", true, "Cuéntenos qué opina", "Formulario de comentarios"],
+    ["en", false, "Closed for comments", "About this project"],
+    ["es", false, "Período de comentarios cerrado", "Sobre este proyecto"],
+  ] as const)("names the phone sheet in %s when accepting submissions is %s", async (requested, acceptingSubmissions, label, region) => {
     const PublicMapShell = await importShell();
-    const { container } = render(<PublicMapShell {...shellProps()} />);
+    const messages = buildPortalMessageBundle(resolvePortalLocale({ requested, acceptLanguage: null }));
+    const { container } = render(<PublicMapShell {...shellProps({ acceptingSubmissions, messages })} />);
 
-    // A checkbox and a <label> for it — not a button, which would need a
-    // hydrated handler. jsdom cannot prove the CSS that reads `:checked`
-    // actually moves the sheet; it can prove the mechanism is not a click
-    // handler.
-    const toggle = container.querySelector("#portal-sheet-toggle");
+    // The native label also opens the sheet before hydration.
+    const toggle = screen.getByRole("checkbox", { name: label });
     expect(toggle).toBeInstanceOf(HTMLInputElement);
-    expect((toggle as HTMLInputElement).type).toBe("checkbox");
-    expect(container.querySelector('label[for="portal-sheet-toggle"]')).toBeInTheDocument();
+    expect(toggle).toHaveAttribute("type", "checkbox");
+    expect(toggle).toHaveAttribute("id", "portal-sheet-toggle");
+    expect(container.querySelector('label[for="portal-sheet-toggle"]')).toHaveTextContent(label);
+    expect(screen.getByTestId("portal-input-sheet")).toHaveAccessibleName(region);
   });
 });
 
