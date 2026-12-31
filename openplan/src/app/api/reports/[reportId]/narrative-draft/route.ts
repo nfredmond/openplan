@@ -318,7 +318,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: "Failed to load report source records" }, { status: 500 });
       }
 
-      assertProjectFundingReads(fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult);
+      await assertProjectFundingReads(supabase, report.workspace_id, fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult);
       const reportRunLinkRows = (reportRunLinksResult.data ?? []) as Array<{
         run_id?: string | null;
         model_run_id?: string | null;

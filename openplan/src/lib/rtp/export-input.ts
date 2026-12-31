@@ -596,7 +596,7 @@ export async function buildRtpCycleExportInput(input: {
     .map((link) => link.project?.id ?? null)
     .filter((value): value is string => Boolean(value));
 
-  const funding = await readPlanFunding(supabase, linkedProjectIds);
+  const funding = await readPlanFunding(supabase, linkedProjectIds, cycle.workspace_id);
 
   // These four reads are TOTALLED into the funding snapshot. A failure read as
   // `?? []` does not leave a gap a reader could notice — it prints $0 committed

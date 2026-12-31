@@ -331,7 +331,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       });
       const linkedProjectIds = linkedProjects.map((link) => link.projectId).filter(Boolean);
 
-      const funding = await readPlanFunding(supabase, linkedProjectIds);
+      const funding = await readPlanFunding(supabase, linkedProjectIds, chapter.workspace_id);
 
       const fundingFailure = refuseOnEvidenceReadFailure(audit, chapter.id, [
         ["project funding profiles", funding.profiles],

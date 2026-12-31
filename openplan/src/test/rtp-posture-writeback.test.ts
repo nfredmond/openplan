@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { openAward } from "./helpers/funding-rows";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,6 +11,7 @@ type ProjectFundingProfileRow = {
 };
 
 type FundingAwardRow = {
+  funding_opportunity_id?: string | null;
   id: string;
   awarded_amount: number | string;
   match_amount: number | string;
@@ -53,6 +55,7 @@ function buildSupabase({
   profile,
   awards,
   opportunities,
+  linked = [],
   invoices,
   missingProfileBody,
   profileError,
@@ -64,6 +67,7 @@ function buildSupabase({
   profile: ProjectFundingProfileRow | null;
   awards: FundingAwardRow[];
   opportunities?: FundingOpportunityRow[];
+  linked?: object[];
   invoices?: BillingInvoiceRow[];
   missingProfileBody?: boolean;
   profileError?: { message: string; code?: string };
@@ -109,6 +113,7 @@ function buildSupabase({
     if (table === "funding_opportunities") {
       return {
         select: vi.fn((projection:string) => { projections[table]=projection; return ({
+          in: () => pagingFake(() => ({ data: linked, error: null }), { exactCount: true }).chain,
           eq: vi.fn(() => ({
             eq: vi.fn(async () => ({
               data: (opportunities ?? []).map(row => ({ has_source_backed_issuance: false, ...row })),
@@ -160,6 +165,25 @@ function buildSupabase({
 }
 
 describe("rebuildProjectRtpPosture", () => {
+  it("writes the award for an unassigned opportunity only in the same workspace", async () => {
+    for (const workspace_id of ["workspace-1", "other"]) {
+      const { supabase, persisted, projections } = buildSupabase({
+        profile: { funding_need_amount: 300000, local_match_need_amount: null, updated_at: openAward.updated_at },
+        awards: [{ ...openAward, id: "award", awarded_amount: 200000, match_amount: 0, funding_opportunity_id: "call" }],
+        linked: [{ id: "call", workspace_id, project_id: null }],
+      });
+      const result = await rebuildProjectRtpPosture({ supabase, projectId: "project-1", workspaceId: "workspace-1" });
+      if (workspace_id === "workspace-1") {
+        expect(result.error).toBeNull();
+        expect(persisted()).toMatchObject({ committedFundingAmount: 200000, pursuedOpportunityCount: 0, remainingFundingGap: 100000 });
+      } else {
+        expect(result.error).toBeTruthy();
+        expect(persisted()).toBeNull();
+      }
+      expect(projections.funding_opportunities).toBe("id, workspace_id, project_id");
+    }
+  });
+
   it("marks a project funded when committed awards meet the funding need", async () => {
     const { supabase, capturedUpdate, projections } = buildSupabase({
       profile: {

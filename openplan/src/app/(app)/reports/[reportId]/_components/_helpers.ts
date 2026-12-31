@@ -341,7 +341,8 @@ type ReportDetailClientLike = {
  */
 export async function loadProjectFundingSourceRows(
   supabase: unknown,
-  projectId: string | null
+  projectId: string | null,
+  workspaceId?: string
 ): Promise<{
   profile: { id: string; funding_need_amount: number | null; local_match_need_amount: number | null; notes?: string | null; updated_at: string | null } | null;
   awards: Array<Record<string, unknown>>;
@@ -378,7 +379,7 @@ export async function loadProjectFundingSourceRows(
   ]);
 
   // Failed reads keep their named disclosure below; successful partial sets still refuse.
-  assertProjectFundingReads(awardsResult, opportunitiesResult, invoicesResult);
+  await assertProjectFundingReads(client, workspaceId, awardsResult, opportunitiesResult, invoicesResult);
   return {
     profile: (profileResult.data ?? null) as Awaited<
       ReturnType<typeof loadProjectFundingSourceRows>

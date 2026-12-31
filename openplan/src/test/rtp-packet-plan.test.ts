@@ -72,7 +72,7 @@ async function renderPacket(sectionKeys: string[], index = 0, client: unknown = 
   });
   if (!built.ok) throw new Error(JSON.stringify(built.refusal));
   return { html: renderRtpExportDocumentHtml(built.document, EARLIER), record: packetPlanRecord(built.document, false),
-    scans: built.context.fundingProfileScans };
+    money: built.context.portfolioFundingSnapshot, scans: built.context.fundingProfileScans };
 }
 
 function withTransport(table: string, reply: (request: Request) => Response) {
@@ -498,6 +498,26 @@ describe("the packet and the rendered facts agree", () => {
       label: "Source evidence unassessed", failures: ["the funding awards on the projects in this RTP cycle"],
     });
     expect(offsets).toEqual([0, 1, 0, 1, 0, 1]);
+  });
+
+  it("keeps a packet current for a verified unassigned opportunity and refuses lost evidence", async () => {
+    const keys = ["portfolio_posture"];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 300000, local_match_need_amount: null, updated_at: EARLIER }];
+    db.funding_awards = [{ ...openAward, id: "award", project_id: FRESH_P1, workspace_id: FRESH_WS,
+      awarded_amount: 200000, match_posture: "not_required", match_amount: 0 }];
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    const saved = structuredClone(source);
+    db.funding_awards[0].funding_opportunity_id = "call";
+    db.funding_opportunities = [{ ...openCall, id: "call", workspace_id: FRESH_WS, project_id: null, expected_award_amount: 100000 }];
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    expect((await renderPacket(keys)).money).toMatchObject({
+      committedFundingAmount: 200000, likelyFundingAmount: 0, unfundedAfterLikelyAmount: 100000,
+    });
+    db.funding_opportunities[0].project_id = "other";
+    expect((await judge()).label).toBe("Source evidence unassessed");
+    await expect(renderPacket(keys)).rejects.toThrow("Failed to load RTP packet funding records");
+    expect(source).toEqual(saved);
   });
 
   it("keeps missing profile fields and opportunity links distinct from selected nulls", async () => {

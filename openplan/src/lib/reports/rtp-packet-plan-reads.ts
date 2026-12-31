@@ -162,7 +162,7 @@ export async function loadRtpLivePlans(
     readEveryPageByIds<ResponseRow>(campaignIds(printed("comment_response")), (ids, from, to) => client.from("engagement_closeloop_entries")
       .select("id, campaign_id, you_said, we_did, status, source_item_ids, sort_order, published_at, created_at", count)
       .in("campaign_id", ids).order("id", { ascending: true }).range(from, to), incomplete, counted),
-    shared && portfolio.length ? shared.funding : readPlanFunding(client, portfolio.map((l) => l.project_id), portfolioProfiles(portfolio)),
+    shared && portfolio.length ? shared.funding : readPlanFunding(client, portfolio.map((l) => l.project_id), workspaceId, portfolioProfiles(portfolio)),
     readEveryPageByIds<RtpExportChapter & OfPlan>(changed.map((c) => c.id), (ids, from, to) => client.from("rtp_cycle_chapters")
       .select("id, rtp_cycle_id, updated_at, summary, content_markdown", count).in("id", ids)
       .order("id", { ascending: true }).range(from, to), incomplete, counted),

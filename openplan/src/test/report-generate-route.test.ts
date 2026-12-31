@@ -2623,6 +2623,45 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(artifactsInsertMock).not.toHaveBeenCalled();
   });
 
+  const unassigned = { id: "call", workspace_id: "33333333-3333-4333-8333-333333333333", project_id: null };
+  async function generateWithOpportunity(result: FundingReadResult) {
+    fundingProfilesLimitMock.mockResolvedValueOnce({ data: [{ id: "profile", project_id: "44444444-4444-4444-8444-444444444444",
+      updated_at: openAward.updated_at, funding_need_amount: 300000, local_match_need_amount: 50000 }], count: 1, error: null });
+    fundingAwardsOrderMock.mockResolvedValueOnce({ data: [{ ...projectAward, funding_opportunity_id: "call" }], error: null });
+    fundingOpportunitiesInMock.mockResolvedValueOnce(result);
+    return postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }) }),
+      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+  }
+
+  it("keeps the award on a verified unassigned opportunity without counting a pursuit", async () => {
+    const response = await generateWithOpportunity({ data: [unassigned], error: null });
+    expect(response.status).toBe(200);
+    expect(fundingOpportunitiesInMock).toHaveBeenCalledWith("id", ["call"]);
+    expect(fundingOpportunitiesSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id", { count: "exact" });
+    expect(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext).toMatchObject({
+      projectFundingSnapshot: { committedFundingAmount: 200000, likelyFundingAmount: 0, unfundedAfterLikelyAmount: 100000 },
+    });
+  });
+
+  it.each([
+    ["missing project", [{ ...unassigned, project_id: undefined }]],
+    ["missing workspace", [{ ...unassigned, workspace_id: undefined }]],
+    ["foreign workspace", [{ ...unassigned, workspace_id: "other" }]],
+    ["another project", [{ ...unassigned, project_id: "other" }]],
+    ["wrong id", [{ ...unassigned, id: "other" }]],
+    ["duplicate", [unassigned, unassigned]],
+    ["absent", []],
+    ["unavailable", null],
+    ["uncounted", [unassigned]],
+  ] as const)("refuses an unverified opportunity (%s)", async (reason, rows) => {
+    const response = await generateWithOpportunity({ data: rows && [...rows], error: rows ? null : { message: "offline" },
+      count: reason === "uncounted" ? null : rows?.length });
+    expect(fundingOpportunitiesInMock).toHaveBeenCalledWith("id", ["call"]);
+    expect(response.status).toBe(500);
+    expect(artifactsInsertMock).not.toHaveBeenCalled();
+  });
+
   it("withholds match coverage on a partial contribution read", async () => {
     fundingProfilesLimitMock.mockResolvedValueOnce({ data: [{ id: "profile", project_id: "44444444-4444-4444-8444-444444444444", notes: null, updated_at: openAward.updated_at, funding_need_amount: 100000, local_match_need_amount: 50000 }], count: 1, error: null });
     fundingAwardsOrderMock.mockResolvedValueOnce({ data: [{ ...projectAward, awarded_amount: 100000 }], error: null });

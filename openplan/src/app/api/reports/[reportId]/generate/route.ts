@@ -1750,7 +1750,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(fundingReadFailure.body, { status: fundingReadFailure.status });
     }
 
-    assertProjectFundingReads(fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult);
+    await assertProjectFundingReads(supabase, report.workspace_id, fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult);
 
     const workspaceMatches = (workspaceResult.data as { id?: unknown } | null)?.id === report.workspace_id;
     if (loadErrors.length > 0 || !projectResultForPacket.data || !workspaceMatches || !stageGateDecisionsResult.data) {

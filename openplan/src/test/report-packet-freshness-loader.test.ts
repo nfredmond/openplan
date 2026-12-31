@@ -431,7 +431,7 @@ describe("loadReportPacketFreshness", () => {
     for (const fault of [{ count: null }, { data: [{ ...db[table][0], project_id: FRESH_P2 }] }]) {
       const { client } = createFakeSupabase(db, {}, (result, query) =>
         query.table === table ? { ...result, ...fault } : result);
-      const funding = await readPlanFunding(client as unknown as Parameters<typeof readPlanFunding>[0], [FRESH_P1]);
+      const funding = await readPlanFunding(client as unknown as Parameters<typeof readPlanFunding>[0], [FRESH_P1], FRESH_WS);
       const failed = table === "funding_awards" ? funding.awards : funding.profiles;
       expect(failed.error).toBeTruthy();
       expect(failed.data).toBeNull();

@@ -137,6 +137,7 @@ function projectInBatch(row: { project_id: string }, ids: ReadonlySet<string>) {
 export async function readPlanFunding(
   supabase: PlanReadClient,
   projectIds: readonly string[],
+  workspaceId: string,
   joinedProfiles?: PlanRead<PlanFundingProfileRow>
 ): Promise<PlanFundingReads> {
   const incomplete = "The funding records could not be verified.";
@@ -188,7 +189,7 @@ export async function readPlanFunding(
   ]);
   const unread = { data: null, error: { message: incomplete } };
   const requested = new Set(projectIds);
-  const issues = fundingReadIssues(awards.data, opportunities.data, invoices.data);
+  const issues = await fundingReadIssues(supabase, workspaceId, awards.data, opportunities.data, invoices.data);
   // Keep a failed query's own error, including pending schema information.
   return {
     profiles: profiles.data?.some(row => !profileFields.safeParse(row).success || !requested.has(row.project_id)) ? unread : profiles,

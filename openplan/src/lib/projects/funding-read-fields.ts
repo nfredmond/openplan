@@ -1,5 +1,6 @@
 import { assertCompleteFundingRead, checkedFundingRead, exactAmountSchema as amount } from "@/lib/grants/award-handoff";
-import { hasUniqueKeys } from "@/lib/supabase/paged-read";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { hasUniqueKeys, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { z } from "zod";
 import { FUNDING_AWARD_CLOSURE_BASIS_OPTIONS, FUNDING_AWARD_MATCH_POSTURE_OPTIONS,
   FUNDING_AWARD_RISK_FLAG_OPTIONS, FUNDING_AWARD_SPENDING_STATUS_OPTIONS,
@@ -52,22 +53,55 @@ const invoiceFields = z.object({
   })).refine(rows => replacedEntries(rows, () => true) !== null),
 });
 
-// Single-project queries already filter on project_id. Plans select it and
-// verify each batch before checking the links across the complete results.
-export function fundingReadIssues(awards: unknown, opportunities: unknown, invoices: unknown) {
+type FundingClient = Pick<SupabaseClient, "from">;
+
+// An award can name a workspace opportunity with no project. Project filters
+// omit it, so verify just the link without adding a pursuit to the project.
+async function verifyAwardOpportunities(
+  client: FundingClient,
+  workspaceId: string | undefined,
+  awards: z.infer<typeof awardFields>[],
+  callProjects: Map<string, string | undefined>
+) {
+  const ids = new Set<string>();
+  for (const { funding_opportunity_id: id, project_id } of awards) {
+    if (id === null) continue;
+    if (!callProjects.has(id)) ids.add(id);
+    else if (callProjects.get(id) !== project_id) return false;
+  }
+  if (!ids.size) return true;
+  if (!workspaceId) return false;
+  const links = await readEveryPageByIds<{ id: string; workspace_id: string; project_id: string | null }>(
+    [...ids],
+    (batch, from, to) => client.from("funding_opportunities")
+      .select("id, workspace_id, project_id", { count: "exact" })
+      .in("id", batch)
+      .eq("workspace_id", workspaceId)
+      .order("id", { ascending: true })
+      .range(from, to),
+    "The award opportunity links could not be verified.",
+    {
+      exactCount: "required", uniqueBy: "id",
+      inBatch: (row, batch) => batch.has(row.id) && row.workspace_id === workspaceId && row.project_id === null,
+    }
+  );
+  return links.data?.length === ids.size;
+}
+
+export async function fundingReadIssues(
+  client: FundingClient, workspaceId: string | undefined, awards: unknown, opportunities: unknown, invoices: unknown
+) {
   const calls = opportunityFields.array().safeParse(opportunities);
   const grants = awardFields.array().safeParse(awards);
   const bills = invoiceFields.array().safeParse(invoices);
   const callProjects = new Map(calls.data?.map(row => [row.id, row.project_id]));
   const awardProjects = new Map(grants.data?.map(row => [row.id, row.project_id]));
-  const missing = (parents: Map<string, string | undefined>, id: string | null, project?: string) =>
-    id !== null && (!parents.has(id) || parents.get(id) !== project);
   return {
     opportunities: !calls.success,
-    awards: !grants.success || (calls.success && grants.data.some(row =>
-      missing(callProjects, row.funding_opportunity_id, row.project_id))),
+    awards: !grants.success || (calls.success && !(await verifyAwardOpportunities(client, workspaceId, grants.data, callProjects))),
     invoices: !bills.success || !hasUniqueKeys(bills.data.flatMap(row => row.request_receipts), "id")
-      || (grants.success && bills.data.some(row => missing(awardProjects, row.funding_award_id, row.project_id))),
+      || (grants.success && bills.data.some(({ funding_award_id: id, project_id }) =>
+        id !== null && (!awardProjects.has(id) || awardProjects.get(id) !== project_id))),
   };
 }
 
@@ -75,11 +109,13 @@ type Read = Parameters<typeof assertCompleteFundingRead>[number];
 
 /** Report detail discloses query errors separately. A successful response
  * still needs its full projection before it can be used for a comparison. */
-export function assertProjectFundingReads(awards: Read, opportunities: Read, invoices: Read) {
+export async function assertProjectFundingReads(
+  client: FundingClient, workspaceId: string | undefined, awards: Read, opportunities: Read, invoices: Read
+) {
   for (const read of [awards, opportunities, invoices]) {
     if (!read.error) assertCompleteFundingRead(checkedFundingRead(read, "id"));
   }
-  const issues = fundingReadIssues(awards.data, opportunities.data, invoices.data);
+  const issues = await fundingReadIssues(client, workspaceId, awards.data, opportunities.data, invoices.data);
   if ((!awards.error && issues.awards) || (!opportunities.error && issues.opportunities) || (!invoices.error && issues.invoices)) {
     throw new Error("Incomplete project funding evidence.");
   }

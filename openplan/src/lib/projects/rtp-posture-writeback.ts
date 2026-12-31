@@ -136,7 +136,7 @@ export async function rebuildProjectRtpPosture({
   }
 
   try {
-    assertProjectFundingReads(awardsResult, opportunitiesResult, invoicesResult);
+    await assertProjectFundingReads(supabase, workspaceId, awardsResult, opportunitiesResult, invoicesResult);
   } catch {
     return { posture: null, updatedAt: null, error: { message: "Complete financial source sets unavailable; posture invalidated" } };
   }

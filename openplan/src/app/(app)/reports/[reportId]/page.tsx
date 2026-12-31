@@ -215,7 +215,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const { templateId: boundStageGateTemplateId, unavailableReason: stageGateBindingUnavailableReason } =
     resolveBoundStageGateTemplate(workspace, workspaceReadError);
 
-  const projectFundingRows = await loadProjectFundingSourceRows(supabase, report.project_id);
+  const projectFundingRows = await loadProjectFundingSourceRows(supabase, report.project_id, report.workspace_id);
   const contributions = report.project_id && !projectFundingRows.unreadable
     ? await loadMatchEvidence(supabase, report.workspace_id, new Map([[report.project_id, projectFundingRows.awards]]))
     : undefined;
