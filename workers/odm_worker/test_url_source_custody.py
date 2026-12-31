@@ -388,8 +388,11 @@ class Checks(unittest.TestCase):
 
     def test_late_fetch_return_cannot_publish_completion(self):
         # Expire only after the write. Slow setup must not trip the earlier custody check.
+        written = []
+
         def fetch(url, output, remaining, deadline):
             count = self.fetch(url, output, remaining, deadline)
+            written.append(count)
             clock.return_value = deadline + 1
             return count
 
@@ -397,9 +400,9 @@ class Checks(unittest.TestCase):
         with self.runtime.owner():
             self.start()
             with patch('time.monotonic', return_value=10) as clock:
-                with self.assertRaisesRegex(TimeoutError, 'Original URL source deadline exceeded'):
+                with self.assertRaisesRegex(TimeoutError, '^Original URL source deadline exceeded$'):
                     self.source.prepare(self.request['requestId'], self.job)
-        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(written, [len(self.raw[0])])
         self.assertFalse((self.pack/'source-00000.complete.json').exists())
 
     def test_new_source_root_synchronizes_parent_entry(self):
