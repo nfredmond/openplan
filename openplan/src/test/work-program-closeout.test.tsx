@@ -41,7 +41,11 @@ afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.cl
 describe("saved closeout evidence and recovery", () => {
   it("restores unsent reconciliation after losing reporting access and keeps the note out of a draft save", async () => {
     const data = example(), report = data.source.report;
-    denySecondReportingRead(data, () => Response.json({ version: 1 }));
+    const bodies: string[] = [];
+    denySecondReportingRead(data, init => {
+      bodies.push(String(init.body));
+      return Response.json({ version: 1 });
+    });
     render(<ReportingPanel programId={randomUUID()} workspaceId="team" userId={randomUUID()} canWrite/>);
     await selectReport(report.id);
     const field = "Register completeness and reconciliation evidence", note = "Reconciliation approval or reopening evidence";
@@ -55,6 +59,12 @@ describe("saved closeout evidence and recovery", () => {
     expect(screen.getByLabelText(note)).toHaveValue("Unsent note");
     click("Save reconciliation draft");
     await screen.findByText(/Saved reconciliation version 1/);
+    expect(bodies).toHaveLength(1);
+    const body: unknown = JSON.parse(bodies[0]);
+    expect(JSON.stringify(body)).not.toContain("Unsent note");
+    expect(closeoutCommandSchema.parse(body)).toMatchObject({
+      kind: "save", reportId: report.id, assessment: { registerEvidence: "Evidence" },
+    });
     expect(screen.getByLabelText(note)).toHaveValue("Unsent note");
   });
   it("starts amounts and work unassessed and never converts accepted claims to cash", () => {
