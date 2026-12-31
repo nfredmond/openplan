@@ -1320,7 +1320,8 @@ describe("program award coverage across projects", () => {
     const context = await loadSuggestionFixture(kind, {
       awards: [{ ...suggestionAward, awarded_amount: 600 }],
       invoices: [{ ...paidAgainstAward, project_id: "project-1", retention_percent: 10, retention_amount: 60, net_amount: 540,
-        request_receipts: [{ id: "release", kind: "retention", day: "2026-12-20", amount: "60.00", disallowed: "0.00", corrects: null, withdrawn: false }] }],
+        request_receipts: [{ ...settlement, id: "release", kind: "retention", day: "2026-12-20", amount: "60.00", disallowed: "0.00",
+          note: null, recorded_at: "2026-12-21T00:00:00Z" }] }],
     });
     expect(context.fundingSummary).toMatchObject({
       requestedReimbursementAmount: 540, uninvoicedAwardAmount: 0, reimbursementStatus: "paid", reimbursementNote: null,

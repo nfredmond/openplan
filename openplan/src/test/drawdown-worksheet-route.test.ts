@@ -62,6 +62,7 @@ const USER_ID = "44444444-4444-4444-8444-444444444444";
 const deposit = {
   id: handoffId(503), day: "2026-02-10", kind: "payment", amount: "980.00", disallowed: "20.00",
   withdrawn: false, corrects: null, reference: "Current", note: "Excluded costs",
+  recorded_at: "2026-02-10T10:00:00+00:00", line: 1,
 };
 
 type TableResult = { data: unknown; error: { message: string } | null; count?: number | null };
@@ -497,6 +498,32 @@ describe("GET the reimbursement worksheet", () => {
       expect(buildWorksheetHtmlMock).not.toHaveBeenCalled();
       expect(renderReportPdfMock).not.toHaveBeenCalled();
     });
+  });
+
+  it.each(["award_handoff_revision_id", "handoff_applicable_revision_id"])(
+    "refuses a deposit on a request bound through %s before reporting the full net as paid", async field => {
+      setManagedTerms();
+      const [invoice] = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+      Object.assign(invoice, {
+        award_handoff_revision_id: null, [field]: CURRENT_REVISION_ID,
+        amount: "1000", net_amount: "1000", retention_amount: 0, retention_percent: 0, request_receipts: [deposit],
+      });
+      expect((await GET(request(), context())).status).toBe(503);
+      expect(selects.billing_invoice_records[0].split(", ")).toContain(field);
+      expect(buildWorksheetHtmlMock).not.toHaveBeenCalled();
+      expect(renderReportPdfMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps a deposit predating the award terms outside the managed total", async () => {
+    setManagedTerms();
+    const [invoice] = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+    Object.assign(invoice, {
+      award_handoff_revision_id: null, amount: "1000", net_amount: "1000",
+      retention_amount: 0, retention_percent: 0, request_receipts: [deposit],
+    });
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(buildWorksheetHtmlMock.mock.calls[0][0].ledger.managed.invoices.state).toBe("unassessed");
   });
 
   it("rejects a receipt repeated on two different requests", async () => {

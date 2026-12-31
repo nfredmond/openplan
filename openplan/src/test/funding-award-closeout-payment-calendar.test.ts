@@ -29,7 +29,10 @@ const USER = "22222222-2222-4222-8222-222222222222";
 const INVOICE_COLUMNS = `status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`;
 const context = () => ({ params: Promise.resolve({ awardId: AWARD }) });
 type Invoice = { status: string; amount: number; paid_date: string | null; invoice_date: string | null; request_receipts?: unknown };
-const deposit = { id: USER, day: "2026-12-14", kind: "payment", amount: "1000.00", disallowed: "0.00", withdrawn: false, corrects: null, note: "Funder review" };
+const deposit = {
+  id: USER, day: "2026-12-14", kind: "payment", amount: "1000.00", disallowed: "0.00", withdrawn: false,
+  corrects: null, note: "Funder review", recorded_at: "2026-12-14T12:00:00Z", line: 1,
+};
 let award: CloseableFundingAward;
 let rows: Invoice[];
 let workspace: { time_zone: string | null; home_country_code: string | null } | null;

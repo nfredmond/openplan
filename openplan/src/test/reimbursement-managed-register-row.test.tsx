@@ -4,6 +4,7 @@ import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { ID_FILTER_BATCH_SIZE } from "@/lib/supabase/paged-read";
 import { ReimbursementLane } from "@/app/(app)/invoicing/_components/reimbursement-lane";
 import * as availability from "@/lib/invoicing/receipt-entry";
+import { deposit } from "./helpers/request-receipt-rows";
 
 const caller = vi.hoisted(() => ({
   refresh: vi.fn(), composer: vi.fn(), linker: vi.fn(), projection: vi.fn(),
@@ -79,13 +80,29 @@ describe("reviewing award suggestions in the reimbursement register", () => {
 
   it("keeps a historical short payment visible after the award gains conditions", async () => {
     const item = await row({ ...draft, status: "paid", currency_code: "USD", funding_award_id: "a1",
-      amount: "1000", net_amount: "1000", paid_date: "2026-01-01", request_receipts: [{ corrects: null, withdrawn: false, id: "receipt", kind: "payment", amount: "980", disallowed: "20",
-        note: "Excluded costs", day: "2026-01-01", recorded_at: "2026-01-02T00:00:00Z" }] });
+      amount: "1000", net_amount: "1000", paid_date: deposit.day, request_receipts: [deposit] });
     expect(caller.projection).toHaveBeenCalledWith("billing_invoice_records",
       expect.stringContaining("request_receipts:request_receipt_history"), { count: "exact" });
     expect(item.getByText(/Received so far \$980.00/)).toBeInTheDocument();
     expect(item.getAllByText(/Not paid by the funder \$20.00/).length).toBeGreaterThan(0);
     expect(item.getByText("Amounts need award terms and a currency.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["complete", { line: 2 }], ["missing timestamp", { recorded_at: undefined }],
+    ["invalid timestamp", { recorded_at: "not a date" }], ["missing line", { line: undefined }], ["invalid line", { line: 0 }],
+  ] as const)("checks the order of same-day deposits before displaying history (%s)", async (kind, change) => {
+    sources.awards = [];
+    sources.rows = [invoice({ ...draft, status: "paid", amount: "1000", net_amount: "1000", paid_date: deposit.day,
+      request_receipts: [{ ...deposit, id: "first", amount: "400", disallowed: "0" }, { ...deposit, amount: "580", line: 2, ...change }],
+    })];
+    render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: false, resolvedParams: {} }));
+    if (kind === "complete") {
+      expect(document.body).toHaveTextContent("Received so far $980.00");
+    } else {
+      expect(document.body).toHaveTextContent("Reimbursement records partly unavailable");
+      expect(document.body).not.toHaveTextContent("Received so far");
+    }
   });
 
   it("returns to the focused invoice in Grants without a workspace recommendation", async () => {

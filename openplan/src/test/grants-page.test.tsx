@@ -1749,7 +1749,7 @@ it.each([
   const first = { id: "one", project_id: award.project_id, funding_award_id: award.id, invoice_number: "one", status: "paid",
     amount: 980, currency_code: "USD", retention_amount: 0, retention_percent: 0, net_amount: 980, due_date: null,
     award_handoff_revision_id: null, handoff_applicable_revision_id: null, request_receipts: [
-      { corrects: null, withdrawn: false, id: "deposit", kind: "payment", day: "2025-04-15", amount: "960", disallowed: "20", note: "Excluded" },
+      { ...deposit, amount: "960" },
     ] };
   invoiceRecordsOrderMock.mockResolvedValue({ data: [first, { ...first, id: "two", invoice_number: "two", amount: 40,
     net_amount: 40, request_receipts: [], currency_code, award_handoff_revision_id, handoff_applicable_revision_id }], error: null });

@@ -44,7 +44,7 @@ describe("ordinary award close-out coverage", () => {
     "closes with the right basis when the funder releases %s and denies %s", async (amount, disallowed, earned, paidAmount) => {
       const db = read([{ status: "paid", amount: 1000, retention_amount: 100, request_receipts: [{
         id: "release", kind: "retention", day: "2025-04-15", amount, disallowed, reference: null,
-        note: "Checked", corrects: null, withdrawn: false, reason: null, recorded_at: "", line: 1,
+        note: "Checked", corrects: null, withdrawn: false, reason: null, recorded_at: "2025-04-15T12:00:00Z", line: 1,
       }] }]);
       expect(await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award }))
         .toMatchObject({ outcome: "evaluated", earned, reconcilable: !earned, coverage: { paidAmount, retentionHeld: 0 } });
@@ -53,7 +53,7 @@ describe("ordinary award close-out coverage", () => {
 
   const deposit = {
     id: "short", kind: "payment", day: "2025-04-15", amount: "980", disallowed: "20", reference: null,
-    note: "Excluded", corrects: null, withdrawn: false, reason: null, recorded_at: "", line: 1,
+    note: "Excluded", corrects: null, withdrawn: false, reason: null, recorded_at: "2025-04-15T12:00:00Z", line: 1,
   } as const;
 
   it("keeps disallowed money out of paid coverage and partial deposits open", async () => {

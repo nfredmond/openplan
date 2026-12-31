@@ -8,8 +8,12 @@ import { moneyCents } from "@/lib/money/optional-amount";
 const receiptAmount = z.string().regex(/^\d{1,12}(?:\.\d{1,2})?$/).transform(value => moneyCents(value));
 const receiptId = z.string().regex(/^\S+$/);
 const receiptHistory = z.object({
+  award_handoff_revision_id: z.string().nullish(),
+  handoff_applicable_revision_id: z.string().nullish(),
   request_receipts: z.array(z.object({
     id: receiptId,
+    recorded_at: z.iso.datetime({ offset: true }),
+    line: z.number().int().positive(),
     corrects: receiptId.nullable(),
     withdrawn: z.boolean(),
     kind: z.enum(["payment", "retention"]),
@@ -40,6 +44,9 @@ export function hasValidReceiptHistories(invoices: readonly unknown[], options?:
     if (!parsed.success) return false;
     const rows = parsed.data.request_receipts;
     if (!rows.length) continue;
+    // A request with deposits cannot be bound to award terms. Its award
+    // may have acquired terms later, leaving the original ledger intact.
+    if (parsed.data.award_handoff_revision_id != null || parsed.data.handoff_applicable_revision_id != null) return false;
     // The writer copies the original entry on withdrawal. A correction can
     // change the day or amounts, but can never turn a deposit into retention.
     const replaced = replacedEntries(rows, (row, prior) => {
