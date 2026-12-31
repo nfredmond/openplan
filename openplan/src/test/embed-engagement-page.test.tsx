@@ -282,15 +282,27 @@ describe("EmbedEngagementPage", () => {
     expect(screen.getAllByText(/no ha publicado este texto en Español/i).length).toBeGreaterThan(0);
   });
 
-  it("gives the widget the language chrome the surrounding route does not have", async () => {
+  it("keeps one language picker inside the widget and labels each language in its own script", async () => {
     loadPublicPortalBundle.mockResolvedValue(bundle("es"));
-    await renderEmbed({ lang: "es" });
+    await renderEmbed({ lang: "es", group: ["a", "b"] });
+    const picker = screen.getByRole("navigation", { name: "Idioma" });
+    const vietnamese = picker.querySelector<HTMLAnchorElement>('a[hreflang^="vi"]')!;
+    expect(vietnamese.textContent).toBe("Tiếng Việt");
+    expect(vietnamese.pathname).toBe("/embed/share-token-12345");
+    expect(new URL(vietnamese.href).searchParams.getAll("group")).toEqual(["a", "b"]);
+    expect(picker.querySelector('a[hreflang^="ar"]')).toHaveAttribute("lang", "ar");
+    expect(picker.querySelector('a[hreflang^="en"]')).toHaveAttribute("href", "/embed/share-token-12345?lang=en&group=a&group=b");
+  });
 
-    // Without this an iframe participant is held in whichever language the
-    // request resolved to, with no picker and no coverage notice anywhere. The
-    // picker's links stay inside the widget.
-    const english = screen.getAllByRole("link").find((link) => link.getAttribute("href")?.includes("lang=en"));
-    expect(english?.getAttribute("href")).toMatch(/^\/embed\/share-token-12345\?/);
+  it("offers a language choice and explains fallback text before the campaign title", async () => {
+    loadPublicPortalBundle.mockResolvedValue(bundle("nv"));
+    await renderEmbed({ lang: "nv" });
+    const notice = screen.getByText(/only partly available in Diné Bizaad/i);
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(notice.closest("[lang]")).toHaveAttribute("lang", "en");
+    for (const element of [screen.getByRole("navigation"), notice]) {
+      expect(element.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
   it("offers the same way out as the full page, not a lesser one", async () => {

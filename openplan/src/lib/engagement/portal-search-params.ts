@@ -1,13 +1,3 @@
-/**
- * The two things every portal surface needs out of a URL's query string.
- *
- * Both were written out three times — the map route, the context route, and now
- * the operator preview — and the copies had already begun to matter: the
- * language a resident asked for and the query string a link must preserve are
- * the same decision on every one of those surfaces, and a surface that forgot
- * either would silently answer in English or drop the rest of the URL.
- */
-
 export type PortalSearchParams = Record<string, string | string[] | undefined>;
 
 /**
@@ -71,19 +61,30 @@ export function portalRequestedView(
  * the page: the way back to the map should not carry it.
  */
 export function portalSearchStringWithoutView(searchParams: PortalSearchParams | undefined): string {
-  return portalSearchString({ ...searchParams, [PORTAL_VIEW_QUERY_PARAM]: undefined });
+  return portalSearchString({ ...searchParams, [PORTAL_VIEW_QUERY_PARAM]: undefined, comment: undefined });
+}
+
+/** The fragment scrolls to the article. The query lets the server rebuild the
+ * same link in another language, independently of the map's selected item. */
+export function portalCommentHash(id: string): string {
+  return `#comment-${encodeURIComponent(id)}`;
 }
 
 /**
  * A link to the page behind the map that opens on the part it names. Everything
  * else on the address is kept, and a choice already on it is replaced.
  */
-export function portalHrefForView(href: string, view: PortalContextView | null, anchor = PORTAL_SECTIONS_ANCHOR): string {
+export function portalHrefForView(href: string, view: PortalContextView | null, commentId?: string | null): string {
   if (!view) return href;
   const [withoutHash] = href.split("#");
   const queryAt = withoutHash.indexOf("?");
   const path = queryAt === -1 ? withoutHash : withoutHash.slice(0, queryAt);
   const params = new URLSearchParams(queryAt === -1 ? "" : withoutHash.slice(queryAt + 1));
   params.set(PORTAL_VIEW_QUERY_PARAM, view);
-  return `${path}?${params.toString()}#${encodeURIComponent(anchor)}`;
+  if (view === "feedback" && commentId) {
+    params.set("comment", commentId);
+    return `${path}?${params}${portalCommentHash(commentId)}`;
+  }
+  params.delete("comment");
+  return `${path}?${params}#${PORTAL_SECTIONS_ANCHOR}`;
 }

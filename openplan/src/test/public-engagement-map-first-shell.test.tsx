@@ -220,6 +220,26 @@ describe("the map-first participant surface, with a map key", () => {
     expect(page.querySelector('[data-testid="portal-details-link"]')?.textContent?.trim()).toBe(messages.messages["portal.openDetailsHint"]);
   });
 
+  it.each([true, false])("offers a shared comment before hydration and without a map (map available %s)", async mapAvailable => {
+    const PublicMapShell = await importShell();
+    const detailsHref = "/engage/share-token-12345/about?lang=es&item=item-1&group=a&group=b";
+    const shell = <PublicMapShell {...shellProps({ mapAvailable, detailsHref })} />;
+    const doc = new DOMParser().parseFromString(renderToStaticMarkup(shell), "text/html");
+    const selector = '[data-testid="portal-details-link"]';
+    const link = doc.querySelector(selector)!;
+    expect(link.textContent?.trim()).toBe(EN_MESSAGES.messages["portal.tab.feedback"]);
+    expect(link.getAttribute("href")).toBe(`${detailsHref}&view=feedback&comment=item-1#comment-item-1`);
+    const original = location.href;
+    try {
+      history.replaceState(null, "", "/engage/share-token-12345?lang=es&item=item-1&group=a&group=b");
+      render(shell);
+      expect(screen.getByTestId("portal-details-link")).toHaveAttribute("href", mapAvailable
+        ? `${detailsHref}&view=survey#portal-sections` : link.getAttribute("href"));
+    } finally {
+      history.replaceState(null, "", original);
+    }
+  });
+
   it.each([
     ["en", true, "Tell us what you think", "Comment form"],
     ["es", true, "Cuéntenos qué opina", "Formulario de comentarios"],

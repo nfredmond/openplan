@@ -34,6 +34,14 @@ export function PortalContextPage({
   const { campaign, project, acceptingSubmissions, campaignText, locale, messages, portalProps } =
     bundle;
   const translator = createPortalTranslator(messages);
+  const search = new URLSearchParams(languagePickerSearch);
+  const requested = initialView === "feedback" ? search.get("comment") : null;
+  // A failed read cannot tell us a comment was withdrawn. A complete read
+  // already excludes withheld comments and replies without public parents.
+  const commentId = requested && (
+    portalProps.readFailures.comments || portalProps.approvedItems.some(item => item.id === requested)
+  ) ? requested : null;
+  if (!commentId) search.delete("comment");
 
   return (
     // `dir` is the whole reason the right-to-left languages are usable here
@@ -63,7 +71,8 @@ export function PortalContextPage({
           locale={locale}
           messages={messages}
           pathname={languagePickerPathname}
-          search={languagePickerSearch}
+          search={search.toString()}
+          commentId={commentId}
         />
         <PortalLanguageNotice locale={locale} messages={messages} />
       </div>

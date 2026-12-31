@@ -274,34 +274,33 @@ export function PublicMapShell({
 
   const anyReadFailed = Object.values(readFailures).some(Boolean);
 
-  /*
-    THE LABEL ON THE ONE DOOR, chosen from what this campaign actually has.
-    Comments are on the map now, so the door names what is only behind it: the
-    survey first, then the team's published response, then everything else.
-  */
-  const detailsView: PortalContextView | null = formReady && detailsContents.survey
-    ? "survey"
-    : detailsContents.closeLoop
-      ? "closeloop"
-      : null;
-  const detailsLabel = t(
-    detailsView === "survey"
-      ? "portal.openDetailsSurvey"
-      : detailsView === "closeloop"
-        ? "portal.openDetailsHint"
-        : "portal.openDetails"
-  );
   // Keep both sets of native links on the same comment. Until the first
   // complete read, preserve the incoming address even when the list is empty.
-  const { detailsLinkHref, languageChrome } = useMemo(() => {
+  const { detailsLinkHref, detailsLabel, languageChrome } = useMemo(() => {
     const queryAt = detailsHref.indexOf("?");
     const path = queryAt < 0 ? detailsHref : detailsHref.slice(0, queryAt);
     const params = new URLSearchParams(queryAt < 0 ? "" : detailsHref.slice(queryAt + 1));
     if (selection) params.set("item", selection);
     else if (selection === null) params.delete("item");
+    // Without an interactive feed, open the shared article in the reading view.
+    const requested = ready && canShowMap ? null : params.get("item");
+    const commentId = requested && (readFailures.comments || items.some(item => item.id === requested)) ? requested : null;
+    let view: PortalContextView | null = null;
+    let label = t("portal.openDetails");
+    if (commentId) {
+      view = "feedback";
+      label = t("portal.tab.feedback");
+    } else if (formReady && detailsContents.survey) {
+      view = "survey";
+      label = t("portal.openDetailsSurvey");
+    } else if (detailsContents.closeLoop) {
+      view = "closeloop";
+      label = t("portal.openDetailsHint");
+    }
     const search = params.toString();
     return {
-      detailsLinkHref: portalHrefForView(search ? `${path}?${search}` : path, detailsView),
+      detailsLinkHref: portalHrefForView(search ? `${path}?${search}` : path, view, commentId),
+      detailsLabel: label,
       languageChrome: languagePicker && (
         <div className="flex flex-col gap-2">
           <PortalLanguagePicker {...languagePicker} messages={messages} search={search} />
@@ -309,7 +308,7 @@ export function PublicMapShell({
         </div>
       ),
     };
-  }, [detailsHref, detailsView, languagePicker, messages, selection]);
+  }, [detailsHref, detailsContents, languagePicker, messages, selection, ready, canShowMap, readFailures.comments, items, formReady, t]);
 
   // Keep the language picker first. The campaign title stays above both the map
   // and the form in reading order, including when the phone sheet is closed.

@@ -193,7 +193,7 @@ describe("the page behind the link", () => {
     expect([...links].map(link => link.textContent)).toEqual([item.title, reply.body]);
     for (const [index, source] of [item, reply].entries()) {
       const href = links[index].getAttribute("href")!;
-      expect(href).toBe(`?lang=${requested}&view=feedback#comment-${source.id}`);
+      expect(href).toBe(`?lang=${requested}&view=feedback&comment=${source.id}#comment-${source.id}`);
       const feedback = initial(portalRequestedView(searchParamsOf(href)));
       expect(feedback.getElementById(href.split("#")[1])?.textContent).toContain(source.body);
     }
@@ -203,7 +203,7 @@ describe("the page behind the link", () => {
       "href", `/engage/share-token-12345?item=pin-1&lang=${requested}`
     );
     expect(screen.getByRole("link", { name: reply.body })).toHaveAttribute(
-      "href", `?lang=${requested}&view=feedback#comment-reply`
+      "href", `?lang=${requested}&view=feedback&comment=reply#comment-reply`
     );
     view.rerender(portal({ ...props, initialView: "closeloop", approvedItems: [reply] }));
     expect(screen.queryByTestId("close-loop-sources")).toBeNull();
@@ -233,16 +233,16 @@ describe("the page behind the link", () => {
     }));
     const original = location.href;
     try {
-      history.replaceState(null, "", `/engage/share-token-12345/about?${contextSearch}#comment-source-0`);
+      history.replaceState(null, "", `/engage/share-token-12345/about?${contextSearch}&comment=source-1#comment-source-1`);
       render(portal({
-        contextSearch, initialView: "feedback", approvedItems: [parent, ...sources],
+        contextSearch: location.search.slice(1), initialView: "feedback", approvedItems: [parent, ...sources],
         closeLoopEntries: [{ ...TEAM_RESPONSE, sourceItemIds: sources.map(source => source.id) }],
       }, Portal));
       for (const source of [sources[1], sources[1], sources[0]]) {
         fireEvent.click(tab(words["portal.tab.closeLoop"])!);
         const link = screen.getByRole("link", { name: source.title });
         const anchor = `comment-${source.id}`;
-        expect(link).toHaveAttribute("href", `?${contextSearch}#${anchor}`);
+        expect(link).toHaveAttribute("href", `?${contextSearch}&comment=${source.id}#${anchor}`);
         // Suppress jsdom navigation only after the portal had its chance to handle the click.
         const modified = vi.fn((event: Event) => {
           const handled = event.defaultPrevented;
@@ -253,6 +253,13 @@ describe("the page behind the link", () => {
         fireEvent.click(link, { ctrlKey: true });
         expect(modified).toHaveReturnedWith(false);
         expect(link).toBeInTheDocument();
+        if (source === sources[0]) {
+          // A different query loads the target document, including its own language links.
+          document.addEventListener("click", modified, { once: true });
+          fireEvent.click(link);
+          expect(modified).toHaveLastReturnedWith(false);
+          continue;
+        }
         fireEvent.click(link);
         expect(location.hash).toBe(`#${anchor}`);
         expect(document.getElementById(anchor)).toHaveFocus();
@@ -518,7 +525,7 @@ describe("reading and writing the choice on an address", () => {
   });
 
   it("leaves the choice off the way back to the map", () => {
-    expect(portalSearchStringWithoutView({ lang: "es", view: "survey" })).toBe("lang=es");
+      expect(portalSearchStringWithoutView({ lang: "es", view: "feedback", comment: "reply", item: "stop" })).toBe("lang=es&item=stop");
     expect(portalSearchStringWithoutView({ view: "survey" })).toBe("");
   });
 });

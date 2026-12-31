@@ -509,6 +509,22 @@ describe("PublicEngagementPage", () => {
 
   const portalSection = (container: HTMLElement) => container.querySelector("section.public-page");
 
+  it.each(["published", "failed", "withheld"] as const)("keeps the right feedback target after a language change (%s)", async state => {
+    const item = { id: "stop", body: "More shelter", category_id: null, created_at: "2026-09-06T12:00:00Z" };
+    const reply = { ...item, id: "reply", parent_item_id: item.id, body: "At the library" };
+    itemsLimitMock.mockResolvedValue(state === "failed" ? { data: null, error: { message: "unavailable" } }
+      : { data: state === "published" ? [item, reply] : [reply], error: null });
+    const { container } = await renderPage({ lang: "en", group: ["a", "b"], view: "feedback", item: item.id, comment: reply.id });
+    const link = container.querySelector<HTMLAnchorElement>('a[hreflang^="es"]')!;
+    const query = new URL(link.href).searchParams;
+    expect(query.getAll("group")).toEqual(["a", "b"]);
+    expect(query.get("comment")).toBe(state === "withheld" ? null : reply.id);
+    expect(link.hash).toBe(state === "withheld" ? "" : "#comment-reply");
+    expect(Boolean(container.querySelector("#comment-reply"))).toBe(state === "published");
+    const back = screen.getByTestId<HTMLAnchorElement>("portal-back-to-map");
+    expect(new URL(back.href).search).toBe("?lang=en&group=a&group=b&item=stop");
+  });
+
   it("opens in the language a shared link names", async () => {
     const { container } = await renderPage({ lang: "es" });
 
@@ -1266,7 +1282,7 @@ describe("PublicEngagementPage", () => {
     const link = within(screen.getByTestId("close-loop-sources")).getByRole("link", { name: "Long crossing" });
     expect(link).toHaveAttribute("href", "/engage/share-token-12345?item=item-a&lang=es");
     expect(screen.getByRole("link", { name: "Add a refuge." })).toHaveAttribute(
-      "href", "?lang=es&view=feedback#comment-reply-b"
+      "href", "?lang=es&view=feedback&comment=reply-b#comment-reply-b"
     );
   });
 

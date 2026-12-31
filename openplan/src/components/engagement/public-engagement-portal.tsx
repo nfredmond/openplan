@@ -43,7 +43,6 @@ import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers
 import { LocationDisplayMap } from "./location-display-map";
 import { mapLegendWords } from "@/lib/engagement/portal-i18n/drawing-map-words";
 import { deploymentMapEngine } from "@/lib/maps/map-engine";
-import { PortalLanguageNotice, PortalLanguagePicker } from "./portal-language-picker";
 import { PublicSurveyForm, type PortalSurveyQuestion } from "./public-survey-form";
 import { PublicCloseLoop, type PublicCloseLoopEntry } from "./public-close-loop";
 import { countEngagementReview } from "@/lib/engagement/review-counts";
@@ -276,7 +275,6 @@ export function PublicEngagementPortal({
   contextLayers = null,
   locale,
   messages,
-  renderLanguagePicker = false,
   initialView = null,
   contextSearch = "",
   previewMode = false,
@@ -380,37 +378,6 @@ export function PublicEngagementPortal({
    * language and not every other locale's.
    */
   messages: PortalMessageBundle;
-  /**
-   * WHETHER THIS COMPONENT PROVIDES THE PAGE'S LANGUAGE CHROME — the way into
-   * another language, AND the disclosure of what this one is missing.
-   *
-   * The two travel together and must never be separated. A picker with no
-   * notice leaves a resident an exit they have no reason to take, because
-   * nothing told them the page they are reading is not really in their language.
-   * A notice with no picker tells them something is wrong and gives them no way
-   * to act on it. Either half alone is worse than the pair.
-   *
-   * Default FALSE because the surface that should own both is the ROUTE: it
-   * knows its own path and its own query string, it can place them above the
-   * campaign title where a resident meets them before reading anything, and it
-   * can render them without JavaScript. The full public page does exactly that
-   * (`/engage/[shareToken]/page.tsx` renders `PortalLanguagePicker` and
-   * `PortalLanguageNotice` in its header), and a second copy of either one
-   * screen below is noise a resident reads as a bug.
-   *
-   * TRUE is for a surface that has neither. The embeddable widget is that
-   * surface: `/embed/[shareToken]/page.tsx` renders this component under a bare
-   * header, so without this an iframe participant is held in whichever language
-   * the request happened to resolve to AND is never told that the English they
-   * are reading is a fallback rather than the agency's choice. Under Title VI
-   * those are not equivalent, which is why the notice is part of this prop's job
-   * and not a separate switch a caller could forget half of.
-   *
-   * WIRING IT INTO THE EMBED ROUTE IS A ONE-LINE CHANGE IN A FILE THIS WORK DOES
-   * NOT OWN, and it is reported rather than claimed: until `/embed` passes this,
-   * the capability below has no caller outside the tests.
-   */
-  renderLanguagePicker?: boolean;
   /**
    * OPERATOR PREVIEW: render exactly what a resident would see, and send
    * NOTHING. Set only by the member-gated preview page
@@ -518,7 +485,7 @@ export function PublicEngagementPortal({
       const anchor = `comment-${itemId}`;
       return {
         headline,
-        href: portalHrefForView(`?${contextSearch}`, "feedback", anchor),
+        href: portalHrefForView(`?${contextSearch}`, "feedback", itemId),
         onClick(event: MouseEvent<HTMLAnchorElement>) {
           if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
           const link = event.currentTarget;
@@ -708,31 +675,8 @@ export function PublicEngagementPortal({
   }
 
   return (
-    // `dir` sits on the portal's OWN wrapper, not on the app shell: this is a
-    // public surface and the shell is shared with the operator console, which is
-    // not translated and must not flip. The full public page also sets `dir` on
-    // its own section — same value, so nesting is a no-op — while the embed sets
-    // nothing above this component, which is exactly why it belongs here.
     <div className="portal-reader flex flex-col gap-4" dir={translator.direction} lang={bcp47}>
-      {/*
-        THE LANGUAGE CHROME, FIRST — before a resident reads a paragraph of
-        unexpected English, not after it. Rendered only where the surrounding
-        route provides none of its own; see `renderLanguagePicker`.
-
-        POSITION IS THE POINT. A coverage notice below the comment feed is a
-        disclosure a resident meets after the page has already misled them, and a
-        picker below it is an exit found only by someone who kept scrolling
-        through a language they cannot read. Both belong at the top of the
-        surface, which on the embeddable widget is directly under its bare
-        header.
-      */}
-      {/*
-        A page-level disclosure for reads that failed, above everything they
-        affect. It carries no database message on purpose — the reader here is a
-        member of the public, and "which part failed" is what they need, not
-        why. It renders on BOTH surfaces (portal route and embed), because the
-        embed is the copy most likely to be read without the agency nearby.
-      */}
+      {/* Describe incomplete reads without exposing database diagnostics. */}
       {Object.values(readFailures).some(Boolean) ? (
         <div
           role="status"
@@ -742,41 +686,6 @@ export function PublicEngagementPortal({
         </div>
       ) : null}
 
-      {renderLanguagePicker ? (
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-3">
-          <PortalLanguageNotice locale={locale} messages={messages} />
-          <PortalLanguagePicker
-            locale={locale}
-            messages={messages}
-            /*
-              EMPTY ON PURPOSE, and it is what makes this correct on any route.
-              `portalLocaleHref("", …, "es")` yields `?lang=es` — a query-only
-              relative reference, which resolves against whatever path the
-              document is served at. Two surfaces render this component,
-              `/engage/<token>` and `/embed/<token>`, and naming either would
-              send an iframe to the other. `usePathname` was the alternative and
-              was worse: it couples every test that mocks `next/navigation` to
-              this component, and buys only an absolute href a browser does not
-              need.
-
-              The cost is that any OTHER query parameter is dropped from these
-              links. Preserving them would mean `useSearchParams`, whose
-              static-render bailout is not worth taking on a public participant
-              surface; a route that has the whole query string should render the
-              chrome itself, which is what the full public page does.
-            */
-            pathname=""
-          />
-        </div>
-      ) : null}
-
-      {/*
-        Said BEFORE the English, and before any tab of it — the map-framing
-        sentence on the submit tab and the sort control on the feedback tab are
-        both English on every locale, so a notice attached to one region of the
-        form left the other undisclosed. Silent on an English portal and silent
-        whenever the route's own `PortalLanguageNotice` is already saying it.
-      */}
       <PortalPendingCopyNotice translator={translator} />
       <PortalScriptNotice translator={translator} />
 
