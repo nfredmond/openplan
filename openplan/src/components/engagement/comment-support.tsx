@@ -22,7 +22,8 @@ function remembered(key: string): string[] {
 
 /** Only confirmed votes survive a reload. Each request settles its own comment. */
 export function useCommentSupport(shareToken: string, previewMode: boolean): CommentSupport {
-  const key = `openplan-engagement-supported-${shareToken}`;
+  // The old key also contained refused and interrupted attempts. Never replay them.
+  const key = `openplan-engagement-confirmed-support-${shareToken}`;
   const [votes, setVotes] = useState<Votes>({});
   const pending = useRef(new Set<string>());
   useEffect(() => {
@@ -82,7 +83,7 @@ export function CommentSupportButton({ item, support, translator, disabled, popu
   const supported = status === "supported";
   const count = supportCount(item, support.votes);
   return (
-    <div className={popup ? "mt-2" : "max-w-[45%] self-start"}>
+    <div className={popup ? "mt-2" : "max-w-[45%] shrink-0 self-start [overflow-wrap:anywhere]"}>
       <button
         type="button"
         disabled={disabled || supported || status === "pending"}
@@ -92,7 +93,7 @@ export function CommentSupportButton({ item, support, translator, disabled, popu
         className="min-h-11 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:cursor-default disabled:opacity-70"
       >
         ▲ {supported ? t("portal.supported") : t("portal.support")}
-        {count === null ? null : ` · ${formatPortalNumber(count, bcp47)}`}
+        {count === null ? null : <>{" "}<span className="whitespace-nowrap">· {formatPortalNumber(count, bcp47)}</span></>}
       </button>
       {status === "failed" ? <p role="status" className="mt-1 text-xs">{t("portal.supportFailed")}</p> : null}
     </div>

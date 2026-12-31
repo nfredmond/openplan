@@ -145,7 +145,24 @@ afterEach(() => {
 });
 
 describe("support from the feedback map and list", () => {
-  const key = "openplan-engagement-supported-share-token-12345";
+  const key = "openplan-engagement-confirmed-support-share-token-12345";
+  it("requires a click to retry an old unconfirmed vote even when others have voted", async () => {
+    const legacy = "openplan-engagement-supported-share-token-12345";
+    localStorage.setItem(legacy, JSON.stringify(["item-none", "item-crossing"]));
+    const send = vi.fn().mockResolvedValueOnce(Response.json({ success: true, votesCount: 1 }))
+      .mockResolvedValueOnce(Response.json({ success: true, alreadyVoted: true, votesCountUnavailable: true }));
+    vi.stubGlobal("fetch", send);
+    await openFeedback();
+    expect(send).not.toHaveBeenCalled();
+    for (const count of [0, 3]) {
+      const button = screen.getByRole("button", { name: new RegExp("Support · " + count) });
+      expect(button).toBeEnabled();
+      await act(async () => { fireEvent.click(button); });
+      expect(button).toBeDisabled();
+      expect(button.textContent).toBe(count === 0 ? "▲ Supported · 1" : "▲ Supported");
+    }
+    expect(send).toHaveBeenCalledTimes(2);
+  });
   async function openFeedback(previewMode = false, requested = "en") {
     const { PublicEngagementPortal } = await import("@/components/engagement/public-engagement-portal");
     const locale = resolvePortalLocale({ requested });
@@ -584,6 +601,34 @@ describe("found in review on 2026-10-10", () => {
 });
 
 describe("a comment has its own address", () => {
+  it.each(["reload", "refresh", "dismiss"])("keeps an unreadable address until recovery or dismissal (%s)", async action => {
+    const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
+    const href = "/engage/share-token-12345?lang=es&item=item-bus&lang=en#here";
+    window.history.replaceState(null, "", href);
+    const failed = shellProps({ items: [], readFailures: { ...shellProps().readFailures, comments: true } });
+    const page = await renderShell(failed);
+    expect(location.href).toBe(location.origin + href);
+    if (action === "dismiss") {
+      fireEvent.click(screen.getByTestId("portal-feed-open"));
+      fireEvent.click(screen.getByRole("button", { name: "Close comments" }));
+      page.rerender(<PublicMapShell {...shellProps()} />);
+      expect(location.search).toBe("?lang=es&lang=en");
+      expect(screen.queryByTestId("portal-feed-panel")).toBeNull();
+      return;
+    }
+    if (action === "reload") {
+      page.unmount();
+      await renderShell();
+    } else {
+      page.rerender(<PublicMapShell {...shellProps()} />);
+      page.rerender(<PublicMapShell {...failed} />);
+      expect(screen.queryByTestId("portal-feed-detail")).toBeNull();
+      expect(location.href).toBe(location.origin + href);
+      page.rerender(<PublicMapShell {...shellProps()} />);
+    }
+    expect(screen.getByTestId("portal-feed-detail")).toHaveTextContent("Shift workers need a later trip.");
+    expect(location.href).toBe(location.origin + href);
+  });
   it("puts the open comment in the address bar, and takes it out again", async () => {
     await renderShell();
     fireEvent.click(screen.getByTestId("portal-feed-open"));

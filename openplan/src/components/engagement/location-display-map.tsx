@@ -48,7 +48,7 @@ function safeHexColor(value: string | null | undefined): string | null {
   return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value.trim()) ? value.trim() : null;
 }
 
-type OpenPopup = { item: MapItem; content: HTMLElement };
+type OpenPopup = { item: MapItem; content: HTMLElement; frame: HTMLElement };
 
 function collectGeometryPositions(geometry: EngagementGeometry): [number, number][] {
   if (geometry.type === "Point") return [geometry.coordinates];
@@ -62,7 +62,7 @@ function collectGeometryPositions(geometry: EngagementGeometry): [number, number
  */
 function buildPopupContent(item: MapItem): HTMLElement {
   const content = document.createElement("div");
-  content.style.cssText = "padding: 4px; color: black;";
+  content.className = "engagement-popup-body";
 
   if (item.title) {
     const title = document.createElement("strong");
@@ -111,11 +111,36 @@ export function LocationDisplayMap({
   const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
   const hasMapData = items.some(hasEngagementLocation) || Boolean(contextLayers?.layers.length);
   const [popup, setPopup] = useState<OpenPopup | null>(null);
-  const offersSupport = Boolean(renderSupport);
+  const readingComments = Boolean(residentNotice);
   const onSelectRef = useRef(onSelectItem);
   // Read inside the map-creation effect for the opening frame only; the paint
   // effect below owns keeping the drawn layers in step.
   const contextLayersRef = useRef(contextLayers);
+
+  // The engine positions the popup before the translated vote control or
+  // retry message arrives. Keep the close button reachable without panning.
+  useEffect(() => {
+    const container = mapContainerRef.current;
+    if (!popup || !builtMap || !container || typeof ResizeObserver === "undefined") return;
+    const { frame } = popup;
+    const fit = () => {
+      frame.style.translate = "";
+      const view = container.getBoundingClientRect();
+      const box = frame.getBoundingClientRect();
+      if (box.right < view.left || box.left > view.right || box.bottom < view.top || box.top > view.bottom) return;
+      const x = Math.max(view.left + 4 - box.left, Math.min(0, view.right - 4 - box.right));
+      const y = Math.max(view.top + 4 - box.top, Math.min(0, view.bottom - 4 - box.bottom));
+      frame.style.translate = `${x}px ${y}px`;
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(frame);
+    observer.observe(container);
+    builtMap.on("moveend", fit);
+    return () => {
+      observer.disconnect();
+      builtMap.off("moveend", fit);
+    };
+  }, [popup, builtMap]);
 
   useAerialOrthoMapBinding({
     mapRef,
@@ -198,10 +223,13 @@ export function LocationDisplayMap({
       // state without replacing the map, its camera or the reader's marker.
       function popupFor(item: MapItem, offset: number) {
         const content = buildPopupContent(item);
-        const popup = new gl.Popup({ offset, maxWidth: "min(300px, calc(100% - 24px))" }).setDOMContent(content);
-        if (offersSupport) {
+        const popup = new gl.Popup({
+          offset, className: "engagement-comment-popup", maxWidth: "min(320px, calc(100% - 24px))",
+        }).setDOMContent(content);
+        if (readingComments) {
           popup.on("open", () => {
-            if (mapRef.current === map) setPopup({ item, content });
+            const frame = popup.getElement();
+            if (frame && mapRef.current === map) setPopup({ item, content, frame });
           });
           popup.on("close", () => setPopup(active => active?.content === content ? null : active));
         }
@@ -335,7 +363,7 @@ export function LocationDisplayMap({
         setMapReady(false);
       };
     }, startup);
-  }, [items, hasMapData, cannotStart, attempt, startup, offersSupport]);
+  }, [items, hasMapData, cannotStart, attempt, startup, readingComments]);
 
   // Operator context, painted UNDER the community's shapes. `beforeId` is the
   // first shape layer when one exists; a campaign with only points has no

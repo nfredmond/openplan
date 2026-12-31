@@ -493,14 +493,14 @@ describe("PublicEngagementPortal", () => {
     );
 
     const stored = JSON.parse(
-      window.localStorage.getItem("openplan-engagement-supported-share-token-123") ?? "[]"
+      window.localStorage.getItem("openplan-engagement-confirmed-support-share-token-123") ?? "[]"
     ) as string[];
     expect(stored).toContain("aaaaaaa1-0000-4000-8000-000000000001");
   });
 
   it("keeps previously supported items disabled from localStorage memory", () => {
     window.localStorage.setItem(
-      "openplan-engagement-supported-share-token-123",
+      "openplan-engagement-confirmed-support-share-token-123",
       JSON.stringify(["aaaaaaa1-0000-4000-8000-000000000002"])
     );
 

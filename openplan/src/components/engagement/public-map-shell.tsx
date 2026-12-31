@@ -213,13 +213,14 @@ export function PublicMapShell({
   }, [items, feedQuery, hiddenCategoryIds]);
 
   // Read the link once after hydration. Back returns to the open comment list.
-  if (ready && selection === undefined) {
+  if (ready && selection === undefined && !readFailures.comments) {
     const requested = new URLSearchParams(window.location.search).get("item");
     const initial = requested && items.some(item => item.id === requested) ? requested : null;
     setSelection(initial);
     if (initial) setFeedOpen(true);
   }
-  const selectedItemId = selection ?? null;
+  // A failed read provides no evidence that a linked comment disappeared.
+  const selectedItemId = readFailures.comments ? null : selection ?? null;
   if (selectedItemId && !visibleItems.some(item => item.id === selectedItemId)) setSelection(null);
 
   const selectItem = useCallback((itemId: string | null) => {
