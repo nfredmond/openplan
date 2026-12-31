@@ -1,14 +1,12 @@
-import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { loadPortalForPage, requestedLocaleFrom } from "./portal-for-page";
+import { loadPortalForPage } from "./portal-for-page";
 import { PublicMapShell } from "@/components/engagement/public-map-shell";
 import {
   PortalLanguageNotice,
   PortalLanguagePicker,
 } from "@/components/engagement/portal-language-picker";
 import { PortalAccessibilityNotice } from "@/components/engagement/portal-accessibility-notice";
-import { ClosedCampaignPage, closedCampaignTitle } from "./closed-campaign";
-import { PORTAL_LOCALE_QUERY_PARAM } from "@/lib/engagement/portal-i18n/locales";
+import { ClosedCampaignPage } from "./closed-campaign";
 import {
   portalSearchString,
   type PortalSearchParams,
@@ -16,86 +14,8 @@ import {
 import { createPortalTranslator } from "@/lib/engagement/portal-i18n/translator";
 import { buildPortalMapShellProps } from "@/lib/engagement/portal-surface-props";
 
-export async function generateMetadata({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ shareToken: string }>;
-  searchParams?: Promise<PortalSearchParams>;
-}): Promise<Metadata> {
-  const { shareToken } = await params;
-  const resolvedSearch = searchParams ? await searchParams : undefined;
-  // Token OR printable slug — the resolver tries the token column first, and a
-  // slug only ever reaches the same active-campaign data the token path serves.
-  const loaded = await loadPortalForPage(shareToken, {
-    requestedLocale: requestedLocaleFrom(resolvedSearch),
-  });
+export { generateMetadata } from "./portal-for-page";
 
-  if (!loaded) {
-    return { title: "Engagement portal", robots: { index: false, follow: false } };
-  }
-  if (loaded.closed) {
-    // No campaign title or description: a closed campaign shows a notice only.
-    return {
-      title: closedCampaignTitle(createPortalTranslator(loaded.messages)).sentence,
-      robots: { index: false, follow: false },
-    };
-  }
-  const { bundle } = loaded;
-
-  const translator = createPortalTranslator(bundle.messages);
-  const title = bundle.campaignText.title.text || "Community engagement";
-  /*
-    THE PREVIEW MUST SAY WHAT THE PAGE SAYS. `publicDescription` is the
-    resident-facing text and `summary` is the operator's internal framing — the
-    campaign form asks for them with different questions. Previewing the summary
-    published an operator note ("which grant this supports") as the snippet a
-    search engine indexes and a resident sees when they share the link.
-  */
-  const description =
-    bundle.campaignText.publicDescription?.text.trim() ||
-    bundle.campaignText.summary?.text.trim() ||
-    translator.t("page.defaultDescription");
-
-  // The canonical URL KEEPS the language. Dropping it would tell a crawler —
-  // and any tool that follows canonicals — that the Spanish portal and the
-  // English one are the same page, which is exactly the claim this feature
-  // exists to stop making.
-  const canonical =
-    bundle.locale.source === "url"
-      ? `/engage/${shareToken}?${PORTAL_LOCALE_QUERY_PARAM}=${bundle.locale.locale}`
-      : `/engage/${shareToken}`;
-
-  return {
-    title,
-    description,
-    alternates: { canonical },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      type: "website",
-      locale: bundle.locale.bcp47,
-    },
-    robots: { index: false, follow: false },
-  };
-}
-
-/**
- * THE MAP. That is the whole page.
- *
- * A resident arriving from a mailed postcard meets a map of their own place
- * filling the screen, a rail that asks them one thing at a time in plain words,
- * and one link to everything else. What used to be here — hero, fact tiles,
- * posture rail, four tabs, a 260-pixel map two thirds of the way down — is at
- * `./about`, in full, with nothing removed.
- *
- * THE NO-MAP BRANCH IS DECIDED HERE, server-side, from the same resolver the map
- * component uses. `NEXT_PUBLIC_*` is inlined at build time so the server can read
- * it, and deciding here means the client never mounts a stage it cannot fill.
- * `mapAvailable={false}` gives the resident the rail as the whole surface, with
- * the reason at the top of it and "where" asked in words instead of pins.
- */
 export default async function PublicEngagementMapPage({
   params,
   searchParams,
@@ -106,9 +26,7 @@ export default async function PublicEngagementMapPage({
   const { shareToken } = await params;
   const resolvedSearch = searchParams ? await searchParams : undefined;
 
-  const loaded = await loadPortalForPage(shareToken, {
-    requestedLocale: requestedLocaleFrom(resolvedSearch),
-  });
+  const loaded = await loadPortalForPage(shareToken, resolvedSearch);
   if (!loaded) {
     notFound();
   }
@@ -135,11 +53,6 @@ export default async function PublicEngagementMapPage({
     ? `/engage/${shareToken}/about?${search}`
     : `/engage/${shareToken}/about`;
 
-  /*
-    EVERYTHING A RESIDENT'S MAP SURFACE IS MADE OF, from the one builder both
-    doors use. It used to be computed here, which is how the operator preview
-    ended up rendering a different page from the one residents get.
-  */
   const shellProps = buildPortalMapShellProps(bundle);
 
   return (

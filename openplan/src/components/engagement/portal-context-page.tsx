@@ -10,30 +10,8 @@ import type { PublicPortalBundle } from "@/lib/engagement/public-portal-data";
 import { createPortalTranslator } from "@/lib/engagement/portal-i18n/translator";
 import type { PortalContextView } from "@/lib/engagement/portal-search-params";
 
-/**
- * EVERYTHING THE MAP IS NOT — one real link away from it.
- *
- * The title block, the four tabs (the classic
- * submission form, the survey, the community feed with its per-comment
- * translation and support votes, the close-the-loop record), the topic
- * descriptions, the email subscription and the accessibility contact. This is
- * the page that used to live at `/engage/<token>`, unchanged apart from the way
- * back to the map at the top.
- *
- * IT IS ALSO THE NO-JAVASCRIPT FALLBACK. The map needs JavaScript; the `<form>`
- * inside `PublicEngagementPortal` does not, and the link that reaches it is a
- * plain anchor. A resident whose phone never runs the bundle still meets a
- * complete way to take part.
- *
- * ================ WHY IT IS A COMPONENT AND NOT THE BODY OF THE ROUTE
- *
- * Two doors lead here: the public `/engage/<token>/about` and the operator
- * preview's own context page. The whole value of a preview is that it is the
- * same page; a second copy of this markup would be a second page that drifts,
- * which is exactly what happened to the map surface before
- * `buildPortalMapShellProps` existed. The two routes differ only in where the
- * "back" link and the language links point, so those are props.
- */
+/** Public details and staff preview share the same content. The links work
+ * before hydration. Interactive forms require JavaScript. */
 export function PortalContextPage({
   bundle,
   backHref,
