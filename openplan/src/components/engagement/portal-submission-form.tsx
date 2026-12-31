@@ -423,6 +423,7 @@ export function PortalSubmissionForm({
   const stepCounterId = useId();
   const nameHintId = useId();
   const reviewNoticeId = useId();
+  const reviewNotice = portalMessageView(translator, "portal.reviewNotice");
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const replyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -692,7 +693,7 @@ export function PortalSubmissionForm({
         <CheckCircle2 className="mx-auto h-9 w-9 text-[color:var(--pine)]" aria-hidden="true" />
         <h2 ref={receivedHeadingRef} tabIndex={-1} className="text-lg font-semibold text-foreground focus:outline-none">{t("recovery.receipt")}</h2>
         <p className="text-sm text-muted-foreground">{t("portal.received")}</p>
-        <p className="text-sm text-muted-foreground">{t("portal.reviewNotice")}</p>
+        <p lang={reviewNotice.lang} dir={reviewNotice.dir} className="text-sm text-muted-foreground">{reviewNotice.sentence}</p>
         {/* The one promise the agency must not let a resident infer wrongly:
             being read is not the same as being written back to. */}
         <p className="text-sm text-muted-foreground">{t("portal.followUpHint")}</p>
@@ -1394,8 +1395,8 @@ export function PortalSubmissionForm({
                 </dl>
               ) : null}
             </div>
-            <p id={reviewNoticeId} className="text-sm text-foreground [overflow-wrap:anywhere]">
-              {t("portal.reviewNotice")}
+            <p id={reviewNoticeId} lang={reviewNotice.lang} dir={reviewNotice.dir} className="text-sm text-foreground [overflow-wrap:anywhere]">
+              {reviewNotice.sentence}
             </p>
           </div>
         ) : null}

@@ -385,7 +385,7 @@ describe("PublicEngagementPortal", () => {
     );
   });
 
-  it("shows the confirmation state after a successful submission", async () => {
+  it.each([["en", "en"], ["nv", "en"], ["es", "es"]])("identifies the disclosure language before and after submitting on the %s portal", async (locale, language) => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ success: true, submissionId: "submission-1" }), {
         status: 201,
@@ -394,22 +394,25 @@ describe("PublicEngagementPortal", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    renderPortal();
-
+    const props = localeFor(locale);
+    const words = props.messages.messages;
+    renderPortal(props);
     writeComment("The crosswalk near Main Street needs a shorter crossing distance.");
     openStep("send");
-    fireEvent.click(screen.getByRole("button", { name: /send what I wrote/i }));
+    const notice = () => screen.getByText(words["portal.reviewNotice"]).closest("[lang]");
+    expect(notice()).toHaveAttribute("lang", language);
+    fireEvent.click(screen.getByRole("button", { name: words["portal.submit"] }));
 
     await waitFor(() => {
-      expect(screen.getByText(EN.messages.messages["portal.received"])).toBeInTheDocument();
+      expect(screen.getByText(words["portal.received"])).toBeInTheDocument();
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/engage/share-token-123/submit",
       expect.objectContaining({ method: "POST" })
     );
-    expect(screen.getByText(EN.messages.messages["portal.reviewNotice"])).toBeInTheDocument();
-    expect(screen.getByText(EN.messages.messages["portal.followUpHint"])).toBeInTheDocument();
+    expect(notice()).toHaveAttribute("lang", language);
+    expect(screen.getByText(words["portal.followUpHint"])).toBeInTheDocument();
   });
 
   it("offers point, line, and area drawing plus a photo input on the submit form", () => {
