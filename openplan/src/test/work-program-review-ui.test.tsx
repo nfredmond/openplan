@@ -17,6 +17,96 @@ describe('exact version review form',()=>{
  const keyForReview='owp-review:user:program';
  const refusal={error:'You are not a reviewer of this version. Ask the person who submitted it to assign you.'};
 
+ it.each(['{broken', JSON.stringify({kind:'comment',note:'a'.repeat(12001)})])('recovers a newer draft independently of invalid request %#',async invalid=>{
+  const draft={revisionId:one.id,revisionHash:one.content_sha256,form:{kind:'comment',note:' New comment ',visibility:'internal'}};
+  sessionStorage.setItem(keyForReview,invalid);
+  sessionStorage.setItem(keyForReview+':draft',JSON.stringify(draft));
+  const posts:string[]=[];
+  vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>{
+   if(init.method!=='POST')return Response.json(response());
+   posts.push(String(init.body));
+   return posts.length===1?Response.json({error:'Unconfirmed'},{status:503}):Response.json({});
+  });
+  const mount=()=>render(<WorkProgramWorkflow {...props(two)}/>);
+  const view=mount();
+  const note='Review note or requested changes';
+  expect(await screen.findByLabelText(note)).toHaveValue(draft.form.note);
+  expect(screen.getByLabelText('Unsaved review text')).toHaveValue(invalid);
+  fireEvent.click(screen.getByText('Save selected action'));
+  await screen.findByText('Retry');
+  expect(JSON.parse(posts[0])).toMatchObject({...draft.form,revisionId:one.id,revisionHash:one.content_sha256});
+  expect(sessionStorage.getItem(keyForReview)).toBe(posts[0]);
+  view.unmount();mount();
+  expect(await screen.findByLabelText(note)).toHaveValue(draft.form.note);
+  fireEvent.click(screen.getByText('Retry'));
+  await waitFor(()=>expect(posts).toEqual([posts[0],posts[0]]));
+  expect(screen.getByLabelText('Unsaved review text')).toHaveValue(invalid);
+ });
+
+ it('keeps overlong text editable without posting it',async()=>{
+  const view=render(<WorkProgramWorkflow {...props()}/>);
+  const note='Review note or requested changes', long='a'.repeat(12001);
+  fireEvent.change(await screen.findByLabelText(note),{target:{value:long}});
+  fireEvent.click(screen.getByText('Save selected action'));
+  expect(screen.getByRole('alert')).toHaveTextContent('12,000');
+  expect(sessionStorage.getItem(keyForReview)).toBeNull();
+  view.unmount();render(<WorkProgramWorkflow {...props(two)}/>);
+  expect(await screen.findByLabelText(note)).toHaveValue(long);
+  expect(fetch).not.toHaveBeenCalledWith(expect.anything(),expect.objectContaining({method:'POST'}));
+ });
+
+ it('reserves the request before posting and replays a different outstanding request verbatim',async()=>{
+  const note='Review note or requested changes';
+  render(<WorkProgramWorkflow {...props(two)}/>);
+  await screen.findByLabelText(note);
+  const other=JSON.stringify({requestId:crypto.randomUUID(),kind:'comment',note:'Other',revisionId:one.id,revisionHash:one.content_sha256,expectedSequence:0,expectedRevision:1,visibility:'internal'},null,2);
+  sessionStorage.setItem(keyForReview,other);
+  fireEvent.change(screen.getByLabelText(note),{target:{value:'Corrected'}});
+  fireEvent.click(screen.getByText('Save selected action'));
+  expect(sessionStorage.getItem(keyForReview)).toBe(other);
+  expect(fetch).not.toHaveBeenCalledWith(expect.anything(),expect.objectContaining({method:'POST'}));
+  cleanup();render(<WorkProgramWorkflow {...props(two)}/>);
+  fireEvent.click(await screen.findByText('Retry'));
+  await waitFor(()=>expect(sessionStorage.getItem(keyForReview)).toBeNull());
+  expect(fetch).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({method:'POST',body:other}));
+  expect(screen.getByLabelText(note)).toHaveValue('Corrected');
+ });
+
+ it('recovers a decision made before entering its note',async()=>{
+  const first=render(<WorkProgramWorkflow {...props()}/>);
+  fireEvent.change(await screen.findByLabelText('Review action'),{target:{value:'approve'}});
+  first.unmount();
+  render(<WorkProgramWorkflow {...props(two)}/>);
+  expect(await screen.findByLabelText('Review action')).toHaveValue('approve');
+  expect(screen.getByLabelText('Version to review')).toHaveValue(one.id);
+ });
+
+ it('keeps an approval on its exact version until the reviewer explicitly moves it',async()=>{
+  const posts:string[]=[];
+  vi.stubGlobal('fetch',async(_url:string,init:RequestInit)=>{
+   if(init.method!=='POST')return Response.json(response());
+   posts.push(String(init.body));
+   return Response.json({error:'Changed'},{status:409});
+  });
+  const view=render(<WorkProgramWorkflow {...props()}/>);
+  const submit=()=>fireEvent.click(screen.getByText('Save selected action'));
+  const version=()=>screen.getByLabelText('Version to review');
+  fireEvent.change(await screen.findByLabelText('Review action'),{target:{value:'approve'}});
+  fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Only version one'}});
+  submit();
+  await screen.findByText('Changed');
+  view.rerender(<WorkProgramWorkflow {...props(two)}/>);
+  expect(version()).toHaveValue(one.id);
+  expect(JSON.parse(sessionStorage.getItem(keyForReview+':draft')!)).toMatchObject({revisionId:one.id,revisionHash:one.content_sha256});
+  await act(async()=>{submit();});
+  expect(JSON.parse(posts[1])).toMatchObject({kind:'approve',revisionId:one.id,revisionHash:one.content_sha256,expectedRevision:2});
+  view.rerender(<WorkProgramWorkflow {...props(two)} preparation={{...props(two).preparation,revisions:[two,{...one,content_sha256:two.content_sha256}]}}/>);
+  expect(screen.getByText('Save selected action')).toBeDisabled();
+  fireEvent.change(version(),{target:{value:two.id}});
+  await act(async()=>{submit();});
+  expect(JSON.parse(posts[2])).toMatchObject({revisionId:two.id,revisionHash:two.content_sha256});
+ });
+
  function delayedApproval() {
   const body=Promise.withResolvers<unknown>(), posts:string[]=[];
   const denied=new Response(new ReadableStream({

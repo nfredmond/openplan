@@ -298,6 +298,27 @@ describe("the work program editor", () => {
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
+  it("keeps a newer verified proposal current when an interrupted save returns an older receipt", async () => {
+    const view = open(preparation(v3));
+    const saves: string[] = [];
+    server = init => {
+      saves.push(String(init!.body));
+      return saves.length === 1 ? Response.json({ error: "Unknown" }, { status: 503 }) : Response.json({ revision: v4 });
+    };
+    const save = () => fireEvent.click(screen.getByText("Save work program"));
+    fireEvent.change(narrative(), { target: { value: v4.content_json.introduction } });
+    await act(async () => { save(); });
+    view.unmount();
+    open(preparation(saved(5, "Newer version"), v4, v3));
+    await screen.findByText(BACK);
+    await act(async () => { save(); });
+    expect(saves).toEqual([saves[0], saves[0]]);
+    expect(document.body).toHaveTextContent("You are editing version 4. The latest saved version is 5.");
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(screen.getByText(NEWER)).toBeInTheDocument();
+    expect(screen.getByLabelText("Review note or requested changes")).toBeDisabled();
+  });
+
   it("keeps a save whose answer never came", async () => {
     const view = open(preparation(v3));
     fireEvent.change(narrative(), { target: { value: "Sent, no answer" } });

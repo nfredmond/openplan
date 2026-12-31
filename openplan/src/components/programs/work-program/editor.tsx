@@ -109,7 +109,10 @@ function WorkProgramEditorForm({ programId, workspaceId, userId, agency, initial
       if (!response.ok) throw new Error(result.error ?? "This was not saved. Try again.");
       const revision = result.revision as WorkProgramRevision;
       setBaseRevision(revision.revision); setDraft(revision.content_json); setSavedText(JSON.stringify(revision.content_json)); pending.current = null; setRecovered(false);
-      setPreparation((current) => ({ ...current, latest: revision, revisions: [revision, ...current.revisions.filter((row) => row.id !== revision.id)] }));
+      // An idempotent retry can confirm an edit already in the history we just loaded.
+      setPreparation(current => current.latest && current.latest.revision >= revision.revision
+        ? current
+        : { ...current, latest: revision, revisions: [revision, ...current.revisions.filter(row => row.id !== revision.id)] });
       setMessage(`Saved as version ${revision.revision}.`);
     } catch (error) { setMessage(describeRequestFailure(error, "save the work program")); }
     finally { setBusy(false); }

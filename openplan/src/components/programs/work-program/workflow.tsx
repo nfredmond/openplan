@@ -14,6 +14,7 @@ import { Field, SelectField } from "./fields";
 import { TechnicalDetails, useSavedTime, workProgramWord } from "./display";
 import { workProgramDifferenceLabel, workProgramDifferenceValue, workflowCommandSchema, workflowKinds, workflowLabels, type WorkflowCommand, type WorkflowData } from "@/lib/programs/work-program/workflow";
 import { mayHaveSaved } from "@/lib/http/recoverable-save";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 import { EARLIER_SAVED } from "./use-work-program-save";
 import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 
@@ -38,7 +39,18 @@ function beginReview(key: string, retry: boolean) {
   };
 }
 
-const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({note:z.string().max(12000)});
+// Keep incomplete entries editable. Enforce submission limits only when saving.
+const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({
+  note: z.string(), authority: z.string().default(""), scope: z.string().default(""),
+  reviewerIds: z.array(z.string().uuid()).default([]), documentIds: z.array(z.string().uuid()).default([]),
+});
+type ReviewVersion = Pick<WorkProgramPreparation["revisions"][number], "id" | "content_sha256">;
+function matchVersion(rows: WorkProgramPreparation["revisions"], selected: ReviewVersion) {
+  return rows.find(row => row.id === selected.id && row.content_sha256 === selected.content_sha256);
+}
+function decodeReview(raw: string): unknown {
+  try { return JSON.parse(raw); } catch { return null; }
+}
 type Props = { programId: string; workspaceId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; /** The editor beside this form shows an older version than the latest. */ behind?: boolean; canWrite: boolean; saving?: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
 export function WorkProgramWorkflow(props: Props) {
   return <WorkProgramAccess section="review history" userId={props.userId} programId={props.programId} workspaceId={props.workspaceId} canWrite={props.canWrite}><WorkProgramWorkflowForm key={`${props.workspaceId}:${props.programId}:${props.userId}:${props.canWrite}`} {...props}/></WorkProgramAccess>;
@@ -47,7 +59,7 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
   const requestProgram = useProgramAccess()?.request ?? fetch;
   const savedTime = useSavedTime(), refusal = useEntryRefusal();
   const [data, setData] = useState<WorkflowData | null>(null), [message, setMessage] = useState("");
-  const [selected, setSelected] = useState(""), [kind, setKind] = useState<WorkflowCommand["kind"]>("submit");
+  const [selected, setSelected] = useState<ReviewVersion | null>(null), [kind, setKind] = useState<WorkflowCommand["kind"]>("submit");
   // Switching versions does not edit a comment. Retyping the same text does.
   const [{ note, noteRequest }, setComment] = useState<{ note: string; noteRequest: string | null }>({ note: "", noteRequest: null });
   const [authority, setAuthority] = useState(""), [scope, setScope] = useState("");
@@ -57,8 +69,9 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
   const [audience, setAudience] = useState<"internal" | "public">("internal"), [publicReviewedFor, setPublicReviewedFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false), [generation, setGeneration] = useState(0);
   const [unreadableDraft, setUnreadableDraft] = useState<string | null>(null);
-  const [recoveryReady, setRecoveryReady] = useState(false);
-  const pending = useRef<WorkflowCommand | null>(null);
+  const [recovery, setRecovery] = useState<"loading" | "ready" | "draftUnavailable">("loading");
+  const [edited, setEdited] = useState(false);
+  const pending = useRef<{ command: WorkflowCommand; body: string } | null>(null);
   const active = useRef(true);
   useLayoutEffect(() => {
     active.current = true;
@@ -66,80 +79,107 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
   }, []);
   const initialRevisions = useRef(preparation.revisions);
   const recoveryKey = `owp-review:${userId}:${programId}`;
-  const revision = preparation.revisions.find(row => row.id === selected) ?? preparation.latest;
+  const revision = selected ? matchVersion(preparation.revisions, selected) : preparation.latest;
   useEffect(() => {
     let group: ReviewAttempts | undefined;
+    if (!canWrite) { setRecovery("ready"); return; }
+    function archive(key: string, raw: string) {
+      const backup = `${recoveryKey}:unreadable`;
+      const earlier = sessionStorage.getItem(backup);
+      const text = earlier && earlier !== raw ? `${earlier}\n\n${raw}` : raw;
+      sessionStorage.setItem(backup, text);
+      setUnreadableDraft(text);
+      if (sessionStorage.getItem(key) === raw) sessionStorage.removeItem(key);
+      setMessage("An earlier review could not be matched to a version. Its text is kept below.");
+    }
     try {
       setUnreadableDraft(sessionStorage.getItem(`${recoveryKey}:unreadable`));
       const saved = sessionStorage.getItem(recoveryKey);
-      if (saved) {
-        const command: WorkflowCommand = JSON.parse(saved);
-        if (!workflowCommandSchema.safeParse(command).success) {
-          sessionStorage.setItem(`${recoveryKey}:unreadable`, saved);
-          setUnreadableDraft(saved);
-          throw new Error("Unreadable recovery");
+      if (saved !== null) {
+        const command = decodeReview(saved) as WorkflowCommand;
+        if (!workflowCommandSchema.safeParse(command).success) archive(recoveryKey, saved);
+        else {
+          // Validation trims text. Keep the original bytes for replay and settlement.
+          pending.current = { command, body: saved };
+          group = attempts.get(`${recoveryKey}:${command.requestId}`);
+          if (group) group.onRefused = () => {
+            if (pending.current?.command !== command) return;
+            pending.current = null;
+            setMessage("The earlier review was refused. You can edit the note and save another action.");
+          };
         }
-        // Validation trims text. Replay the original request, including its spacing.
-        pending.current = command;
-        group = attempts.get(`${recoveryKey}:${command.requestId}`);
-        if (group) group.onRefused = () => {
-          if (pending.current !== command) return;
-          pending.current = null;
-          setMessage("The earlier review was refused. You can edit the note and save another action.");
-        };
       }
+    } catch { setMessage("This browser could not recover the earlier request. Check site storage before saving."); }
+    try {
       const form = sessionStorage.getItem(`${recoveryKey}:draft`);
       if (form) {
-        let decoded: unknown;
-        try { decoded = JSON.parse(form); } catch { decoded = null; }
-        const parsed = z.object({revisionId:z.string().uuid(),revisionHash:z.string(),noteRequest:z.string().uuid().nullish(),form:reviewFormSchema}).safeParse(decoded);
-        if (parsed.success && initialRevisions.current.some(row => row.id === parsed.data.revisionId && row.content_sha256 === parsed.data.revisionHash)) {
-          const { revisionId, noteRequest, form: row } = parsed.data;
+        const parsed = z.object({revisionId:z.string().uuid(),revisionHash:z.string(),noteRequest:z.string().uuid().nullish(),form:reviewFormSchema}).safeParse(decodeReview(form));
+        const original = parsed.success && matchVersion(initialRevisions.current, { id: parsed.data.revisionId, content_sha256: parsed.data.revisionHash });
+        if (parsed.success && original) {
+          const { noteRequest, form: row } = parsed.data;
           // Older drafts predate the explicit link between a note and its request.
-          const legacy = pending.current?.note === row.note ? pending.current.requestId : null;
+          const legacy = pending.current?.command.note === row.note ? pending.current.command.requestId : null;
           setComment({ note: row.note, noteRequest: noteRequest === undefined ? legacy : noteRequest });
-          setSelected(revisionId);
+          setSelected(original);
+          setEdited(true);
           setKind(row.kind); setAuthority(row.authority); setScope(row.scope);
           setEvidenceDate(row.evidenceDate ?? ""); setDueOn(row.dueOn ?? "");
           setReviewers(row.reviewerIds); setEvidence(row.documentIds); setVisibility(row.visibility); setTarget(row.targetEventId ?? "");
-        } else { sessionStorage.setItem(`${recoveryKey}:unreadable`,form); setUnreadableDraft(form); setMessage("Your unsaved review could not be matched to a version. Its text is kept below."); }
+        } else archive(`${recoveryKey}:draft`, form);
       }
-    } catch { setMessage("An earlier review could not be read. Reload review history before you save another."); }
-    setRecoveryReady(true);
+      setRecovery("ready");
+    } catch {
+      // An empty form cannot replace a draft we failed to read or archive.
+      setRecovery("draftUnavailable");
+      setMessage("This browser could not recover the earlier draft. Keep this page open and check site storage.");
+    }
     return () => { if (group) delete group.onRefused; };
-  }, [recoveryKey]);
+  }, [recoveryKey, canWrite]);
   useEffect(() => {
-    if (!recoveryReady || !canWrite || !revision) return;
-    const typed = [note, authority, scope, evidenceDate, dueOn, target, ...reviewers, ...evidence].some(Boolean);
+    if (recovery !== "ready" || !canWrite || !revision) return;
+    const typed = (edited && (kind !== "submit" || visibility !== "internal")) ||
+      [note, authority, scope, evidenceDate, dueOn, target, ...reviewers, ...evidence].some(Boolean);
     try { if (!typed) sessionStorage.removeItem(`${recoveryKey}:draft`); else sessionStorage.setItem(`${recoveryKey}:draft`, JSON.stringify({revisionId:revision.id,revisionHash:revision.content_sha256,noteRequest,form:{kind,note,authority,scope,evidenceDate:evidenceDate||null,dueOn:dueOn||null,reviewerIds:reviewers,documentIds:evidence,visibility,targetEventId:target||null}})); } catch { /* The confirmed event remains in the database. */ }
-  }, [recoveryReady,canWrite,recoveryKey,revision,kind,note,noteRequest,authority,scope,evidenceDate,dueOn,reviewers,evidence,visibility,target]);
+  }, [recovery,canWrite,recoveryKey,revision,edited,kind,note,noteRequest,authority,scope,evidenceDate,dueOn,reviewers,evidence,visibility,target]);
   useEffect(() => {
-    if (!recoveryReady) return;
+    if (recovery === "loading") return;
     let active = true;
     void requestProgram(`/api/programs/${programId}/work-program/workflow${revision?.id ? `?revisionId=${revision.id}` : ""}`, { cache: "no-store" }, () => active).then(async response => {
       const result = await response.json(); if (!response.ok) throw new Error(result.error);
       if (active) setData(result);
     }).catch(error => { if (active) { setData(null); setMessage(describeReadFailure(error, "read the review history")); } });
     return () => { active = false; };
-  }, [programId, userId, preparation.latest?.id, revision?.id, generation, requestProgram, recoveryReady]);
+  }, [programId, userId, preparation.latest?.id, revision?.id, generation, requestProgram, recovery]);
   async function record(retry = false) {
     if (!data || !revision || !preparation.latest) return;
     if (retry && !pending.current) return;
     if (pending.current && !retry) { setMessage("An earlier save may have gone through. Retry it first."); return; }
-    const command: WorkflowCommand = retry && pending.current ? pending.current : { requestId: crypto.randomUUID(), expectedSequence: data.state.sequence, expectedRevision: preparation.latest.revision, revisionId: revision.id, revisionHash: revision.content_sha256, kind, note, authority: authorityAction ? authority : "", scope: authorityAction ? scope : "", evidenceDate: authorityAction ? evidenceDate || null : null, dueOn: kind === "submit" ? dueOn || null : null, reviewerIds: kind === "submit" ? reviewers : [], documentIds: evidence, visibility, targetEventId: ["resolve_comment", "withdraw_authority"].includes(kind) ? target || null : null };
-    if (!retry) setComment({ note, noteRequest: command.requestId });
-    pending.current = command;
+    const command: WorkflowCommand = pending.current?.command ?? { requestId: crypto.randomUUID(), expectedSequence: data.state.sequence, expectedRevision: preparation.latest.revision, revisionId: revision.id, revisionHash: revision.content_sha256, kind, note, authority: authorityAction ? authority : "", scope: authorityAction ? scope : "", evidenceDate: authorityAction ? evidenceDate || null : null, dueOn: kind === "submit" ? dueOn || null : null, reviewerIds: kind === "submit" ? reviewers : [], documentIds: evidence, visibility, targetEventId: ["resolve_comment", "withdraw_authority"].includes(kind) ? target || null : null };
     setMessage(""); refusal.clear();
-    const body = JSON.stringify(command);
+    const body = pending.current?.body ?? JSON.stringify(command);
+    const checked = workflowCommandSchema.safeParse(command);
+    if (!checked.success) { refusal.refuse(refusedForm(checked.error.issues)); return; }
+    try {
+      const stored = sessionStorage.getItem(recoveryKey);
+      if (stored !== null && stored !== body) {
+        setMessage("Another review may have been saved. Reopen the page to recover it before saving this action.");
+        return;
+      }
+      if (stored === null) sessionStorage.setItem(recoveryKey, body);
+    } catch {
+      setMessage("This browser could not keep a copy of the request. Check site storage and try again. Nothing was sent.");
+      return;
+    }
+    if (!retry) setComment({ note, noteRequest: command.requestId });
+    pending.current = { command, body };
     // A replacement editor may already have retried this command or sent another.
     function settle(refused?: ReviewAttempts) {
       if (sessionStorage.getItem(recoveryKey) === body) {
         sessionStorage.removeItem(recoveryKey);
         refused?.onRefused?.();
       }
-      if (pending.current === command) pending.current = null;
+      if (pending.current?.command === command) pending.current = null;
     }
-    try { if (!sessionStorage.getItem(recoveryKey)) sessionStorage.setItem(recoveryKey, body); } catch { setMessage("This browser has no room to keep a copy of this save. Keep this page open until it is saved."); }
     const finish = beginReview(`${recoveryKey}:${command.requestId}`, retry);
     let refusedStatus: number | undefined;
     setBusy(true);
@@ -151,7 +191,7 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
       if (!response.ok && result?.code !== SIGNED_IN_AS_ANOTHER.code && typeof result?.error === "string" && result.error.trim()) {
         refusedStatus = response.status;
       }
-      if (!active.current || pending.current !== command) return;
+      if (!active.current || pending.current?.command !== command) return;
       if (!response.ok) {
         if (result.code === SIGNED_IN_AS_ANOTHER.code) { setMessage(SIGNED_IN_AS_ANOTHER.error); return; }
         if (refusal.refuse(result)) return;
@@ -159,13 +199,13 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
       }
       settle();
       const sameNote = !retry || noteRequest === command.requestId;
+      if (sameNote) setEdited(false);
       setComment(current => current.noteRequest === command.requestId ? { note: "", noteRequest: null } : current);
       setGeneration(value => value + 1);
       setMessage(!sameNote && note ? EARLIER_SAVED : `${workflowLabels[command.kind]} saved.`);
       if (command.kind === "start_amendment") {
-        if (!sameNote) setSelected(revision.id);
         await onAmendment();
-        if (sameNote) setSelected("");
+        if (sameNote) setSelected(null);
       }
     } catch (error) { setMessage(pending.current ? "This may not have been saved. Retry it." : error instanceof Error ? error.message : "This was not saved. Try again."); }
     finally {
@@ -192,10 +232,13 @@ function WorkProgramWorkflowForm({ programId, workspaceId, userId, preparation, 
     {data && <><p>Review status: {workProgramWord(data.state.status)}. {data.state.effective_revision_id ? `Adopted version: ${data.effective?.revision ?? revisionNumber(data.state.effective_revision_id)}.` : "No version adopted yet."}</p>{data.state.effective_revision_id && <p className="text-sm">Edits and pending amendments do not change the adopted version. An authorization covers only the version and scope its evidence names.</p>}</>}
     {data?.effective && <p className="rounded border p-3 text-sm">Adopted revenue: {money(data.effective.revenue)}. Cost: {money(data.effective.cost)}. Adoption alone does not make a cost eligible.</p>}
     {data?.comparison && <details><summary>Changes from adopted version {data.comparison.baselineRevision}: {data.comparison.changes.length} changed fields</summary><ul className="space-y-3 pt-3">{data.comparison.changes.map((change, index) => <li key={index} className="min-w-0 break-words border-b pb-3 text-sm"><p className="font-medium">{workProgramDifferenceLabel(change.path)}</p><p className="whitespace-pre-wrap">Before: {workProgramDifferenceValue(change.before)}</p><p className="whitespace-pre-wrap">After: {workProgramDifferenceValue(change.after)}</p></li>)}</ul></details>}
-    {revision && <SelectField label="Version to review" name="revisionId" value={revision.id} onChange={setSelected}>{preparation.revisions.map(row => <option key={row.id} value={row.id}>Version {row.revision}{row.id === data?.state.effective_revision_id ? " · adopted" : ""}</option>)}</SelectField>}
+    {(revision || selected) && <SelectField label="Version to review" name="revisionId" value={revision?.id ?? ""} onChange={id => setSelected(preparation.revisions.find(row => row.id === id) ?? null)}>
+      {!revision && <option disabled value="">The reviewed version no longer matches. Choose a version.</option>}
+      {preparation.revisions.map(row => <option key={row.id} value={row.id}>Version {row.revision}{row.id === data?.state.effective_revision_id ? " · adopted" : ""}</option>)}
+    </SelectField>}
     {revision && <TechnicalDetails>Version checksum (SHA-256): {revision.content_sha256}</TechnicalDetails>}
     {data?.assignments.length ? <ul className="space-y-2 text-sm">{data.assignments.map(row => <li key={row.id}>{name(row.assignee_user_id)}: {workProgramWord(row.status)}. {row.due_on ? `Due ${row.due_on}` : "No due date assigned"}. <a className="underline" href="/my-work">Open My work</a></li>)}</ul> : null}
-    {canWrite && data && <><fieldset disabled={!data || !revision || busy || saving || dirty || behind} className="min-w-0 space-y-4">
+    {canWrite && data && <><fieldset onChange={() => { if (revision) setSelected(revision); setEdited(true); }} disabled={!revision || busy || saving || dirty || behind} className="min-w-0 space-y-4">
       <legend className="font-medium">Save a review action</legend>
       <SelectField label="Review action" value={kind} onChange={value => setKind(value as WorkflowCommand["kind"])}>{workflowKinds.map(value => <option key={value} value={value}>{workflowLabels[value]}</option>)}</SelectField>
       {kind === "submit" && <><fieldset className="space-y-2"><legend>Assign independent reviewers</legend>{eligibleReviewers.map(member => <label key={member.id} className="flex items-start gap-2 text-sm"><input type="checkbox" name="reviewerIds" checked={reviewers.includes(member.id)} onChange={event => setReviewers(current => event.target.checked ? [...current, member.id] : current.filter(id => id !== member.id))} /><span className="break-all">{member.label}</span></label>)}{unavailableReviewers.map(id => <label key={id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked onChange={() => setReviewers(current => current.filter(value => value !== id))} /><span className="break-all">Unavailable reviewer. Uncheck to remove.</span></label>)}</fieldset><Field label="Review due date, optional" type="date" name="dueOn" value={dueOn} onChange={setDueOn} /></>}
