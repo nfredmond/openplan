@@ -415,9 +415,9 @@ export default async function PublicRtpDocumentPage({
   const legacyColumn = (error?.code == null || error.code === "42703" || error.code === "PGRST204")
     && (missing === "performance_snapshot" || missing === "financial_basis_year" || missing === "annual_inflation_rate");
   const cycleResult = legacyColumn
-    ? await supabase
-        .from("rtp_cycles")
-        .select(missing === "performance_snapshot" ? CYCLE_COLUMNS : CYCLE_COLUMNS_BEFORE_FINANCIAL_ELEMENT)
+    ? await (missing === "performance_snapshot"
+        ? supabase.from("rtp_cycles").select(CYCLE_COLUMNS)
+        : supabase.from("rtp_cycles").select(CYCLE_COLUMNS_BEFORE_FINANCIAL_ELEMENT))
         .eq("public_share_token", shareToken)
         .eq("public_share_enabled", true)
         .maybeSingle()
