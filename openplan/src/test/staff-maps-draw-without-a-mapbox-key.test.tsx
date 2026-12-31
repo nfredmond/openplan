@@ -237,9 +237,33 @@ describe("engagement geometry picker", () => {
 describe("engagement location map", () => {
   const ITEMS = [{ id: "item-1", latitude: 39.96, longitude: -83.0, title: "Crossing", body: "Hard to cross.", geometry: null }];
 
+  it.each(["error", "delay", "construction"])("keeps a localized layer warning through a map %s", async failure => {
+    const { LocationDisplayMap } = await import("@/components/engagement/location-display-map");
+    const words = { title: "Mapa no disponible", message: "", retry: "Reintentar", loading: "Cargando",
+      layersHeading: "Qué hay en el mapa", layersReadFailure: "No se pudo cargar la información del mapa." };
+    if (failure === "construction") failNextFakeMapConstruction("WebGL unavailable");
+    vi.useFakeTimers();
+    try {
+      // Simulate a cached response from before diagnostics were removed from public props.
+      const contextLayers = JSON.parse('{"layers":[],"readFailure":"Fixture backend diagnostic"}');
+      render(<LocationDisplayMap items={ITEMS} residentNotice={words} contextLayers={contextLayers} />);
+      await mapLibraryLoaded();
+      act(() => {
+        if (failure === "error") lastFakeMap().failStyle();
+        if (failure === "delay") vi.advanceTimersByTime(15_000);
+      });
+      expect(screen.getByRole("button", { name: words.retry })).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("Fixture backend diagnostic");
+      expect(screen.getByText(words.layersReadFailure)).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["error", "delay"])("offers recovery for a background %s, and keeps a usable map", async (failure) => {
     const { LocationDisplayMap } = await import("@/components/engagement/location-display-map");
-    const words = { title: "Mapa no disponible", message: "", retry: "Volver a intentarlo", loading: "Cargando el mapa…" };
+    const words = { title: "Mapa no disponible", message: "", retry: "Volver a intentarlo", loading: "Cargando el mapa…",
+      layersHeading: "Qué hay en el mapa", layersReadFailure: "No se pudo cargar la información del mapa." };
     vi.useFakeTimers();
     try {
       const { unmount } = render(

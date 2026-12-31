@@ -13,6 +13,7 @@ import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import { syncContextLayers } from "@/lib/engagement/context-layer-paint";
 import { ParticipantMapLegend } from "./participant-map-legend";
+import type { EN_MAP_LEGEND_WORDS } from "@/lib/engagement/portal-i18n/drawing-map-words";
 import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-layers-panel";
@@ -130,7 +131,7 @@ export function LocationDisplayMap({
 }: {
   items: MapItem[];
   /** The public portal's own translated words for a map that cannot draw. A resident is not told about keys. */
-  residentNotice?: { title: string; message: string; retry: string; loading: string };
+  residentNotice?: typeof EN_MAP_LEGEND_WORDS & { title: string; message: string; retry: string; loading: string };
   onSelectItem?: (id: string) => void;
   onSupport?: SupportHandler;
   hasVoted?: (itemId: string) => boolean;
@@ -425,7 +426,12 @@ export function LocationDisplayMap({
       {cannotStart || delayed ? <MapRetryButton label={residentNotice?.retry} mapRef={mapContainerRef} onRetry={retry} /> : null}
     </MapUnavailableNotice>
   ) : null;
-  if (unavailable) return notice;
+  if (unavailable || !hasMapData) return (
+    <>
+      {hasMapData ? notice : null}
+      {contextLayers?.readFailure ? <ParticipantMapLegend contextLayers={contextLayers} words={residentNotice} className="text-xs" /> : null}
+    </>
+  );
 
   return (
     <div className="space-y-4">
@@ -439,7 +445,7 @@ export function LocationDisplayMap({
         {delayed ? (
           <div className="absolute inset-0 z-10 overflow-auto bg-background p-3">
             {notice}
-            <ParticipantMapLegend contextLayers={contextLayers} className="text-xs" />
+            <ParticipantMapLegend contextLayers={contextLayers} words={residentNotice} className="text-xs" />
           </div>
         ) : !mapReady && hasMapData ? <MapUnavailableNotice cause="loading" residentMessage={residentNotice?.loading} /> : null}
         {residentNotice || delayed ? null : (
@@ -447,7 +453,7 @@ export function LocationDisplayMap({
             Community Input Map
           </div>
         )}
-        {delayed ? null : <ParticipantMapLegend contextLayers={contextLayers} />}
+        {delayed ? null : <ParticipantMapLegend contextLayers={contextLayers} words={residentNotice} />}
       </div>
     </div>
   );

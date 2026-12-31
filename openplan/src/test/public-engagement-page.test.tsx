@@ -1118,6 +1118,17 @@ describe("PublicEngagementPage", () => {
    * whose disclosure still has nowhere to render (see `readFailures`).
    */
   describe("loadPublicPortalResult", () => {
+    it("passes a failed layer read to the client without the backend diagnostic", async () => {
+      contextLayersOrderCreatedMock.mockResolvedValueOnce({
+        data: null, error: { message: "Fixture backend diagnostic" },
+      });
+      const result = await loadPublicPortalResult("share-token-12345");
+      expect(result.status).toBe("ok");
+      if (result.status !== "ok") return;
+      expect(JSON.stringify(result.bundle)).not.toContain("Fixture backend diagnostic");
+      expect(result.bundle.portalProps.contextLayers).toEqual({ layers: [], readFailure: true });
+    });
+
     it("reports the campaign lookup as unreadable rather than as absent", async () => {
       campaignMaybeSingleMock.mockResolvedValue({
         data: null,

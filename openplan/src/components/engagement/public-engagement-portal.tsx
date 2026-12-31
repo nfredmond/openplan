@@ -41,6 +41,7 @@ import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import type { PortalMapFraming, PublicPortalProps } from "@/lib/engagement/public-portal-data";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import { LocationDisplayMap } from "./location-display-map";
+import { mapLegendWords } from "@/lib/engagement/portal-i18n/drawing-map-words";
 import { deploymentMapEngine } from "@/lib/maps/map-engine";
 import { PortalLanguageNotice, PortalLanguagePicker } from "./portal-language-picker";
 import { PublicSurveyForm, type PortalSurveyQuestion } from "./public-survey-form";
@@ -638,7 +639,6 @@ export function PublicEngagementPortal({
         <div className="flex items-start justify-between gap-3">
           <div className="public-ledger-body">
             <div className="public-ledger-meta-row text-xs text-muted-foreground">
-              {options.isReply ? <span className="public-inline-label">{t("portal.reply")}</span> : null}
               {categoryText ? (
                 <span className="public-inline-label">
                   <OperatorText as="span" value={categoryText} translator={translator} compact />
@@ -767,6 +767,9 @@ export function PublicEngagementPortal({
           // indent from the side the language starts on, or an Arabic thread
           // indents away from its own parent.
           <div className="mt-3 space-y-2 border-s-2 border-border/50 ps-4">
+            <h4 className="text-xs font-semibold text-muted-foreground">
+              {t("portal.feedReplies", { count: formatPortalNumber(replies.length, bcp47) })}
+            </h4>
             {replies.map((reply) => renderComment(reply, { isReply: true }))}
           </div>
         ) : null}
@@ -1002,7 +1005,10 @@ export function PublicEngagementPortal({
                     onSupport={supportItem}
                     hasVoted={(itemId) => supportedItemIds.has(itemId)}
                     contextLayers={contextLayers}
-                    residentNotice={{ title: t("portal.mapMissingTitle"), message: "", retry: t("portal.mapRetry"), loading: t("portal.mapLoading") }}
+                    residentNotice={{
+                      ...mapLegendWords(translator),
+                      title: t("portal.mapMissingTitle"), message: "", retry: t("portal.mapRetry"), loading: t("portal.mapLoading"),
+                    }}
                   />
                 </div>
 

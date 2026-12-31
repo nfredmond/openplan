@@ -272,7 +272,7 @@ describe("what the public query will and will not return", () => {
 
     return loadParticipantContextLayers(client as never, "campaign-1").then((result) => {
       expect(result.layers).toEqual([]);
-      expect(result.readFailure).toContain("permission denied");
+      expect(result.readFailure).toBe(true);
     });
   });
 });
@@ -399,7 +399,7 @@ describe("the participant maps render the operator's layers and their legend", (
 
     // The legend is the whole point: an unlabelled line teaches a resident
     // nothing about the project they are being asked to comment on.
-    expect(screen.getByRole("complementary", { name: "Map layers" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "What's on the map" })).toBeInTheDocument();
     expect(screen.getByText("Proposed alignment")).toBeInTheDocument();
     expect(screen.getByText(/showing 2 of 5/)).toBeInTheDocument();
   });
@@ -427,10 +427,10 @@ describe("the participant maps render the operator's layers and their legend", (
   it("says the layers could not be loaded instead of rendering nothing", async () => {
     const { LocationDisplayMap } = await import("@/components/engagement/location-display-map");
 
-    render(<LocationDisplayMap items={[]} contextLayers={{ layers: [], readFailure: "connection reset" }} />);
+    render(<LocationDisplayMap items={[]} contextLayers={{ layers: [], readFailure: true }} />);
 
     expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
-    expect(screen.getByText(/not a finding that there are none/)).toBeInTheDocument();
+    expect(screen.getByText(/does not mean there is none/)).toBeInTheDocument();
   });
 
   it("renders nothing at all when a campaign genuinely has neither input nor layers", async () => {
@@ -444,7 +444,7 @@ describe("the participant maps render the operator's layers and their legend", (
 // ── 5. The surface a resident actually opens ─────────────────────────────────
 
 describe("the public engagement portal", () => {
-  async function renderPortal(contextLayers: ParticipantContextLayerSet, acceptingSubmissions = true, withComment = false) {
+  async function renderPortal(contextLayers: ParticipantContextLayerSet, acceptingSubmissions = true, withComment = false, requested = "en") {
     const [{ PublicEngagementPortal }, { resolvePortalMapFraming }, { resolvePortalLocale }, { buildPortalMessageBundle }] =
       await Promise.all([
         import("@/components/engagement/public-engagement-portal"),
@@ -457,7 +457,7 @@ describe("the public engagement portal", () => {
     // props are required so a render site cannot silently answer a Vietnamese
     // participant in English. Resolved rather than hand-written, so this fixture
     // cannot describe a locale the resolver would never produce.
-    const locale = resolvePortalLocale({});
+    const locale = resolvePortalLocale({ requested });
 
     return render(
       <PublicEngagementPortal campaignTitle={{ text: "Main Street" }}
@@ -493,7 +493,7 @@ describe("the public engagement portal", () => {
 
     // Registration alone is decoration. The operator's own name for the layer
     // is what turns a blue line into the thing being planned.
-    expect(screen.getByRole("complementary", { name: "Map layers" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "What's on the map" })).toBeInTheDocument();
     expect(screen.getByText("Proposed alignment")).toBeInTheDocument();
   });
 
@@ -523,13 +523,12 @@ describe("the public engagement portal", () => {
     expect(mapboxMocks.instances.at(-1)).toBe(map);
   });
 
-  it("tells a resident the layers could not be loaded rather than showing a bare basemap", async () => {
-    await renderPortal({ layers: [], readFailure: "connection reset" });
-
-    // A failed read rendered as an empty map states, confidently and without
-    // anyone having checked, that this project has no geometry to show.
-    expect(screen.getAllByText(/could not be loaded/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/not a finding that there are none/i).length).toBeGreaterThan(0);
+  it.each([true, false])("explains an unreadable layer list in Spanish when accepting comments is %s", async open => {
+    await renderPortal({ layers: [], readFailure: true }, open, true, "es");
+    await mapLibraryLoaded();
+    expect(screen.getByRole("complementary", { name: "Qué hay en el mapa" })).toHaveTextContent(
+      /No se pudo cargar la información del mapa.*Eso no significa que no haya ninguna/
+    );
   });
 });
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { ParticipantContextLayer, ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
+import { EN_MAP_LEGEND_WORDS } from "@/lib/engagement/portal-i18n/drawing-map-words";
 
 /**
  * The legend for operator-supplied context on a participant map.
@@ -30,9 +31,11 @@ import type { ParticipantContextLayer, ParticipantContextLayerSet } from "@/lib/
  */
 export function ParticipantMapLegend({
   contextLayers,
+  words = EN_MAP_LEGEND_WORDS,
   className,
 }: {
   contextLayers: ParticipantContextLayerSet | null | undefined;
+  words?: typeof EN_MAP_LEGEND_WORDS;
   className?: string;
 }) {
   const [collapsed, setCollapsed] = useState(false);
@@ -45,7 +48,7 @@ export function ParticipantMapLegend({
 
   return (
     <aside
-      aria-label="Map layers"
+      aria-label={words.layersHeading}
       className={
         className ??
         "absolute bottom-3 right-3 z-10 max-w-[min(20rem,70%)] rounded-lg border border-border/60 bg-background/95 text-xs shadow-sm backdrop-blur-sm"
@@ -57,7 +60,7 @@ export function ParticipantMapLegend({
         aria-expanded={!collapsed}
         className="flex w-full items-center justify-between gap-3 px-3 py-1.5 font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span>Map layers</span>
+        <span>{words.layersHeading}</span>
         <span aria-hidden>{collapsed ? "▸" : "▾"}</span>
       </button>
 
@@ -89,8 +92,7 @@ export function ParticipantMapLegend({
 
           {readFailure ? (
             <p className="border-t border-border/60 pt-2 text-muted-foreground">
-              The project layers for this map could not be loaded, so none are drawn. That is not a finding that
-              there are none. ({readFailure})
+              {words.layersReadFailure}
             </p>
           ) : null}
         </div>

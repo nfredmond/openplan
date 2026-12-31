@@ -289,8 +289,8 @@ export type ParticipantContextLayer = {
  */
 export type ParticipantContextLayerSet = {
   layers: ParticipantContextLayer[];
-  /** Null on success; the operator-readable reason when the read failed. */
-  readFailure: string | null;
+  /** This reaches the public page. Only the staff query may return diagnostics. */
+  readFailure: true | null;
 };
 
 export function toParticipantContextLayer(row: ContextLayerRow): ParticipantContextLayer {
@@ -335,12 +335,7 @@ export async function loadParticipantContextLayers(
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
 
-  if (error) {
-    return {
-      layers: [],
-      readFailure: error.message ?? "The campaign's map layers could not be read.",
-    };
-  }
+  if (error) return { layers: [], readFailure: true };
 
   return {
     layers: ((data ?? []) as ContextLayerRow[]).map(toParticipantContextLayer),

@@ -185,6 +185,11 @@ describe("the page behind the link", () => {
       `<body>${renderToStaticMarkup(portal({ ...props, initialView }))}</body>`, "text/html"
     );
     const links = initial("closeloop").querySelectorAll('[data-testid="close-loop-sources"] a');
+    const paused = new DOMParser().parseFromString(renderToStaticMarkup(
+      portal({ ...props, acceptingSubmissions: false, initialView: "feedback" })
+    ), "text/html");
+    expect(paused.querySelector("#comment-pin-1 h4")?.textContent).toBe(requested === "es" ? "Respuestas (1)" : "Replies (1)");
+    expect(paused.querySelector("#comment-reply")?.textContent).not.toContain(requested === "es" ? "Responder" : "Reply");
     expect([...links].map(link => link.textContent)).toEqual([item.title, reply.body]);
     for (const [index, source] of [item, reply].entries()) {
       const href = links[index].getAttribute("href")!;
