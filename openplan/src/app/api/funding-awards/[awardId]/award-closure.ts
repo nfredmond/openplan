@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import type { CloseoutReview } from "@/lib/grants/award-closeout-review";
 import { isOrdinaryUsdAward } from "@/lib/grants/award-handoff";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -212,18 +212,6 @@ export type FundingAwardCoverageEvaluation =
       coverage: FundingAwardCloseoutCoverage;
     };
 
-// The computed field always returns an array, including for a legacy payment.
-// A missing projection cannot certify that the award has no deposit history.
-const receiptAmount = z.string().regex(/^\d{1,12}(?:\.\d{1,2})?$/);
-const receiptHistory = z.array(z.object({
-  id: z.string().min(1),
-  corrects: z.string().min(1).nullable(),
-  withdrawn: z.boolean(),
-  kind: z.enum(["payment", "retention"]),
-  amount: receiptAmount,
-  disallowed: receiptAmount,
-}));
-
 /**
  * Paid-coverage arithmetic, optionally checked against a verified calendar day.
  * Write routes enter through `evaluateFundingAwardFinancialCloseout`; a read-only
@@ -259,8 +247,8 @@ export async function evaluateFundingAwardCloseoutCoverage({
     };
   }
 
-  if (!invoiceRows || count === null || count !== invoiceRows.length ||
-      invoiceRows.some(row => !receiptHistory.safeParse(row.request_receipts).success)) {
+  if (!Array.isArray(invoiceRows) || count !== invoiceRows.length ||
+      !hasValidReceiptHistories(invoiceRows, { paidDateSelected: true })) {
     return {
       outcome: "read_failed",
       message: "The complete linked request set could not be verified; close-out totals are unavailable.",

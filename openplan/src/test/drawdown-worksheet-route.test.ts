@@ -4,6 +4,7 @@ import { writeTextPdf } from "@/lib/reports/pdf-writer";
 import { NextRequest } from "next/server";
 import { awardTermsFixture, handoffId } from "./fixtures/grants/award-handoff";
 import type { AwardTerms } from "@/lib/grants/award-handoff";
+import type { CloseableFundingAward } from "@/app/api/funding-awards/[awardId]/award-closure";
 
 /**
  * THE ROUTE THAT ASSEMBLES THE REIMBURSEMENT WORKSHEET.
@@ -39,6 +40,7 @@ const buildWorksheetHtmlMock = vi.fn();
 const authGetUserMock = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: createClientMock }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/observability/audit", () => ({ createApiAuditLogger: createApiAuditLoggerMock }));
 vi.mock("@/lib/reports/pdf", () => ({ renderReportPdf: renderReportPdfMock }));
 
@@ -51,11 +53,16 @@ vi.mock("@/lib/invoicing/reimbursement-worksheet", async (importOriginal) => {
 });
 
 const { GET } = await import("@/app/api/funding-awards/[awardId]/drawdown-worksheet/route");
+const { evaluateFundingAwardCloseoutCoverage } = await import("@/app/api/funding-awards/[awardId]/award-closure");
 
 const AWARD_ID = "11111111-1111-4111-8111-111111111111";
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
 const PROJECT_ID = "33333333-3333-4333-8333-333333333333";
 const USER_ID = "44444444-4444-4444-8444-444444444444";
+const deposit = {
+  id: handoffId(503), day: "2026-02-10", kind: "payment", amount: "980.00", disallowed: "20.00",
+  withdrawn: false, corrects: null, reference: "Current", note: "Excluded costs",
+};
 
 type TableResult = { data: unknown; error: { message: string } | null; count?: number | null };
 
@@ -121,6 +128,7 @@ function setDefaults() {
           id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           funding_award_id: AWARD_ID, workspace_id: WORKSPACE_ID, project_id: PROJECT_ID,
           updated_at: seen,
+          request_receipts: [],
           invoice_number: "RB-2026-001",
           status: "paid",
           amount: "80000.00",
@@ -365,11 +373,175 @@ describe("GET the reimbursement worksheet", () => {
     expect(renderedHtml()).toContain(title);
   });
 
+  const original = { ...deposit, amount: "400.00", disallowed: "0.00", reference: "Superseded" };
+  const withdrawal = { ...original, id: handoffId(504), corrects: original.id, withdrawn: true, reason: "Wrong request" };
+
+  describe("worksheet and close-out on the same receipt history", () => {
+    const payment = { ...deposit, amount: "880.00" };
+    const release = { ...payment, id: handoffId(505), kind: "retention", amount: "100.00", disallowed: "0.00" };
+    const firstRelease = { ...release, amount: "50.00", reference: "EFT-571" };
+    const secondRelease = { ...firstRelease, id: handoffId(511), amount: "50", reference: "eft-571" };
+    const revision = { ...secondRelease, corrects: firstRelease.id, reason: "Bank statement correction" };
+    const withdrawn = { ...payment, id: handoffId(506), corrects: payment.id, withdrawn: true, reason: "Wrong request" };
+    const corrected = { ...payment, id: handoffId(507), corrects: payment.id, reason: "Bank adjustment" };
+    const denial = { ...payment, id: handoffId(508), amount: "0.00", day: "2026-02-12" };
+    const earlier = { ...payment, id: handoffId(509), amount: "400", disallowed: "0", day: "2026-02-09" };
+    const balance = { ...payment, amount: "480" };
+    const paid = { status: "paid", amount: "1000", retention_amount: "100", retention_percent: 0, paid_date: payment.day };
+    const open = { ...paid, status: "approved_for_payment", paid_date: null };
+
+    function setClaim(invoice: object) {
+      const award = tableResults.funding_awards.data as CloseableFundingAward;
+      award.awarded_amount = 1000;
+      const [row] = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+      Object.assign(row, invoice);
+      if (row.paid_date === undefined) delete row.paid_date;
+      return award;
+    }
+
+    const invalid = [
+      ["correction without a target", paid, [{ ...firstRelease, amount: "40" }, { ...revision, amount: "60", corrects: null }]],
+      ["duplicate active release", paid, [firstRelease, secondRelease]],
+      ["duplicate with a different disallowance", paid, [{ ...firstRelease, amount: "40" }, { ...secondRelease, amount: "40", disallowed: "20" }]],
+      ["release replacing payment", paid, [payment, { ...release, corrects: payment.id, reason: "Changed" }]],
+      ["payment replacing release", paid, [release, { ...payment, corrects: release.id, reason: "Changed" }]],
+      ["withdrawal amount", paid, [payment, { ...withdrawn, amount: "300.00" }]],
+      ["withdrawal disallowance", paid, [payment, { ...withdrawn, disallowed: "19.99" }]],
+      ["withdrawal day", paid, [payment, { ...withdrawn, day: "2026-02-09" }]],
+      ["withdrawal reference", paid, [payment, { ...withdrawn, reference: "Other" }]],
+      ["withdrawal note", paid, [payment, { ...withdrawn, note: "Other" }]],
+      ["unexplained correction", paid, [payment, { ...corrected, reason: " " }]],
+      ["unexplained denial", paid, [{ ...payment, note: null }]],
+      ["full denial with released retention", paid, [{ ...payment, amount: "0", disallowed: "900" }, release]],
+      ["empty receipt", open, [{ ...payment, amount: "0", disallowed: "0.00" }]],
+      ["empty superseded receipt", paid, [{ ...payment, amount: "0", disallowed: "0" }, corrected]],
+      ["earlier paid date", { ...paid, paid_date: "2026-02-09" }, [payment, release]],
+      ["later paid date", { ...paid, paid_date: denial.day }, [{ ...payment, disallowed: "0" }, denial]],
+      ["null paid date", { ...paid, paid_date: null }, [payment]],
+      ["missing selected paid date", { ...paid, paid_date: undefined }, [payment]],
+      ["payment before invoice", open, [{ ...earlier, day: "2026-01-14" }]],
+      ["release before last payment", paid, [payment, { ...release, day: earlier.day }]],
+      ["release before manual payment", paid, [{ ...release, day: earlier.day }]],
+    ] as const;
+
+    it.each(invalid)("refuses %s before HTML or PDF assembly", async (_label, invoice, request_receipts) => {
+      setClaim({ ...invoice, request_receipts });
+      expect((await GET(request(), context())).status).toBe(503);
+      expect(buildWorksheetHtmlMock).not.toHaveBeenCalled();
+      expect(renderReportPdfMock).not.toHaveBeenCalled();
+    });
+
+    it.each(invalid)("withholds close-out coverage on %s", async (_label, invoice, request_receipts) => {
+      const award = setClaim({ ...invoice, request_receipts });
+      const result = await evaluateFundingAwardCloseoutCoverage({ supabase: await createClientMock(), award });
+      expect(result).toMatchObject({ outcome: "read_failed", code: "incomplete_invoice_read" });
+      expect(result).not.toHaveProperty("coverage");
+    });
+
+    it.each([
+      ["independent payment and release", paid, [payment, release], 980, 0],
+      ["release listed first", paid, [release, payment], 980, 0],
+      ["last positive payment listed first", paid, [balance, earlier], 880, 100],
+      ["last positive payment listed last", paid, [earlier, balance], 880, 100],
+      ["undated one-step payment", { ...paid, paid_date: null }, [], 900, 100],
+      ["manual payment and release", paid, [release], 1000, 0],
+      ["same reference after correction", paid, [revision, firstRelease], 950, 50],
+      ["same reference with different amounts", paid, [{ ...firstRelease, amount: "40" }, { ...secondRelease, amount: "60" }], 1000, 0],
+      ["different references", paid, [firstRelease, { ...secondRelease, reference: "EFT-572" }], 1000, 0],
+      ["unreferenced releases", paid, [{ ...firstRelease, reference: null }, { ...secondRelease, reference: null }], 1000, 0],
+      ["denied retention", paid, [{ ...release, amount: "0", disallowed: "100" }], 900, 0],
+      ["fully retained claim", { ...paid, retention_amount: "1000" }, [], 0, 1000],
+      ["zero claim", { ...paid, amount: "0", retention_amount: "0" }, [], 0, 0],
+      ["partial payment", open, [original], 0, 0],
+      ["partial denial", open, [denial], 0, 0],
+      ["withdrawal before rejection", { ...open, status: "rejected" }, [withdrawal, original], 0, 0],
+      ["manual payment after withdrawal", paid, [original, withdrawal], 900, 100],
+      ["replacement in the same save", paid, [withdrawn, payment, { ...balance, amount: "900", disallowed: "0", id: handoffId(510) }], 900, 100],
+      ["corrected payment", paid, [corrected, { ...payment, day: "2026-02-11", amount: "900", disallowed: "0" }], 880, 100],
+      ["later denial and release", paid, [denial, { ...payment, disallowed: "0" }, { ...release, day: denial.day }], 980, 0],
+      ["decimal percentage", { ...paid, amount: "1280.15", retention_amount: "0", retention_percent: "10" },
+        [{ ...payment, amount: "1152.13", disallowed: "0" }], 1152.13, 128.02],
+    ] as const)("agrees on cash and retention for %s", async (_label, invoice, request_receipts, cash, held) => {
+      const award = setClaim({ ...invoice, request_receipts });
+      expect((await GET(request(), context())).status).toBe(200);
+      expect(buildWorksheetHtmlMock.mock.calls[0][0].ledger).toMatchObject({ paidToDate: cash, retentionHeld: held });
+      expect(renderReportPdfMock).toHaveBeenCalledOnce();
+      const result = await evaluateFundingAwardCloseoutCoverage({ supabase: await createClientMock(), award });
+      expect(result).toMatchObject({
+        outcome: "evaluated", coverage: { paidAmount: cash, retentionHeld: held },
+        earned: cash === 1000, reconcilable: cash < 1000 && held === 0 && invoice.status !== "approved_for_payment",
+      });
+    });
+  });
+
+  describe.each(["ordinary", "managed"])("%s receipt history", (kind) => {
+    it.each([
+      ["omitted", undefined], ["null", null], ["non-array", {}], ["partial row", [{ id: deposit.id }]],
+      ["missing denial", [{ ...deposit, disallowed: undefined }]],
+      ["invalid amount", [{ ...deposit, amount: "980.001" }]],
+      ["invalid withdrawal", [{ ...deposit, withdrawn: "false" }]],
+      ["partial settlement", [{ ...deposit, amount: "400" }]],
+      ["unknown kind", [{ ...deposit, kind: "other" }]],
+      ["invalid day", [{ ...deposit, day: "2026-02-30" }]],
+      ["duplicate", [deposit, deposit]],
+      ["missing original", [{ ...deposit, corrects: handoffId(504), reason: "Updated amount" }]],
+    ] as const)("refuses %s on a later invoice before assembly", async (_label, history) => {
+      const invoices = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+      const second: Record<string, unknown> = { ...invoices[0], id: handoffId(505) };
+      invoices.push(second);
+      if (kind === "managed") setManagedTerms();
+      Object.assign(second, { amount: "1000", net_amount: "1000", retention_amount: 0, retention_percent: 0 });
+      if (history === undefined) delete second.request_receipts;
+      else second.request_receipts = history;
+      expect((await GET(request(), context())).status).toBe(503);
+      expect(buildWorksheetHtmlMock).not.toHaveBeenCalled();
+      expect(renderReportPdfMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it("rejects a receipt repeated on two different requests", async () => {
+    const invoices = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+    Object.assign(invoices[0], { amount: "1000", retention_percent: 0, request_receipts: [deposit] });
+    invoices.push({ ...invoices[0], id: handoffId(505) });
+    expect((await GET(request(), context())).status).toBe(503);
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["settlement", "paid", 0, [
+      { ...deposit, corrects: handoffId(504), reason: "Costs excluded" },
+      { ...deposit, id: handoffId(504), amount: "1000", disallowed: "0", reference: "Superseded" },
+    ], 980, "$980.00", 980, 0, "Not paid by the funder $20.00"],
+    ["partial deposit", "approved_for_payment", 0, [{ ...deposit, amount: "400", disallowed: "0" }],
+      0, "$0.00", 400, 600, "Still due $600.00"],
+    ["retention release", "paid", 100, [
+      { ...deposit, amount: "400", disallowed: "0" },
+      { ...deposit, id: handoffId(506), amount: "500", disallowed: "0" },
+      { ...deposit, id: handoffId(504), kind: "retention", amount: "100", disallowed: "0" },
+    ], 1000, "$1,000.00", 1000, 0, "Released retention"],
+    ["manual payment after withdrawal", "paid", 0, [original, withdrawal],
+      1000, "$1,000.00", 1000, 0, "Received so far $1,000.00"],
+  ] as const)("prints the claim, settled total and detail for a %s", async (_label, status, retention, history, paid, printedPaid, received, due, detail) => {
+    const [invoice] = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+    Object.assign(invoice, { amount: "1000", retention_percent: 0, retention_amount: retention,
+      status, paid_date: status === "paid" ? deposit.day : null, request_receipts: history });
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(buildWorksheetHtmlMock.mock.calls[0][0].ledger).toMatchObject({
+      claimedGrossToDate: 1000, paidToDate: paid, retentionHeld: 0,
+      lines: [{ deposits: { received, stillDue: due } }],
+    });
+    const html = renderedHtml();
+    const paidRow = html.split("Paid to date (net of retention)")[1].split("</tr>")[0];
+    expect(paidRow).toContain(printedPaid);
+    expect(html).toContain(detail);
+    expect(html).not.toContain("Superseded");
+  });
+
   it.each(["CAD", "USD", "ZZZ"])("checks the award's %s currency before printing a USD deposit", async currency_code => {
     Object.assign(tableResults.funding_awards.data as object, { currency_code });
     const invoices = tableResults.billing_invoice_records.data as Record<string, unknown>[];
     Object.assign(invoices[0], { currency_code: "USD", request_receipts: [{
-      id: handoffId(503), day: "2026-02-10", kind: "payment", amount: "76000", disallowed: "0",
+      ...deposit, amount: "76000", disallowed: "0",
     }] });
     const response = await GET(request(), context());
     expect(selects.funding_awards[0].split(", ")).toContain("currency_code");
@@ -391,6 +563,7 @@ describe("GET the reimbursement worksheet", () => {
     await GET(request(), context());
 
     const invoiceSelect = selects.billing_invoice_records?.[0] ?? "";
+    expect(invoiceSelect.split(", ")).toContain("request_receipts:request_receipt_history");
     for (const column of ["amount", "retention_percent", "retention_amount", "status", "paid_date", "over_ceiling_note"]) {
       expect(invoiceSelect, `the invoice read never asked for ${column}`).toContain(column);
     }
@@ -551,15 +724,21 @@ describe("a failed read never becomes a zero", () => {
     expect(renderReportPdfMock).not.toHaveBeenCalled();
   });
 
-  it("retries WITHOUT paid_date when the column does not exist, and says no payment date is recorded", async () => {
+  it.each([
+    ["a deposit", deposit, 200],
+    ["only a disallowance", { ...deposit, amount: "0", disallowed: "1000" }, 503],
+  ] as const)("retries WITHOUT paid_date when the column does not exist and the claim has %s", async (_label, receipt, status) => {
     // Only an older deployment missing the payment date takes this fallback.
+    const [invoice] = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+    delete invoice.paid_date;
+    Object.assign(invoice, { amount: "1000", retention_percent: 0, request_receipts: [receipt] });
     let call = 0;
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: (table: string) => ({
         select: (columns: string, options?: { count?: string }) => {
           (selects[table] ??= []).push(columns);
-        (selectOptions[table] ??= []).push(options);
+          (selectOptions[table] ??= []).push(options);
           if (table === "billing_invoice_records") {
             call += 1;
             if (call === 1) {
@@ -568,7 +747,7 @@ describe("a failed read never becomes a zero", () => {
                 error: { message: 'column billing_invoice_records.paid_date does not exist' },
               };
             } else {
-              tableResults.billing_invoice_records = { data: [], error: null };
+              tableResults.billing_invoice_records = { data: [invoice], error: null };
             }
           }
           return makeChain(table, options);
@@ -578,12 +757,18 @@ describe("a failed read never becomes a zero", () => {
 
     const response = await GET(request(), context());
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(status);
     expect(selects.billing_invoice_records?.[0]).toContain("paid_date");
     expect(selects.billing_invoice_records?.[1]).not.toContain("paid_date");
     expect(selects.billing_invoice_records?.[1].split(", ")).toContain("over_ceiling_note");
-    expect(selects.billing_invoice_records?.[1].split(", ")).toEqual(expect.arrayContaining(["rejection_reason", "resubmits_invoice_id"]));
+    expect(selects.billing_invoice_records?.[1].split(", ")).toEqual(expect.arrayContaining(["rejection_reason", "resubmits_invoice_id", "request_receipts:request_receipt_history"]));
+    if (status === 503) {
+      expect(buildWorksheetHtmlMock).not.toHaveBeenCalled();
+      expect(renderReportPdfMock).not.toHaveBeenCalled();
+      return;
+    }
     expect(renderedHtml()).toContain("Payment dates are unavailable on this installation.");
+    expect(buildWorksheetHtmlMock.mock.calls[0][0].ledger.paidToDate).toBe(980);
     expect(renderedHtml()).not.toContain("OpenPlan does not record a payment date");
   });
 
@@ -964,7 +1149,7 @@ describe("worksheet completeness at the award and selected period", () => {
     }
   );
 
-  it.each(["rejection_reason", "resubmits_invoice_id", "over_ceiling_note"])(
+  it.each(["rejection_reason", "resubmits_invoice_id", "over_ceiling_note", "request_receipt_history"])(
     "does not retry a missing %s as a missing payment date", async (field) => {
       tableResults.billing_invoice_records = { data: null, error: { message: `column billing_invoice_records.${field} does not exist` } };
       expect((await GET(request(), context())).status).toBe(503);
