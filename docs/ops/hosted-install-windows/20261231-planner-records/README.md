@@ -3,8 +3,9 @@
 This packet covers 20261230000100 through 20261230000900. Use the
 [hosted installation procedure](../../../../scripts/ops/hosted-install/README.md)
 and the coordination record. This packet gives no authorization to install.
-For an independent upgrade from 0.72.0 use the
-[operator guide](../../../../openplan/docs/SELF_HOSTING.md#upgrading-to-0730).
+For an independent installation, start at the [0.73.0 upgrade](../../../../openplan/docs/SELF_HOSTING.md#upgrading-to-0730)
+if the site is still on 0.72.0. Use the [0.74.0 procedure](../../../../openplan/docs/SELF_HOSTING.md#upgrading-to-0740)
+once the site has the complete 478-migration history.
 
 1. Confirm that every instance serving shared plans runs the compatible
    reader from [PR 555](https://github.com/nfredmond/openplan/pull/555)
