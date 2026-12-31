@@ -1,3 +1,4 @@
+import { badHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -126,10 +127,10 @@ function patch(body: Record<string, unknown>) {
 }
 
 const others = [
-  { id: "a", status: "paid", amount: 60000 },
-  { id: "b", status: "submitted", amount: 30000 },
-  { id: "c", status: "draft", amount: 50000 },
-  { id: "d", status: "rejected", amount: 20000 },
+  { request_receipts: [], id: "a", status: "paid", amount: 60000 },
+  { request_receipts: [], id: "b", status: "submitted", amount: 30000 },
+  { request_receipts: [], id: "c", status: "draft", amount: 50000 },
+  { request_receipts: [], id: "d", status: "rejected", amount: 20000 },
 ];
 
 describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () => {
@@ -144,6 +145,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
       from,
     });
     invoiceRow = {
+      request_receipts: [],
       id: INVOICE_ID,
       workspace_id: WORKSPACE_ID,
       project_id: null,
@@ -155,7 +157,29 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
       notes: "Phase 2 design",
     };
     awardRow = { id: AWARD_ID, workspace_id: WORKSPACE_ID, project_id: null, awarded_amount: 100000, latest_handoff_revision_id: null };
-    awardInvoices = { data: [...others, { id: INVOICE_ID, status: "draft", amount: 15000 }], error: null, count: 5 };
+    awardInvoices = { data: [...others, { id: INVOICE_ID, status: "draft", amount: 15000, request_receipts: [] }], error: null, count: 5 };
+  });
+
+  it.each(badHistories)("refuses a ceiling check for %s history on the second claim", async (_, history) => {
+    awardInvoices = { data: [others[0], { ...paidClaim, ...history }], count: 2, error: null };
+    const response = await patch({ status: "internal_review" });
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toContain("ceiling was not checked");
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("checks gross claims after verifying a short payment and a payment with retention", async () => {
+    awardRow.awarded_amount = 16999;
+    awardInvoices = { data: [
+      { ...paidClaim, request_receipts: [deposit] },
+      { ...paidClaim, id: "held", retention_amount: 100, retention_percent: 10, net_amount: 900,
+        request_receipts: [{ ...deposit, id: "net", amount: "900", disallowed: "0" }] },
+    ], count: 2, error: null };
+    const response = await patch({ status: "internal_review" });
+    expect(response.status).toBe(422);
+    expect((await response.json()).overCeiling).toMatchObject({ claimedAfter: 17000, excess: 1 });
+    expect(awardInvoicesSelectMock.mock.calls[0][0].split(", ")).toContain("request_receipts:request_receipt_history");
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
   it("refuses a move into review that passes the ceiling, says why, and saves nothing", async () => {
@@ -171,8 +195,8 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(body.overCeiling).toEqual({ ceiling: 100000, claimedBefore: 90000, claimedAfter: 105000, excess: 5000 });
     expect(updateMock).not.toHaveBeenCalled();
     expect(awardRead).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code");
-    expect(invoiceRead).toHaveBeenCalledWith(`id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at, ${REQUEST_RECEIPT_COLUMNS}`);
-    expect(awardInvoicesSelectMock).toHaveBeenCalledWith(`id, status, amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }, "funding_award_id");
+    expect(invoiceRead).toHaveBeenCalledWith(`id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, retention_amount, period_start, period_end, invoice_date, due_date, updated_at, ${REQUEST_RECEIPT_COLUMNS}`);
+    expect(awardInvoicesSelectMock).toHaveBeenCalledWith(`id, status, amount, retention_percent, retention_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }, "funding_award_id");
   });
 
   it.each([
@@ -183,7 +207,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     ["award", { currency_code: "USD" }],
     ["award", { current_handoff_revision_id: "unknown" }],
   ] as const)("checks currency before claiming against the ceiling with incompatible %s %j", async (side, fields) => {
-    const claim = { id: "a", status: "paid", amount: 980, currency_code: "USD" };
+    const claim = { request_receipts: [], id: "a", status: "paid", amount: 980, currency_code: "USD" };
     awardRow.awarded_amount = 1000;
     invoiceRow.amount = 40;
     Object.assign(side === "award" ? awardRow : side === "request" ? invoiceRow : claim, fields);

@@ -1,3 +1,4 @@
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
 import { NextRequest, NextResponse } from "next/server";
@@ -43,7 +44,7 @@ const INVOICE_SELECT =
 
 // Read before a change, and read again when the change matched nothing.
 const INVOICE_REVIEW_SCALARS =
-  "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at";
+  "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, retention_amount, period_start, period_end, invoice_date, due_date, updated_at";
 const INVOICE_REVIEW_FIELDS = INVOICE_REVIEW_SCALARS.split(", ");
 const INVOICE_REVIEW_SELECT = `${INVOICE_REVIEW_SCALARS}, ${REQUEST_RECEIPT_COLUMNS}`;
 
@@ -285,6 +286,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Invoice is not available in the requested workspace" }, { status: 404 });
     }
 
+    if (!hasValidReceiptHistories([invoice])) {
+      audit.warn("billing_invoice_receipts_read_incomplete", { invoiceId: invoice.id });
+      return NextResponse.json({ error: "The deposit history could not be verified. Nothing was changed. Try again." }, { status: 503 });
+    }
+
     const { edit, editedFrom, reviewedAt, supportingDocsStatus } = parsed.data;
     const expectedVersion = editedFrom ?? reviewedAt;
     if (reviewedAt && invoice.updated_at !== reviewedAt) return NextResponse.json({ error: REQUEST_CHANGED }, { status: 409 });
@@ -494,11 +500,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (!ceilingAward.latest_handoff_revision_id) {
         const awardInvoices = await supabase
           .from("billing_invoice_records")
-          .select(`id, status, amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
+          .select(`id, status, amount, retention_percent, retention_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
           .eq("funding_award_id", effectiveFundingAwardId)
           .eq("workspace_id", invoice.workspace_id)
           .limit(1000);
-        if (awardInvoices.error || !awardInvoices.data || awardInvoices.count !== awardInvoices.data.length) {
+        if (awardInvoices.error || !Array.isArray(awardInvoices.data) || awardInvoices.count !== awardInvoices.data.length ||
+          !hasValidReceiptHistories(awardInvoices.data)) {
           audit.warn("award_ceiling_claims_read_incomplete", {
             invoiceId: invoice.id,
             count: awardInvoices.count ?? null,
@@ -513,7 +520,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         const over = checkClaimAgainstAwardCeiling({
           award: ceilingAward,
           invoice,
-          otherInvoices: awardInvoices.data ?? [],
+          otherInvoices: awardInvoices.data,
         });
         if (over === "incompatible") return NextResponse.json({ error: currencyReview }, { status: 422 });
         const review: AwardCeilingReview | null = over && {

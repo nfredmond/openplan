@@ -1,5 +1,6 @@
 import { DepositRegisterRow } from "@/components/invoicing/request-deposits";
 import { costMoney } from "@/lib/invoicing/request-costs";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { REQUEST_RECEIPT_COLUMNS, isOrdinaryUsdRequest, currentReceipts, depositReferenceTotals } from "@/lib/invoicing/invoice-records";
 import { requestCurrency } from "@/lib/grants/award-currency";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
@@ -187,8 +188,12 @@ export async function ReimbursementLane({
 
   reads.check("this workspace's projects", workspaceProjectsResult);
 
-  if(!invoiceRecordsResult.error && invoiceRecordsResult.count!==invoiceRecordsResult.data?.length) invoiceRecordsResult.error={message:"Complete invoice register unavailable; no partial totals are presented."};
-  const invoiceRegisterPending = looksLikePendingSchema(invoiceRecordsResult.error?.message);
+  const registerRows = invoiceRecordsResult.data;
+  const registerError = invoiceRecordsResult.error ??
+    (!Array.isArray(registerRows) || invoiceRecordsResult.count !== registerRows.length || !hasValidReceiptHistories(registerRows)
+      ? { message: "Complete invoice register unavailable. No partial totals are presented." }
+      : null);
+  const invoiceRegisterPending = looksLikePendingSchema(registerError?.message);
   const fundingAwardsPending = looksLikePendingSchema(fundingAwardsResult.error?.message);
   // One returned row cannot establish a unique match if the server capped the list.
   const awardReadError = fundingAwardsResult.error ??
@@ -201,7 +206,7 @@ export async function ReimbursementLane({
   // register is the one whose emptiness would be read as money.
   const invoiceRegisterUnreadable =
     !invoiceRegisterPending &&
-    reads.check("this workspace's reimbursement invoice register", invoiceRecordsResult);
+    reads.check("this workspace's reimbursement invoice register", { error: registerError });
   if (!fundingAwardsPending) {
     reads.check("this workspace's funding awards", { error: awardReadError });
   }
@@ -216,7 +221,7 @@ export async function ReimbursementLane({
   const fundingAwardOptions = workspaceFundingAwards.map(invoiceAwardOption);
   const invoiceRecords = invoiceRegisterUnavailable
     ? []
-    : ((invoiceRecordsResult.data ?? []) as InvoiceRegisterRow[]).map((invoice) => ({
+    : ((registerRows ?? []) as InvoiceRegisterRow[]).map((invoice) => ({
         ...invoice,
         fundingAward: normalizeJoin(invoice.funding_awards),
       }));

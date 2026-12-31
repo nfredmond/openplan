@@ -1,3 +1,4 @@
+import { badHistories, deposit } from "./helpers/request-receipt-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
@@ -110,6 +111,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
 
     billingInvoicesSingleMock.mockResolvedValue({
       data: {
+        request_receipts: [],
         id: "99999999-9999-4999-8999-999999999999",
         workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         project_id: null,
@@ -169,7 +171,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
 
     expect(response.status).toBe(200);
     expect(fundingAwardsSelectMock).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code");
-    expect(billingInvoicesSelectMock).toHaveBeenCalledWith(`id, status, amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" });
+    expect(billingInvoicesSelectMock).toHaveBeenCalledWith(`id, status, amount, retention_percent, retention_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" });
     expect(billingInvoicesEqMock).toHaveBeenCalledWith("funding_award_id", "77777777-7777-4777-8777-777777777777");
     expect(awardClaimsLimit).toHaveBeenCalledExactlyOnceWith(1000);
     expect(billingInvoicesUpdateMock).toHaveBeenCalledWith({
@@ -191,7 +193,10 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
 
   it.each([false, true])("reports a zero-row update as a refused write with separately decoded receipts (populated %s)", async (populated) => {
     const read = await billingInvoicesSingleMock();
-    read.data.request_receipts = populated ? [{ id: "old", withdrawn: true }] : [];
+    read.data.request_receipts = populated ? [
+      { ...deposit, amount: "100", disallowed: "0" },
+      { ...deposit, id: "undo", amount: "100", disallowed: "0", corrects: deposit.id, withdrawn: true, reason: "Duplicate", line: 2 },
+    ] : [];
     billingInvoicesSingleMock.mockResolvedValueOnce(read).mockResolvedValueOnce(structuredClone(read));
     // `.maybeSingle()`-shaped news that nothing changed: no error, no row.
     billingInvoicesUpdateSingleMock.mockResolvedValueOnce({ data: null, error: null });
@@ -308,6 +313,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
   it("rejects linking a funding award that does not match the invoice project", async () => {
     billingInvoicesSingleMock.mockResolvedValueOnce({
       data: {
+        request_receipts: [],
         id: "99999999-9999-4999-8999-999999999999",
         workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         project_id: "33333333-3333-4333-8333-333333333333",
@@ -360,6 +366,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     it("refuses a historical invoice with an unreadable date before writing", async () => {
       billingInvoicesSingleMock.mockResolvedValueOnce({
         data: {
+          request_receipts: [],
           id: "99999999-9999-4999-8999-999999999999", workspace_id: workspace.workspaceId,
           funding_award_id: null, invoice_date: "-infinity", status: "approved_for_payment", amount: "45.00",
         }, error: null,
@@ -372,6 +379,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
 
     it("checks the invoice date and keeps the reviewed date through the update", async () => {
       const request = {
+        request_receipts: [],
         id: "99999999-9999-4999-8999-999999999999", workspace_id: workspace.workspaceId,
         funding_award_id: null, invoice_date: "2026-12-14", status: "approved_for_payment", amount: "400.00",
       };
@@ -516,6 +524,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     function requestIs(status: string, fundingAwardId: string | null) {
       billingInvoicesSingleMock.mockResolvedValueOnce({
         data: {
+          request_receipts: [],
           id: "99999999-9999-4999-8999-999999999999",
           workspace_id: workspace.workspaceId,
           project_id: project,
@@ -595,13 +604,14 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const otherId = "33333333-3333-4333-8333-333333333333";
     const revisionId = "55555555-5555-4555-8555-555555555555";
     const reviewedLink = { projectId: null, fundingAwardId: null, awardProjectId: projectId };
-    const invoiceReadColumns = `id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at, ${REQUEST_RECEIPT_COLUMNS}`;
+    const invoiceReadColumns = `id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, retention_amount, period_start, period_end, invoice_date, due_date, updated_at, ${REQUEST_RECEIPT_COLUMNS}`;
     const awardReadColumns = `id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status, ${CURRENT_TERMS_SELECT}`;
 
     // Reads honor the real select. Writes evaluate real filters after the race.
     function arrange() {
       const state = {
         invoice: {
+          request_receipts: [],
           id: "99999999-9999-4999-8999-999999999999", workspace_id: workspace.workspaceId,
           project_id: null, funding_award_id: null, status: "draft", amount: "400.00", invoice_date: null,
           award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null,
@@ -760,9 +770,21 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       if (kind === "managed") expect(state.saved[0]).toMatchObject({ award_handoff_revision_id: revisionId, currency_code: "USD" });
       if (kind === "unlink") expect(fundingAwardsSelectMock).not.toHaveBeenCalled();
     });
+    it.each(badHistories)("refuses an award link for %s receipt history on the request", async (_, history) => {
+      const state = arrange();
+      delete state.invoice.request_receipts;
+      Object.assign(state.invoice, { status: "paid", currency_code: "USD", amount: "1000.00" }, history);
+      Object.assign(state.award, { latest_handoff_revision_id: revisionId, current_handoff_revision_id: revisionId });
+      const response = await patchInvoice(jsonRequest({ ...workspace, fundingAwardId: awardId, reviewedLink,
+        awardHandoffRevisionId: revisionId, currencyCode: "USD" }), invoiceParams);
+      expect(response.status).toBe(503);
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+      expect(state.saved).toEqual([]);
+    });
+
     it("refuses to bind a request with deposit history to award conditions", async () => {
       const state = arrange();
-      Object.assign(state.invoice, { currency_code: "USD", status: "paid", request_receipts: [{ amount: "380", disallowed: "20" }] });
+      Object.assign(state.invoice, { currency_code: "USD", status: "paid", request_receipts: [{ ...deposit, amount: "380" }] });
       Object.assign(state.award, { latest_handoff_revision_id: revisionId, current_handoff_revision_id: revisionId });
       const response = await patchInvoice(jsonRequest({ ...workspace, fundingAwardId: awardId, reviewedLink,
         awardHandoffRevisionId: revisionId, currencyCode: "USD" }), invoiceParams);

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { loadReportPacketFreshness, packetEvidenceUnavailable } from "@/lib/reports/packet-freshness-loader";
 import { formatMoney } from "@/lib/money/format";
@@ -375,6 +376,7 @@ export default async function GrantsPage({
   if (!depositsPending) reads.check("reimbursement invoices", fundingInvoicesRead);
   const financialReads = [opportunityResult, awardResult, ...(depositsPending ? [] : [fundingInvoicesRead])];
   if (reads.any || financialReads.some(({ data, count }) => !Array.isArray(data) || count !== data.length)
+    || (!depositsPending && (!fundingInvoicesRead.data || !hasValidReceiptHistories(fundingInvoicesRead.data)))
     || !hasUniqueKeys(awardResult.data ?? [], "id")) {
     return (
       <section className="module-page">

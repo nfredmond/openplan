@@ -92,7 +92,7 @@ const AWARD_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 /** One row per status that matters, with cents, all linked to one award. */
 function invoiceRow(overrides: Record<string, unknown>) {
   return {
-    id: "invoice-x",
+    id: "invoice-x", request_receipts: [],
     project_id: "project-1",
     funding_award_id: AWARD_ID,
     invoice_number: "RB-000",

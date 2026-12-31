@@ -1,3 +1,4 @@
+import { badHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
 vi.mock("server-only", () => ({}));
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
@@ -774,7 +775,7 @@ describe("GrantsPage", () => {
   });
 
   it("shows dedicated ceiling explanations without exposing general notes in the grants register", async () => {
-    invoiceRecordsOrderMock.mockResolvedValue({ data: [{ id: "ceiling-request", project_id: "project-1", funding_award_id: "award-1", invoice_number: "CEILING-1", status: "submitted", due_date: "2020-01-01", amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, notes: "Prior grants note", over_ceiling_note: "Dedicated grants basis" }], error: null });
+    invoiceRecordsOrderMock.mockResolvedValue({ data: [{ request_receipts: [], id: "ceiling-request", project_id: "project-1", funding_award_id: "award-1", invoice_number: "CEILING-1", status: "submitted", due_date: "2020-01-01", amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, notes: "Prior grants note", over_ceiling_note: "Dedicated grants basis" }], error: null });
     await renderPage({ tab: "awards" });
     expect(screen.queryByText("Prior grants note")).not.toBeInTheDocument();
     expect(invoiceRecordsSelectMock).toHaveBeenCalled();
@@ -791,7 +792,7 @@ describe("GrantsPage", () => {
     try {
       seedComposerStackAward();
       const rows = ["paid", "rejected", "paid", "rejected", "paid", "draft", "internal_review", "submitted", "approved_for_payment", "submitted", "draft"].map((status, index) => ({
-        id: `follow-up-${index}`, project_id: "project-1", funding_award_id: index < 5 ? null : "award-1",
+        request_receipts: [], id: `follow-up-${index}`, project_id: "project-1", funding_award_id: index < 5 ? null : "award-1",
         invoice_number: `FOLLOW-${index}`, status, amount: index < 5 ? 90000 : index === 10 ? 50 : (index - 4) * 100,
         due_date: index === 9 ? "2020-01-01" : null, retention_percent: 0, retention_amount: 0,
       }));
@@ -1228,7 +1229,7 @@ describe("GrantsPage", () => {
     await seedCalendarCallers();
     workspacesMaybeSingleMock.mockResolvedValue({ data: { time_zone: timeZone, home_country_code: "US" }, error: null });
     invoiceRecordsOrderMock.mockResolvedValue({ data: [{
-      id: "calendar-invoice", project_id: "project-1", funding_award_id: "award-1", invoice_number: "Calendar invoice",
+      request_receipts: [], id: "calendar-invoice", project_id: "project-1", funding_award_id: "award-1", invoice_number: "Calendar invoice",
       status: "approved_for_payment", due_date: null, amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100,
     }], error: null });
     await renderPage({ tab: "awards" });
@@ -1251,7 +1252,7 @@ describe("GrantsPage", () => {
       ? { data: null, error: { message: "Private calendar failure" } }
       : { data: kind === "invalid" ? { time_zone: "Invalid/Unknown", home_country_code: "US" } : null, error: null });
     invoiceRecordsOrderMock.mockResolvedValue({ data: [{
-      id: "calendar-invoice", project_id: "project-1", funding_award_id: "award-1", invoice_number: "Calendar invoice",
+      request_receipts: [], id: "calendar-invoice", project_id: "project-1", funding_award_id: "award-1", invoice_number: "Calendar invoice",
       status: "approved_for_payment", due_date: null, amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100,
     }], error: null });
     await renderPage({ tab: "awards" });
@@ -1555,6 +1556,31 @@ describe("GrantsPage", () => {
     expect(screen.getByText(/could not read this workspace's funding awards/i)).toBeInTheDocument();
   });
 
+  it.each(badHistories)("withholds grants totals for %s history on the second invoice", async (_, history) => {
+    seedComposerStackAward();
+    invoiceRecordsOrderMock.mockResolvedValueOnce({ data: [
+      { ...paidClaim, id: "legacy", invoice_number: "LEGACY", request_receipts: [] },
+      { ...paidClaim, ...history },
+    ], error: null });
+    await renderPage({ tab: "awards" });
+    expect(document.body).toHaveTextContent("Totals remain unassessed.");
+    expect(document.getElementById("grants-awards-reimbursement")).toBeNull();
+    expect(invoiceRecordsSelectMock).toHaveBeenCalledOnce();
+  });
+
+  it("shows a short payment in grants totals alongside a legacy payment", async () => {
+    seedComposerStackAward();
+    invoiceRecordsOrderMock.mockResolvedValueOnce({ data: [
+      { ...paidClaim, id: "legacy", invoice_number: "LEGACY", request_receipts: [] },
+      { ...paidClaim, request_receipts: [deposit] },
+    ], error: null });
+    await renderPage({ tab: "awards" });
+    expect(invoiceRecordsSelectMock.mock.calls[0][0].split(", ")).toEqual(expect.arrayContaining([
+      "request_receipts:request_receipt_history", "amount", "status", "retention_percent", "retention_amount",
+    ]));
+    expect(document.getElementById("grants-awards-reimbursement")).toHaveTextContent("$1,980.00 paid");
+  });
+
   it.each(["unreadable invoices", "empty response", "duplicate awards", "failed retry", "truncated retry", "truncated opportunity retry"])(
     "withholds the money summary after %s", async (failure) => {
       if (failure === "duplicate awards") {
@@ -1632,7 +1658,7 @@ describe("GrantsPage", () => {
       latest_handoff_revision_id: "pending", current_handoff_revision_id: null,
     }], error: null });
     invoiceRecordsOrderMock.mockResolvedValue({ data: [{
-      id: "unlinked", project_id: "project-1", funding_award_id: null, invoice_number: "Unlinked example",
+      request_receipts: [], id: "unlinked", project_id: "project-1", funding_award_id: null, invoice_number: "Unlinked example",
       status: "draft", due_date: null, amount: 120, retention_percent: 0, retention_amount: 0, net_amount: 120,
     }], error: null });
     await renderPage({ tab: "awards" });
@@ -1723,7 +1749,7 @@ it.each([
   const first = { id: "one", project_id: award.project_id, funding_award_id: award.id, invoice_number: "one", status: "paid",
     amount: 980, currency_code: "USD", retention_amount: 0, retention_percent: 0, net_amount: 980, due_date: null,
     award_handoff_revision_id: null, handoff_applicable_revision_id: null, request_receipts: [
-      { id: "deposit", kind: "payment", day: "2025-04-15", amount: "960", disallowed: "20", note: "Excluded" },
+      { corrects: null, withdrawn: false, id: "deposit", kind: "payment", day: "2025-04-15", amount: "960", disallowed: "20", note: "Excluded" },
     ] };
   invoiceRecordsOrderMock.mockResolvedValue({ data: [first, { ...first, id: "two", invoice_number: "two", amount: 40,
     net_amount: 40, request_receipts: [], currency_code, award_handoff_revision_id, handoff_applicable_revision_id }], error: null });
@@ -1759,7 +1785,7 @@ it("sums Uninvoiced award by award and shows an over-claim as its own figure (KI
   });
   fundingAwardsOrderMock.mockResolvedValue({ data: [award("award-a", "Corridor award", 200000), award("award-b", "Small award", 10000)], error: null });
   const invoice = (id: string, funding_award_id: string, status: string, amount: number) => ({
-    id, project_id: "project-1", funding_award_id, invoice_number: id, status, due_date: null, amount,
+    request_receipts: [], id, project_id: "project-1", funding_award_id, invoice_number: id, status, due_date: null, amount,
     retention_percent: 0, retention_amount: 0, net_amount: amount,
     award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null,
   });
