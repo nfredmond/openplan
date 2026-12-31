@@ -153,6 +153,7 @@ export const FA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.mapMissingTitle": "نقشه در دسترس نیست",
   "portal.mapRetry": "دوباره تلاش کنید",
   "portal.mapLoading": "در حال بارگذاری نقشه…",
+  "portal.requiresScript": "برای استفاده از نقشه‌ها و فرم‌ها باید JavaScript فعال باشد.",
   "portal.mapMissingBody": "همچنان می‌توانید نظرتان را به ما بگویید. به پرسش‌های زیر پاسخ دهید و مکان را با کلمات خودتان توصیف کنید.",
   "portal.layersHeading": "آنچه روی نقشه است",
   "portal.layersHint": "موارد را روشن و خاموش کنید. این کار فقط آنچه را شما می‌بینید تغییر می‌دهد.",

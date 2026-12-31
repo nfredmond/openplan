@@ -153,6 +153,7 @@ export const HY_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.mapMissingTitle": "Քարտեզը հասանելի չէ",
   "portal.mapRetry": "Կրկին փորձել",
   "portal.mapLoading": "Քարտեզը բեռնվում է…",
+  "portal.requiresScript": "Քարտեզներից և ձևաթղթերից օգտվելու համար անհրաժեշտ է JavaScript։",
   "portal.mapMissingBody": "Դուք դեռ կարող եք հայտնել Ձեր կարծիքը։ Պատասխանեք ստորև բերված հարցերին և Ձեր բառերով նկարագրեք վայրը։",
   "portal.layersHeading": "Ինչ կա քարտեզի վրա",
   "portal.layersHint": "Միացրեք և անջատեք տարրերը։ Սա փոխում է միայն այն, ինչ տեսնում եք Դուք։",

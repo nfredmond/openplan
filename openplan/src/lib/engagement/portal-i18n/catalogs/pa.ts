@@ -153,6 +153,7 @@ export const PA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.mapMissingTitle": "ਨਕਸ਼ਾ ਉਪਲਬਧ ਨਹੀਂ ਹੈ",
   "portal.mapRetry": "ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
   "portal.mapLoading": "ਨਕਸ਼ਾ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…",
+  "portal.requiresScript": "ਨਕਸ਼ੇ ਅਤੇ ਫਾਰਮ ਵਰਤਣ ਲਈ JavaScript ਦੀ ਲੋੜ ਹੈ।",
   "portal.mapMissingBody": "ਤੁਸੀਂ ਫਿਰ ਵੀ ਸਾਨੂੰ ਆਪਣੀ ਰਾਇ ਦੱਸ ਸਕਦੇ ਹੋ। ਹੇਠਾਂ ਦਿੱਤੇ ਸਵਾਲਾਂ ਦੇ ਜਵਾਬ ਦਿਓ, ਅਤੇ ਥਾਂ ਬਾਰੇ ਆਪਣੇ ਸ਼ਬਦਾਂ ਵਿੱਚ ਦੱਸੋ।",
   "portal.layersHeading": "ਨਕਸ਼ੇ 'ਤੇ ਕੀ ਹੈ",
   "portal.layersHint": "ਚੀਜ਼ਾਂ ਨੂੰ ਚਾਲੂ ਅਤੇ ਬੰਦ ਕਰੋ। ਇਸ ਨਾਲ ਸਿਰਫ਼ ਉਹੀ ਬਦਲਦਾ ਹੈ ਜੋ ਤੁਸੀਂ ਦੇਖਦੇ ਹੋ।",

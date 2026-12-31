@@ -153,6 +153,7 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.mapMissingTitle": "Khariidadda lama heli karo",
   "portal.mapRetry": "Mar kale isku day",
   "portal.mapLoading": "Khariidadda waa la soo rarayaa…",
+  "portal.requiresScript": "Si aad u isticmaasho khariidadaha iyo foomamka, waxaad u baahan tahay JavaScript.",
   "portal.mapMissingBody": "Weli waad noo sheegi kartaa fikirkaaga. Ka jawaab su'aalaha hoose, oo meesha ku sharax erayadaada.",
   "portal.layersHeading": "Waxa khariidadda ku yaal",
   "portal.layersHint": "Shid ama dami waxyaabaha. Tani waxay beddeshaa oo keliya waxa aad aragto.",

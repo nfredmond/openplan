@@ -19,7 +19,8 @@ import { portalMapFramingSentence } from "@/lib/engagement/portal-i18n/map-frami
 import { portalHrefForView, type PortalContextView } from "@/lib/engagement/portal-search-params";
 import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { PortalOperatorText } from "./portal-operator-text";
-import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
+import { PortalPendingCopyNotice, PortalScriptNotice } from "./portal-pending-copy-notice";
+import { usePortalReady } from "./use-portal-ready";
 import { PARTICIPANT_MAP_CAN_DRAW, PublicMapStage, type ParticipantMapItem } from "./public-map-stage";
 import { PublicMapSidebar, type SidebarCategory } from "./public-map-sidebar";
 import { NO_TOPIC_FILTER_ID, PublicMapFeedButton, PublicMapFeedPanel } from "./public-map-feed";
@@ -157,6 +158,7 @@ export function PublicMapShell({
 }) {
   const translator = useMemo(() => createPortalTranslator(messages), [messages]);
   const { t } = translator;
+  const formReady = usePortalReady() && acceptingSubmissions;
 
   /*
     BOTH ANSWERS HAVE TO AGREE. `mapAvailable` is the route's server-side
@@ -385,7 +387,7 @@ export function PublicMapShell({
     Comments are on the map now, so the door names what is only behind it: the
     survey first, then the team's published response, then everything else.
   */
-  const detailsView: PortalContextView | null = acceptingSubmissions && detailsContents.survey
+  const detailsView: PortalContextView | null = formReady && detailsContents.survey
     ? "survey"
     : detailsContents.closeLoop
       ? "closeloop"
@@ -421,6 +423,7 @@ export function PublicMapShell({
           value={campaignTitle}
           translator={translator}
         />
+        <PortalScriptNotice translator={translator} />
       </div>
     </header>
   );
@@ -479,7 +482,7 @@ export function PublicMapShell({
           <MapUnavailableNotice
             id="engagement-map-unavailable"
             testId="engagement-map-unavailable"
-            className="mx-5 mt-4"
+            className="portal-interactive mx-5 mt-4"
             title={t("portal.mapMissingTitle")}
             residentMessage={acceptingSubmissions ? t("portal.mapMissingBody") : ""}
           />
@@ -493,7 +496,7 @@ export function PublicMapShell({
         */}
         {canFrame && (mapFraming.origin === "none" || mapFraming.submissionRule) ? (
           <div className="space-y-1 px-5 pt-3 text-xs text-muted-foreground" data-testid="portal-map-framing">
-            {mapFraming.origin === "none" ? <p>{portalMapFramingSentence(mapFraming, translator)}</p> : null}
+            {mapFraming.origin === "none" ? <p className="portal-interactive">{portalMapFramingSentence(mapFraming, translator)}</p> : null}
             {mapFraming.submissionRule ? <p lang="en">{mapFraming.submissionRule}</p> : null}
           </div>
         ) : null}
@@ -568,7 +571,7 @@ export function PublicMapShell({
       nothing in one of the columns is a layout announcing its own failure.
     */
     return (
-      <div className="mx-auto flex min-h-dvh w-full max-w-[46rem] flex-col bg-background" data-testid="portal-shell-no-map">
+      <div className="portal-reader mx-auto flex min-h-dvh w-full max-w-[46rem] flex-col bg-background" data-testid="portal-shell-no-map">
         <div className="flex h-full min-h-0 flex-col">
           {campaignHeader}
           {railBody("min-h-0 flex-1 overflow-y-auto")}
@@ -585,12 +588,12 @@ export function PublicMapShell({
       sheet's own controls below the bottom of the screen.
     */
     <div
-      className="portal-map-layout grid h-dvh grid-rows-[auto_minmax(16rem,1fr)_minmax(0,auto)] overflow-hidden bg-background lg:grid-cols-[minmax(0,1fr)_28rem] lg:grid-rows-[auto_minmax(0,1fr)]"
+      className="portal-reader portal-map-layout grid h-dvh grid-rows-[auto_minmax(16rem,1fr)_minmax(0,auto)] overflow-hidden bg-background lg:grid-cols-[minmax(0,1fr)_28rem] lg:grid-rows-[auto_minmax(0,1fr)]"
       data-testid="portal-shell-map-first"
     >
       {campaignHeader}
       {/* `relative`, and the map inside it is `h-full w-full` — see the stage. */}
-      <div className="relative min-h-0 lg:col-start-1 lg:row-span-2 lg:row-start-1" inert={sending}>
+      <div className="portal-interactive relative min-h-0 lg:col-start-1 lg:row-span-2 lg:row-start-1" inert={sending}>
         <PublicMapStage
           key={`stage-${clearToken}`}
           items={visibleItems}
@@ -651,7 +654,7 @@ export function PublicMapShell({
           without JavaScript. The section reads :checked for its height and
           the body uses peer-checked for visibility. Desktop stays open. */}
       <section
-        aria-label={t(acceptingSubmissions ? "portal.stepsHeading" : "portal.openDetails")}
+        aria-label={t(formReady ? "portal.stepsHeading" : "portal.openDetails")}
         data-testid="portal-input-sheet"
         className={cn(
           "z-20 flex max-h-[9.5rem] min-h-0 flex-col overflow-hidden rounded-t-2xl border-t border-border/70 bg-background shadow-[0_-8px_30px_-12px_rgba(0,0,0,0.35)] transition-[max-height] duration-200",
@@ -676,7 +679,7 @@ export function PublicMapShell({
           <span aria-hidden="true" className="h-1 w-10 rounded-full bg-border" />
           <span className="flex items-center gap-1.5">
             <ChevronUp className="h-4 w-4" aria-hidden="true" />
-            {t(acceptingSubmissions ? "portal.addYourInput" : "page.submissionsClosed")}
+            {t(!acceptingSubmissions ? "page.submissionsClosed" : formReady ? "portal.addYourInput" : "portal.openDetails")}
           </span>
         </label>
         {railBody("hidden min-h-0 flex-1 overflow-y-auto peer-checked:block lg:block")}

@@ -4,6 +4,7 @@
  * Import the shell afresh in each case since the map reads its key at import.
  */
 import type { ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
@@ -234,6 +235,20 @@ describe("the map-first participant surface, with a map key", () => {
     );
     expect(onwardLinks).toHaveLength(1);
     expect(onwardLinks[0]).toBe(onward);
+  });
+
+  it.each([
+    ["en", "Maps and forms require JavaScript."],
+    ["es", "Los mapas y los formularios requieren JavaScript."],
+  ] as const)("explains the script requirement in the initial %s page", async (requested, notice) => {
+    const PublicMapShell = await importShell();
+    const messages = buildPortalMessageBundle(resolvePortalLocale({ requested }));
+    const html = renderToStaticMarkup(<PublicMapShell {...shellProps({ messages })} />);
+    const page = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+    expect(page.querySelector("noscript")?.textContent?.trim()).toBe(notice);
+    expect(page.querySelector('label[for="portal-sheet-toggle"]')?.textContent?.trim()).toBe(messages.messages["portal.openDetails"]);
+    expect(page.querySelector('[data-testid="portal-input-sheet"]')?.getAttribute("aria-label")).toBe(messages.messages["portal.openDetails"]);
+    expect(page.querySelector('[data-testid="portal-details-link"]')?.textContent?.trim()).toBe(messages.messages["portal.openDetailsHint"]);
   });
 
   it.each([

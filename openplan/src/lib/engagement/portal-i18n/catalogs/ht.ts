@@ -153,6 +153,7 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.mapMissingTitle": "Kat la pa disponib",
   "portal.mapRetry": "Eseye ankò",
   "portal.mapLoading": "N ap chaje kat la…",
+  "portal.requiresScript": "Ou bezwen JavaScript pou w itilize kat yo ak fòm yo.",
   "portal.mapMissingBody": "Ou ka toujou di nou sa ou panse. Reponn kesyon ki anba yo, epi dekri kote a ak pwòp mo pa ou.",
   "portal.layersHeading": "Sa ki sou kat la",
   "portal.layersHint": "Limen oswa etenn bagay yo. Sa chanje sèlman sa ou wè.",

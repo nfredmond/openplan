@@ -404,6 +404,7 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "recovery.clearSaved": "9f7aefab",
   // 2026-12-29: the line over a map that is on its way; unreviewed machine translations
   "portal.mapLoading": "c7f93c4a",
+  "portal.requiresScript": "38c4577c",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

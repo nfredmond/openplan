@@ -26,7 +26,7 @@ export function PortalContextPage({
   /** Where the `?lang=` links point. Route-relative, so it cannot be derived here. */
   languagePickerPathname: string;
   languagePickerSearch: string;
-  /** The part the link asked for: the survey, or what the team did. */
+  /** A direct link can open the survey, published comments or the team's response. */
   initialView?: PortalContextView | null;
   /** Preview only: every submission control is inert and writes nothing. */
   previewMode?: boolean;
@@ -106,7 +106,13 @@ export function PortalContextPage({
         </p>
       </header>
 
-      <PublicEngagementPortal {...portalProps} campaignTitle={campaignText.title} initialView={initialView} previewMode={previewMode} />
+      <PublicEngagementPortal
+        {...portalProps}
+        campaignTitle={campaignText.title}
+        initialView={initialView}
+        contextSearch={languagePickerSearch}
+        previewMode={previewMode}
+      />
 
       {/*
         AFTER the portal, not before it: a resident who can use the page should

@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
  */
 import { surveyAnswersKey, surveyDraftTokenKey } from "@/lib/engagement/held-text";
 import type { ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
@@ -168,6 +169,23 @@ describe("the link on the map", () => {
 });
 
 describe("the page behind the link", () => {
+  it("lets readers without scripts reach comments and responses without losing the language or other choices", () => {
+    const contextSearch = "lang=en&group=a&group=b&view=survey";
+    const props = { contextSearch, closeLoopEntries: [TEAM_RESPONSE], surveyQuestions: [SURVEY_QUESTION] };
+    const page = (initialView: PortalProps["initialView"]) => {
+      const html = renderToStaticMarkup(portal({ ...props, initialView }));
+      return new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+    };
+    const links = [...page("survey").querySelectorAll("noscript a")];
+    expect(links.map(link => link.textContent)).toEqual([words["portal.tab.feedback"], words["portal.tab.closeLoop"]]);
+    for (const [i, view] of ["feedback", "closeloop"].entries()) {
+      const href = links[i].getAttribute("href")!;
+      expect(href).toBe(`?lang=en&group=a&group=b&view=${view}#portal-sections`);
+      const target = page(portalRequestedView(searchParamsOf(href)));
+      expect(target.getElementById("portal-sections")?.textContent).toContain(i ? TEAM_RESPONSE.weDid : words["portal.noFeedbackYet"]);
+    }
+  });
+
   it("returns unsent answers after a refusal and a reload with comments closed", async () => {
     const send = vi.spyOn(global, "fetch").mockResolvedValue(Response.json({ error: "Closed" }, { status: 403 }));
     const props = { initialView: "survey" as const, surveyQuestions: [SURVEY_QUESTION] };

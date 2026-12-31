@@ -53,7 +53,7 @@ export function portalSearchString(searchParams: PortalSearchParams | undefined)
  */
 export const PORTAL_VIEW_QUERY_PARAM = "view";
 
-export type PortalContextView = "survey" | "closeloop";
+export type PortalContextView = "survey" | "closeloop" | "feedback";
 
 /** The id the page's tabs carry, so the link can land on them. */
 export const PORTAL_SECTIONS_ANCHOR = "portal-sections";
@@ -63,7 +63,7 @@ export function portalRequestedView(
   searchParams: PortalSearchParams | undefined
 ): PortalContextView | null {
   const raw = portalRequestedLocale(searchParams, PORTAL_VIEW_QUERY_PARAM);
-  return raw === "survey" || raw === "closeloop" ? raw : null;
+  return raw === "survey" || raw === "closeloop" || raw === "feedback" ? raw : null;
 }
 
 /**

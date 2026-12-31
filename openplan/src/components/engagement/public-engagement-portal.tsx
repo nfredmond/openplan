@@ -48,8 +48,8 @@ import { countEngagementReview } from "@/lib/engagement/review-counts";
 import { PublicSubscribeForm } from "./public-subscribe-form";
 import { PortalSubmissionForm } from "./portal-submission-form";
 import { UnsentInBrowser, useHasSurveyDraftToken } from "./portal-not-sent";
-import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
-import { PORTAL_SECTIONS_ANCHOR, type PortalContextView } from "@/lib/engagement/portal-search-params";
+import { PortalPendingCopyNotice, PortalScriptNotice } from "./portal-pending-copy-notice";
+import { PORTAL_SECTIONS_ANCHOR, portalHrefForView, type PortalContextView } from "@/lib/engagement/portal-search-params";
 
 /**
  * WHAT IS STILL ENGLISH ON THIS SURFACE — the honest, and now short, list.
@@ -274,6 +274,7 @@ export function PublicEngagementPortal({
   messages,
   renderLanguagePicker = false,
   initialView = null,
+  contextSearch = "",
   previewMode = false,
 }: {
   shareToken: string;
@@ -429,6 +430,7 @@ export function PublicEngagementPortal({
    * campaign has no such part.
    */
   initialView?: PortalContextView | null;
+  contextSearch?: string;
 }) {
   /*
     A tab survives a failed read, and that is the whole point of the flag. An
@@ -447,7 +449,7 @@ export function PublicEngagementPortal({
       ? "survey"
       : initialView === "closeloop" && hasCloseLoop
         ? "closeloop"
-        : acceptingSubmissions
+        : acceptingSubmissions && initialView !== "feedback"
           ? "submit"
           : "feedback"
   );
@@ -741,7 +743,7 @@ export function PublicEngagementPortal({
     // not translated and must not flip. The full public page also sets `dir` on
     // its own section — same value, so nesting is a no-op — while the embed sets
     // nothing above this component, which is exactly why it belongs here.
-    <div className="flex flex-col gap-4" dir={translator.direction} lang={bcp47}>
+    <div className="portal-reader flex flex-col gap-4" dir={translator.direction} lang={bcp47}>
       {/*
         THE LANGUAGE CHROME, FIRST — before a resident reads a paragraph of
         unexpected English, not after it. Rendered only where the surrounding
@@ -806,6 +808,7 @@ export function PublicEngagementPortal({
         whenever the route's own `PortalLanguageNotice` is already saying it.
       */}
       <PortalPendingCopyNotice translator={translator} />
+      <PortalScriptNotice translator={translator} />
 
       {/* One column unless there is something to put beside it. */}
       <div
@@ -816,6 +819,18 @@ export function PublicEngagementPortal({
         }
       >
         <div className="public-surface scroll-mt-4" id={PORTAL_SECTIONS_ANCHOR}>
+          <noscript>
+            <div className="flex flex-wrap gap-x-5 text-sm font-semibold underline">
+              <a className="inline-flex min-h-11 items-center" href={portalHrefForView(`?${contextSearch}`, "feedback")}>
+                {t("portal.tab.feedback")}
+              </a>
+              {hasCloseLoop ? (
+                <a className="inline-flex min-h-11 items-center" href={portalHrefForView(`?${contextSearch}`, "closeloop")}>
+                  {t("portal.tab.closeLoop")}
+                </a>
+              ) : null}
+            </div>
+          </noscript>
           <div className="public-tab-strip">
             {/* Comments can close under a form that is open. It stays, to give the words back. */}
             {acceptingSubmissions || activeTab === "submit" ? (
@@ -958,22 +973,24 @@ export function PublicEngagementPortal({
             {activeTab === "feedback" ? (
               <>
                 <h2 className="public-section-title">{t("portal.feedOpen")}</h2>
-                <LocationDisplayMap
-                  items={topLevel.map((item) => ({
-                    id: item.id,
-                    latitude: item.latitude,
-                    longitude: item.longitude,
-                    title: item.title,
-                    body: item.body,
-                    geometry: item.geometry,
-                    votesCount: displayedVotes(item),
-                    color: item.categoryId ? categoryColorMap.get(item.categoryId) ?? null : null,
-                  }))}
-                  onSupport={supportItem}
-                  hasVoted={(itemId) => supportedItemIds.has(itemId)}
-                  contextLayers={contextLayers}
-                  residentNotice={{ title: t("portal.mapMissingTitle"), message: t("portal.mapMissingBody"), retry: t("portal.mapRetry"), loading: t("portal.mapLoading") }}
-                />
+                <div className="portal-interactive">
+                  <LocationDisplayMap
+                    items={topLevel.map((item) => ({
+                      id: item.id,
+                      latitude: item.latitude,
+                      longitude: item.longitude,
+                      title: item.title,
+                      body: item.body,
+                      geometry: item.geometry,
+                      votesCount: displayedVotes(item),
+                      color: item.categoryId ? categoryColorMap.get(item.categoryId) ?? null : null,
+                    }))}
+                    onSupport={supportItem}
+                    hasVoted={(itemId) => supportedItemIds.has(itemId)}
+                    contextLayers={contextLayers}
+                    residentNotice={{ title: t("portal.mapMissingTitle"), message: t("portal.mapMissingBody"), retry: t("portal.mapRetry"), loading: t("portal.mapLoading") }}
+                  />
+                </div>
 
                 {topLevel.length === 0 ? (
                   <div className="public-success-state text-sm text-muted-foreground">
@@ -1012,7 +1029,7 @@ export function PublicEngagementPortal({
 
         <div className="space-y-5">
           {emailUpdatesAvailable ? (
-            <article className="public-surface">
+            <article className="portal-interactive public-surface">
               <PublicSubscribeForm
                 shareToken={shareToken}
                 translator={translator}

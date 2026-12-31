@@ -153,6 +153,7 @@ export const KM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.mapMissingTitle": "មិនមានផែនទី",
   "portal.mapRetry": "ព្យាយាមម្ដងទៀត",
   "portal.mapLoading": "កំពុងផ្ទុកផែនទី…",
+  "portal.requiresScript": "ការប្រើផែនទី និងទម្រង់បែបបទតម្រូវឱ្យមាន JavaScript។",
   "portal.mapMissingBody": "លោកអ្នកនៅតែអាចប្រាប់យើងពីគំនិតរបស់លោកអ្នកបាន។ សូមឆ្លើយសំណួរខាងក្រោម ហើយពិពណ៌នាទីកន្លែងតាមពាក្យរបស់លោកអ្នកផ្ទាល់។",
   "portal.layersHeading": "អ្វីដែលមាននៅលើផែនទី",
   "portal.layersHint": "បើក និងបិទធាតុនានា។ វាគ្រាន់តែផ្លាស់ប្តូរអ្វីដែលលោកអ្នកមើលឃើញប៉ុណ្ណោះ។",

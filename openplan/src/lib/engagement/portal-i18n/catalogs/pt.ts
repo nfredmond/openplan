@@ -153,6 +153,7 @@ export const PT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.mapMissingTitle": "Mapa indisponível",
   "portal.mapRetry": "Tentar novamente",
   "portal.mapLoading": "Carregando o mapa…",
+  "portal.requiresScript": "Os mapas e formulários exigem JavaScript.",
   "portal.mapMissingBody": "Você ainda pode dar sua opinião. Responda às perguntas abaixo e descreva o local com suas próprias palavras.",
   "portal.layersHeading": "O que aparece no mapa",
   "portal.layersHint": "Ative e desative itens. Isso só muda o que você vê.",

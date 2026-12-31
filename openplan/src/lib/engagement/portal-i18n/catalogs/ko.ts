@@ -153,6 +153,7 @@ export const KO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.mapMissingTitle": "지도 사용 불가",
   "portal.mapRetry": "다시 시도",
   "portal.mapLoading": "지도를 불러오는 중…",
+  "portal.requiresScript": "지도와 양식을 사용하려면 JavaScript가 필요합니다.",
   "portal.mapMissingBody": "의견은 계속 보내실 수 있습니다. 아래 질문에 답하시고 장소를 직접 설명해 주십시오.",
   "portal.layersHeading": "지도에 표시된 항목",
   "portal.layersHint": "항목을 켜고 끌 수 있습니다. 화면에 보이는 것만 바뀝니다.",
