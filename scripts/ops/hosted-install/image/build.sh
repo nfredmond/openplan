@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the kit image from committed files only and print its tag.
-#   scripts/ops/hosted-install/image/build.sh
+# Build the kit image from committed files and print its tag or immutable ID.
+#   scripts/ops/hosted-install/image/build.sh [--id]
 # The tag is openplan-hosted-install:<12-character commit>. A tree with changes
 # under the kit or the backup worker is refused, so the tag names the bytes.
 set -euo pipefail
@@ -18,6 +18,14 @@ git archive HEAD workers/hosted-backup/backup.py workers/hosted-backup/verify_ca
   scripts/ops/hosted-install | tar -x -C "$stage"
 rm -rf "$stage/scripts/ops/hosted-install/rehearsal"
 tag="openplan-hosted-install:$sha"
-docker build --quiet -t "$tag" -f "$stage/scripts/ops/hosted-install/image/Dockerfile" "$stage" >/dev/null
-docker run --rm --network none "$tag" python3 -c 'import sys, boto3; print(sys.version.split()[0])' >/dev/null
-echo "$tag"
+id=$(docker build --quiet -t "$tag" -f "$stage/scripts/ops/hosted-install/image/Dockerfile" "$stage")
+if [[ ! "$id" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "refusing: docker build did not return a full image ID" >&2
+  exit 2
+fi
+docker run --rm --network none "$id" python3 -c 'import sys, boto3; print(sys.version.split()[0])' >/dev/null
+if [[ ${1:-} == --id ]]; then
+  echo "$id"
+else
+  echo "$tag"
+fi

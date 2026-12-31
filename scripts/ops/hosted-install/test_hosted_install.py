@@ -2,9 +2,10 @@
 
 Run from this folder: python -m unittest test_hosted_install -v
 
-The pure tests need only Python and git. The live tests also need a
-PostgreSQL 17 database where `postgres` is a non-superuser with CREATEDB, and
-run only when OPENPLAN_INSTALL_KIT_PSQL holds a JSON list for the psql command
+The offline image test uses Bash (Git Bash on Windows) and a Docker stub.
+The live tests also need a PostgreSQL 17 database where `postgres` is a
+non-superuser with CREATEDB. They run only when OPENPLAN_INSTALL_KIT_PSQL
+holds a JSON list for the psql command
 prefix (for example ["psql"] with PG* set, or ["docker", "exec", "-i", "-u",
 "postgres", "<container>", "psql"]). CI sets it in the worker job. The latency
 tests also need OPENPLAN_INSTALL_KIT_TCP, the database's host:port as seen from
@@ -396,9 +397,6 @@ class IndependentUpgradeTest(unittest.TestCase):
             self.assertEqual(bundle["postchecksSha256"], kc.sha256_file(post))
             packet = local074.POSTCHECK.with_name("README.md").read_text(encoding="utf-8")
             self.assertIn(bundle["postchecksSha256"], packet)
-            # The previous builder gives the same count and postcheck hash without locking the ledger.
-            builder = subprocess.check_output(["git", "hash-object", "--no-filters", build_install.__file__], text=True).strip()
-            self.assertIn(f'[[ "$builder" == {builder} ]]', packet)
             self.check_records((out / "DRYRUN.sql").read_text(encoding="utf-8"), "dryrun")
             pins = root / "synthetic.json"
             pins.write_text(json.dumps({"status": "dry-run-complete", "sha256": bundle["dryrunSha256"],
@@ -1035,13 +1033,91 @@ class CredentialTest(unittest.TestCase):
         self.assertGreaterEqual(checked, 10)
 
 
-# ---------------------------------------------------------- key generation
+# ---------------------------------------------------------- shell scripts
 
 def git_bash() -> str | None:
     if os.name != "nt":
         return shutil.which("bash")
     candidate = pathlib.Path(r"C:\Program Files\Git\bin\bash.exe")
     return str(candidate) if candidate.exists() else None
+
+
+@unittest.skipUnless(git_bash(), "Bash is not installed")
+class PlannerImageTest(unittest.TestCase):
+    """Run the window instructions and real build script with local Git and no daemon."""
+
+    def test_planner_image(self):
+        packet = local074.POSTCHECK.with_name("README.md").read_text(encoding="utf-8")
+        setup = packet.split("```bash\n", 1)[1].split("\n```", 1)[0]
+        image = "sha256:" + "a" * 64
+        other = "sha256:" + "b" * 64
+        stub = r"""
+docker() {
+  case "$1" in
+    build) echo "build $4" >&2
+           [[ "$2 $3" == "--quiet -t" ]] || return 1
+           echo "$BUILT" ;;
+    run)   echo "smoke $5" >&2
+           [[ "$2 $3 $4" == "--rm --network none" ]] ;;
+    image) [[ "$2 $3 $4" == 'inspect --format {{.Id}}' ]] || return 1
+           [[ "$5" == "openplan-hosted-install:${FROZEN_HEAD:0:12}" ]] || return 1
+           echo "$TAGGED" ;;
+    *) return 1 ;;
+  esac
+}
+export -f docker
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            kit = repo / "scripts/ops/hosted-install"
+            (kit / "image").mkdir(parents=True)
+            (kit / "image/build.sh").write_bytes((KIT / "image/build.sh").read_bytes())
+            builder = kit / "build_install.py"
+            builder.write_bytes((KIT / "build_install.py").read_bytes())
+            worker = repo / "workers/hosted-backup"
+            worker.mkdir(parents=True)
+            for name in ("backup.py", "verify_capture.py"):
+                (worker / name).touch()
+            git(repo, "init", "-q")
+            git(repo, "add", ".")
+            git(repo, "commit", "-qm", "reviewed builder")
+
+            def run(script=setup, *, built=image, tagged=image):
+                head = git(repo, "rev-parse", "HEAD")
+                env = dict(os.environ, FROZEN_HEAD=head, BUILT=built, TAGGED=tagged)
+                env.pop("KIT_IMAGE", None)
+                if os.name == "nt":
+                    # Nested bash calls must use Git Bash too, even when WSL is first on PATH.
+                    env["PATH"] = str(pathlib.Path(git_bash()).parent) + os.pathsep + env["PATH"]
+                return subprocess.run([git_bash(), "-c", stub + script], cwd=repo, env=env,
+                                      capture_output=True, text=True, timeout=30)
+
+            tag = "openplan-hosted-install:" + git(repo, "rev-parse", "--short=12", "HEAD")
+            normal = run(setup + """
+check_planner_kit || exit 1
+bash -c 'echo "$KIT_IMAGE"'
+""")
+            self.assertEqual(normal.returncode, 0, normal.stderr)
+            calls = [line for line in normal.stderr.splitlines() if line.startswith(("build ", "smoke "))]
+            self.assertEqual(calls, [f"build {tag}", f"smoke {image}"])
+            self.assertEqual(normal.stdout.strip(), image)
+            legacy = run("bash scripts/ops/hosted-install/image/build.sh")
+            self.assertEqual(legacy.returncode, 0, legacy.stderr)
+            self.assertEqual(legacy.stdout.strip(), tag)
+            malformed = run(built="sha256:bad", tagged="sha256:bad")
+            self.assertNotEqual(malformed.returncode, 0)
+            self.assertIn(f"build {tag}", malformed.stderr)
+            self.assertNotIn("smoke ", malformed.stderr)
+            self.assertNotEqual(run(tagged=other).returncode, 0)
+            self.assertNotEqual(run(setup + f"\nTAGGED={other}\ncheck_planner_kit").returncode, 0)
+            self.assertNotEqual(run(setup + f"\nKIT_IMAGE={other}").returncode, 0)
+
+            # An older builder can match the migration count and postcheck without the ledger lock.
+            builder.write_text("# earlier builder\n")
+            git(repo, "commit", "-qam", "different builder at the supplied head")
+            refused = run()
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertNotIn("build ", refused.stderr)
 
 
 @unittest.skipUnless(git_bash() and shutil.which("gpg"), "bash or gpg is not installed")

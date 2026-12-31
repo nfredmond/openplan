@@ -14,7 +14,7 @@ checkout. Run this in a dedicated shell before the capture and rehearsal.
 
 ```bash
 KIT=scripts/ops/hosted-install
-check_planner_kit() {
+check_planner_checkout() {
   local head changes builder
   [[ "$FROZEN_HEAD" =~ ^[0-9a-f]{40}$ ]] || return 1
   head=$(git rev-parse --verify HEAD) || return 1
@@ -24,20 +24,25 @@ check_planner_kit() {
   builder=$(git hash-object --no-filters "$KIT/build_install.py") || return 1
   [[ "$builder" == 610fade5e90ce30d7019d7291d90c46c6532dca6 ]]
 }
+check_planner_kit() {
+  local tagged
+  check_planner_checkout || return 1
+  tagged=$(MSYS_NO_PATHCONV=1 docker image inspect --format '{{.Id}}' "openplan-hosted-install:${FROZEN_HEAD:0:12}") || return 1
+  [[ "$tagged" == "$KIT_IMAGE" ]]
+}
+check_planner_checkout || exit 1
+KIT_IMAGE=$(bash "$KIT/image/build.sh" --id) || exit 1
 check_planner_kit || exit 1
-kit_tag=$(bash "$KIT/image/build.sh") || exit 1
-check_planner_kit || exit 1
-[[ "$kit_tag" == "openplan-hosted-install:${FROZEN_HEAD:0:12}" ]] || exit 1
-KIT_IMAGE=$(MSYS_NO_PATHCONV=1 docker image inspect --format '{{.Id}}' "$kit_tag") || exit 1
-[[ "$KIT_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+readonly KIT_IMAGE
 export KIT_IMAGE
 ```
 
 Keep the kit's other setup instructions. Record the head, builder blob and
 image ID. Use that checkout for all host commands, the same image throughout
-and that head for every file in the plan. Keep `KIT_IMAGE` set to the
-immutable ID. Run `check_planner_kit || exit 1` again before steps 16, 18
-and 19. Stop if the image ID changes. On the
+and that head for every file in the plan. The build script tests the image
+by ID. The shell keeps that ID read-only and checks the tag against it.
+Run `check_planner_kit || exit 1` again before steps 16, 18 and 19.
+Stop if the tag changes or any check fails. On the
 restored copy and before sending each hosted transaction, verify the actual
 SQL has one `SHARE ROW EXCLUSIVE` lock on `supabase_migrations.schema_migrations`,
 then a history hash comparison under that lock before any migration.
