@@ -49,6 +49,8 @@
  *      `amount_basis_year` exists.
  */
 
+import { sourceMeasureDecimal } from "../performance-results";
+
 // ---------------------------------------------------------------------------
 // What the cycle already holds. Deliberately the shapes the existing loaders
 // already return, so no surface has to reshape its data to reconcile against
@@ -186,14 +188,12 @@ function toDisplayText(value: unknown): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-function sameValue(kind: ComparedValueKind, documentValue: unknown, recordedValue: unknown): boolean {
-  if (kind === "text" || kind === "classification") {
-    return toComparableText(documentValue) === toComparableText(recordedValue);
-  }
-  return toNumber(documentValue) === toNumber(recordedValue);
-}
-
 function comparableValue(kind: ComparedValueKind, value: unknown): string | number | null {
+  // Existing proposals can predate decimal strings. Compare the digits they
+  // retained, even if a new proposal of that size would require text.
+  if (kind === "number") {
+    return typeof value === "string" || typeof value === "number" ? sourceMeasureDecimal(value) : null;
+  }
   return kind === "text" || kind === "classification" ? toDisplayText(value) : toNumber(value);
 }
 
@@ -221,14 +221,13 @@ function compareFields(
     if (!(entry.key in proposedJson)) continue;
     const documentValue = proposedJson[entry.key];
     if (documentValue === null || documentValue === undefined || documentValue === "") continue;
-    comparisons.push({
-      key: entry.key,
-      label: entry.label,
-      kind: entry.kind,
-      documentValue: comparableValue(entry.kind, documentValue),
-      recordedValue: comparableValue(entry.kind, entry.recorded),
-      same: sameValue(entry.kind, documentValue, entry.recorded),
-    });
+    const { key, label, kind } = entry;
+    const proposed = comparableValue(kind, documentValue);
+    const recorded = comparableValue(kind, entry.recorded);
+    const same = kind === "text" || kind === "classification"
+      ? toComparableText(proposed) === toComparableText(recorded)
+      : proposed === recorded && (kind !== "number" || proposed !== null);
+    comparisons.push({ key, label, kind, documentValue: proposed, recordedValue: recorded, same });
   }
   return comparisons;
 }

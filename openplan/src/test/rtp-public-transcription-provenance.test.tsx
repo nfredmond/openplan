@@ -93,6 +93,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import PublicRtpDocumentPage from "@/app/(published)/plan/[shareToken]/document/page";
+import type { LoadedTranscription } from "@/lib/rtp/extraction/provenance-queries";
 
 const SHARE_TOKEN = "public-share-token-1";
 const PLAN_ID = "cycle-1";
@@ -280,6 +281,15 @@ describe("a figure a person typed", () => {
 });
 
 describe("a figure the agency changed after copying it", () => {
+  it("discloses a change of one ten-thousandth in a large transcribed target", async () => {
+    (tableData.rtp_performance_measures as Array<Record<string, unknown>>)[0].target_value = "90000000000000.0001";
+    const candidate = (tableData.rtp_extraction_candidates as Array<Record<string, unknown>>)[0];
+    candidate.proposed_json = { targetValue: "90000000000000" };
+    candidate.source_quote = "The target is 90000000000000.";
+    await renderPage();
+    expect(screen.queryByText(/Copied from .*and revised since/)).toBeTruthy();
+  });
+
   it("says it was revised rather than citing a page that no longer matches", async () => {
     // The plan now records a baseline of 51; the document says 48.
     (tableData.rtp_performance_measures as Array<Record<string, unknown>>)[0].baseline_value = "51";
@@ -289,6 +299,88 @@ describe("a figure the agency changed after copying it", () => {
       screen.getByText("Copied from “Example Region RTP 2050 (adopted)”, page 112, and revised since")
     ).toBeTruthy();
     expect(screen.getByText(/changed this figure after copying it from the document/i)).toBeTruthy();
+  });
+});
+
+describe("measure citations at adoption", () => {
+  const original = {
+    candidateId: "original", kbDocumentId: "earlier-document", documentTitle: "Spring safety plan",
+    page: 7, quote: "The target is 4 people.", proposedJson: { targetValue: "4" },
+  };
+
+  function closePlan(
+    status: string, targetValue: string, citation?: Omit<LoadedTranscription, "acceptedRowId" | "targetKind"> | null
+  ) {
+    Object.assign(tableData.rtp_cycles as object, {
+      status,
+      performance_snapshot: JSON.stringify([{
+        id: "measure-transcribed", label: "Fatalities", unit: "people", targetValue, citation,
+      }]),
+    });
+  }
+
+  function laterAcceptance(targetValue: string) {
+    const rows = tableData.rtp_extraction_candidates as Array<Record<string, unknown>>;
+    rows.push({
+      ...rows[0], id: "replacement", proposed_json: { targetValue }, source_page: 12,
+      source_quote: `November target: ${targetValue} people.`,
+    });
+  }
+
+  it.each(["4", "18"])("keeps a typed target uncited after acceptance of %s", async (value) => {
+    closePlan("adopted", "4", null);
+    laterAcceptance(value);
+    const { container } = await renderPage();
+    expect(container).toHaveTextContent("Target: 4 people");
+    expect(container.textContent).not.toMatch(/Copied from|November target|revised since|citation/i);
+    expect(readLog.find((read) => read.table === "rtp_cycles")?.columns).toContain("performance_snapshot::text");
+  });
+
+  it.each([
+    ["adopted", "4", "18", ""],
+    ["archived", "5", "5", ", and revised since"],
+    ["draft", "4", "4", ""],
+  ])("retains the original source and revision after replacement in status %s", async (status, target, later, suffix) => {
+    closePlan(status, target, original);
+    laterAcceptance(later);
+    (tableData.rtp_extraction_candidates as object[]).push({
+      id: "cost", run_id: "run-1", target_kind: "programmed_project", accepted_row_id: "link-1",
+      status: "accepted", proposed_json: { estimatedCost: 12400000 }, source_page: 44, source_quote: "Cost is $12.4M.",
+    });
+    const { container } = await renderPage();
+    expect(screen.getByText(`Copied from “Spring safety plan”, page 7${suffix}`)).toBeTruthy();
+    expect(screen.getByText(original.quote)).toBeTruthy();
+    expect(container.textContent).not.toContain("November target");
+    expect(screen.getByText("Cost is $12.4M.")).toBeTruthy();
+  });
+
+  it.each(["rtp_extraction_candidates", "rtp_extraction_runs"])("keeps the citation when %s fails", async (table) => {
+    closePlan("adopted", "5", original);
+    tableErrors[table] = { message: "private failure" };
+    const { container } = await renderPage();
+    expect(screen.getByText("Copied from “Spring safety plan”, page 7, and revised since")).toBeTruthy();
+    expect(screen.getByText(original.quote)).toBeTruthy();
+    expect(container.textContent).not.toContain("private failure");
+  });
+
+  it("keeps the page and exact comparison when no source title was available", async () => {
+    const quote = "The target is 99999999999999.9998.";
+    closePlan("archived", "99999999999999.9999", {
+      ...original, documentTitle: null, quote, proposedJson: { targetValue: "99999999999999.9998" },
+    });
+    tableData.rtp_extraction_candidates = [];
+    tableData.rtp_performance_measures = [];
+    await renderPage();
+    expect(screen.getByText("Copied from “a document in this plan's library”, page 7, and revised since")).toBeTruthy();
+    expect(screen.getByText(quote)).toBeTruthy();
+  });
+
+  it("does not infer provenance missing from an older snapshot", async () => {
+    closePlan("archived", "24");
+    const { container } = await renderPage();
+    expect(container).toHaveTextContent("Target: 24 people");
+    expect(container).toHaveTextContent("The plan history does not show whether this measure had a citation.");
+    expect(screen.queryByText(/^Copied from/)).toBeNull();
   });
 });
 
