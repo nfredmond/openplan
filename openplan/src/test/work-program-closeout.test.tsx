@@ -359,7 +359,7 @@ describe("saved closeout evidence and recovery", () => {
       expect(screen.queryByLabelText(amount)).toBeNull();
       checkCopy();
       if (scenario === "full tab") {
-        expect(screen.getByText(/could not update the review notes/)).toBeInTheDocument();
+        expect(await screen.findByText(/could not update the review notes/)).toBeInTheDocument();
         vi.stubGlobal("sessionStorage", tab);
       }
       change(field, "Later edit");

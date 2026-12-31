@@ -175,7 +175,7 @@ it.each(decisions)("keeps %s %s %s evidence for %s (%s)", async (section, state,
     expect(button(alternate)).toBeDisabled();
     if (scenario === "stale") expect(screen.getByLabelText(label)).toHaveValue("Older text");
     if (scenario === "full") {
-      expect(screen.getByText(/could not update the review notes/)).toBeInTheDocument();
+      expect(await screen.findByText(/could not update the review notes/)).toBeInTheDocument();
       vi.stubGlobal("sessionStorage", tab);
     }
     change(label, "Later edit");

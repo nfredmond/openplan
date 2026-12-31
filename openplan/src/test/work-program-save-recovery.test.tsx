@@ -1092,7 +1092,7 @@ it.each(["entry", "period", "packet", "rate"])("keeps the exact refused %s for c
   expect(screen.getByLabelText(label)).toHaveAttribute("readonly");
   if (section === "rate") {
     expect(screen.getByLabelText("Where the rate comes from")).toHaveValue("Later edit");
-    expect(screen.getByText(/could not update the review notes/)).toBeInTheDocument();
+    expect(await screen.findByText(/could not update the review notes/)).toBeInTheDocument();
     vi.stubGlobal("sessionStorage", tab);
     click(/^Synthetic August/);
     type(actionLabel, "New note");
