@@ -28,9 +28,9 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
   const version = latest?.version ?? 0;
   const closureVersion = data?.closures?.at(-1)?.version ?? 0;
   const noteScope = `closeout:${reportId}`;
-  const { note, setNote, startAction, confirmNote, refuseNote, available, previous } = useActionNote(
+  const { note, setNote, startAction, settleNote, available, previous } = useActionNote(
     `${noteScope}:${data?.sourceHash}`, closeoutVersion(version, closureVersion), noteScope);
-  const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave(url, recoveryKey, userId, useReportingDraft("pendingCloseout", null), refuseNote);
+  const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave(url, recoveryKey, userId, useReportingDraft("pendingCloseout", null), settleNote);
   const { read } = useHistoryRead<CloseoutData>(userId);
   const load = useCallback(async (selected: string) => {
     setData(null);
@@ -60,8 +60,7 @@ function CloseoutPanelEditor({ programId, userId, reports }: Props) {
         setDrafts(current => current.map(entry => entry.assessment === command.assessment ? { ...entry, requestId: command.requestId } : entry));
       }
       const result = await submit(command, () => {
-        if ("note" in command) confirmNote(command.requestId);
-        else setDrafts(current => current.filter(entry => entry.requestId !== command.requestId));
+        if (command.kind === "save") setDrafts(current => current.filter(entry => entry.requestId !== command.requestId));
       }, held && command.kind === "save" ? why => {
         // When the tab was full the refused request may be the only copy.
         const { reportId, sourceHash, expectedVersion: version, assessment, requestId } = command;

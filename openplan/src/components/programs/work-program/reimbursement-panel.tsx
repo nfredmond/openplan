@@ -24,14 +24,14 @@ function ReimbursementPanelEditor({ programId, userId, reports }: Props) {
  const savedTime = useSavedTime();
  const [historyAvailable, setHistoryAvailable] = useState(false);
  const [claim, setClaim, restored] = useReportingDraft("packet", blank);
- const { note, setNote, startAction, confirmNote, refuseNote, available, previous } = useActionNote(`claim:${claim.id}`, claim.version);
+ const { note, setNote, startAction, settleNote, available, previous } = useActionNote(`claim:${claim.id}`, claim.version);
  // A draft retained across a loss of access needs a fresh authorized read.
  const [data, setData] = useState<Data | null>(() => restored ? null : { claims: [], reports: [], events: [] });
  const [receipt, setReceipt] = useState<string>();
  const [busy, setBusy] = useState(false);
  const [files, setFiles] = useState<Record<string, { status: string; document?: { id: string; checksum: string | null }; error?: string }>>({});
  const url = `/api/programs/${programId}/work-program/reimbursement`, key = `owp-reimbursement-pending:${userId}:${programId}`;
- const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave(url, key, userId, useReportingDraft("pendingPacket", null), refuseNote);
+ const { pending, restore, held, earlier, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave(url, key, userId, useReportingDraft("pendingPacket", null), settleNote);
  const { read } = useHistoryRead<Data>(userId);
  const load = useCallback(async () => {
   setHistoryAvailable(false);
@@ -49,7 +49,6 @@ function ReimbursementPanelEditor({ programId, userId, reports }: Props) {
    const result = await submit(command, receipt => {
     const body = receipt as { claimId: string; version: number; state: ReimbursementClaim["state"]; reportId: string | null };
     if (body.claimId !== command.claimId) return;
-    if ("note" in command) confirmNote(command.requestId);
     if (claim.id !== command.claimId || claim.version !== command.expectedVersion) return;
     const confirmed = { ...claim, version: body.version, state: body.state, current_report_id: body.reportId };
     setClaim(current => current === claim ? confirmed : current);
@@ -103,6 +102,7 @@ function ReimbursementPanelEditor({ programId, userId, reports }: Props) {
   <p className="text-sm">Choose an issued report, then say which costs are eligible and who pays each share. Only owners and administrators see private costs. Nothing here sends a claim or records a payment.</p>
   <div className="flex flex-wrap gap-2">{data.claims.map(c => <Button className={buttonClass} variant="outline" key={c.id} disabled={busy || !!pending} onClick={() => { refusal.clear(); setClaim(c); }}>{c.draft.title} · {workProgramWord(c.state)}</Button>)}<Button className={buttonClass} variant="outline" disabled={busy || !!pending} onClick={() => { refusal.clear(); setClaim(blank()); }}>New reimbursement packet</Button>{reload}</div>
   {status}
+  {historyAvailable && earlier(true)}
   {missing ? <p role="status">The selected packet is unavailable. Reload packet history to check again.</p> : <>
   <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save({ kind: "save", requestId: crypto.randomUUID(), claimId: claim.id, expectedVersion: claim.version, draft: claim.draft }); }}>
    <fieldset disabled={!editable || busy || !!pending} className="space-y-4 min-w-0">

@@ -3,7 +3,7 @@ import { expectedUserHeader } from "@/lib/http/expected-user";
 import { useEntryRefusal, type Refusal } from "@/components/ui/entry-refusal";
 import { useFocusNotice } from "@/components/ui/retry-save";
 import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
-import type { PendingSave } from "./reporting-drafts";
+import { useRefusedDrafts, type PendingSave, type ReportingCommand } from "./reporting-drafts";
 
 export const EARLIER_SAVED = "The earlier request was saved. Your changes here are still unsaved.";
 
@@ -35,16 +35,17 @@ export function useHistoryRead<T>(userId: string) {
 
 /** Keep the exact local submission until its outcome is known here. Another
  * editor can clear or replace the storage slot while this one is withdrawn. */
-export function useWorkProgramSave<T extends { requestId: string }>(
+export function useWorkProgramSave<T extends ReportingCommand>(
   url: string, key: string, userId: string,
   [recovery, setRecovery]: readonly [PendingSave<T>, Dispatch<SetStateAction<PendingSave<T>>>, boolean],
-  refuseNote: (command: T, held: boolean) => void,
+  settleNote: (command: T, held: boolean, outcome: "saved" | "refused") => void,
 ) {
   const active = useRef(true);
   useLayoutEffect(() => {
     active.current = true;
     return () => { active.current = false; };
   }, []);
+  const { keep, earlier } = useRefusedDrafts();
   const refusal = useEntryRefusal(), notice = useFocusNotice();
   const [message, setMessage] = useState("");
   const [starting, setStarting] = useState(false);
@@ -71,6 +72,9 @@ export function useWorkProgramSave<T extends { requestId: string }>(
         return submitted?.requestId === result.command.requestId ? { submitted } : { submitted, other: result.command };
       });
     } else if (result.outcome === "saved" || (result.outcome === "refused" && !result.kept)) {
+      // Settle evidence even if this editor does not own the active form.
+      settleNote(command, held, result.outcome);
+      if (pending && result.outcome === "refused") keep(command);
       setRecovery(current => {
         if (current?.submitted?.requestId === command.requestId) return current.other ? { other: current.other } : null;
         if (current?.other?.requestId === command.requestId) return current.submitted ? { submitted: current.submitted } : null;
@@ -81,7 +85,6 @@ export function useWorkProgramSave<T extends { requestId: string }>(
       const confirmed = held ? undefined : confirm(result.body);
       return active.current ? { ...result, confirmed } : null;
     }
-    if (result.outcome === "refused" && !result.kept) refuseNote(command, held);
     if (!active.current) return null;
     // A late history read can replace the status message. Keep sign-in instructions with Retry.
     setGuidance(result.outcome === "refused" && result.kept ? result.body.error : undefined);
@@ -97,5 +100,5 @@ export function useWorkProgramSave<T extends { requestId: string }>(
     return null;
   }
 
-  return { pending, restore, held, submit, message, setMessage, notice, refusal, guidance };
+  return { pending, restore, held, earlier, submit, message, setMessage, notice, refusal, guidance };
 }

@@ -942,3 +942,92 @@ it.each([false, true])("keeps the submitted fields when the same period reopens 
   click("Save reporting period");
   await waitFor(() => expect(posts.at(-1)).toMatchObject({ expectedVersion: 2, note: "Submitted fields" }));
 });
+
+it.each(["entry", "period", "packet", "rate"])("keeps the exact refused %s for copying after reload", async section => {
+  const { report, actual, draft } = packetFixture();
+  draft.reportId = report.id;
+  const period = { ...report.snapshot.period, version: 2, state: "draft" };
+  const claim = { id: randomUUID(), version: 2, state: "draft", draft };
+  const posts: string[] = [];
+  let canManage = true, offline = false;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      posts.push(String(init.body));
+      return Response.json({}, { status: posts.length === 1 ? 503 : section === "rate" ? 400 : 409 });
+    }
+    if (offline && url.endsWith("/reimbursement")) return Response.json({ error: "Packet history offline" }, { status: 503 });
+    return Response.json(url.endsWith("/reimbursement") ? { ...history, claims: [claim] } : {
+      ...history, canManage, staff: [{ id: actual.staff_id, name: "Planner" }],
+      revisions: [report.snapshot.baseline], periods: [period], reports: [report],
+    });
+  });
+  const tab = sessionStorage, evidence = "  Private supporting record  ";
+  const first = render(panel());
+  await screen.findByLabelText("Hours");
+  if (section === "packet") {
+    fireEvent.click(await screen.findByRole("button", { name: /^Synthetic packet/ }));
+    type("Share amount 1.1", "9.60"); type("Share amount 1.2", "2.75"); type("Share evidence 1.1", evidence);
+    click("Save packet draft");
+  } else if (section === "period") {
+    fireEvent.click(await screen.findByRole("button", { name: /^Synthetic August/ }));
+    type("Remaining cost 1", "86.60"); type("Period notes", evidence);
+    click("Save reporting period");
+  } else if (section === "entry") {
+    type("ID in your own books", "Test"); type("Description", "Labor"); type("Hours", "2");
+    type("Amount", "86.60"); type("Where this comes from", evidence);
+    click("Save entry");
+  } else {
+    type("From", "2026-01-01"); type("To", "2025-03-31");
+    type("Hourly cost, not billing rate", "86.60"); type("Where the rate comes from", "Earlier");
+    vi.stubGlobal("sessionStorage", { getItem: tab.getItem.bind(tab), removeItem: tab.removeItem.bind(tab), setItem() { throw new DOMException("Full"); } });
+    type("Where the rate comes from", evidence);
+    click("Save rate");
+  }
+  await screen.findByRole("button", { name: "Retry" });
+  expect(posts[0]).toContain(evidence);
+  expect(posts[0]).toContain(section === "packet" ? "9.60" : "86.60");
+  if (section === "packet") expect(posts[0]).toContain("2.75");
+  first.unmount();
+  // Another tab can settle the shared slot. A full tab has only that slot.
+  if (section !== "rate") localStorage.removeItem(`owp-${section === "packet" ? "reimbursement" : "reporting"}-pending:${userId}:${programId}`);
+  period.version++; claim.version++;
+  const second = render(panel());
+  await screen.findByLabelText("Hours");
+  if (section === "rate") type("Where the rate comes from", "Later edit");
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await screen.findByText(/retry was refused/i);
+  const label = "Earlier financial draft";
+  const copy = () => expect(JSON.parse(screen.getByLabelText<HTMLTextAreaElement>(label).value)).toEqual(JSON.parse(posts[0]));
+  copy();
+  expect(screen.getByLabelText(label)).toHaveAttribute("readonly");
+  if (section === "rate") {
+    expect(screen.getByLabelText("Where the rate comes from")).toHaveValue("Later edit");
+    expect(screen.getByText(/could not update the review notes/)).toBeInTheDocument();
+    vi.stubGlobal("sessionStorage", tab);
+    fireEvent.click(screen.getByRole("button", { name: /^Synthetic August/ }));
+    type(actionLabel, "New note");
+  }
+  second.unmount();
+  canManage = false;
+  const third = render(panel());
+  await screen.findByLabelText("Hours");
+  expect(screen.queryByLabelText(label)).toBeNull();
+  canManage = true;
+  third.rerender(panel(true, "other user"));
+  await screen.findByLabelText("Packet title");
+  expect(screen.queryByLabelText(label)).toBeNull();
+  offline = section === "packet";
+  third.rerender(panel());
+  if (offline) {
+    await screen.findByText(/Packet history offline/);
+    expect(screen.queryByLabelText(label)).toBeNull();
+    offline = false;
+    click("Reload packet history");
+  }
+  await screen.findByLabelText(label);
+  copy();
+  fireEvent.click(screen.getByText("Discard this copy"));
+  expect(screen.queryByLabelText(label)).toBeNull();
+  expect(posts).toEqual([posts[0], posts[0]]);
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+});

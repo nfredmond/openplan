@@ -11,6 +11,9 @@ import { packetFixture } from "./helpers/owp-reimbursement-fixture";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
 const decisions = [
+  ["period", "draft", "review", "Freeze report for review", "saved fragment"],
+  ["packet", "draft", "review", "Freeze packet for review", "saved partial"],
+  ["period", "draft", "review", "Freeze report for review", "saved later"],
   ["period", "draft", "review", "Freeze report for review", "empty"],
   ["period", "review", "return", "Return for changes", "partial"],
   ["period", "review", "issue", "Issue reviewed report", "stale"],
@@ -47,11 +50,17 @@ it.each(decisions)("keeps %s %s %s evidence for %s (%s)", async (section, state,
     starts_on: period.starts_on, ends_on: period.ends_on, reconciliation_id: record.id,
     content: { note: "Prior decision" }, content_hash: "c".repeat(64), actor_id: randomUUID(), created_at: report.issued_at,
   }] };
+  const saved = scenario.startsWith("saved");
   const posts: string[] = [];
   const pending = Promise.withResolvers<Response>();
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (init.method === "POST") {
       posts.push(String(init.body));
+      if (posts.length === 2 && saved) {
+        period.state = "review";
+        claim.state = "reviewed";
+        return Response.json({ periodId: period.id, claimId: claim.id, version: 3, state: claim.state });
+      }
       if (posts.length === 2 && (scenario === "during retry" || scenario === "access withdrawn")) return pending.promise;
       return Response.json({ error: "Version changed" }, { status: posts.length === 1 ? 503 : 409 });
     }
@@ -82,21 +91,25 @@ it.each(decisions)("keeps %s %s %s evidence for %s (%s)", async (section, state,
   const first = render(editor);
   await open();
   const note = "  Original evidence  ";
-  if (scenario === "stale") change(label, "Older text");
-  if (scenario !== "partial" && scenario !== "later") exhaust();
+  if (scenario === "stale" || scenario === "saved fragment") change(label, "Older text");
+  if (scenario !== "partial" && scenario !== "saved partial" && scenario !== "later") exhaust();
   change(label, note);
-  if (scenario === "partial") { expect(JSON.stringify(tab)).toContain(note); exhaust(); }
+  if (scenario === "partial" || scenario === "saved partial") { expect(JSON.stringify(tab)).toContain(note); exhaust(); }
   expect(button(action)).toBeEnabled();
   fireEvent.click(button(action));
   await waitFor(() => expect(button("Retry")).toBeEnabled());
   if (scenario === "later") change(label, "Later edit");
   else expect(screen.getByText(/could not update the review notes/)).toBeInTheDocument();
   first.unmount();
-  if (scenario !== "full") vi.stubGlobal("sessionStorage", tab);
+  if (scenario !== "full" && scenario !== "saved fragment") vi.stubGlobal("sessionStorage", tab);
   if (scenario === "source") data.sourceHash = "d".repeat(64);
   if (!closeout && scenario !== "later") { period.version++; claim.version++; }
   const second = render(editor);
   await waitFor(() => expect(button("Retry")).toBeEnabled());
+  if (scenario === "saved later") {
+    await open();
+    change(label, "Later edit");
+  }
   fireEvent.click(button("Retry"));
   if (scenario === "access withdrawn") {
     await waitFor(() => expect(posts).toHaveLength(2));
@@ -110,13 +123,32 @@ it.each(decisions)("keeps %s %s %s evidence for %s (%s)", async (section, state,
       change(label, "Later edit");
       await act(async () => pending.resolve(Response.json({}, { status: 409 })));
     }
-    await screen.findByText(/retry was refused/i);
+    await screen.findByText(saved ? /earlier request was saved/i : /retry was refused/i);
   }
   expect(posts).toEqual([posts[0], posts[0]]);
   expect(schema.parse(JSON.parse(posts[0]))).toMatchObject({ kind, expectedVersion: 2, note: note.trim() });
   if (!closeout) await open();
   else await screen.findByLabelText(label);
 
+  if (saved) {
+    const next = packet ? "Record that it was sent" : "Issue reviewed report";
+    if (scenario === "saved later") {
+      expect(screen.getByLabelText(label)).toHaveValue("Later edit");
+      expect(button(next)).toBeEnabled();
+    } else {
+      expect(button(next)).toBeDisabled();
+      expect(screen.queryByDisplayValue(note.trim())).toBeNull();
+      second.unmount();
+      vi.stubGlobal("sessionStorage", tab);
+      render(editor);
+      await open();
+      expect(button(next)).toBeDisabled();
+      change(label, "New authority");
+      expect(button(next)).toBeEnabled();
+    }
+    expect(posts).toHaveLength(2);
+    return;
+  }
   const version = kind === "close_period" || kind === "reopen_period" ? "2, period decision 7" : "2";
   function checkEvidence() {
     const summary = screen.getByText(`Earlier note for “${action}” · version ${version}`);

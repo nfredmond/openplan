@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { z } from "zod";
 import { useKeptDraft } from "@/lib/ui/use-kept-draft";
-import { managementCommandSchema, newReportingPeriod, type ActualCommand, type ManagementCommand, type ReportingPeriod } from "@/lib/programs/work-program/reporting";
+import { actualCommandSchema, managementCommandSchema, newReportingPeriod, type ActualCommand, type ManagementCommand, type ReportingPeriod } from "@/lib/programs/work-program/reporting";
 import { reimbursementCommandSchema, type ReimbursementClaim, type ReimbursementCommand } from "@/lib/programs/work-program/reimbursement";
 import { closeoutAssessmentSchema, closeoutCommandSchema, type CloseoutAssessment, type CloseoutCommand } from "@/lib/programs/work-program/closeout";
 
@@ -25,7 +25,13 @@ const reconciliation = z.strictObject({
       issue.code === "custom" || issue.code === "invalid_format" || issue.code === "too_big");
   }),
 });
+// A refused command can fail validation. Keep it as text for copying only,
+// never as an editable record or a command to retry.
+const financialCopy = z.strictObject({
+  requestId: z.string(), packet: z.boolean(), label: z.string(), text: z.string(),
+});
 type Drafts = {
+  refused: z.infer<typeof financialCopy>[];
   pendingReporting: PendingSave<ActualCommand | ManagementCommand>;
   pendingPacket: PendingSave<ReimbursementCommand>;
   pendingCloseout: PendingSave<CloseoutCommand>;
@@ -78,7 +84,8 @@ const decisionCopy = z.strictObject({
   actionNotes: z.record(z.string(), actionNote).optional(),
   // Tabs opened before the upgrade kept one draft.
   reconciliation: z.union([z.array(reconciliation), reconciliation.transform(value => [value])]).nullish(),
-  reporting: rawCommand(managementCommandSchema),
+  refused: z.array(financialCopy).optional(),
+  reporting: rawCommand(z.union([managementCommandSchema, actualCommandSchema])),
   packet: rawCommand(reimbursementCommandSchema),
   closeout: rawCommand(closeoutCommandSchema),
 });
@@ -88,25 +95,33 @@ function DecisionBackup({ owner, draft, update, visible }: BackupProps) {
   const packet = draft?.pendingPacket?.submitted;
   const copy = {
     actionNotes: draft?.actionNotes, reconciliation: draft?.reconciliations,
-    reporting: reporting && "periodId" in reporting && reporting.kind !== "period" ? reporting : undefined,
-    packet: packet && packet.kind !== "save" ? packet : undefined,
+    refused: draft?.refused,
+    reporting: reporting?.kind === "rate" ? undefined : reporting,
+    packet,
     closeout: draft?.pendingCloseout?.submitted,
   };
-  const dirty = copy.reporting || copy.packet || copy.closeout || copy.reconciliation?.length ||
+  const dirty = copy.refused?.length || copy.reporting || copy.packet || copy.closeout || copy.reconciliation?.length ||
     Object.values(copy.actionNotes ?? {}).some(note => note.text);
   const kept = useKeptDraft(`owp-decisions:${owner}`, dirty ? copy : null, raw => {
     const result = decisionCopy.safeParse(raw);
     if (!result.success) return;
-    const { actionNotes, reconciliation, reporting, packet, closeout } = result.data;
+    const { actionNotes, reconciliation, reporting, packet, closeout, refused } = result.data;
+    // A full tab can retain a keystroke but miss both submission and
+    // settlement. Unbound text alone cannot authorize a decision on reload.
+    for (const note of Object.values(actionNotes ?? {})) {
+      if (!note.submission && ![reporting, packet, closeout].some(command => command && command.requestId === note.editedAfter)) {
+        note.needsEdit = true;
+      }
+    }
     update(all => ({ ...all, [owner]: {
-      ...all[owner], actionNotes, reconciliations: reconciliation ?? [],
+      ...all[owner], actionNotes, refused, reconciliations: reconciliation ?? [],
       closeoutReport: closeout?.reportId ?? reconciliation?.[0]?.reportId ?? "",
       ...(reporting && { pendingReporting: { submitted: reporting } }),
       ...(packet && { pendingPacket: { submitted: packet } }),
       ...(closeout && { pendingCloseout: { submitted: closeout } }),
     } }));
   }, { exclusive: true });
-  return visible && dirty && !kept ? <p role="alert">This browser could not update the review notes or reconciliation. Keep this tab open and copy your edits before reloading.</p> : null;
+  return visible && dirty && !kept ? <p role="alert">This browser could not update the review notes, reconciliation or financial drafts. Keep this tab open and copy your edits before reloading.</p> : null;
 }
 
 /** Only a fresh authorized history read mounts the private editors. Keep the
@@ -135,7 +150,29 @@ export function closeoutVersion(version: number, closure: number) {
   return `${version}, period decision ${closure}`;
 }
 
-type ReportingCommand = ActualCommand | ManagementCommand | ReimbursementCommand | CloseoutCommand;
+export type ReportingCommand = ActualCommand | ManagementCommand | ReimbursementCommand | CloseoutCommand;
+
+export function useRefusedDrafts() {
+  const [copies, update] = useReportingDraft("refused", []);
+  function keep(command: ReportingCommand) {
+    const label = "entryId" in command ? "Actual work" : command.kind === "rate" ? "Cost rate" :
+      command.kind === "period" ? "Reporting period" : "draft" in command ? "Reimbursement packet" : null;
+    if (!label) return;
+    const version = "expectedVersion" in command && command.expectedVersion ? `based on version ${command.expectedVersion}` : "before first save";
+    const copy = { requestId: command.requestId, packet: "claimId" in command, label: `${label} · ${version}`, text: JSON.stringify(command, null, 2) };
+    update(current => current.some(item => item.text === copy.text) ? current : [...current, copy]);
+  }
+  function earlier(packet: boolean) {
+    return copies.filter(copy => copy.packet === packet).map((copy, index) =>
+      <details key={`${copy.requestId}:${index}`} className="min-w-0 rounded-lg border p-3 text-sm">
+        <summary className="cursor-pointer font-semibold">Earlier financial draft · {copy.label}</summary>
+        <p>Check this refused request against the current records before copying any amounts or notes.</p>
+        <textarea aria-label="Earlier financial draft" className="w-full font-mono" rows={10} readOnly value={copy.text}/>
+        <button type="button" className="underline" onClick={() => update(current => current.filter(item => item !== copy))}>Discard this copy</button>
+      </details>);
+  }
+  return { keep, earlier };
+}
 
 // A restored request can belong to a different selection. Only the command
 // identifies its evidence. Approval and reopening carry no period version.
@@ -154,8 +191,8 @@ function decision(command: Exclude<Extract<ReportingCommand, { note: string }>, 
 export function useActionNote(scope: string, version: string | number, reportScope?: string) {
   const [notes, update] = useReportingDraft("actionNotes", {});
   const draft = useContext(DraftContext)?.draft;
-  const other = reportScope ? draft?.pendingCloseout?.other :
-    scope.startsWith("claim:") ? draft?.pendingPacket?.other : draft?.pendingReporting?.other;
+  const pending = reportScope ? draft?.pendingCloseout :
+    scope.startsWith("claim:") ? draft?.pendingPacket : draft?.pendingReporting;
   const key = `${scope}:${version}`;
   const editKey = reportScope ? `${key}:draft` : scope;
   const submitted = notes[editKey] ? undefined : notes[key];
@@ -172,7 +209,7 @@ export function useActionNote(scope: string, version: string | number, reportSco
     });
   }
   function setNote(text: string) {
-    replace({ text, editedAfter: other?.requestId });
+    replace({ text, editedAfter: (pending?.other ?? pending?.submitted)?.requestId });
   }
   function available(action: string) {
     return !!note.trim() && !notes[editKey]?.needsEdit && (!submitted || submitted.submission?.action === action);
@@ -182,7 +219,7 @@ export function useActionNote(scope: string, version: string | number, reportSco
     replace({ text: note, submission: { requestId, action, version } });
     return requestId;
   }
-  function refuseNote(command: ReportingCommand, held: boolean) {
+  function settleNote(command: ReportingCommand, held: boolean, outcome: "saved" | "refused") {
     if (!("note" in command) || command.kind === "period" || typeof command.note !== "string") return;
     const { scope, action, version } = decision(command);
     const matches = (key: string) => key === `${scope}:${version}` ||
@@ -192,33 +229,30 @@ export function useActionNote(scope: string, version: string | number, reportSco
       const next = { ...current };
       // Keep an unchanged submission editable for the same action only.
       // After an edit, retain its original separately for review and copying.
-      const id = Object.keys(current).find(id => current[id].submission?.requestId === requestId);
+      const id = Object.keys(current).find(id => {
+        const { submission, text: original } = current[id];
+        return submission?.requestId === requestId && submission.action === action && original === text &&
+          (matches(id) || id === `${scope}:earlier:${requestId}`);
+      });
       if (id) delete next[id];
-      next[id && matches(id) ? id : `${scope}:earlier:${requestId}`] = { text, submission: { requestId, action, version } };
+      if (outcome === "refused") {
+        next[id && matches(id) ? id : `${scope}:earlier:${requestId}`] = { text, submission: { requestId, action, version } };
+      }
       if (held) {
         // A full tab may have saved an earlier keystroke but missed the
         // submission. Never treat that snapshot as a fresh decision.
         for (const [key, entry] of Object.entries(current)) {
-          if (entry.submission || entry.editedAfter === requestId) continue;
+          if (entry.submission || !entry.needsEdit) continue;
           if (key !== scope && !(key.endsWith(":draft") && matches(key.slice(0, -":draft".length)))) continue;
-          if (entry.text === text) delete next[key];
-          else next[key] = { ...entry, needsEdit: true };
+          if (entry.editedAfter === requestId) next[key] = { ...entry, needsEdit: false };
+          else if (entry.text === text) delete next[key];
         }
       }
       return next;
     });
   }
-  function confirmNote(requestId: string) {
-    update(current => {
-      const id = Object.keys(current).find(id => current[id].submission?.requestId === requestId);
-      if (!id) return current;
-      const remaining = { ...current };
-      delete remaining[id];
-      return remaining;
-    });
-  }
   const previous = <>
-    {notes[editKey]?.needsEdit && <p className="text-sm">This draft may predate the retry. Edit it before choosing an action.</p>}
+    {notes[editKey]?.needsEdit && <p className="text-sm">This draft may predate the last save. Edit it before choosing an action.</p>}
     {submitted?.submission && <p className="text-sm">This note is for “{submitted.submission.action}”. Edit the note before choosing another action.</p>}
     {Object.entries(notes).map(([id, entry]) =>
       entry.text && id !== editKey && entry !== submitted && id.startsWith((reportScope ?? scope) + ":") && <details key={id} className="text-sm">
@@ -226,7 +260,7 @@ export function useActionNote(scope: string, version: string | number, reportSco
         <p className="whitespace-pre-wrap break-words">{entry.text}</p>
       </details>)}
   </>;
-  return { note, setNote, startAction, confirmNote, refuseNote, available, previous };
+  return { note, setNote, startAction, settleNote, available, previous };
 }
 
 /** A retry can settle outside the rate form. Retire only the edit it sent. */
@@ -269,9 +303,10 @@ export function usePeriodEditor() {
   const [editor, update] = useReportingDraft("periodEditor", () => ({
     period: newReportingPeriod(), saved: null, cutoff: null, copiedFrom: null,
   }));
+  const shared = useContext(DraftContext) !== null;
   const action = useActionNote(`period:${editor.period.id}`, editor.period.version);
   function confirm(command: PeriodCommand) {
-    if (command.kind !== "period") action.confirmNote(command.requestId);
+    if (!shared) action.settleNote(command, false, "saved");
     const version = command.expectedVersion + 1;
     const state = { review: "review", return: "returned", issue: "issued", correct: "correcting" } as const;
     function reconcile(history: ReportingPeriod[] = []) {
@@ -293,7 +328,7 @@ export function usePeriodEditor() {
     reconcile();
     return reconcile;
   }
-  return { editor, update, action, confirm, shared: useContext(DraftContext) !== null };
+  return { editor, update, action, confirm, shared };
 }
 
 export function useReportingDraft<K extends keyof Drafts>(field: K, initial: Drafts[K] | (() => Drafts[K])) {
