@@ -1,3 +1,4 @@
+import { deposit, invalidHistories } from "./helpers/receipt-reads";
 import { meetingNotes } from "@/lib/projects/meeting-date";
 import { area } from "./fixtures/comparison-area";
 import { currentArtifactMetadata, GENERATED, EARLIER, LATER } from "./helpers/report-freshness-fixtures";
@@ -1766,7 +1767,7 @@ describe("ProjectDetailPage", () => {
           // the vocabulary that labels its recorded posture.
           id: "invoice-1",
           funding_award_id: null,
-          invoice_number: "INV-100",
+          request_receipts: [], invoice_number: "INV-100",
           consultant_name: null,
           billing_basis: "time_and_materials",
           status: "draft",
@@ -1792,7 +1793,7 @@ describe("ProjectDetailPage", () => {
           // a resolved profile's vocabulary.
           id: "invoice-2",
           funding_award_id: null,
-          invoice_number: "INV-101",
+          request_receipts: [], invoice_number: "INV-101",
           consultant_name: null,
           billing_basis: "time_and_materials",
           status: "draft",
@@ -3018,7 +3019,7 @@ describe("ProjectDetailPage", () => {
   });
 
   it.each([false, true])("shows dedicated ceiling explanations beside project notes, fallback %s", async (fallback) => {
-    const result = { data: [{ id: "ceiling-request", funding_award_id: "ceiling-award", invoice_number: "CEILING-1", billing_basis: "time_and_materials", status: "submitted", invoice_date: "2026-01-01", due_date: null, amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, supporting_docs_status: "complete", submitted_to: null, caltrans_posture: "not_assessed", notes: "Prior project note", over_ceiling_note: "Dedicated project basis", created_at: "2026-01-01", funding_awards: { id: "ceiling-award", title: "Pedestrian inventory and public meeting records" } }], error: null };
+    const result = { data: [{ id: "ceiling-request", funding_award_id: "ceiling-award", request_receipts: [], invoice_number: "CEILING-1", billing_basis: "time_and_materials", status: "submitted", invoice_date: "2026-01-01", due_date: null, amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, supporting_docs_status: "complete", submitted_to: null, caltrans_posture: "not_assessed", notes: "Prior project note", over_ceiling_note: "Dedicated project basis", created_at: "2026-01-01", funding_awards: { id: "ceiling-award", title: "Pedestrian inventory and public meeting records" } }], error: null };
     if (fallback) invoicesLimitMock.mockResolvedValueOnce({ data: null, error: { message: "column reimbursement_profile_id does not exist" } });
     invoicesLimitMock.mockResolvedValue(result);
     await renderPage("funding");
@@ -3354,7 +3355,7 @@ describe("ProjectDetailPage", () => {
       .map(([status, amount], index) => ({
         id: `invoice-${index + 1}`,
         funding_award_id: AWARD_ID,
-        invoice_number: `INV-${String(index + 1).padStart(2, "0")}`,
+        request_receipts: [], invoice_number: `INV-${String(index + 1).padStart(2, "0")}`,
         consultant_name: null,
         billing_basis: "time_and_materials",
         status,
@@ -3429,6 +3430,35 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByTestId("project-record-composer")).toBeInTheDocument();
       await rerenderOnTab("overview");
       expect(document.getElementById("project-identity")).toBeInTheDocument();
+    });
+
+    const { request_receipts: _history, ...base } = twelve[1];
+    const paid = { ...base, status: "paid", amount: 1000, net_amount: 1000 };
+    it.each(invalidHistories)("withholds both project and award reads for $fault on a later request", async ({ fields }) => {
+      seedAward();
+      const result = { data: [twelve[0], { ...paid, ...fields }], count: 2, error: null };
+      invoicesLimitMock.mockResolvedValue(result);
+      awardInvoicesLimitMock.mockResolvedValue(result);
+      await renderPage("funding");
+      expect(screen.getByText("Invoice records could not be read, so no invoice totals are shown.")).toBeInTheDocument();
+      expect(screen.getAllByText(/no reimbursement totals are shown/).length).toBeGreaterThan(0);
+      expect(document.body.textContent).not.toMatch(/\$(1,000|980)\.00 paid|No invoice records linked/);
+    });
+
+    it("shows only cash paid and keeps the receipt projection on both profile retries", async () => {
+      seedAward();
+      const missing = { data: null, error: { message: "column reimbursement_profile_id does not exist" } };
+      const result = { data: [twelve[0], { ...paid, request_receipts: [deposit] }], count: 2, error: null };
+      invoicesLimitMock.mockResolvedValueOnce(missing).mockResolvedValue(result);
+      awardInvoicesLimitMock.mockResolvedValueOnce(missing).mockResolvedValue(result);
+      await renderPage("funding");
+      expect(invoicesSelectMock.mock.calls).toHaveLength(4);
+      for (const [columns, options] of invoicesSelectMock.mock.calls) {
+        expect(columns.split(", ")).toContain("request_receipts:request_receipt_history");
+        expect(options).toEqual({ count: "exact" });
+      }
+      expect(screen.getByText(/Reimbursed \$980\.00/)).toBeInTheDocument();
+      expect(screen.getByText(/\$1,000\.00 requested net, \$980\.00 paid/)).toBeInTheDocument();
     });
 
     it("sums all twelve requests to the hand totals", async () => {
@@ -4253,7 +4283,7 @@ describe("ProjectDetailPage", () => {
     const invoice = (id: string, invoiceNumber: string, dueDate: string) => ({
       id,
       funding_award_id: null,
-      invoice_number: invoiceNumber,
+      request_receipts: [], invoice_number: invoiceNumber,
       consultant_name: null,
       billing_basis: "time_and_materials",
       status: "submitted",

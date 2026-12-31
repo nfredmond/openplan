@@ -1,3 +1,4 @@
+import { deposit } from "./helpers/receipt-reads";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -140,6 +141,13 @@ describe("secondary funding reader projections", () => {
     expect(result.invoices[0]).toMatchObject({ net_amount: "400.00", award_handoff_revision_id: "revision-1", request_receipts: [] });
     expect(scopes).toContainEqual(["funding_awards", "project_id", "project-1"]);
     expect(scopes).toContainEqual(["billing_invoice_records", "project_id", "project-1"]);
+
+    const later = { ...unlinked, award_handoff_revision_id: null, handoff_applicable_revision_id: null,
+      amount: 1000, net_amount: 1000, request_receipts: [deposit] };
+    rows.billing_invoice_records = [invoice, later];
+    expect((await loadProjectFundingSourceRows(client, "project-1")).invoices[1]).toMatchObject({ request_receipts: [deposit] });
+    later.request_receipts = [{ ...deposit, amount: "979.99" }];
+    await expect(loadProjectFundingSourceRows(client, "project-1")).rejects.toThrow("Incomplete project funding evidence");
   });
 
   it("the report source loader refuses successful but incomplete financial sets", async () => {

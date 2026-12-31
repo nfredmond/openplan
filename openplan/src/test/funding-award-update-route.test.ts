@@ -1,3 +1,4 @@
+import { deposit, invalidHistories } from "./helpers/receipt-reads";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 vi.mock("server-only", () => ({}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,8 +42,7 @@ const invoicesEqSecondMock = vi.fn();
 // remain untouched so truncated and missing-count reads can be tested.
 const invoicesEqFirstMock = vi.fn(() => ({ eq: async (...args: unknown[]) => {
   const result = await invoicesEqSecondMock(...args);
-  const data = result.data?.map((row: object) => ({ request_receipts: [], ...row })) ?? null;
-  return { count: data?.length ?? null, ...result, data };
+  return { count: result.data?.length ?? null, ...result };
 } }));
 const invoicesSelectMock = vi.fn(() => ({ eq: invoicesEqFirstMock }));
 /** The award's obligation milestone as it stands after the save. */
@@ -220,7 +220,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
 
   it("refuses held retention before generic coverage guidance", async () => {
     invoicesEqSecondMock.mockResolvedValue({
-      data: [{ status: "paid", amount: "400.00", retention_percent: 10, retention_amount: 0, net_amount: 0 }],
+      data: [{ request_receipts: [], status: "paid", amount: "400.00", retention_percent: 10, retention_amount: 0, net_amount: 0 }],
       count: 1, error: null,
     });
     const response = await patchFundingAward(patchRequest({ spendingStatus: "fully_spent" }), context());
@@ -242,8 +242,8 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
 
   it("names held retention even when another request remains open", async () => {
     invoicesEqSecondMock.mockResolvedValue({ data: [
-      { status: "paid", amount: 400, retention_amount: 40 },
-      { status: "draft", amount: 100 },
+      { request_receipts: [], status: "paid", amount: 400, retention_amount: 40 },
+      { request_receipts: [], status: "draft", amount: 100 },
     ], count: 2, error: null });
     const response = await patchFundingAward(patchRequest({ spendingStatus: "fully_spent" }), context());
     expect(response.status).toBe(422);
@@ -253,7 +253,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
 
   it("refuses retained awards even when net paid meets the ceiling", async () => {
     invoicesEqSecondMock.mockResolvedValue({
-      data: [{ status: "paid", amount: 1100000, retention_amount: 100000, net_amount: 0 }], count: 1, error: null,
+      data: [{ request_receipts: [], status: "paid", amount: 1100000, retention_amount: 100000, net_amount: 0 }], count: 1, error: null,
     });
     const response = await patchFundingAward(patchRequest({ spendingStatus: "fully_spent" }), context());
     expect(response.status).toBe(422);
@@ -262,7 +262,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
   });
 
   it.each([null, 2])("returns no partial totals when the invoice count is %s", async (count) => {
-    invoicesEqSecondMock.mockResolvedValue({ data: [{ status: "paid", amount: 1000000 }], count, error: null });
+    invoicesEqSecondMock.mockResolvedValue({ data: [{ request_receipts: [], status: "paid", amount: 1000000 }], count, error: null });
     const response = await patchFundingAward(patchRequest({ spendingStatus: "fully_spent" }), context());
     expect(response.status).toBe(500);
     expect(await response.json()).not.toHaveProperty("coverage");
@@ -351,7 +351,25 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
 
   describe("correcting the award amount and match", () => {
     const claims = (...rows: Array<[status: string, amount: number]>) =>
-      invoicesEqSecondMock.mockResolvedValue({ data: rows.map(([status, amount]) => ({ status, amount })), error: null });
+      invoicesEqSecondMock.mockResolvedValue({ data: rows.map(([status, amount]) => ({ status, amount, request_receipts: [] })), error: null });
+
+    const earlier = { id: "earlier", status: "paid", amount: 50, request_receipts: [], paid_date: null };
+    const later = { id: "later", status: "paid", amount: 1000, paid_date: deposit.day };
+    it.each(invalidHistories)("refuses an award edit for $fault on a later claim", async ({ fields }) => {
+      invoicesEqSecondMock.mockResolvedValue({ data: [earlier, { ...later, ...fields }], count: 2, error: null });
+      const response = await patchFundingAward(patchRequest({ awardedAmount: 110_000 }), context());
+      expect(response.status).toBe(500);
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("checks gross claims including legacy payments and amounts disallowed by the funder", async () => {
+      const data = [earlier, { ...later, request_receipts: [deposit] }, { ...later, id: "legacy", request_receipts: [] }];
+      invoicesEqSecondMock.mockResolvedValue({ data, count: 3, error: null });
+      const response = await patchFundingAward(patchRequest({ awardedAmount: 2000 }), context());
+      expect(invoicesSelectMock).toHaveBeenCalledWith(expect.stringContaining("request_receipts:request_receipt_history"), { count: "exact" });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ claimedAmount: 2050 });
+    });
 
     it("saves a higher amount and match, and only over the version it read", async () => {
       claims(["paid", 90_000]);
@@ -408,7 +426,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     });
 
     describe("when a claim is added while the amount is being saved", () => {
-      const read = (...rows: Array<[status: string, amount: number]>) => ({ data: rows.map(([status, amount]) => ({ status, amount })), error: null });
+      const read = (...rows: Array<[status: string, amount: number]>) => ({ data: rows.map(([status, amount]) => ({ status, amount, request_receipts: [] })), error: null });
 
       it("says the claims now exceed the new amount, though nobody was asked", async () => {
         invoicesEqSecondMock.mockResolvedValueOnce(read(["paid", 70])).mockResolvedValueOnce(read(["paid", 70], ["submitted", 20]));
@@ -799,6 +817,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     invoicesEqSecondMock.mockResolvedValue({
       data: [
         {
+          request_receipts: [],
           status: "paid",
           amount: 400_000,
           retention_percent: 0,
@@ -829,6 +848,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     invoicesEqSecondMock.mockResolvedValue({
       data: [
         {
+          request_receipts: [],
           status: "paid",
           amount: 1_000_000,
           retention_percent: 0,
@@ -862,7 +882,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
   it("refuses to fold ordinary field edits into a close-out", async () => {
     invoicesEqSecondMock.mockResolvedValue({
       data: [
-        { status: "paid", amount: 1_000_000, retention_percent: 0, retention_amount: 0, net_amount: 1_000_000, due_date: null },
+        { request_receipts: [], status: "paid", amount: 1_000_000, retention_percent: 0, retention_amount: 0, net_amount: 1_000_000, due_date: null },
       ],
       error: null,
     });
@@ -883,7 +903,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
   it("refuses to fold a lapse-date edit into a close-out either", async () => {
     invoicesEqSecondMock.mockResolvedValue({
       data: [
-        { status: "paid", amount: 1_000_000, retention_percent: 0, retention_amount: 0, net_amount: 1_000_000, due_date: null },
+        { request_receipts: [], status: "paid", amount: 1_000_000, retention_percent: 0, retention_amount: 0, net_amount: 1_000_000, due_date: null },
       ],
       error: null,
     });

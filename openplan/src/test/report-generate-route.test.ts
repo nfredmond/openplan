@@ -1,3 +1,4 @@
+import { deposit } from "./helpers/receipt-reads";
 import { openAward } from "./helpers/funding-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { meetingNotes } from "@/lib/projects/meeting-date";
@@ -2547,6 +2548,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
     ["a missing opportunity link", fundingAwardsOrderMock, [{ ...projectAward, funding_opportunity_id: undefined }]],
     ["an incomplete call", fundingOpportunitiesOrderMock, [{ ...projectCall, decision_state: undefined }]],
     ["an incomplete invoice", billingInvoicesOrderMock, [{ ...projectInvoice, status: undefined }]],
+    ["a short settlement", billingInvoicesOrderMock, [projectInvoice, { ...projectInvoice, id: "later", status: "paid",
+      amount: 1000, net_amount: 1000, request_receipts: [{ ...deposit, amount: "979.99" }] }]],
     ["a missing target", fundingProfilesLimitMock, [{ id: "profile", project_id: "44444444-4444-4444-8444-444444444444",
       notes: null, funding_need_amount: 100000, updated_at: openAward.updated_at }]],
   ] as const)("refuses to save a project packet with %s", async (_, order, data) => {
