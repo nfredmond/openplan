@@ -379,6 +379,9 @@ describe("GET the reimbursement worksheet", () => {
   describe("worksheet and close-out on the same receipt history", () => {
     const payment = { ...deposit, amount: "880.00" };
     const release = { ...payment, id: handoffId(505), kind: "retention", amount: "100.00", disallowed: "0.00" };
+    const firstRelease = { ...release, amount: "50.00", reference: "EFT-571" };
+    const secondRelease = { ...firstRelease, id: handoffId(511), amount: "50", reference: "eft-571" };
+    const revision = { ...secondRelease, corrects: firstRelease.id, reason: "Bank statement correction" };
     const withdrawn = { ...payment, id: handoffId(506), corrects: payment.id, withdrawn: true, reason: "Wrong request" };
     const corrected = { ...payment, id: handoffId(507), corrects: payment.id, reason: "Bank adjustment" };
     const denial = { ...payment, id: handoffId(508), amount: "0.00", day: "2026-02-12" };
@@ -397,6 +400,9 @@ describe("GET the reimbursement worksheet", () => {
     }
 
     const invalid = [
+      ["correction without a target", paid, [{ ...firstRelease, amount: "40" }, { ...revision, amount: "60", corrects: null }]],
+      ["duplicate active release", paid, [firstRelease, secondRelease]],
+      ["duplicate with a different disallowance", paid, [{ ...firstRelease, amount: "40" }, { ...secondRelease, amount: "40", disallowed: "20" }]],
       ["release replacing payment", paid, [payment, { ...release, corrects: payment.id, reason: "Changed" }]],
       ["payment replacing release", paid, [release, { ...payment, corrects: release.id, reason: "Changed" }]],
       ["withdrawal amount", paid, [payment, { ...withdrawn, amount: "300.00" }]],
@@ -439,6 +445,10 @@ describe("GET the reimbursement worksheet", () => {
       ["last positive payment listed last", paid, [earlier, balance], 880, 100],
       ["undated one-step payment", { ...paid, paid_date: null }, [], 900, 100],
       ["manual payment and release", paid, [release], 1000, 0],
+      ["same reference after correction", paid, [revision, firstRelease], 950, 50],
+      ["same reference with different amounts", paid, [{ ...firstRelease, amount: "40" }, { ...secondRelease, amount: "60" }], 1000, 0],
+      ["different references", paid, [firstRelease, { ...secondRelease, reference: "EFT-572" }], 1000, 0],
+      ["unreferenced releases", paid, [{ ...firstRelease, reference: null }, { ...secondRelease, reference: null }], 1000, 0],
       ["denied retention", paid, [{ ...release, amount: "0", disallowed: "100" }], 900, 0],
       ["fully retained claim", { ...paid, retention_amount: "1000" }, [], 0, 1000],
       ["zero claim", { ...paid, amount: "0", retention_amount: "0" }, [], 0, 0],

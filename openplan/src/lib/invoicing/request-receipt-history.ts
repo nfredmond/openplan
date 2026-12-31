@@ -49,16 +49,25 @@ export function hasValidReceiptHistories(invoices: readonly unknown[], options?:
     });
     if (!replaced) return false;
 
+    const activeReferences = new Set<string>();
     let payment = BigInt(0), retention = BigInt(0);
     let firstPayment: string | undefined;
     let lastPayment: string | undefined;
     let firstRelease: string | undefined;
     for (const row of rows) {
+      if (row.corrects === null && row.reason != null) return false;
       if (ids.has(row.id)) return false;
       ids.add(row.id);
       const total = row.amount + row.disallowed;
       if (total === BigInt(0) || (row.disallowed > 0 && !row.note?.trim())) return false;
       if (row.withdrawn || replaced.has(row.id)) continue;
+      // The writer allows one bank reference across requests, or for
+      // different deposits on one request. Only active rows count.
+      if (row.reference != null) {
+        const key = `${row.kind}:${row.day}:${row.amount}:${row.reference.toLowerCase()}`;
+        if (activeReferences.has(key)) return false;
+        activeReferences.add(key);
+      }
       if (row.kind === "payment") {
         payment += total;
         if (!firstPayment || row.day < firstPayment) firstPayment = row.day;
