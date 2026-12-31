@@ -4,6 +4,7 @@ import { z } from "zod";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { requireProviderBrowserOrigin } from "@/lib/assistant/provider-server";
 import { readBytesWithLimitStreaming } from "@/lib/http/body-limit";
+import { getPlanUser } from "@/lib/land-use-plans/api";
 import { planCreationCommandSchema } from "@/lib/land-use-plans/create-command";
 import { PlanCreationError } from "@/lib/land-use-plans/create-store";
 import { verifyCreationStop } from "@/lib/land-use-plans/create-stop";
@@ -22,7 +23,7 @@ export async function POST(request: NextRequest, context: Context) {
     if (!params.success) throw new PlanCreationError("invalid");
     if (["x-openplan-assistant-execution-source", "x-openplan-assistant-input-hash", "x-openplan-assistant-approval-id"].some(key => request.headers.has(key))) throw new PlanCreationError("forbidden");
     try { requireProviderBrowserOrigin(request); } catch { throw new PlanCreationError("forbidden"); }
-    const client = await createClient(), { data: auth, error: authError } = await client.auth.getUser();
+    const client = await createClient(), { data: auth, error: authError } = await getPlanUser(client);
     if (authError) throw new PlanCreationError("unavailable");
     if (!auth.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
     const { membership } = await loadCurrentWorkspaceMembership(client, auth.user.id);

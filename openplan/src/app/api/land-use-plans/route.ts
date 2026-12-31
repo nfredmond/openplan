@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { requireProviderBrowserOrigin } from "@/lib/assistant/provider-server";
 import { readBytesWithLimitStreaming } from "@/lib/http/body-limit";
+import { getPlanUser } from "@/lib/land-use-plans/api";
 import { planCreationCommandSchema } from "@/lib/land-use-plans/create-command";
 import { createPlanWithContext, PlanCreationError } from "@/lib/land-use-plans/create-store";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
   const audit = createApiAuditLogger("land-use-plans.list", request);
   audit.info("land_use_plans_list_requested");
   const supabase = await createClient();
-  const { data: auth, error: authError } = await supabase.auth.getUser();
+  const { data: auth, error: authError } = await getPlanUser(supabase);
   if (authError) return NextResponse.json({ error: "Failed to authenticate" }, { status: 500 });
   if (!auth.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { membership } = await loadCurrentWorkspaceMembership(supabase, auth.user.id);
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
     }
     try { requireProviderBrowserOrigin(request); } catch { throw new PlanCreationError("forbidden"); }
     const supabase = await createClient();
-    const { data: auth, error: authError } = await supabase.auth.getUser();
+    const { data: auth, error: authError } = await getPlanUser(supabase);
     if (authError) throw new PlanCreationError("unavailable");
     if (!auth.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: privateHeaders });
     const { membership } = await loadCurrentWorkspaceMembership(supabase, auth.user.id);

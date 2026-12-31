@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { AuthSessionMissingError } from "@supabase/supabase-js";
+import { loadLandUsePlanAccess } from "@/lib/land-use-plans/api";
 import { creationCommandFixture, creationReceiptFixture, creationScope, creationId } from "./fixtures/land-use-plans/creation";
 import { getPlanKindDescriptor } from "@/lib/land-use-plans/registry";
 import { hashFrozenRecord } from "@/lib/land-use-plans/versioning";
@@ -9,7 +11,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { g
 vi.mock("@/lib/workspaces/current", () => ({ loadCurrentWorkspaceMembership: mocks.membership }));
 vi.mock("@/lib/geographies/place-resolver", () => ({ resolvePlaceBoundary: mocks.resolve }));
 vi.mock("@/lib/observability/audit", () => ({ createApiAuditLogger: () => ({ info: vi.fn(), warn: mocks.warn }) }));
-import { POST } from "@/app/api/land-use-plans/route";
+import { GET, POST } from "@/app/api/land-use-plans/route";
 import { POST as STOP } from "@/app/api/land-use-plans/creation-requests/[commandId]/stop/route";
 
 const client = { from: mocks.from, rpc: mocks.rpc };
@@ -35,6 +37,26 @@ beforeEach(() => {
   });
 });
 
+it.each([
+  ["signed out", new AuthSessionMissingError(), 401, 401],
+  ["no user", null, 401, 401],
+  ["service failure", new Error("private details"), 500, 503],
+] as const)("checks plan access before reading or writing (%s)", async (_, error, read, write) => {
+  mocks.auth.mockResolvedValue({ data: { user: null }, error });
+  const access = await loadLandUsePlanAccess(creationId(1));
+  if (access.ok) throw new Error("Unexpected plan access");
+  const responses = [
+    await GET(new NextRequest("http://localhost/api/land-use-plans")),
+    access.response, await POST(request()),
+    await STOP(request(), { params: Promise.resolve({ commandId: creationId(3) }) }),
+  ];
+  expect(responses.map(response => response.status)).toEqual([read, read, write, write]);
+  for (const response of responses) expect(await response.text()).not.toContain("private details");
+  expect(mocks.userFrom).not.toHaveBeenCalled();
+  expect(mocks.membership).not.toHaveBeenCalled();
+  expect(mocks.service).not.toHaveBeenCalled();
+});
+
 describe("authenticated creation stop route", () => {
   const context = { params: Promise.resolve({ commandId: creationId(3) }) };
   const receipt = (text: string) => ({ outcome: "cancelled", replayed: false, ...creationScope, commandId: creationId(3), commandText: text, cancelledAt: "2026-10-07T14:00:00Z" });
@@ -53,11 +75,9 @@ describe("authenticated creation stop route", () => {
   it.each(["x-openplan-assistant-execution-source", "x-openplan-assistant-input-hash", "x-openplan-assistant-approval-id", "x-openplan-expected-user", "x-openplan-expected-workspace"])("refuses unapproved stop scope %s", async key => {
     expect((await STOP(request(undefined, { [key]: creationId(9) }), context)).status).toBe(403); expect(mocks.service).not.toHaveBeenCalled();
   });
-  it("requires origin, authentication and current write membership", async () => {
+  it("requires origin and current write membership", async () => {
     expect((await STOP(request(undefined, { origin: "http://elsewhere.test" }), context)).status).toBe(403);
-    mocks.auth.mockResolvedValue({ data: { user: null }, error: null }); expect((await STOP(request(), context)).status).toBe(401);
-    mocks.auth.mockResolvedValue({ data: { user: null }, error: { message: "private" } }); expect((await STOP(request(), context)).status).toBe(503);
-    mocks.auth.mockResolvedValue({ data: { user: { id: creationScope.actorId } }, error: null }); mocks.membership.mockResolvedValue({ membership: { workspace_id: creationScope.workspaceId, role: "viewer" } });
+    mocks.membership.mockResolvedValue({ membership: { workspace_id: creationScope.workspaceId, role: "viewer" } });
     expect((await STOP(request(), context)).status).toBe(403); expect(mocks.service).not.toHaveBeenCalled();
   });
   it("refuses invalid IDs, bodies, scope fields and normalization before privileged access", async () => {
@@ -113,10 +133,8 @@ describe("plan-owned creation route", () => {
   it.each(["x-openplan-expected-user", "x-openplan-expected-workspace"])("refuses changed scope %s", async key => {
     expect((await POST(request(undefined, { [key]: creationId(9) }))).status).toBe(403); expect(mocks.service).not.toHaveBeenCalled();
   });
-  it("distinguishes missing authentication, failed authentication and unavailable membership", async () => {
-    mocks.auth.mockResolvedValue({ data: { user: null }, error: null }); expect((await POST(request())).status).toBe(401);
-    mocks.auth.mockResolvedValue({ data: { user: null }, error: { message: "private auth" } }); expect((await POST(request())).status).toBe(503);
-    mocks.auth.mockResolvedValue({ data: { user: { id: creationScope.actorId } }, error: null }); mocks.membership.mockRejectedValue(new Error("private membership"));
+  it("refuses creation while membership is unavailable", async () => {
+    mocks.membership.mockRejectedValue(new Error("private membership"));
     expect((await POST(request())).status).toBe(503); expect(mocks.service).not.toHaveBeenCalled();
   });
   it.each([null, { workspace_id: creationScope.workspaceId, role: "viewer" }])("refuses absent or read-only membership %j", async membership => {
