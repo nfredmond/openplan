@@ -19,7 +19,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("share settings follow saved values without losing drafts", () => {
   it("reflects publishing changes in untouched controls and live status", () => {
     const view = render(<EngagementShareControls campaign={initial} />);
-    expect(screen.getByText("Portal status: Live · view only")).toBeVisible();
+    expect(screen.getByText("Portal status: Live · submissions off")).toBeVisible();
     view.rerender(<EngagementShareControls campaign={{ ...initial, public_description: "SYNTHETIC published", allow_public_submissions: true, demographics_enabled: true, public_slug: "synthetic-published" }} />);
     expect(description()).toHaveValue("SYNTHETIC published"); expect(submissions()).toBeChecked(); expect(demographics()).toBeChecked(); expect(slug()).toHaveValue("synthetic-published");
     expect(screen.getByText("Portal status: Live · accepting submissions")).toBeVisible(); expect(save()).toBeDisabled();
@@ -44,6 +44,7 @@ describe("share settings follow saved values without losing drafts", () => {
     render(<EngagementShareControls campaign={{ ...initial, allow_public_submissions: true }} />);
     fireEvent.click(submissions()); expect(submissions()).not.toBeChecked();
     expect(submissions()).toHaveAccessibleDescription(/comments and survey responses.*participation dates.*staff closure/i);
+    expect(submissions()).toHaveAccessibleDescription(/support on approved comments.*totals can change/i);
     expect(screen.getByText("Portal status: Live · accepting submissions")).toBeVisible();
     fireEvent.click(save()); await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce()); expect(body()).toEqual({ allowPublicSubmissions: false });
   });

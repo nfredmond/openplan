@@ -1,5 +1,8 @@
 import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 
+export const PUBLIC_SUPPORT_NOTICE =
+  "Residents can select Support on approved comments while the page is live. Support totals can change even after comments close.";
+
 export type PublicPortalCampaignLike = {
   status?: string | null;
   share_token?: string | null;
@@ -232,9 +235,9 @@ export function getPublicPortalState(
     shareToken,
     portalPath,
     visibility: "live_closed",
-    label: "Live · view only",
+    label: "Live · submissions off",
     shortLabel: "Live",
-    detail: "The public page is live. Comments are turned off.",
+    detail: "The public page is live. Comments and survey responses are turned off.",
     isPubliclyReachable: true,
     isAcceptingSubmissions: false,
   };

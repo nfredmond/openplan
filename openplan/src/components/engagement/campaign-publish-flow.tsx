@@ -15,6 +15,7 @@ import {
   getPublicPortalState,
   normalizeShareToken,
   participationDateClosure,
+  PUBLIC_SUPPORT_NOTICE,
   type PublicPortalReadinessCheck,
 } from "@/lib/engagement/public-portal";
 import type { ProjectPlaceReference } from "@/lib/projects/project-place";
@@ -184,7 +185,7 @@ export function CampaignPublishFlow({
         variant="outline"
         size="sm"
         className="w-fit"
-        aria-describedby="comment-closure-effect"
+        aria-describedby={portalState.isPubliclyReachable ? "comment-closure-effect campaign-support-notice" : "comment-closure-effect"}
         onClick={() =>
           void patchCampaign(
             "submissions_closed",
@@ -277,6 +278,7 @@ export function CampaignPublishFlow({
         <div className="mt-5 space-y-3">
           {urlRow}
           {closeCommentsButton}
+          <p id="campaign-support-notice" className="text-xs text-muted-foreground">{PUBLIC_SUPPORT_NOTICE}</p>
           {areaStep}
           {errorBlock}
           <p className="text-xs text-muted-foreground">

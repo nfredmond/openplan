@@ -214,10 +214,10 @@ describe("staff copy follows the participation dates", () => {
     expect(step?.detail).not.toMatch(/residents can comment/i);
   });
 
-  it("leaves a page that never took comments as view only", () => {
+  it("describes the submissions switch without promising a read-only page", () => {
     expect(
       getPublicPortalState({ ...LIVE, allow_public_submissions: false, participation_ends_at: ENDED }, { now: NOW })
-    ).toMatchObject({ label: "Live · view only" });
+    ).toMatchObject({ label: "Live · submissions off", isPubliclyReachable: true, isAcceptingSubmissions: false });
   });
 
   it("puts the end date in the comments step of the checklist", () => {

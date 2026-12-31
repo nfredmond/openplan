@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { CampaignQrCodeButton } from "@/components/engagement/campaign-qr-code-button";
 import { PublicLinkAddress } from "@/components/engagement/public-link-address";
-import { getPublicPortalState, normalizeShareToken } from "@/lib/engagement/public-portal";
+import { getPublicPortalState, normalizeShareToken, PUBLIC_SUPPORT_NOTICE } from "@/lib/engagement/public-portal";
 import {
   isPublicSlugCandidate,
   normalizePublicSlugInput,
@@ -427,7 +427,7 @@ export function EngagementShareControls({
             </label>
           </div>
           <p id="submission-limits" className="pl-7 text-xs text-muted-foreground">
-            This setting covers comments and survey responses. Participation dates and any staff closure still apply.
+            This setting covers comments and survey responses. Participation dates and any staff closure still apply. {PUBLIC_SUPPORT_NOTICE}
           </p>
         </div>
 
