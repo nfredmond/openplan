@@ -69,6 +69,7 @@ it.each([403, 404])("gives the comment back after a %i, including on reload, wit
   const list = await screen.findByRole("list", { name: "Your comment was not sent" });
   expect(list).toHaveTextContent("The culvert floods.");
   expect(screen.getByTestId("portal-sidebar-closed")).toHaveTextContent("Closed for comments");
+  expect(screen.getByRole("heading", { name: "Closed for comments" })).not.toHaveClass("sr-only");
   expect(refresh).toHaveBeenCalledTimes(status === 403 ? 1 : 0);
   view.unmount();
   render(<Rail accepting={false} />);
@@ -77,6 +78,7 @@ it.each([403, 404])("gives the comment back after a %i, including on reload, wit
   expect(screen.getByRole("button", { name: "Copy" })).toBeEnabled();
   press("Clear the saved copy");
   expect(screen.queryByText("The culvert floods.")).toBeNull();
+  expect(screen.getByRole("heading", { name: "Closed for comments" })).toHaveFocus();
   expect(send).toHaveBeenCalledOnce();
 });
 

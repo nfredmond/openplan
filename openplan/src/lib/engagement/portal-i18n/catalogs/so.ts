@@ -38,7 +38,6 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "page.submissionsOpen": "Faallooyinka waa furan yihiin",
   "page.submissionsClosed": "Faallooyinka waa xiran yihiin",
   "page.submissionStatusDetail": "Kooxda mashruucu waxay dib u eegaan faallooyinka ka hor inta aan halkan lagu muujin ama warbixinno lagu isticmaalin.",
-  "page.publishedFeedbackDetail": "Faallooyinka bulshada ee la ansixiyay ee hadda ka muuqda bogga ololahan.",
   "page.defaultDescription": "Ra'yigaaga ka dhiibo mashruucan. Faallooyinka dib ayaa loo eegaa ka hor inta aan si guud loo muujin.",
   "closed.title": "Muddadii faallooyinka way dhammaatay.",
   "closed.body": "Faallooyin dambe lama aqbalayo. Haddii aad su'aal qabto, la xiriir magaalada, degmada, dowladda qabiilka ama hay'adda kuu soo dirtay xiriirkan.",

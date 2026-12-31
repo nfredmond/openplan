@@ -18,7 +18,7 @@ import {
   type TranslationLanguage,
 } from "@/lib/engagement/translation-languages";
 import {
-  PORTAL_DEFAULT_LOCALE,
+  PORTAL_LOCALE_QUERY_PARAM,
   PORTAL_LOCALE_DIRECTION,
   portalLocaleBcp47,
   type ResolvedPortalLocale,
@@ -41,6 +41,7 @@ import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import type { PortalMapFraming, PublicPortalProps } from "@/lib/engagement/public-portal-data";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import { LocationDisplayMap } from "./location-display-map";
+import { deploymentMapEngine } from "@/lib/maps/map-engine";
 import { PortalLanguageNotice, PortalLanguagePicker } from "./portal-language-picker";
 import { PublicSurveyForm, type PortalSurveyQuestion } from "./public-survey-form";
 import { PublicCloseLoop, type PublicCloseLoopEntry } from "./public-close-loop";
@@ -254,6 +255,8 @@ function PortalTabButton({
     </button>
   );
 }
+
+const mapConfigured = deploymentMapEngine().kind !== "none";
 
 export function PublicEngagementPortal({
   shareToken,
@@ -513,6 +516,21 @@ export function PublicEngagementPortal({
   // E6 — the feed is threaded: top-level comments with their approved replies
   // nested underneath. Sorting and the map operate on top-level items.
   const { topLevel, repliesByParent } = useMemo(() => groupApprovedItems(approvedItems), [approvedItems]);
+  const linkToMap = usePortalReady() && mapConfigured;
+  const sourceLink = useMemo(() => {
+    if (previewMode || activeTab !== "closeloop") return null;
+    const items = new Map(topLevel.map(item => [item.id, item]));
+    const language = new URLSearchParams(contextSearch).get(PORTAL_LOCALE_QUERY_PARAM) ?? locale.locale;
+    return {
+      href: (itemId: string) => linkToMap
+        ? `/engage/${shareToken}?item=${encodeURIComponent(itemId)}&lang=${encodeURIComponent(language)}`
+        : portalHrefForView(`?${contextSearch}`, "feedback", `comment-${itemId}`),
+      headline: (itemId: string) => {
+        const item = items.get(itemId);
+        return item ? item.title?.trim() || item.body.trim().split("\n")[0] : null;
+      },
+    };
+  }, [previewMode, activeTab, topLevel, contextSearch, locale.locale, linkToMap, shareToken]);
   /*
     The tab counts come from the function the review PDF, workbook and ZIP
     manifest count with, so a reader holding the public copy and this page sees
@@ -596,6 +614,8 @@ export function PublicEngagementPortal({
     return (
       <article
         key={item.id}
+        id={`comment-${item.id}`}
+        tabIndex={-1}
         className={`public-ledger-row public-ledger-row--feedback${options.isReply ? " public-ledger-row--reply" : ""}`}
       >
         <div className="flex items-start justify-between gap-3">
@@ -950,21 +970,7 @@ export function PublicEngagementPortal({
                   <PublicCloseLoop
                     entries={closeLoopEntries}
                     translator={translator}
-                    sourceLink={
-                      previewMode
-                        ? null
-                        : {
-                            // Opens the comment on the map, in the same language.
-                            href: (itemId) =>
-                              `/engage/${shareToken}?item=${encodeURIComponent(itemId)}${
-                                locale.locale === PORTAL_DEFAULT_LOCALE ? "" : `&lang=${locale.locale}`
-                              }`,
-                            headline: (itemId) => {
-                              const item = topLevel.find((entry) => entry.id === itemId);
-                              return item ? item.title?.trim() || item.body.trim().split("\n")[0] : null;
-                            },
-                          }
-                    }
+                    sourceLink={sourceLink}
                   />
                 )}
               </>
@@ -988,7 +994,7 @@ export function PublicEngagementPortal({
                     onSupport={supportItem}
                     hasVoted={(itemId) => supportedItemIds.has(itemId)}
                     contextLayers={contextLayers}
-                    residentNotice={{ title: t("portal.mapMissingTitle"), message: t("portal.mapMissingBody"), retry: t("portal.mapRetry"), loading: t("portal.mapLoading") }}
+                    residentNotice={{ title: t("portal.mapMissingTitle"), message: "", retry: t("portal.mapRetry"), loading: t("portal.mapLoading") }}
                   />
                 </div>
 

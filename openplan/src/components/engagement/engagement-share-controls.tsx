@@ -367,8 +367,8 @@ export function EngagementShareControls({
               </Button>
             </div>
             <p className="mt-1 text-muted-foreground">
-              Paste this iframe into your site. The embedded page follows the public portal’s submission settings
-              and participation dates. The same moderation, rate limits and anti-abuse checks apply.
+              Paste this iframe into your site. The embedded page follows the same rules and dates for comments
+              and survey responses as the public portal. The same moderation, rate limits and anti-abuse checks apply.
             </p>
             <pre className="mt-2 overflow-x-auto rounded-lg border border-border/60 bg-background/80 px-3 py-2 font-mono text-xs text-foreground">
               {embedSnippet}

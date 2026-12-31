@@ -38,7 +38,6 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "page.submissionsOpen": "Bukas para sa mga komento",
   "page.submissionsClosed": "Sarado na para sa mga komento",
   "page.submissionStatusDetail": "Sinusuri ng project team ang mga komento bago ito ipakita rito o gamitin sa mga ulat.",
-  "page.publishedFeedbackDetail": "Mga inaprubahang ambag ng komunidad na kasalukuyang nakikita sa pahinang ito ng kampanya.",
   "page.defaultDescription": "Ibahagi ang inyong opinyon tungkol sa proyektong ito. Sinusuri ang mga komento bago ito ipakita sa publiko.",
   "closed.title": "Tapos na ang panahon ng pagbibigay ng komento.",
   "closed.body": "Hindi na tumatanggap ng mga komento. Kung may tanong kayo, makipag-ugnayan sa lungsod, county, pamahalaang tribo o ahensiyang nagpadala sa inyo ng link na ito.",

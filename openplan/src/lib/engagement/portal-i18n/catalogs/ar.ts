@@ -38,7 +38,6 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "page.submissionsOpen": "مفتوح لتلقي التعليقات",
   "page.submissionsClosed": "مغلق أمام التعليقات",
   "page.submissionStatusDetail": "يراجع فريق المشروع التعليقات قبل عرضها هنا أو استخدامها في التقارير.",
-  "page.publishedFeedbackDetail": "مشاركات المجتمع المعتمدة والظاهرة حاليًا على صفحة هذه الحملة.",
   "page.defaultDescription": "شاركنا رأيك في هذا المشروع. تُراجَع التعليقات قبل نشرها للعموم.",
   "closed.title": "انتهت فترة التعليق هذه.",
   "closed.body": "لم تعد التعليقات مقبولة. إذا كان لديك سؤال، فتواصل مع المدينة أو المقاطعة أو الحكومة القبلية أو الجهة التي أرسلت إليك هذا الرابط.",

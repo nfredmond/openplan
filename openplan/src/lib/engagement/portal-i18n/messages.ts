@@ -137,7 +137,6 @@ export const EN_PORTAL_MESSAGES = {
   "page.submissionsClosed": "Closed for comments",
   "page.submissionStatusDetail":
     "The project team reviews comments before they are shown here or used in reports.",
-  "page.publishedFeedbackDetail": "Approved community items currently visible on this campaign page.",
   "page.defaultDescription":
     "Share your input on this project. Comments are reviewed before they appear publicly.",
 
@@ -683,8 +682,6 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "page.submissionsClosed": "Período de comentarios cerrado",
   "page.submissionStatusDetail":
     "El equipo del proyecto revisa los comentarios antes de mostrarlos aquí o usarlos en informes.",
-  "page.publishedFeedbackDetail":
-    "Aportes de la comunidad aprobados y visibles actualmente en esta página.",
   "page.defaultDescription":
     "Comparta su opinión sobre este proyecto. Los comentarios se revisan antes de publicarse.",
 

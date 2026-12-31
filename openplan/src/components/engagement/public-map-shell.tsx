@@ -467,6 +467,7 @@ export function PublicMapShell({
           <p
             className={cn(
               "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold",
+              canShowMap && !acceptingSubmissions && "max-lg:hidden",
               acceptingSubmissions
                 ? "bg-[color:var(--pine)]/15 text-foreground"
                 : "bg-secondary text-muted-foreground"

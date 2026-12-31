@@ -736,14 +736,18 @@ export function PortalSubmissionForm({
 
   if (!acceptingSubmissions || closed) {
     const unsent = commentWords({ title, body, whereWords, submittedBy, zip5, primaryLanguage }, translator);
+    // The map already shows the status. Keep a focus target after clearing
+    // saved words and always show the heading when a send was refused.
+    const statusOnMap = place.source === "stage" && !closed;
     return (
-      <div className={cn("space-y-3 p-5", className)} data-testid="portal-sidebar-closed">
+      <div className={cn("space-y-3 p-5", statusOnMap && "has-[>h2:only-child:not(:focus)]:p-0", className)} data-testid="portal-sidebar-closed">
         {/* A campaign taken offline has no page to fetch, and fetching it would take these words away. */}
         {closed === "comments" ? <CampaignRefresh /> : null}
-        <h2 ref={stepHeadingRef} tabIndex={-1} className="text-lg font-semibold text-foreground focus:outline-none">{t("page.submissionsClosed")}</h2>
+        <h2 ref={stepHeadingRef} tabIndex={-1} className={statusOnMap ? "sr-only focus:not-sr-only" : "text-lg font-semibold text-foreground"}>
+          {t("page.submissionsClosed")}
+        </h2>
         {unsent ? <WordsNotSent heading="portal.notSent" entries={[unsent]} translator={translator} onClear={resetForm} /> : null}
         {previewMode ? null : <UnsentInBrowser shareToken={shareToken} translator={translator} except={draftKey} />}
-        <p className="text-sm text-muted-foreground">{t("page.publishedFeedbackDetail")}</p>
       </div>
     );
   }

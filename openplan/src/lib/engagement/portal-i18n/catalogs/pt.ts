@@ -38,7 +38,6 @@ export const PT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "page.submissionsOpen": "Aberto para comentários",
   "page.submissionsClosed": "Fechado para comentários",
   "page.submissionStatusDetail": "A equipe do projeto analisa os comentários antes que eles apareçam aqui ou sejam usados em relatórios.",
-  "page.publishedFeedbackDetail": "Contribuições da comunidade aprovadas e visíveis no momento nesta página da consulta.",
   "page.defaultDescription": "Dê sua opinião sobre este projeto. Os comentários são analisados antes de serem publicados.",
   "closed.title": "Este período de comentários terminou.",
   "closed.body": "Os comentários não estão mais sendo aceitos. Se tiver alguma dúvida, entre em contato com a cidade, o condado, o governo tribal ou o órgão que enviou este link a você.",

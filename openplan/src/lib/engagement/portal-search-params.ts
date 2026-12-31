@@ -78,12 +78,12 @@ export function portalSearchStringWithoutView(searchParams: PortalSearchParams |
  * A link to the page behind the map that opens on the part it names. Everything
  * else on the address is kept, and a choice already on it is replaced.
  */
-export function portalHrefForView(href: string, view: PortalContextView | null): string {
+export function portalHrefForView(href: string, view: PortalContextView | null, anchor = PORTAL_SECTIONS_ANCHOR): string {
   if (!view) return href;
   const [withoutHash] = href.split("#");
   const queryAt = withoutHash.indexOf("?");
   const path = queryAt === -1 ? withoutHash : withoutHash.slice(0, queryAt);
   const params = new URLSearchParams(queryAt === -1 ? "" : withoutHash.slice(queryAt + 1));
   params.set(PORTAL_VIEW_QUERY_PARAM, view);
-  return `${path}?${params.toString()}#${PORTAL_SECTIONS_ANCHOR}`;
+  return `${path}?${params.toString()}#${encodeURIComponent(anchor)}`;
 }

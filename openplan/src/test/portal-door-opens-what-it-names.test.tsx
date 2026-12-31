@@ -169,6 +169,35 @@ describe("the link on the map", () => {
 });
 
 describe("the page behind the link", () => {
+  it.each(["en", "es"])("opens a cited comment in the reader's chosen %s before and after hydration", (requested) => {
+    const locale = resolvePortalLocale({ requested, acceptLanguage: requested === "en" ? "es" : "en" });
+    const item = {
+      id: "pin-1", title: "Signal timing", body: "There is no time to cross.", parentItemId: null, categoryId: null,
+      submittedBy: null, latitude: 39, longitude: -121, createdAt: "2026-12-01T00:00:00Z", votesCount: 2, photoUrl: null,
+    };
+    const props = {
+      contextSearch: `lang=${requested}&view=closeloop`, locale, messages: buildPortalMessageBundle(locale),
+      approvedItems: [{ ...item, id: "pin-2", title: "Bus stop", body: "Another location." }, item],
+      closeLoopEntries: [{ ...TEAM_RESPONSE, sourceItemIds: [item.id] }],
+    };
+    const initial = (initialView: PortalProps["initialView"]) => new DOMParser().parseFromString(
+      `<body>${renderToStaticMarkup(portal({ ...props, initialView }))}</body>`, "text/html"
+    );
+    const link = initial("closeloop").querySelector('[data-testid="close-loop-sources"] a')!;
+    expect(link.textContent).toBe(item.title);
+    const href = link.getAttribute("href")!;
+    expect(href).toBe(`?lang=${requested}&view=feedback#comment-pin-1`);
+    const feedback = initial(portalRequestedView(searchParamsOf(href)));
+    expect(feedback.getElementById(href.split("#")[1])?.textContent).toContain(item.body);
+
+    const view = renderPortal({ ...props, initialView: "closeloop" });
+    expect(screen.getByRole("link", { name: item.title })).toHaveAttribute(
+      "href", `/engage/share-token-12345?item=pin-1&lang=${requested}`
+    );
+    view.rerender(portal({ ...props, initialView: "closeloop", previewMode: true }));
+    expect(screen.queryByTestId("close-loop-sources")).toBeNull();
+  });
+
   it("lets readers without scripts reach comments and responses without losing the language or other choices", () => {
     const contextSearch = "lang=en&group=a&group=b&view=survey";
     const props = { contextSearch, closeLoopEntries: [TEAM_RESPONSE], surveyQuestions: [SURVEY_QUESTION] };

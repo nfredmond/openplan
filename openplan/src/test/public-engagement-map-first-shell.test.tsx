@@ -268,6 +268,13 @@ describe("the map-first participant surface, with a map key", () => {
     expect(toggle).toHaveAttribute("id", "portal-sheet-toggle");
     expect(container.querySelector('label[for="portal-sheet-toggle"]')).toHaveTextContent(label);
     expect(screen.getByTestId("portal-input-sheet")).toHaveAccessibleName(region);
+    if (!acceptingSubmissions) {
+      const status = screen.getByTestId("portal-status-chip");
+      expect(status).toHaveTextContent(label);
+      expect(status).toHaveClass("max-lg:hidden");
+      expect(screen.getByTestId("portal-sidebar-closed").textContent).toBe(label);
+      expect(screen.getByRole("heading", { name: label })).toHaveClass("sr-only", "focus:not-sr-only");
+    }
   });
 });
 

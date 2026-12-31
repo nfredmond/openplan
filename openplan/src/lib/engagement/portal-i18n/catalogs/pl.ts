@@ -38,7 +38,6 @@ export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "page.submissionsOpen": "Komentarze są przyjmowane",
   "page.submissionsClosed": "Komentarze nie są przyjmowane",
   "page.submissionStatusDetail": "Zespół projektu sprawdza komentarze, zanim zostaną tu pokazane lub wykorzystane w raportach.",
-  "page.publishedFeedbackDetail": "Zatwierdzone wpisy mieszkańców widoczne obecnie na stronie tych konsultacji.",
   "page.defaultDescription": "Prosimy podzielić się opinią o tym projekcie. Komentarze są sprawdzane przed publikacją.",
   "closed.title": "Okres zbierania komentarzy się zakończył.",
   "closed.body": "Komentarze nie są już przyjmowane. W razie pytań prosimy o kontakt z miastem, hrabstwem, władzami plemiennymi lub instytucją, która przesłała ten link.",

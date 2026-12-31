@@ -128,7 +128,8 @@ describe("the participant map without a usable token", () => {
 
     const notice = screen.getByTestId("engagement-map-unavailable");
     expect(notice).toHaveTextContent(messages.messages["portal.mapMissingTitle"]);
-    expect(notice).toHaveTextContent(messages.messages["portal.mapMissingBody"]);
+    expect(notice).not.toHaveTextContent(messages.messages["portal.mapMissingBody"]);
+    expect(screen.getByText("A crosswalk is needed here.")).toBeInTheDocument();
     expect(notice.textContent).not.toMatch(/map key|whoever runs|Commenting and surveys|NEXT_PUBLIC/i);
     expect(notice.querySelector("details")).toBeNull();
     expect(notice.closest(".public-map-frame")).toBeNull();

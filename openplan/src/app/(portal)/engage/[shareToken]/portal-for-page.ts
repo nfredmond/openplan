@@ -49,13 +49,13 @@ export async function generateMetadata({
     return { title: closedCampaignTitle(createPortalTranslator(loaded.messages)).sentence, robots };
   }
 
-  const { campaignText, locale, messages } = loaded.bundle;
+  const { campaignText, locale, messages, acceptingSubmissions } = loaded.bundle;
   // Match the visible description. The summary can contain internal notes.
   const title = campaignText.title.text || "Community engagement";
   const description =
     campaignText.publicDescription?.text.trim() ||
     campaignText.summary?.text.trim() ||
-    createPortalTranslator(messages).t("page.defaultDescription");
+    createPortalTranslator(messages).t(acceptingSubmissions ? "page.defaultDescription" : "page.submissionsClosed");
 
   // Both links identify the map in the language the resident chose.
   const canonical = locale.source === "url"

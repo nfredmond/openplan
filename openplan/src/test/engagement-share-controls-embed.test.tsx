@@ -47,6 +47,6 @@ describe("EngagementShareControls embed snippet", () => {
     render(<EngagementShareControls campaign={campaign({ submissions_closed_at: "2026-10-01T00:00:00Z" })} />);
     expect(screen.getByText(/<iframe/)).toBeVisible();
     expect(screen.queryByText(/anyone who can see your page can submit/i)).toBeNull();
-    expect(screen.getByText(/embedded page.*submission settings and participation dates/i)).toBeVisible();
+    expect(screen.getByText(/embedded page follows the same rules and dates for comments and survey responses as the public portal/i)).toBeVisible();
   });
 });

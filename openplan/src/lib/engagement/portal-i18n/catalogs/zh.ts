@@ -38,7 +38,6 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "page.submissionsOpen": "正在征求意见",
   "page.submissionsClosed": "已停止征求意见",
   "page.submissionStatusDetail": "项目团队会先审阅意见，然后才会在此显示或用于报告。",
-  "page.publishedFeedbackDetail": "此活动页面上当前可见的已批准社区内容。",
   "page.defaultDescription": "欢迎对本项目发表意见。意见经审阅后才会公开显示。",
   "closed.title": "本次意见征求期已结束。",
   "closed.body": "现已不再接受意见。如有疑问，请联系向您发送此链接的市、县、部落政府或机构。",

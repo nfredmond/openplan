@@ -22,6 +22,9 @@ vi.mock("@/lib/engagement/public-portal-data", () => ({
 }));
 
 import { generateMetadata } from "@/app/(portal)/engage/[shareToken]/page";
+import { generateMetadata as aboutMetadata } from "@/app/(portal)/engage/[shareToken]/about/page";
+import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
+import { buildPortalMessageBundle } from "@/lib/engagement/portal-i18n/messages";
 
 /**
  * THE LINK PREVIEW IS A PUBLIC SURFACE, AND IT WAS SHOWING OPERATOR TEXT.
@@ -120,5 +123,17 @@ describe("public portal link preview", () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ shareToken: "nope" }) });
 
     expect(metadata.robots).toMatchObject({ index: false });
+  });
+
+  it.each([true, false])("uses the localized fallback for blank descriptions when accepting comments is %s", async (acceptingSubmissions) => {
+    const locale = resolvePortalLocale({ requested: "es" });
+    const messages = buildPortalMessageBundle(locale);
+    loadPublicPortalBundleMock.mockResolvedValue({ ...bundleWith({ text: " " }, null), locale, messages, acceptingSubmissions });
+    const expected = messages.messages[acceptingSubmissions ? "page.defaultDescription" : "page.submissionsClosed"];
+    for (const read of [generateMetadata, aboutMetadata]) {
+      const metadata = await read({ params: Promise.resolve({ shareToken: "tok" }), searchParams: Promise.resolve({ lang: "es" }) });
+      expect(metadata.description).toBe(expected);
+      expect(metadata.openGraph?.description).toBe(expected);
+    }
   });
 });

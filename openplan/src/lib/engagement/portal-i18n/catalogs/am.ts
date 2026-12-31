@@ -38,7 +38,6 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "page.submissionsOpen": "ለአስተያየት ክፍት ነው",
   "page.submissionsClosed": "ለአስተያየት ዝግ ነው",
   "page.submissionStatusDetail": "የፕሮጀክቱ ቡድን አስተያየቶችን እዚህ ከመታየታቸው ወይም በሪፖርቶች ውስጥ ጥቅም ላይ ከመዋላቸው በፊት ይገመግማል።",
-  "page.publishedFeedbackDetail": "በዚህ የዘመቻ ገጽ ላይ አሁን የሚታዩ የጸደቁ የማኅበረሰብ አስተያየቶች።",
   "page.defaultDescription": "ስለዚህ ፕሮጀክት ሐሳብዎን ያካፍሉ። አስተያየቶች ለሕዝብ ከመታየታቸው በፊት ይገመገማሉ።",
   "closed.title": "ይህ የአስተያየት መስጫ ጊዜ አብቅቷል።",
   "closed.body": "ከአሁን በኋላ አስተያየቶች አይቀበሉም። ጥያቄ ካለዎት ይህን ሊንክ የላከልዎትን ከተማ፣ ካውንቲ፣ የጎሳ መንግሥት ወይም ኤጀንሲ ያነጋግሩ።",

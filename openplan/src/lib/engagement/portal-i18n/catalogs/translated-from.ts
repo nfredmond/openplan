@@ -55,7 +55,6 @@ const ENGLISH_OF_2026_10_10: PortalCatalogSources = {
   "page.submissionsOpen": "a16202ac",
   "page.submissionsClosed": "61e10c80",
   "page.submissionStatusDetail": "593fa48b",
-  "page.publishedFeedbackDetail": "016ba8b1",
   "page.defaultDescription": "0b9a8318",
   "closed.title": "7ca63001",
   "closed.body": "914fe3b2",
