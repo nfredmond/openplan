@@ -1,33 +1,11 @@
 import { notFound } from "next/navigation";
 import { PublicMapShell } from "@/components/engagement/public-map-shell";
 import { PortalAccessibilityNotice } from "@/components/engagement/portal-accessibility-notice";
-import {
-  PortalLanguageNotice,
-  PortalLanguagePicker,
-} from "@/components/engagement/portal-language-picker";
 import { loadPublicPortalBundle } from "@/lib/engagement/public-portal-data";
 import { buildPortalMapShellProps } from "@/lib/engagement/portal-surface-props";
-import { portalSearchString } from "@/lib/engagement/portal-search-params";
+import { portalRequestedLocale, portalSearchString, type PortalSearchParams } from "@/lib/engagement/portal-search-params";
 import { PORTAL_LOCALE_QUERY_PARAM } from "@/lib/engagement/portal-i18n/locales";
 import { createPortalTranslator } from "@/lib/engagement/portal-i18n/translator";
-
-type PageSearchParams = Record<string, string | string[] | undefined>;
-
-/**
- * The explicit language choice, out of the URL — the SAME reading the full
- * public page does, because an iframe's `src` carries a query string exactly
- * like an address bar does.
- *
- * A repeated `?lang=` (which a hand-edited or double-appended embed snippet
- * produces) yields an array; the first entry wins rather than the request being
- * refused. An agency that mangled its own iframe snippet must still get a
- * working consultation.
- */
-function requestedLocaleFrom(searchParams: PageSearchParams | undefined): string | null {
-  const raw = searchParams?.[PORTAL_LOCALE_QUERY_PARAM];
-  if (Array.isArray(raw)) return raw[0] ?? null;
-  return typeof raw === "string" ? raw : null;
-}
 
 /**
  * THE EMBEDDABLE WIDGET IS THE MAP, the same map-first surface `/engage/<token>`
@@ -47,13 +25,13 @@ export default async function EmbedEngagementPage({
   searchParams,
 }: {
   params: Promise<{ shareToken: string }>;
-  searchParams?: Promise<PageSearchParams>;
+  searchParams?: Promise<PortalSearchParams>;
 }) {
   const { shareToken } = await params;
   const resolvedSearch = searchParams ? await searchParams : undefined;
 
   const bundle = await loadPublicPortalBundle(shareToken, {
-    requestedLocale: requestedLocaleFrom(resolvedSearch),
+    requestedLocale: portalRequestedLocale(resolvedSearch, PORTAL_LOCALE_QUERY_PARAM),
   });
   if (!bundle) {
     notFound();
@@ -69,17 +47,7 @@ export default async function EmbedEngagementPage({
         {...buildPortalMapShellProps(bundle)}
         detailsHref={search ? `/engage/${shareToken}/about?${search}` : `/engage/${shareToken}/about`}
         detailsTarget="_blank"
-        languageChrome={
-          <div className="flex flex-col gap-2">
-            <PortalLanguagePicker
-              locale={locale}
-              messages={messages}
-              pathname={`/embed/${shareToken}`}
-              search={search}
-            />
-            <PortalLanguageNotice locale={locale} messages={messages} />
-          </div>
-        }
+        languagePicker={{ locale, pathname: `/embed/${shareToken}` }}
         accessibilityNotice={
           <PortalAccessibilityNotice
             contactLabel={campaignText.accessibilityContactLabel}

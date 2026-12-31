@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadPublicPortalBundle = vi.fn();
@@ -21,13 +21,6 @@ vi.mock("@/lib/engagement/public-portal-data", async (importOriginal) => {
     loadPublicPortalBundle: (...args: unknown[]) => loadPublicPortalBundle(...args),
   };
 });
-/**
- * The portal is doubled, but its LANGUAGE CHROME SWITCH is recorded rather than
- * discarded. The picker and the coverage notice this route depends on are built
- * inside that component and rendered only when it is asked, so a double that
- * swallowed the prop would let the exact defect this file now guards go back in
- * while every assertion still passed.
- */
 // The widget renders the real map-first shell; only Mapbox itself is a double.
 vi.mock("mapbox-gl", async () => {
   const { createMapboxGlModuleFake } = await import("@/test/helpers/mapbox-gl-fake");
@@ -162,6 +155,48 @@ describe("EmbedEngagementPage", () => {
     expect(door).toHaveAttribute("href", "/engage/share-token-12345/about?lang=es");
     expect(door).toHaveAttribute("target", "_blank");
     expect(door).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it.each([false, true])("carries the current comment into language and details links (outage %s)", async outage => {
+    const data = bundle();
+    data.portalProps.readFailures.comments = outage;
+    const items = ["crossing", "bus"].map(id => ({
+      id, body: id, title: id, categoryId: null, createdAt: "2026-12-20T12:00:00Z",
+      latitude: null, longitude: null, votesCount: 0,
+    }));
+    loadPublicPortalBundle.mockResolvedValue({
+      ...data, portalProps: { ...data.portalProps, approvedItems: outage ? [] : items },
+    });
+    const path = "/embed/share-token-12345";
+    const original = location.href;
+    try {
+      history.replaceState(null, "", path + "?lang=en&item=bus&group=a&group=b");
+      const { container } = await renderEmbed({ lang: "en", item: "bus", group: ["a", "b"] });
+      function checkLinks(item: string | null) {
+        const spanish = container.querySelector<HTMLAnchorElement>('a[hreflang^="es"]')!;
+        const details = screen.getByTestId<HTMLAnchorElement>("portal-details-link");
+        expect(spanish.pathname).toBe(path);
+        expect(details.pathname).toBe("/engage/share-token-12345/about");
+        for (const link of [spanish, details]) {
+          const params = new URL(link.href).searchParams;
+          expect(params.get("lang")).toBe(link === spanish ? "es" : "en");
+          expect(params.getAll("group")).toEqual(["a", "b"]);
+          expect(params.getAll("item")).toEqual(item ? [item] : []);
+        }
+      }
+      checkLinks("bus");
+      if (outage) {
+        fireEvent.click(screen.getByTestId("portal-feed-open"));
+        fireEvent.click(screen.getByRole("button", { name: "Close comments" }));
+      } else {
+        fireEvent.click(screen.getByRole("button", { name: "Previous comment" }));
+        checkLinks("crossing");
+        fireEvent.click(screen.getByRole("button", { name: "All comments" }));
+      }
+      checkLinks(null);
+    } finally {
+      history.replaceState(null, "", original);
+    }
   });
 
   it("404s when there is no active campaign for the token", async () => {

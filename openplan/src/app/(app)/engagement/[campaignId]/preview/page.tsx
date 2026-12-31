@@ -3,10 +3,6 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Eye } from "lucide-react";
 import { PublicMapShell } from "@/components/engagement/public-map-shell";
 import { PortalAccessibilityNotice } from "@/components/engagement/portal-accessibility-notice";
-import {
-  PortalLanguageNotice,
-  PortalLanguagePicker,
-} from "@/components/engagement/portal-language-picker";
 import { StateBlock } from "@/components/ui/state-block";
 import { createClient } from "@/lib/supabase/server";
 import { loadPortalPreviewResult } from "@/lib/engagement/public-portal-data";
@@ -182,17 +178,7 @@ export default async function EngagementPortalPreviewPage({
             does.
           */
           detailsHref={previewAboutHref}
-          languageChrome={
-            <div className="flex flex-col gap-2">
-              <PortalLanguagePicker
-                locale={locale}
-                messages={messages}
-                pathname={`/engagement/${campaignId}/preview`}
-                search={search}
-              />
-              <PortalLanguageNotice locale={locale} messages={messages} />
-            </div>
-          }
+          languagePicker={{ locale, pathname: `/engagement/${campaignId}/preview` }}
           accessibilityNotice={
             <PortalAccessibilityNotice
               contactLabel={campaignText.accessibilityContactLabel}

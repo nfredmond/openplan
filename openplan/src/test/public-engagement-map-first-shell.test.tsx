@@ -8,7 +8,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
-import { PortalLanguagePicker } from "@/components/engagement/portal-language-picker";
 import { buildPortalMessageBundle } from "@/lib/engagement/portal-i18n/messages";
 import { resolvePortalMapFraming } from "@/lib/engagement/public-portal-data";
 import {
@@ -187,31 +186,8 @@ describe("the map-first participant surface, with a map key", () => {
 
   it("offers exactly one way onward, as a real link that works before hydration", async () => {
     const PublicMapShell = await importShell();
-    /*
-      RENDERED WITH THE LANGUAGE CHROME THE ROUTE ACTUALLY PASSES — the real
-      picker, one `<a href="?lang=xx">` per locale this portal serves. This test
-      used to pass NO chrome at all and then assert the whole shell contained
-      exactly one anchor, which made its own headline claim untestable: with the
-      picker absent there was nothing for "excluding the language picker" to
-      exclude, and production renders twenty-odd more anchors than the number it
-      asserted. The invariant is "one way ONWARD", so the picker's links are
-      excluded by WHERE THEY ARE rather than by not existing.
-    */
     const { container } = render(
-      <PublicMapShell
-        {...shellProps({
-          languageChrome: (
-            <div data-testid="test-language-chrome">
-              <PortalLanguagePicker
-                locale={EN_LOCALE}
-                messages={EN_MESSAGES}
-                pathname="/engage/share-token-12345"
-                search="lang=es"
-              />
-            </div>
-          ),
-        })}
-      />
+      <PublicMapShell {...shellProps({ languagePicker: { locale: EN_LOCALE, pathname: "/engage/share-token-12345" } })} />
     );
 
     const onward = screen.getByTestId("portal-details-link");
@@ -220,16 +196,9 @@ describe("the map-first participant surface, with a map key", () => {
     expect(onward).toHaveAttribute("href", "/engage/share-token-12345/about?lang=es&view=survey#portal-sections");
     expect(onward).toHaveTextContent("Take the survey");
 
-    // The picker really did render links, or the exclusion below would be
-    // excluding nothing — the exact hole this test had.
-    const chrome = screen.getByTestId("test-language-chrome");
+    const chrome = screen.getByRole("navigation", { name: EN_MESSAGES.messages["language.pickerLabel"] });
     expect(chrome.querySelectorAll("a").length).toBeGreaterThan(1);
 
-    /*
-      ONE. Nathaniel's requirement was a single way out of the map, not a nav
-      bar, and the failure mode is additive: somebody adds a "Survey" link, then
-      a "Comments" link, and the surface is a menu again.
-    */
     const onwardLinks = [...container.querySelectorAll("a")].filter(
       (anchor) => !chrome.contains(anchor)
     );

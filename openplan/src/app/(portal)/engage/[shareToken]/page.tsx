@@ -1,10 +1,6 @@
 import { notFound } from "next/navigation";
 import { loadPortalForPage } from "./portal-for-page";
 import { PublicMapShell } from "@/components/engagement/public-map-shell";
-import {
-  PortalLanguageNotice,
-  PortalLanguagePicker,
-} from "@/components/engagement/portal-language-picker";
 import { PortalAccessibilityNotice } from "@/components/engagement/portal-accessibility-notice";
 import { ClosedCampaignPage } from "./closed-campaign";
 import {
@@ -31,7 +27,7 @@ export default async function PublicEngagementMapPage({
     notFound();
   }
 
-  // The comment period has ended: a notice, and nothing from the campaign.
+  // This campaign is no longer public. Pausing submissions alone keeps it visible.
   if (loaded.closed) {
     return (
       <ClosedCampaignPage
@@ -63,17 +59,7 @@ export default async function PublicEngagementMapPage({
       <PublicMapShell
         {...shellProps}
         detailsHref={detailsHref}
-        languageChrome={
-          <div className="flex flex-col gap-2">
-            <PortalLanguagePicker
-              locale={locale}
-              messages={messages}
-              pathname={`/engage/${shareToken}`}
-              search={search}
-            />
-            <PortalLanguageNotice locale={locale} messages={messages} />
-          </div>
-        }
+        languagePicker={{ locale, pathname: `/engage/${shareToken}` }}
         /*
           INSIDE THE SHELL, not after it. It used to be a sibling below
           `PublicMapShell`, whose map branch is a `h-dvh` grid with

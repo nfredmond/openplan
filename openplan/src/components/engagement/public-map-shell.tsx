@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ArrowRight, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCommentSupport } from "./comment-support";
+import { PortalLanguageNotice, PortalLanguagePicker } from "./portal-language-picker";
+import type { ResolvedPortalLocale } from "@/lib/engagement/portal-i18n/locales";
 import type { MapViewState } from "@/lib/maps/map-engine";
 import type { EngagementGeometry } from "@/lib/engagement/geometry";
 import type { EngagementDrawMode } from "@/lib/engagement/draw-state";
@@ -27,47 +29,9 @@ import { NO_TOPIC_FILTER_ID, PublicMapFeedButton, PublicMapFeedPanel } from "./p
 
 export type PublicMapShellItem = ParticipantMapItem & { parentItemId?: string | null };
 
-/**
- * THE MAP-FIRST PARTICIPANT SURFACE — a map that fills the screen, a rail that
- * walks one person through one thing at a time, and exactly one way onward.
- *
- * WHAT THIS REPLACED AND WHY. The portal used to be a marketing-shaped page: an
- * 88rem centred column under a sign-up nav bar, with a hero, three fact tiles, a
- * posture rail, four tabs, and — two thirds of the way down, inside the Submit
- * tab, inside a form section — a 700x260 pixel rectangle that was the map. The
- * two maps were on DIFFERENT TABS, so a resident could never see their
- * neighbours' pins while placing their own. For a person who arrived from a
- * mailed postcard, the map is not a field in a form; it is the question.
- *
- * NOTHING WAS DELETED. The survey, the comment feed with its per-comment
- * translation and support votes, the close-the-loop record, the topic
- * descriptions, the email subscription, the accessibility contact and the full
- * classic submission form all live on the context page, one real `<a>` away.
- *
- * THE ONE BUTTON IS A REAL LINK, not a router push and not a nav bar. It works
- * before hydration, on a bad connection, from a phone, which is the same reason
- * the language picker beside it is a set of `<a href="?lang=xx">`s rather than a
- * `<select>`.
- *
- * ============================== THE NO-MAP RULE ==============================
- * `mapAvailable` is decided SERVER-SIDE by the route, from the same token
- * resolver the map itself uses. When it is false there is no map stage at all —
- * not an empty one, not a dashed placeholder filling the viewport — the rail
- * becomes the whole surface, it says plainly that the map cannot be shown, and
- * the "where" step becomes a plain question in words. A resident on a
- * deployment with no map key gives input exactly as completely as one with it.
- *
- * The two sentences that describe the MAP's camera and the map's submission rule
- * are suppressed in that state, because both name a map that is not there.
- * =============================================================================
- *
- * WHAT NO TEST OF THIS FILE CAN PROVE. jsdom applies no stylesheet, has no box
- * model, and does not run Mapbox GL at all. Every assertion available here is
- * structural — which elements exist and where they link. That the map actually
- * fills the viewport, that the sheet peeks above the fold, and that the rail
- * scrolls independently are browser facts and were checked by hand, not by a
- * test.
- */
+/** The public map, embed and staff preview share selection, filters and a
+ * form that stays mounted if the map cannot start. Keep navigation usable
+ * before hydration and independent of the map engine. */
 export function PublicMapShell({
   shareToken,
   configurationVersionId,
@@ -90,7 +54,7 @@ export function PublicMapShell({
   placeSearchAvailable = false,
   basemapChoices = [],
   defaultBasemapId = null,
-  languageChrome = null,
+  languagePicker,
   accessibilityNotice = null,
   railFooter = null,
   previewMode = false,
@@ -139,8 +103,8 @@ export function PublicMapShell({
    */
   basemapChoices?: readonly PublicBasemapChoice[];
   defaultBasemapId?: PublicBasemapId | null;
-  /** The language picker and its coverage notice, server-rendered so they work with no JS. */
-  languageChrome?: ReactNode;
+  /** Each route supplies its own language destination, including the embed. */
+  languagePicker?: { locale: ResolvedPortalLocale; pathname: string };
   /**
    * HOW A RESIDENT WHO CANNOT USE THIS PAGE REACHES A PERSON.
    *
@@ -327,9 +291,25 @@ export function PublicMapShell({
         ? "portal.openDetailsHint"
         : "portal.openDetails"
   );
-  // The link opens what its label names. One decision feeds both, so a link
-  // that says "Take the survey" cannot open the comment form.
-  const detailsLinkHref = portalHrefForView(detailsHref, detailsView);
+  // Keep both sets of native links on the same comment. Until the first
+  // complete read, preserve the incoming address even when the list is empty.
+  const { detailsLinkHref, languageChrome } = useMemo(() => {
+    const queryAt = detailsHref.indexOf("?");
+    const path = queryAt < 0 ? detailsHref : detailsHref.slice(0, queryAt);
+    const params = new URLSearchParams(queryAt < 0 ? "" : detailsHref.slice(queryAt + 1));
+    if (selection) params.set("item", selection);
+    else if (selection === null) params.delete("item");
+    const search = params.toString();
+    return {
+      detailsLinkHref: portalHrefForView(search ? `${path}?${search}` : path, detailsView),
+      languageChrome: languagePicker && (
+        <div className="flex flex-col gap-2">
+          <PortalLanguagePicker {...languagePicker} messages={messages} search={search} />
+          <PortalLanguageNotice locale={languagePicker.locale} messages={messages} />
+        </div>
+      ),
+    };
+  }, [detailsHref, detailsView, languagePicker, messages, selection]);
 
   // Keep the language picker first. The campaign title stays above both the map
   // and the form in reading order, including when the phone sheet is closed.
