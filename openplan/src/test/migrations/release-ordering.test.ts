@@ -4,19 +4,9 @@ import { describe, expect, it } from "vitest";
 import { migrationFiles } from "./read-migrations";
 
 /**
- * Once a release ships, no new migration may sort at or below its high-water
- * mark. `supabase migration up` applies only versions above the deployment's
- * applied maximum, so a migration inserted below a shipped mark is silently
- * skipped by every deployment already on that release — self-hosted schemas
- * fork from fresh installs and nobody sees it happen. The hazard is proven
- * in-repo: 20260321000033 was committed on 2026-04-04, eleven days AFTER
- * 20260324000134 which sorts after it (pre-release, so no promise broke —
- * post-1.0 the same slip is unrecoverable).
- *
- * RELEASE DUTY: cutting a release adds a row here (tag, last migration,
- * count — read them off `git ls-tree <tag>`) in the same commit that tags.
- * The CHANGELOG check below keeps the operator-facing migration story tied
- * to these recorded facts.
+ * A migration below a shipped mark can block an upgrade or leave a gap.
+ * Add a row from the release tree when updating the package and changelog.
+ * Keep the exact exceptions in the ledger shared with the upgrade workflow.
  */
 
 const RELEASES: ReadonlyArray<{ tag: string; lastMigration: string; migrationsAtRelease: number }> = [
@@ -514,11 +504,15 @@ const RELEASES: ReadonlyArray<{ tag: string; lastMigration: string; migrationsAt
     lastMigration: "20261019000002_rtp_manual_source_page_proposals.sql",
     migrationsAtRelease: 429,
   },
-  // Prepared candidate accounting; publication still requires exact-head checks.
   {
     tag: "0.72.0",
     lastMigration: "20261021215752_assistant_chat_turns.sql",
     migrationsAtRelease: 430,
+  },
+  {
+    tag: "0.73.0",
+    lastMigration: "20261229050000_confirm_contract_billing.sql",
+    migrationsAtRelease: 478,
   },
 ];
 
@@ -527,7 +521,7 @@ const RELEASES: ReadonlyArray<{ tag: string; lastMigration: string; migrationsAt
  * applied them under that version. Renaming would orphan the hosted history row,
  * so the file keeps its version and each listed release's count gains one.
  * Deployments already on a listed release must apply it with
- * `supabase migration up --include-all`; the Unreleased section must say so.
+ * `supabase migration up --include-all`. Keep that guidance when cutting the release.
  * Name exact tags. A future release row counts the file from its own tag tree.
  * The upgrade-path workflow reads the same file, so CI passes --include-all only
  * for these files and these tags.
@@ -575,13 +569,10 @@ describe("released migration ordering", () => {
   it("no migration has been inserted at or below a shipped high-water mark", () => {
     for (const release of RELEASES) {
       const atOrBelow = files.filter((file) => version(file) <= version(release.lastMigration));
-      // More files below the mark than shipped at the tag = an out-of-order
-      // insertion that released deployments will silently skip. Fewer = a
-      // released migration was deleted, which is just as unacceptable.
+      // Check for both out-of-order insertions and deleted migrations.
       expect(
         { tag: release.tag, migrationsAtOrBelowMark: atOrBelow.length },
-        `migrations at or below the ${release.tag} mark must equal the count recorded at release — ` +
-          `an inserted file there is silently skipped by every deployment already on ${release.tag}`
+        `Count the migrations shipped with ${release.tag} and any documented exceptions`
       ).toEqual({
         tag: release.tag,
         migrationsAtOrBelowMark: release.migrationsAtRelease + insertedBelow(release.tag).length,
@@ -614,105 +605,57 @@ describe("released migration ordering", () => {
     expect(newFiles.length + latest.migrationsAtRelease + insertedBelow(latest.tag).length).toBe(files.length);
   });
 
-  it("the CHANGELOG's Unreleased section names every migration landed since the newest tag", () => {
-    /**
-     * THE HALF THE CHECK BELOW CANNOT SEE.
-     *
-     * That one verifies every migration a section REFERENCES exists. It cannot
-     * notice a migration nobody referenced — and on 2026-08-22 the Unreleased
-     * section read "**No migrations.** Pull and deploy." while six had landed
-     * since v0.20.0, one of them a cross-workspace security fix. The
-     * CHANGELOG's stated job is to lead with required migrations; an operator
-     * following it would have deployed code against a schema missing all six,
-     * and the measure-fund reserve feature errors against a table that is not
-     * there.
-     *
-     * Matched on the migration's SLUG, not the six-digit shorthand the section
-     * below uses: four of those six migrations are `…000001` on different
-     * dates, so a suffix match would accept the wrong one and call it covered.
-     *
-     * Applied to UNRELEASED ONLY, deliberately. Requiring it of already-tagged
-     * sections would demand editing dated records to say something they did not
-     * say when written. Unreleased is the live section; by the time it is
-     * tagged it is already complete.
-     */
-    const changelog = readFileSync(CHANGELOG_PATH, "utf8");
-    const start = changelog.search(/^## Unreleased\b/m);
-    expect(start, 'CHANGELOG.md must carry a "## Unreleased" section').toBeGreaterThan(-1);
-
-    const rest = changelog.slice(start);
-    const nextHeading = rest.slice(2).search(/^## /m);
-    const section = nextHeading === -1 ? rest : rest.slice(0, nextHeading + 2);
-
-    const sinceRelease = files.filter((file) => version(file) > version(latest.lastMigration));
-
-    // A deliberate insertion below the newest mark is invisible to a plain
-    // `migration up` on that release. Unreleased must name it and the flag.
-    const belowLatest = insertedBelow(latest.tag);
-    expect(
-      belowLatest.filter((file) => !sectionNamesMigration(section, file)),
-      `Unreleased must name each file inserted below the ${latest.tag} mark`
-    ).toEqual([]);
-    if (belowLatest.length) {
-      expect(
-        /supabase migration up --include-all/.test(section),
-        `Unreleased must tell deployments on ${latest.tag} to run \`supabase migration up --include-all\``
-      ).toBe(true);
-    }
-
-    if (sinceRelease.length === 0) {
-      // Nothing has landed, so the section may say so — but it must not claim
-      // migrations that do not exist either.
-      return;
-    }
-
-    expect(
-      /no migrations/i.test(section),
-      `The Unreleased section says there are no migrations, but ${sinceRelease.length} have landed ` +
-        `since ${latest.tag}: ${sinceRelease.join(", ")}`
-    ).toBe(false);
-
-    const missing = sinceRelease.filter((file) => !sectionNamesMigration(section, file));
-
-    expect(
-      missing,
-      "Every migration landed since the newest tag must be named in the CHANGELOG's Unreleased " +
-        "section — that section is what an operator reads to know what to run before deploying. " +
-        `Missing: ${missing.join(", ")}`
-    ).toEqual([]);
+  it("keeps the package and both lockfile versions on the newest release", () => {
+    const app = JSON.parse(readFileSync("package.json", "utf8"));
+    const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+    expect(app.version).toBe(latest.tag);
+    expect(lock.version).toBe(latest.tag);
+    expect(lock.packages[""].version).toBe(latest.tag);
   });
 
-  it("the CHANGELOG's newest release section exists and its migration references resolve", () => {
+  // The difference between two tag trees includes approved backfills. A file
+  // absent from both trees still belongs in Unreleased, even below both marks.
+  function shippedWith(release: (typeof RELEASES)[number]) {
+    const absent = new Set(insertedBelow(release.tag));
+    return files.filter((file) => version(file) <= version(release.lastMigration) && !absent.has(file));
+  }
+
+  function checkNotes(name: string, previous: (typeof RELEASES)[number], target: string[]) {
     const changelog = readFileSync(CHANGELOG_PATH, "utf8");
-    const heading = new RegExp(`^## ${latest.tag.replace(/\./g, "\\.")}\\b`, "m");
-    expect(heading.test(changelog), `CHANGELOG.md must carry a "## ${latest.tag}" section`).toBe(true);
+    const heading = new RegExp(`^## ${name.replace(/\./g, "\\.")}\\b`, "m");
+    const start = changelog.search(heading);
+    expect(start, `CHANGELOG.md must carry a "## ${name}" section`).toBeGreaterThan(-1);
+    const section = changelog.slice(start).split(/\n## /, 1)[0];
+    const installed = new Set(shippedWith(previous));
+    const added = target.filter((file) => !installed.has(file));
+    const missing = added.filter((file) => !sectionNamesMigration(section, file));
+    expect(missing, `Name these migrations in the ${name} CHANGELOG section: ${missing.join(", ")}`).toEqual([]);
+    if (added.some((file) => version(file) <= version(previous.lastMigration))) {
+      expect(section, `Explain the exception for upgrades from ${previous.tag}`).toContain("supabase migration up --include-all");
+    }
+    return { section, added };
+  }
 
-    const sectionStart = changelog.search(heading);
-    const rest = changelog.slice(sectionStart);
-    const nextHeading = rest.slice(2).search(/^## /m);
-    const section = nextHeading === -1 ? rest : rest.slice(0, nextHeading + 2);
+  it("the CHANGELOG's Unreleased section names every migration landed since the newest tag", () => {
+    const { section, added } = checkNotes("Unreleased", latest, files);
+    if (added.length) expect(section).not.toMatch(/no migrations/i);
+  });
 
-    // Every shorthand migration reference (`…000008` / `...000008`) in the
-    // section must match a migration inside this release's range — an
-    // operator following the CHANGELOG must never chase a migration that
-    // does not exist in the release it describes.
-    const previous = RELEASES[RELEASES.length - 2];
-    const inRelease = files.filter(
-      (file) =>
-        version(file) > version(previous?.lastMigration ?? "0") &&
-        version(file) <= version(latest.lastMigration)
-    );
-    const missing = inRelease.filter((file) => !sectionNamesMigration(section, file));
-    expect(
-      missing,
-      `Every migration in ${latest.tag} must be named in its CHANGELOG section. Missing: ${missing.join(", ")}`
-    ).toEqual([]);
+  // Keep the 0.72.0 upgrade exception covered after later releases ship.
+  const firstChecked = RELEASES.findIndex(({ tag }) => tag === "0.73.0");
+  it("keeps the first release with a below-mark upgrade in the ledger", () => {
+    expect(firstChecked).toBeGreaterThan(0);
+  });
+
+  it.each(RELEASES.slice(firstChecked))("checks the migration list and upgrade instructions for $tag", (release) => {
+    const previous = RELEASES[RELEASES.indexOf(release) - 1];
+    const { section, added: inRelease } = checkNotes(release.tag, previous, shippedWith(release));
 
     const suffixes = new Set(inRelease.map((file) => version(file).slice(-6)));
     for (const match of section.matchAll(/(?:…|\.{3})(\d{6})/g)) {
       expect(
         suffixes.has(match[1]),
-        `CHANGELOG ${latest.tag} references migration …${match[1]}, which is not in that release`
+        `CHANGELOG ${release.tag} references migration …${match[1]}, which is not in that release`
       ).toBe(true);
     }
   });

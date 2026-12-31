@@ -1,35 +1,59 @@
 # Changelog
 
-**Before upgrading**, check whether `20261229000800_private_comment_codes.sql`
-is pending. If it is, follow the [December 29 upgrade sequence](#named-roads-faster-crash-maps-and-clearer-comparisons-december-29-2026)
-before running the command below. Stop every old app instance or deploy the
-compatible comment readers first. An older instance left running during this
-change can no longer read comments or prepare plan packets.
-
-For other upgrades, pull the new code and run
-`npm exec -- supabase migration up` for the configured local stack before
-deploying the app. Select a remote database explicitly with `--linked`.
-For versions through 0.2.0, read the security note under 0.3.0 first.
-
-OpenPlan uses [semantic versioning](https://semver.org). While the major version
-is `0`, the database schema is still changing in ways that need care on upgrade —
-which is exactly what a `0.x` version is for. `1.0` will mean the schema is
-stable enough to promise smooth upgrades indefinitely.
-
----
+**Before upgrading**, read the instructions for every release you are crossing.
+Compare the entire migration history with the target release. OpenPlan uses
+[semantic versioning](https://semver.org). A minor release before 1.0 can
+require a maintenance window. For versions through 0.2.0, read the security
+note under 0.3.0 first.
 
 ## Unreleased
+
+## 0.73.0 (2026-12-31)
+
+**Upgrading from 0.72.0 requires a maintenance window and 48 database changes.**
+The release has 478 migrations. One file, `20261018000003_award_condition_handoff.sql`,
+sorts below the last migration in 0.70.0 through 0.72.0. Check the full history
+before testing `supabase migration up --include-all` on a separate disposable
+copy with an explicit `--local --workdir` as in the guide below. Use that
+exception only if this is the sole missing file below the installed maximum
+and your base matches a listed release. Never replay an installed migration.
+
+Follow the [upgrade procedure](openplan/docs/SELF_HOSTING.md#upgrading-to-0730).
+Verify a database and private Storage restore, preserve worker state, stop old
+app instances and pause writes and crash retrieval. Apply the changes in
+version order with the required transaction groups and recovery checkpoints.
+Deploy the app and workers after verification. The automatic demo updater
+refuses the out-of-order history. The December 29 rolling procedure starts
+at 462 migrations and cannot take a 430-migration installation through this upgrade.
+
+**What changes for planners and residents**
+
+- Follow an award from the funding decision through billing and close-out.
+  Review the payment calendar and held retention before closing an award.
+- Remove a saved survey point while keeping the street name, even when
+  the map is unavailable. Retry a failed photo upload.
+- Find high-injury roads by name. See how many crashes still need a road
+  lookup before using the rankings in a report.
+- Shared plans keep the source digits and citations attached to each
+  available target. Older records identify missing adoption history.
+
+The dated entries below describe individual changes and their evidence at the
+time. The [release record](docs/reviews/2026-12-31-v073-release/VERIFICATION.md)
+distinguishes tested workflows from open work. Model comparisons do not
+establish nationwide accuracy.
 
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 
 Install the 16 database changes in this order. They change no saved record. Run `20261229030000` and `20261229030100` when no crash retrieval is running.
 
-**Stop older builds or install both comment readers before applying `20261229000800_private_comment_codes.sql`.**
-
-- **Stop OpenPlan**, install everything, then start this release. Use this way with the upgrade command above, which installs every waiting change at once.
-- **Keep OpenPlan running** by deploying the compatible build `6ff88ab38` on every instance first. Check each one as described below. Install all 16 changes in order, then deploy this release. The new invoice form needs the final billing check to protect a save while someone else corrects an entry.
-
-For a rolling upgrade, check `deployment.commit` at `/api/health` on every instance **before installation**. Confirm the intermediate build `6ff88ab38`, which contains [both reader changes](docs/ops/hosted-install-windows/20261229-private-comment-codes/README.md). After the migrations and final deployment, check that every instance reports this release's commit. If the commit is `unknown`, set `OPENPLAN_COMMIT_SHA` when you start OpenPlan.
+**Stop older builds before applying `20261229000800_private_comment_codes.sql`.**
+A rolling installation of these 16 files is an option only for sites already
+at the matching 462-migration history. First verify `deployment.commit` at
+`/api/health` on every instance. Build `6ff88ab38` includes
+[both required comment readers](docs/ops/hosted-install-windows/20261229-private-comment-codes/README.md).
+If a build reports `unknown`, supply `OPENPLAN_COMMIT_SHA` at startup and
+verify the source before proceeding. Check all 478 versions before
+starting 0.73.0.
 
 An older build still running after that change shows errors until this release replaces it. v0.72.0 cannot open comment review or history, add a staff comment, export a campaign, or show or export a plan's comments and responses. A build with `15dbb46ca` but not `e04474aa4` opens those, but fails on comment counts on a plan, chapter drafts, plan packets and plan exports.
 
@@ -1283,16 +1307,12 @@ This migration restores it without restating the function body. Installations
 that already carry the lock are unchanged.
 
 **Award migration versions.** The hosted installation already holds
-`20261018000003_award_condition_handoff.sql` under that version, byte for byte
-as it appears here, so the file keeps its version. It sorts below the 0.70.0,
-0.71.0 and 0.72.0 marks. A deployment already on one of those releases, or on
-a later main, must run `supabase migration up --include-all` once. Without the
-flag the CLI refuses the whole run and names this file; with it, the CLI applies
-this file and then the corrections. The four corrections moved from
-20261019 versions to 20261024200000 through 20261024200300, with unchanged
-bodies, so they sort after installed history. An installation that applied a
-pre-release copy of this branch under the old 20261019 versions must compare its
-migration history before running either command.
+`20261018000003_award_condition_handoff.sql` under this version. Leave that
+history intact. Use the exception described above only for a verified base
+missing this file. Four corrections moved from prerelease 20261019 versions
+to 20261024200000 through 20261024200300, with unchanged bodies. If those
+earlier versions appear in your history, stop and reconcile them with the
+files before planning the upgrade.
 
 **Security dependency update.** Zod moves from 4.4.3 to 4.6.7 for
 GHSA-mrhx-c7xc-m3w5, a memory-exhaustion advisory in validating oversized
@@ -1313,12 +1333,11 @@ standard 8 GB builder out of memory. Builds with `VERCEL=1` now skip it. Every
 other build keeps it, including the CI QA gate's `npm run build`, which
 Vercel waits for before promoting. Self-hosted builds are unchanged.
 
-This tree contains 442 source migrations, twelve more than v0.72.0. Self-hosted
-installations apply the seven Models and Reports migrations, the estimate,
-Safety, BCA and two land-use migrations below, in version order, before
-deploying this code. The managed database received all seven on
-October 23, 2026, in one transaction after a fresh capture and a rollback-only
-dry run; its history now holds 438 rows, including the separate Award record.
+The October group includes seven Models and Reports migrations plus
+the estimate, Safety, BCA and two land-use migrations below. The managed
+database received the seven Models and Reports migrations on October 23,
+2026, in one transaction after a fresh capture and a rollback-only dry run.
+Its history then held 438 rows, including the separate Award record.
 The catalogue after installation equals the catalogue before plus exactly the
 change measured in the dry run.
 
