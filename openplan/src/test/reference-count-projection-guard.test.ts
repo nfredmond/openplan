@@ -458,6 +458,25 @@ describe("reference count projections", () => {
     expect(projectionColumns(sites[0].projection as string).every((column) => schema.hasColumn("projects", column))).toBe(true);
   });
 
+  it("checks columns across concatenated strings only when every part is fixed", () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "openplan-concat-"));
+    const file = path.join(directory, "reader.ts");
+    try {
+      writeFileSync(file, `
+        const columns = "id, " + "camera_key_typo, " + "mission_id";
+        const dynamic = "id, " + chooseColumn() + ", mission_id";
+        db.from("aerial_flight_plans").select(columns);
+        db.from("aerial_flight_plans").select(dynamic);
+        db.from("aerial_flight_plans").select("id, " + ("camera_" + "key"));
+      `);
+      const projections = collectSupabaseSelectSites({ files: [file] }).map((site) => site.projection);
+      expect(projections).toEqual(["id, camera_key_typo, mission_id", null, "id, camera_key"]);
+      expect(missingProjectionColumns(["aerial_flight_plans"], projections[0]!)).toEqual(["aerial_flight_plans.camera_key_typo"]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("resolves fixed templates in their declaring scope and applies only literal replacements", () => {
     const directory = mkdtempSync(path.join(tmpdir(), "openplan-template-"));
     const file = path.join(directory, "reader.ts");
@@ -729,9 +748,9 @@ describe("reference count projections", () => {
 
     // What is deliberately not checked, pinned so the skipped set cannot grow
     // into the whole codebase without someone noticing.
-    // Fixed imported templates and literal replacements now count as checked.
+    // Fixed concatenations, imported templates and literal replacements count as checked.
     // The shared plan readers' parameter is checked at each call, above.
-    expect(selectSites.filter((site) => site.projection === null && site.file !== COLUMN_PARAMETER_READERS_FILE).length).toBeLessThan(176);
+    expect(selectSites.filter((site) => site.projection === null && site.file !== COLUMN_PARAMETER_READERS_FILE).length).toBeLessThan(163);
     // Reads of a VIEW are not column-checked, because the schema inventory is
     // built from CREATE TABLE. The list is pinned so that exemption cannot grow
     // quietly: a new entry means a new unchecked projection, and it should only

@@ -643,6 +643,12 @@ export function collectSupabaseSelectSites(options: CollectOptions = {}): Supaba
     const literalProjection = (argument: ts.Node): string | null => {
       if (ts.isStringLiteralLike(argument)) return argument.text;
       if (ts.isTemplateExpression(argument)) return fixedTemplate(argument, literalProjection);
+      if (ts.isParenthesizedExpression(argument)) return literalProjection(argument.expression);
+      if (ts.isBinaryExpression(argument) && argument.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+        const left = literalProjection(argument.left);
+        const right = literalProjection(argument.right);
+        return left === null || right === null ? null : left + right;
+      }
       const property = ts.isPropertyAccessExpression(argument) && ts.isIdentifier(argument.expression) ? argument : null;
       const identifier = property ? property.expression as ts.Identifier : ts.isIdentifier(argument) ? argument : null;
       if (!identifier) return null;
@@ -697,7 +703,8 @@ export function collectSupabaseSelectSites(options: CollectOptions = {}): Supaba
       const binding = value.parent;
       if (!ts.isVariableDeclaration(binding) || !ts.isIdentifier(binding.name) ||
         !(binding.parent.flags & ts.NodeFlags.Const) || value.end > argument.getStart(source)) return null;
-      if (ts.isStringLiteralLike(value) || ts.isTemplateExpression(value)) return literalProjection(value);
+      if (ts.isStringLiteralLike(value) || ts.isTemplateExpression(value) ||
+        ts.isBinaryExpression(value) || ts.isParenthesizedExpression(value)) return literalProjection(value);
       // Grants adds closure fields to its legacy projection with a literal replacement.
       if (ts.isCallExpression(value) && ts.isPropertyAccessExpression(value.expression) &&
         value.expression.name.text === "replace" && value.arguments.length === 2) {
