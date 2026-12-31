@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "currentRelease": "v0.72.0",
+  "currentRelease": "v0.73.0",
   "reviewedAt": "2026-12-12",
   "reviewBy": "2027-01-11",
   "statuses": ["proven", "partial", "missing", "not-assessed"],

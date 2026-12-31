@@ -2,7 +2,7 @@
 
 <!-- openplan-active-roadmap
 reviewed_commit: cda7decd0c2be87838c1d9382958c3e1a4a287cf
-current_release: v0.72.0
+current_release: v0.73.0
 review_by: 2027-01-14
 paths:
 - AGENTS.md
@@ -161,7 +161,7 @@ means the audit is the latest record. "PR" means a pull request open on October
 | M3a | Desktop Control and demo recovery | Later, partial | [Sep 9](reviews/2026-09-09-control-main/VERIFICATION.md) | Agent-run acceptance |
 | M4 | Confidentiality and records | Later | Audit | Records-request design |
 | M5 | Data, GIS and analysis reuse | Later, partial | Audit | Format coverage matrix |
-| M5a | Agency file formats | Next (B1a, C9) | Audit; [PR 255, merged Oct 12](https://github.com/nfredmond/openplan/pull/255) | Aerial photos and Knowledge Base documents now upload through Storage too, and a daily sweep removes staged objects a day after an upload that never completed (Nov 1). Run one hosted upload above 4.5 MB through each of the three staged doors, which no PR has done, confirm the first hosted sweep run in the logs, and move public engagement photos (5 MiB body) under the platform limit. |
+| M5a | Agency file formats | Next (B1a, C9) | Audit; [PR 255, merged Oct 12](https://github.com/nfredmond/openplan/pull/255) | Aerial photos and Knowledge Base documents now upload through Storage too, and a daily sweep removes staged objects a day after an upload that never completed (Nov 1). Run one hosted upload above 4.5 MB through each of the three staged doors, which no PR has done, confirm the first hosted sweep run in the logs, and verify uploads on the hosted site after [browser resizing of large engagement photos](../openplan/src/lib/engagement/portal-photo.ts). |
 | M5b | Drone work (M5b.1–6) | In progress | [Oct 14 custody](reviews/2026-10-14-aerial-immutable-custody/STATUS.md); [roster recovery](reviews/2026-10-14-aerial-custody-recovery/STATUS.md); [retained access candidate](reviews/2026-10-14-artifact-access/STATUS.md); [terminal journal candidate](reviews/2026-10-14-terminal-delivery/STATUS.md); [explicit artifact HTTP candidate](reviews/2026-10-14-artifact-http/STATUS.md); [original coordinator candidate](reviews/2026-10-14-worker-coordination/STATUS.md); [original input/commit candidate](reviews/2026-10-14-original-pipeline/STATUS.md); [running progress candidate](reviews/2026-10-14-running-progress/STATUS.md); [original outcome repair candidate](reviews/2026-10-14-outcome-recovery/STATUS.md); [original scheduling candidate](reviews/2026-10-14-recovery-execution/STATUS.md); [explicit operator configuration candidate](reviews/2026-10-14-runtime-binding/STATUS.md); [explicit assembly candidate](reviews/2026-10-14-runtime-assembly/STATUS.md); [owned HTTP candidate](reviews/2026-10-14-owned-worker-service/STATUS.md); [explicit worker command candidate](reviews/2026-10-14-owned-worker-cli/STATUS.md) | Complete callback/Storage recovery, preview rendering and default worker integration (M5b.2); name the DJI controller |
 | M6 | Multimodal and safety decisions | In progress, partial (B3) | [Oct 19 input comparison](reviews/2026-10-19-safety-input-comparison/STATUS.md), [SS4A record](product/capability-evidence/first-proven-job/README.md) | Complete systemic/project/plan Safety, qualified effects and exact-year SS4A mapping; retain geographic, observation and scientific limits. |
 | M6a | Transit, active travel and freight | Later | Audit | Transit service-plan case |
@@ -171,8 +171,8 @@ means the audit is the latest record. "PR" means a pull request open on October
 | M8 | Environmental, climate and equity | Later | Audit | Templates only |
 | M8a | NEPA and CEQA review | Later | Audit | Not started |
 | M8b | Civil rights program year | Later | Audit | Not started |
-| M9a | Public map input | In progress, partial | [PR 196](https://github.com/nfredmond/openplan/pull/196); [PR 253, merged Oct 13](https://github.com/nfredmond/openplan/pull/253) | Add the signup bot check, which needs an operator CAPTCHA key (rest of KI-013). Close the last limit PR 253 recorded: photos uploaded before PR 253 are never swept. IPv6 connections count by /64 since PR 423; the sign-up email cap is a Supabase Auth setting, documented in SELF_HOSTING, and the hosted value is unconfirmed. |
-| M9b | Moderate, interpret and respond | In progress, partial | [Oct 7](reviews/2026-10-07-synthesis-execution-queue/STAFF_RESPONSE_ACCEPTANCE.md); [PR 242, merged Oct 12](https://github.com/nfredmond/openplan/pull/242); [PR 300, merged Oct 14](https://github.com/nfredmond/openplan/pull/300); [PR 392](https://github.com/nfredmond/openplan/pull/392), [response record](product/capability-evidence/second-proven-job/README.md) | PR 392 pages or counts the remaining engagement comment reads (KI-008). Show the campaign total beside the 300-comment AI close-loop sample. November 2: a local agent-run journey traced one resident contribution to its staff theme, published response and project decision in the internal review PDF, XLSX and ZIP ([evidence](reviews/2026-11-02-engagement-case/README.md)). The project status packet now carries each published response, the contributions it answers, its staff review theme and its decision link, with counts that match the review files (KI-2026-11-02-010, code and tests). Next: repeat the journey on the hosted site, including the packet. |
+| M9a | Public map input | In progress, partial | [Local drawing and keyboard exercise](reviews/2026-11-02-engagement-case/README.md), [three hosted exercises](product/capability-evidence/second-proven-job/README.md), [photo sweep](https://github.com/nfredmond/openplan/pull/253) | Six templates and blank setup support a project map, custom layers, point, line and area comments, and surveys. Test setup changes with existing responses, assistive technology, translated and fallback instructions and sustained intake. Resolve earlier unswept photos and signup bot protection (KI-013). Verify the hosted email cap. |
+| M9b | Moderate, interpret and respond | In progress, partial | [Local project trace](reviews/2026-11-02-engagement-case/README.md), [hosted response record](product/capability-evidence/second-proven-job/README.md), [draft coverage](../openplan/src/components/engagement/close-loop-builder.tsx) | In November an agent moderated four synthetic comments in each of three places, linked a response to a proposed decision and checked public and staff files. Drafts disclose the number of comments used. Verify the project packet and a larger staff queue. Distinguish ending input from taking down the public response. Provide a private route for status and review. Trace an approved outcome through implementation while protecting internal decisions. |
 | M9c | Beat Social Pinpoint, shown in comparative tasks | Later | Audit | Comparative trial |
 | M9d | Statutory hearing record | Later | Audit | Not started |
 | M10 | Capital projects (M10a–d, a.1–d.2) | Later (C3) | Audit | California bridge case |
@@ -247,6 +247,15 @@ and require a trusted, recoverable opening. Reproduce a separate decision
 for AequilibraE and ActivitySim. Extend to each declared use and required
 place. Keep failed and inconclusive results visible. Runtime never sets the
 accuracy target.
+
+**December 31 engineering decision.** Use existing studies and synthetic
+fixtures to check how trips cross the study boundary. Compare the requested
+trips, modeled demand and assigned trips in each direction. Record missing
+roads, unmatched trips, source dates, units, study area, run settings and
+random seed. Keep fitting observations separate from independent checks.
+These checks can uncover dropped trips without live nationwide feeds. They
+cannot validate a forecast or replace comparable observations. Keep regional
+experiments separate from both national engines and leave holdouts sealed.
 
 **On each checkpoint**, test roles, interruption, accessible participation,
 calendar boundaries, a changed source, public and confidential derivatives,

@@ -82,7 +82,10 @@ Restart server processes after changing their private environment. A worker
 container's environment file is read when the container is created; changing
 the file and restarting only the app leaves that worker with old values.
 
-For local evaluation, these are the existing database and app commands:
+For a fresh local evaluation or a verified, in-order update, use the
+commands below. For an existing installation, first follow
+[Upgrading to 0.73.0](#upgrading-to-0730). The automatic demo updater and
+`predev` cannot fill a gap below the last installed version.
 
 ```bash
 npm exec -- supabase migration up --local
@@ -100,10 +103,9 @@ npm start
 
 `npm start` does not apply migrations, configure TLS, supervise services or
 install Supabase. Apply release-appropriate migrations to the intended target
-before admitting traffic. A linked managed project uses
-`npm exec -- supabase migration up --linked` after linking that project; this
-is not the command for an independently self-hosted Supabase deployment.
-The latter's migration/role/extension setup still needs a tested OpenPlan recipe.
+before admitting traffic. A linked project targets a remote database. Keep
+local rehearsals on `--local`. Independent Supabase provisioning, roles and
+extensions still need a tested OpenPlan installation recipe.
 
 ### Limits on public signup and public input
 
@@ -431,6 +433,57 @@ populated data. Coordinate migrations and app/worker rollout rather than racing
 an automatic deployment. Forward migrations are not an automatic rollback path;
 old-code compatibility must be established for the particular release. Keep the
 previous instance and recovery point until the new one is accepted.
+
+### Upgrading to 0.73.0
+
+**Use a maintenance window for a direct upgrade from 0.72.0.** That release
+contains 430 migrations. The new release contains 487. The 57 additions
+include a file that sorts below the previous maximum.
+
+1. Identify the running commit, database, Storage and workers. Compare every
+   applied version with the old and target trees. Use `npm exec -- supabase
+   migration list --local` on a local stack. For another installation, read
+   its ordered `supabase_migrations.schema_migrations` history with the
+   approved read-only connection. Stop for any unexpected gap, extra version
+   or changed file. Reconcile any prerelease October award renumbering
+   described in the [changelog](../../CHANGELOG.md) before proceeding.
+2. Rehearse on an isolated, populated copy. Only for a matching 0.70.0,
+   0.71.0 or 0.72.0 base with **only** `20261018000003_award_condition_handoff.sql`
+   missing below its maximum, run
+   `npm exec -- supabase migration up --include-all --local` from `openplan/`
+   on that copy. Check the [exception list](../supabase/inserted-below-shipped-mark.json)
+   against the exact base. Never use the flag to resolve unexplained drift.
+   The command exercises local compatibility. It does not provide the
+   transaction groups or recovery checkpoints required for a live installation.
+3. Drain writes, scheduled tasks and workers, including crash retrieval.
+   Stop old app instances. An old client can fail to close an award or
+   read comments after these changes. Make and verify a fresh database
+   and private Storage backup. Retain integration keys, worker journals,
+   volumes and local files separately. Test restoration before proceeding.
+4. Apply only pending changes, in version order, with the checkpoints below.
+   For the OpenPlan hosted site use the [installation kit](../../scripts/ops/hosted-install/README.md)
+   with a reviewed plan, restored-copy rehearsal and rollback trial for each
+   window. Stop on an unexpected result. Check actual history before any retry.
+
+| History | Check before advancing |
+|---|---|
+| 430 to 448 | Check the award exception, the October grants and constraints and the final safety seed lock. Refresh the API schema cache. |
+| 448 to 455 | Apply the [seven November files](../../docs/ops/hosted-install-windows/20261114-seven-migrations/README.md) in one transaction. |
+| 455 to 458 | Check duplicate request numbers on each award, ignoring case. Apply [award custody](../../docs/ops/hosted-install-windows/20261117-award-custody/README.md) in one transaction. |
+| 458 to 459 | Check historic closures and review outstanding handoffs under the [reimbursement controls](../../docs/ops/hosted-install-windows/20261212-reimbursement-controls/README.md). |
+| 459 to 461 | Apply both [measure controls](../../docs/ops/hosted-install-windows/20261215-measure-controls/README.md) in one READ COMMITTED transaction. |
+| 461 to 462 | Take a new backup. Install the [award calendar](../../docs/ops/hosted-install-windows/20261215-award-calendar/README.md) separately. |
+| 462 to 478 | Check workspace links, crash geometry, reminder recipients and billing. Only sites already at this starting history can use the [rolling comment reader sequence](../../docs/ops/hosted-install-windows/20261229-private-comment-codes/README.md). |
+| 478 to 487 | Apply the nine December 30 files together, starting with record helpers. Check permissions, correction histories, frozen plan results and award closeout. |
+
+Check the entire final history through `20261230000900`, then deploy the
+matching app and workers. Build AequilibraE from the repository root and
+include the shared modeling code for both engines. If using aerial processing,
+rebuild that worker and regenerate saved flight lines. Verify the commit on
+each instance, authorized reads, saved records and private downloads before
+restoring traffic. Review signup limits, staged-upload cleanup and reminder
+delivery before resuming scheduled work. Keep the previous build and recovery
+materials until these checks pass.
 
 The [safe walkthrough updater](../scripts/ops/safe-refresh-walkthrough.py)
 maintains an already configured local service. The desktop control uses this

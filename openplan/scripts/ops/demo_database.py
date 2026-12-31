@@ -81,7 +81,10 @@ def inventory(app: Path, container: str) -> tuple[list[str], list[str]]:
     applied = run(["docker", "exec", container, "psql", "-U", "postgres", "-d", "postgres", "-At", "-v", "ON_ERROR_STOP=1", "-c",
                    "select version from supabase_migrations.schema_migrations order by version"]).splitlines()
     if not expected or len(set(expected)) != len(expected) or applied != expected[:len(applied)]:
-        raise DatabaseError("Database migration history is not a prefix of this build; automatic upgrade refused")
+        raise DatabaseError(
+            "Database migration history is not a prefix of this build. Automatic upgrade refused. "
+            "Compare the complete history with the release notes and docs/SELF_HOSTING.md before retrying."
+        )
     return applied, expected[len(applied):]
 
 

@@ -1,0 +1,45 @@
+# OpenPlan 0.73.0 development release checks
+
+**Candidate under verification, December 31, 2026 UTC.** GPT-6.3 Astra
+performed these checks with synthetic records. This record covers the
+tested revisions. The Git tag and hosted deployment require separate
+verification of the final merge.
+
+## Upgrades
+
+The candidate preserves every migration from v0.72.0 and adds 57 files.
+The [operator guide](../../../openplan/docs/SELF_HOSTING.md#upgrading-to-0730)
+lists the maintenance steps and recovery checkpoints.
+
+- **430 to 487.** A new local stack started with the exact SQL files from
+  v0.72.0 (`6bf9f7ad8509`). The ordinary command refused the earlier award
+  version and left history unchanged. After checking the full history and
+  the single permitted exception, the local upgrade with `--include-all`
+  applied all 57 changes. The 13 seeded rows across 11 tables and four
+  file checksum fields survived. Three operational inserts passed. This
+  checks file metadata only. It cannot establish that file contents restore.
+- **478 to 487.** A separate local stack rehearsed 133 statements from
+  `15eae6c3665d` with 27 records in 12 tables. Existing draft, adopted and
+  archived plans gained no invented adoption snapshot. The old and new
+  award closeout calls were exercised. Rollback returned to 478. Applying
+  the nine files then produced the complete 487-version history with no
+  invalid indexes. All 259 tests in 12 selected database access suites passed.
+
+Both exercises used the same nine final migration files. Neither exercise
+used a production database or verified an independent agency installation.
+
+## Workflow checks and limits
+
+On local build `081667c96e`, an agent entered a program schedule, amended it
+and recorded the two simulated decisions on desktop and at 390 pixels.
+The opening printout retained its original amount and reference. The current
+line and balance downloads reconciled. A viewer could retrieve both files
+without edit controls. Additional exercises covered payment corrections,
+withdrawals, two submittal rounds and recovery after a lost delivery response.
+These earlier checks predate the final integration.
+
+The [hosted engagement exercises](../../product/capability-evidence/second-proven-job/README.md)
+used synthetic comments. They leave screen reader use, sustained staff
+workload, formal hearings and the comparative evaluation open. No new
+calibration or validation run is part of this release. Agreement between
+models cannot establish forecast accuracy.
