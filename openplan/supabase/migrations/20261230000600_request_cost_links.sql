@@ -22,6 +22,7 @@ create table public.request_cost_links (
 create index request_cost_links_spend on public.request_cost_links(spend_entry_id);
 alter table public.request_cost_links enable row level security;
 revoke all on public.request_cost_links from public, anon, authenticated, service_role;
+revoke all on sequence public.request_cost_links_sequence_seq from public, anon, authenticated, service_role;
 grant select on public.request_cost_links to authenticated, service_role;
 create policy request_cost_links_read on public.request_cost_links for select to authenticated
   using (exists (select from public.billing_invoice_records i

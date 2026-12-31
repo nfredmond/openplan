@@ -3,10 +3,13 @@
 import argparse
 import pathlib
 
+from build_install import planner_postcheck
 from prepare_local_073 import MIGRATIONS, TARGET as BASE, digest, transaction
 
 
-TARGET = "ad4e9d91fd7ecfb426b8c9ed6bbbf1b69190c562c1c54850e7dc8bb779f8a75c"
+TARGET = "230c62f7e1d74d903e9cf9bb8fb8a32b71ac95672a5f1b267e74975999d3b825"
+POSTCHECK = (pathlib.Path(__file__).resolve().parents[3]
+             / "docs/ops/hosted-install-windows/20261231-planner-records/postchecks.sql")
 
 
 def groups(system_id, directory=MIGRATIONS):
@@ -16,7 +19,7 @@ def groups(system_id, directory=MIGRATIONS):
     if digest(base) != BASE or digest(files) != TARGET:
         raise ValueError("Expected the exact migration files from 0.73.0 and 0.74.0")
     pending = {name: data for name, data in files.items() if name not in base}
-    return {"478-to-487.sql": transaction(system_id, list(base), pending)}
+    return {"478-to-487.sql": transaction(system_id, list(base), pending, postcheck=planner_postcheck(POSTCHECK))}
 
 
 def main():

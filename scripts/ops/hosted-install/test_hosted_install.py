@@ -267,7 +267,7 @@ class Fixture:
 
 
 class IndependentUpgradeTest(unittest.TestCase):
-    """The independent upgrades never change the hosted install policy."""
+    """The 0.74 independent and hosted transactions share the reviewed checks."""
 
     def test_one_transaction_per_checkpoint_with_history_and_target_checks(self):
         groups = local073.groups("123456789")
@@ -287,14 +287,110 @@ class IndependentUpgradeTest(unittest.TestCase):
                          if p.name[:14] <= "20261230000900")
         self.assertEqual(len(pending), 9)
         self.check_groups(groups, (478, 487), pending)
-        sql = groups["478-to-487.sql"]
-        additions = sql.split("END $history$;", 1)[1].split("DO $history$", 1)[0]
-        changes = [s for s in sqllex.split_statements(additions)
-                   if not s.starts_with("INSERT", "INTO", "SUPABASE_MIGRATIONS")]
-        self.assertEqual(len(changes), 132)
-        permissions = [s.first for s in changes if s.first in {"GRANT", "REVOKE"}
-                       and "record_request_receipts" in s.text.lower()]
-        self.assertEqual(permissions, ["REVOKE"])
+        sql = groups["478-to-487.sql"].split("\n", 1)[1]
+        self.check_records(sql, "local")
+
+    def check_records(self, sql, mode):
+        statements = sqllex.split_statements(sql)
+        controls = [s.first for s in statements if s.first in {"BEGIN", "COMMIT", "ROLLBACK"}]
+        self.assertEqual(controls, {"local": ["BEGIN", "COMMIT"], "dryrun": ["ROLLBACK"], "install": []}[mode])
+        locks = [s for s in statements if s.first == "LOCK"]
+        self.assertEqual(len(locks), 1)
+        lock = locks[0]
+        self.assertEqual(lock.words, ("LOCK", "TABLE", "SUPABASE_MIGRATIONS", "SCHEMA_MIGRATIONS",
+                                      "IN", "SHARE", "ROW", "EXCLUSIVE", "MODE"))
+        if mode == "local":
+            self.assertLess(next(s.start for s in statements if s.first == "DO" and "$target$" in s.text), lock.start)
+            first, last = [s for s in statements if s.first == "DO" and "$history$" in s.text]
+            names = sorted(p.stem for p in local073.MIGRATIONS.glob("*.sql") if p.name[:14] <= "20261230000900")
+            for check, size in ((first, 478), (last, 487)):
+                array, = re.findall(r"\bARRAY\s*\[(.*?)\]", check.text, re.I | re.S)
+                self.assertEqual(re.findall(r"'([^']*)'", array), names[:size])
+        else:
+            first, last = [s for s in statements if s.first == "DO"
+                           and ("$openplan_pre$" in s.text or "$openplan_after$" in s.text)]
+            self.assertRegex(first.text, r"(?i)g\.history_hash\s+IS\s+DISTINCT\s+FROM\s+\(SELECT")
+            self.assertIn(build_install.HISTORY_HASH, first.text)
+        self.assertLess(lock.start, first.start)
+        post, = sqllex.split_statements(local074.POSTCHECK.read_text(encoding="utf-8"))
+        checks = [s for s in statements if s.text == post.text]
+        self.assertEqual(len(checks), 1)
+        checked = checks[0]
+        notify, = [s for s in statements if s.words == ("NOTIFY", "PGRST")]
+        self.assertLess(last.start, checked.start)
+        self.assertLess(checked.start, notify.start)
+        if mode != "install":
+            self.assertLess(notify.start, statements[-1].start)
+            self.assertEqual(statements[-1].first, controls[-1])
+
+        # Decode the recorded SQL separately. Each history row must contain precisely the
+        # statements emitted since the previous row, including both four-role denials.
+        stems = sorted(p.stem for p in local073.MIGRATIONS.glob("20261230*.sql") if p.name[:14] <= "20261230000900")
+        counts, batch = [], []
+        for s in statements[statements.index(first) + 1:statements.index(last)]:
+            if s.first == "DO" and "$openplan_xid$" in s.text:
+                continue
+            if s.starts_with("INSERT", "INTO", "SUPABASE_MIGRATIONS", "SCHEMA_MIGRATIONS"):
+                values = [v.replace("''", "'") for v in re.findall(r"'((?:[^']|'')*)'", s.text)]
+                self.assertEqual(values[:2], stems[len(counts)].split("_", 1))
+                self.assertEqual(values[2:], batch)
+                counts.append(len(batch))
+                batch = []
+            else:
+                batch.append(s.text)
+        self.assertEqual(batch, [])
+        self.assertEqual(counts, [4, 12, 16, 9, 17, 25, 26, 9, 15])
+        self.assertEqual(sum(counts), 133)
+        for target in (("SEQUENCE", "PUBLIC", "REQUEST_COST_LINKS_SEQUENCE_SEQ"),
+                       ("FUNCTION", "PUBLIC", "RECORD_REQUEST_RECEIPTS", "UUID", "TIMESTAMPTZ", "UUID", "JSONB")):
+            permissions = [s.all_words for s in statements if s.first in {"GRANT", "REVOKE"} and target[2] in s.words]
+            self.assertEqual(len(permissions), 1, target)
+            expected = ("REVOKE", "ALL", "ON", *target, "FROM")
+            self.assertEqual(permissions[0][:len(expected)], expected)
+            self.assertCountEqual(permissions[0][len(expected):], ("PUBLIC", "ANON", "AUTHENTICATED", "SERVICE_ROLE"))
+
+    def test_planner_records_hosted_bundles_and_refusals(self):
+        files = {p.stem: p.read_text(encoding="utf-8") for p in sorted(local073.MIGRATIONS.glob("20261230*.sql"))
+                 if p.name[:14] <= "20261230000900"}
+        with tempfile.TemporaryDirectory() as raw:
+            root = pathlib.Path(raw)
+            fx = Fixture(root, files, history=(478, "20261229050000"))
+            fx.plan.update(historyStatements="statements")
+            out = root / "bundle"
+            with self.assertRaisesRegex(kc.KitError, "reviewed postcheck"):
+                fx.build("dryrun", fx.write_plan(), out)
+            post = root / "postchecks.sql"
+            fx.plan.update(postchecks=post.name)
+            entries = fx.plan["files"]
+            for bad in (entries[1:], entries[:-1], entries[:5] + entries[6:],
+                        [{**entries[0], "sha256": "0" * 64}, *entries[1:]]):
+                with self.assertRaisesRegex(kc.KitError, "exact nine"):
+                    build_install.load_plan(fx.write_plan(files=bad))
+            with self.assertRaisesRegex(kc.KitError, "after 478"):
+                build_install.load_plan(fx.write_plan(history={**fx.plan["history"], "count": 477}))
+            plan = fx.write_plan()
+            with mock.patch.object(local074, "POSTCHECK", post):
+                with self.assertRaisesRegex(kc.KitError, "missing"):
+                    local074.groups("123")
+                with self.assertRaisesRegex(kc.KitError, "missing"):
+                    build_install.load_postchecks(fx.plan, root)
+                post.write_bytes(b"SELECT 1;\n")
+                with self.assertRaisesRegex(kc.KitError, "reviewed postcheck"):
+                    local074.groups("123")
+                with self.assertRaisesRegex(kc.KitError, "reviewed postcheck"):
+                    fx.build("dryrun", plan, out)
+            self.assertFalse(out.exists())
+            post.write_bytes(local074.POSTCHECK.read_bytes())
+            bundle = fx.build("dryrun", plan, out)
+            self.assertEqual(bundle["statementChecks"], 144)
+            self.assertEqual(bundle["postchecksSha256"], kc.sha256_file(post))
+            self.check_records((out / "DRYRUN.sql").read_text(encoding="utf-8"), "dryrun")
+            pins = root / "synthetic.json"
+            pins.write_text(json.dumps({"status": "dry-run-complete", "sha256": bundle["dryrunSha256"],
+                                        "result": {"historyTupleHash": "h", "before": {}, "delta": {},
+                                                   "beforeDigest": kc.map_digest({})}}))
+            fx.build("install", plan, out, pins)
+            self.check_records((out / "INSTALL.sql").read_text(encoding="utf-8"), "install")
 
     def check_groups(self, groups, stops, pending):
         for (name, script), start, end in zip(groups.items(), stops[:-1], stops[1:], strict=True):
@@ -316,8 +412,9 @@ class IndependentUpgradeTest(unittest.TestCase):
                 self.assertLess(sql.index(before), sql.index(writes[0]))
                 self.assertLess(sql.index(writes[-1]), sql.index(after))
                 for write, stem in zip(writes, pending[start - stops[0]:end - stops[0]], strict=True):
-                    version, label = stem.split("_", 1)
-                    self.assertIn(f"VALUES ('{version}', '{label}', ARRAY[", write)
+                    values = re.search(r"(?i)\bVALUES\s*\(\s*'(\d+)'\s*,\s*'([^']+)'\s*,\s*ARRAY\s*\[", write)
+                    self.assertIsNotNone(values)
+                    self.assertEqual("_".join(values.groups()), stem)
 
     def test_refuses_wrong_files_and_non_numeric_cluster(self):
         with self.assertRaisesRegex(ValueError, "system identifier"):
@@ -326,7 +423,8 @@ class IndependentUpgradeTest(unittest.TestCase):
             local074.groups("123;")
         original = pathlib.Path.read_bytes
         for name in ("20261021215752_assistant_chat_turns", local073.AWARD, "20261229050000_confirm_contract_billing",
-                     "20261230000700_request_receipts", "20261230000900_program_schedule_editions"):
+                     "20261230000600_request_cost_links", "20261230000700_request_receipts",
+                     "20261230000900_program_schedule_editions"):
             def altered(file):
                 return original(file) + (b"\n-- changed" if file.stem == name else b"")
             with self.subTest(file=name), mock.patch.object(pathlib.Path, "read_bytes", altered):

@@ -7,6 +7,29 @@ For an independent installation, start at the [0.73.0 upgrade](../../../../openp
 if the site is still on 0.72.0. Use the [0.74.0 procedure](../../../../openplan/docs/SELF_HOSTING.md#upgrading-to-0740)
 once the site has the complete 478-migration history.
 
+## Release identity
+
+Use the reviewed files below. Both older plans are obsolete. Preserve their
+evidence and generate fresh plans, maps, trial results and installation hashes.
+Rehearse again on an isolated populated restore before opening a window.
+
+| Migration set | Statements in the nine files | SHA-256 of all 487 migration inputs |
+| --- | ---: | --- |
+| 0.74.0 with sequence access revoked and receipt entry closed | 133 | `230c62f7e1d74d903e9cf9bb8fb8a32b71ac95672a5f1b267e74975999d3b825` |
+| Obsolete plan without the sequence denial | 132 | `ad4e9d91fd7ecfb426b8c9ed6bbbf1b69190c562c1c54850e7dc8bb779f8a75c` |
+| Invalid rehearsal with receipt entry open | 133 | `e3d3017fa8bec9480e972c47775e6a6ed972c159bd123e47a4883b26060b3ba6` |
+
+The digest covers each ordered filename, a zero byte and the binary SHA-256
+of its contents. The same calculation for just the nine new files gives
+`80bf3eb2b5665aef7d0b1368e3f1df00b4fd96ad18c19a2b98f89f32bb297418`.
+Set `postchecks` in the plan to a byte-for-byte copy of [postchecks.sql](postchecks.sql).
+Require `postchecksSha256` of
+`dfb0271a661e821d807575a229f835190c937672fdc6b90e5d2c383d40827f9e`
+and 144 statement checks in the bundle. These cover 133 migration statements,
+nine history inserts, the catalog comparison and one postcheck.
+
+## Installation and readback
+
 1. Confirm that every instance serving shared plans runs the compatible
    reader from [PR 555](https://github.com/nfredmond/openplan/pull/555)
    or a verified successor. Retire older deployments, including direct
@@ -15,21 +38,25 @@ once the site has the complete 478-migration history.
    figures and a legacy closure discloses missing history.
    Freeze the integration commit after GitHub checks. Verify the nine
    files, history format and prior 478 versions through 20261229050000.
-   Take and verify a fresh database and private Storage capture. Rehearse
-   on its isolated restore. Compare the rollback and installation maps.
+   Stop writers, including jobs and direct API clients, through readback.
+   Take and verify a fresh database and private Storage capture. On its
+   isolated restore, confirm that a retained service role grant on the
+   sequence aborts the upgrade at 478. Rehearse the exact release on a
+   clean restore. Compare the rollback and installation maps.
 2. Run the [precheck](prechecks/10-predecessors.sql) in kit read mode.
    Require success and zero rows. A division error indicates a failed
    prerequisite. Investigate every difference before continuing.
-3. Install the nine files in timestamp order in one transaction. The
-   [postcheck](postchecks.sql) runs inside both the trial and installation.
-   It checks the ledger, function definitions, permissions, triggers,
-   keys, initial records and plan snapshots. It expects empty new tables
-   and denies receipt entry to every application role, including direct
-   calls by authenticated users. An earlier rehearsal with 133 statements
-   enabled the writer. Discard that plan and repeat the full rehearsal
-   with the current 132 statements.
-   Never rerun this particular check after the app starts writing records.
-4. Verify the catalog against the trial, run the [access probes](probes/90-new-rules.sql)
+3. Run the rollback trial before installation. Both transactions lock the
+   migration ledger and recheck its contents before the nine files run.
+   After the history and catalog checks, the postcheck verifies functions,
+   permissions, triggers, keys, empty new tables and plan snapshots before
+   schema notification. A failure aborts the transaction. Receipt entry
+   stays closed to all application roles.
+4. Verify the catalog against the trial. Before writes resume, repeat the
+   full postcheck in kit probe mode on a separate copy with a final
+   `ROLLBACK;` appended. Keep the pinned original unchanged. After any
+   application writes, the empty-table checks no longer apply.
+   Run the [access probes](probes/90-new-rules.sql)
    in kit probe mode and verify the catalog again. They use a random
    identity without membership and the anonymous role. They make no
    account or application writes. They cannot prove member workflows.
@@ -39,6 +66,14 @@ once the site has the complete 478-migration history.
    Check that the register explains its read-only deposit history and
    that the existing one-step payment remains available. Keep the
    isolated signed-in journeys separate from public readback.
+
+Only `postgres` may hold rights on `public.request_cost_links_sequence_seq`.
+The postcheck verifies the always-generated bigint identity, its internal
+dependency, the table and writer owners, all three owner rights and the
+absence of effective access for `anon`, `authenticated` and `service_role`.
+Review memberships that allow switching roles separately. Do not advance
+or reset the counter to check access. Test the authenticated cost writer
+on the isolated restore.
 
 Never replay an uncertain installation. Compare the catalog with both
 trial states first. After adoption records exist, roll back only to a

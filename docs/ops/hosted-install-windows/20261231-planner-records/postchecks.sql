@@ -18,6 +18,36 @@ BEGIN
     THEN RAISE EXCEPTION 'Prior history changed'; END IF;
   END IF;
 
+  -- Check ownership and linkage without advancing or resetting the history counter.
+  IF NOT EXISTS (
+    SELECT FROM pg_catalog.pg_class t
+    JOIN pg_catalog.pg_attribute a ON a.attrelid=t.oid
+      AND a.attname='sequence' AND a.attnum>0 AND NOT a.attisdropped
+      AND a.atttypid='bigint'::regtype AND a.attidentity='a'
+    JOIN pg_catalog.pg_depend d ON d.refclassid='pg_class'::regclass
+      AND d.refobjid=t.oid AND d.refobjsubid=a.attnum AND d.deptype='i'
+      AND d.classid='pg_class'::regclass AND d.objsubid=0
+    JOIN pg_catalog.pg_class s ON s.oid=d.objid AND s.relkind='S'
+    JOIN pg_catalog.pg_proc writer ON writer.oid=to_regprocedure(
+      'public.set_request_costs(uuid,timestamptz,uuid,jsonb)')
+    WHERE t.oid=to_regclass('public.request_cost_links') AND t.relkind='r'
+      AND s.oid=to_regclass('public.request_cost_links_sequence_seq')
+      AND s.oid=pg_get_serial_sequence('public.request_cost_links','sequence')::regclass
+      AND current_user='postgres' AND t.relowner='postgres'::regrole
+      AND s.relowner=t.relowner AND writer.proowner=t.relowner AND writer.prosecdef
+      -- Superuser access alone does not prove that the owner retained its grants.
+      AND (SELECT bool_and(p.grantee=s.relowner AND NOT p.is_grantable)
+             AND array_agg(p.privilege_type ORDER BY p.privilege_type COLLATE "C")
+                 =ARRAY['SELECT','UPDATE','USAGE']
+           FROM aclexplode(coalesce(s.relacl,acldefault('s',s.relowner))) p)
+      AND has_sequence_privilege(s.relowner,s.oid,'USAGE')
+      AND has_sequence_privilege(s.relowner,s.oid,'SELECT')
+      AND has_sequence_privilege(s.relowner,s.oid,'UPDATE')
+      AND NOT EXISTS (
+        SELECT FROM (VALUES ('anon'),('authenticated'),('service_role')) roles(role_name)
+        WHERE has_sequence_privilege(role_name::name,s.oid,'USAGE,SELECT,UPDATE') IS NOT FALSE)
+  ) THEN RAISE EXCEPTION 'Request cost sequence check failed'; END IF;
+
   -- Pin the receipt gate in both close-out paths and all helper, reader and writer bodies.
   IF EXISTS (
 WITH expected(sig,args,result,lang,vol,definer,member_exec,service_exec,body_md5) AS (VALUES

@@ -55,7 +55,7 @@ BEGIN
 END $history$;"""
 
 
-def transaction(system_id, before, additions):
+def transaction(system_id, before, additions, *, postcheck=None):
     if not re.fullmatch(r"[1-9][0-9]{0,19}", system_id):
         raise ValueError("Provide the PostgreSQL system identifier as decimal digits")
     parts = [
@@ -81,7 +81,10 @@ END $target$;""",
         statements = history_array({"historyStatements": "statements", "body": body})
         parts.append("INSERT INTO supabase_migrations.schema_migrations (version, name, statements) "
                      f"VALUES ({sql_literal(version)}, {sql_literal(name)}, {statements});")
-    parts.extend([check_history(before + list(additions)), "NOTIFY pgrst, 'reload schema';", "COMMIT;"])
+    parts.append(check_history(before + list(additions)))
+    if postcheck is not None:
+        parts.append(postcheck)
+    parts.extend(["NOTIFY pgrst, 'reload schema';", "COMMIT;"])
     return "\n".join(parts) + "\n"
 
 
