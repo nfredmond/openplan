@@ -1,3 +1,4 @@
+import { invoicePageFailures } from "./helpers/invoice-page-failures";
 import { invalidHistories, deposit as settlement } from "./helpers/request-receipt-rows";
 import { describe, expect, it, vi } from "vitest";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
@@ -553,6 +554,37 @@ describe("module lane loaders", () => {
       lead: { id: "soon", deadlineKind: "decision" },
     });
   });
+
+  it.each(invoicePageFailures)("discloses an invoice page with $problem at offset $from", async ({ from, data, error }) => {
+    const partial = { id: "partial", status: "approved_for_payment", amount: 1000,
+      request_receipts: [{ ...settlement, amount: "400", disallowed: "0" }] };
+    const supabase = createRecordingSupabase({ workspaceId: "ws-open", responses: {
+      billing_invoice_records: query => query.range?.[0] === from ? { data, error } : { data: [partial], error: null },
+      client_invoices: { data: [{ id: "client", status: "draft" }], error: null },
+    } });
+    const context = await loadLane("invoicing", supabase, "ws-open");
+    expect(context.moduleLane).toMatchObject({ reimbursements: null, receivables: { draft: 1 } });
+    expect(context.unreadable?.map(row => row.label)).toEqual(["reimbursement invoices"]);
+    const answer = buildAssistantResponse(context, "invoicing-reimbursements");
+    expect(answer.summary).toContain("could not read reimbursement invoices");
+    expect(answer.summary).not.toMatch(/No grant reimbursement|\$/);
+    expect(answer.findings.join(" ")).not.toMatch(/\d+ reimbursement invoice/);
+    const prompt = buildAssistantChatContextLines(context).join(" ");
+    expect(prompt).toContain("Grant reimbursement invoices could not be read");
+    expect(prompt).not.toMatch(/Funder reimbursements:|\$/);
+    expect(prompt).toMatch(/Client receivables: 1 invoice.*1 draft/);
+  });
+
+  it.each([null, { message: 'relation "public.billing_invoice_records" does not exist' }])(
+    "keeps an empty invoice list or an absent invoice table distinct from unreadable rows (%j)", async error => {
+      const supabase = createRecordingSupabase({ workspaceId: "ws-open", responses: {
+        billing_invoice_records: { data: error ? null : [], error },
+      } });
+      const context = await loadLane("invoicing", supabase, "ws-open");
+      expect(context.moduleLane).toMatchObject({ reimbursements: { invoiceCount: 0 } });
+      expect(context.unreadable).toEqual([]);
+    }
+  );
 
   it.each(invalidHistories)("keeps client bills when a later reimbursement history is $problem", async ({ fields }) => {
     const supabase = createRecordingSupabase({ workspaceId: "ws-open", responses: {

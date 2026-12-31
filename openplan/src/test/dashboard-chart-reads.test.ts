@@ -1,3 +1,4 @@
+import { invoicePageFailures } from "./helpers/invoice-page-failures";
 import { awardDrawdownTotals } from "@/lib/dashboard/chart-series";
 import { invalidHistories, deposit as settlement } from "./helpers/request-receipt-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
@@ -51,7 +52,7 @@ function capped(
 
 function fakeClient(
   results: Record<string, { data: unknown; error: { message: string } | null }>,
-  failPage?: { table: string; page: number }
+  failPage?: { table: string; page: number; result?: { data: unknown; error: { message: string } | null } }
 ): { client: DashboardChartSupabaseLike; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
   const pagesServed: Record<string, number> = {};
@@ -93,7 +94,7 @@ function fakeClient(
               call.range.push([from, toInclusive]);
               pagesServed[table] = (pagesServed[table] ?? 0) + 1;
               if (failPage?.table === table && failPage.page === pagesServed[table]) {
-                return Promise.resolve({ data: null, error: { message: "connection reset" } });
+                return Promise.resolve(failPage.result ?? { data: null, error: { message: "connection reset" } });
               }
               return Promise.resolve(capped(results[table], from, toInclusive - from + 1));
             },
@@ -148,6 +149,24 @@ describe("the dashboard's chart reads", () => {
 
   const award = { id: "a", awarded_amount: 2000 };
   const paid = { funding_award_id: "a", amount: 1000, status: "paid" };
+
+  it.each(invoicePageFailures)("withholds draw for an invoice page with $problem at offset $from", async result => {
+    const { client, calls } = fakeClient({
+      funding_awards: { data: [award], error: null },
+      billing_invoice_records: { data: [{ ...paid, request_receipts: [settlement] }], error: null },
+    }, { table: "billing_invoice_records", page: result.from + 1, result });
+    const rows = await loadDashboardChartRows(client, "workspace-1", SINCE);
+    expect(calls.findLast(call => call.table === "billing_invoice_records")?.select)
+      .toContain("request_receipts:request_receipt_history");
+    expect(rows.invoices).toEqual({ rows: [], failed: true, pending: false, truncated: false });
+    expect(awardDrawdownTotals(rows.awards, rows.invoices)).toBeNull();
+  });
+
+  it("shows zero drawn for an empty invoice page", async () => {
+    const { client } = fakeClient({ funding_awards: { data: [award], error: null } });
+    const rows = await loadDashboardChartRows(client, "workspace-1", SINCE);
+    expect(awardDrawdownTotals(rows.awards, rows.invoices)).toMatchObject({ drawn: 0, percent: 0 });
+  });
 
   it.each(invalidHistories)("fails only invoices when a later history is $problem", async ({ fields }) => {
     const { client } = fakeClient({

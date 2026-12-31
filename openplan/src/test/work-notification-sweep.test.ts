@@ -1,3 +1,4 @@
+import { invoicePageFailures } from "./helpers/invoice-page-failures";
 import { invalidHistories, deposit as settlement } from "./helpers/request-receipt-rows";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -1487,6 +1488,45 @@ describe("the reminder window on each workspace's calendar", () => {
       }
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it.each(invoicePageFailures)("omits balances for an invoice page with $problem at offset $from", async ({ from, data, error }) => {
+    const now = new Date("2026-12-29T02:00:00Z");
+    const { db, all, row } = awardDb("America/Los_Angeles", { expenditure_deadline_at: "2026-12-29T03:00:00Z", awarded_amount: 1200 });
+    await run(db, { now });
+    const stored = db.notifications[0];
+    expect(stored.body).toContain("1,200.00 of this award remains unclaimed");
+    Object.assign(stored, { is_read: false, created_at: now.toISOString() });
+    all.funding_awards = [row];
+    all.billing_invoice_records.push({ id: "paid", workspace_id: WORKSPACE_ONE, funding_award_id: row.id,
+      status: "paid", amount: 1000, request_receipts: [settlement] });
+    const open = db.from.bind(db);
+    db.from = table => {
+      const opened = open(table);
+      if (table !== "billing_invoice_records") return opened;
+      return { ...opened, select: (columns, options) => {
+        const query = opened.select(columns, options);
+        if (!columns.includes("funding_award_id")) return query;
+        const range = query.range.bind(query);
+        query.range = (start, end) => {
+          if (start === from) query.then = resolve => Promise.resolve({ data, error }).then(resolve);
+          return range(start, end);
+        };
+        return query;
+      } };
+    };
+    const result = await run(db, { now });
+    expect(result.perSource.award_expenditure_due.contextUnavailable).toBe(true);
+    db.reads.length = 0;
+    const inbox = await loadWorkNotifications(db, ALICE);
+    expect(db.reads.find(read => read.table === "billing_invoice_records")?.select)
+      .toContain("request_receipts:request_receipt_history");
+    expect(inbox.ok && inbox.rows).toHaveLength(1);
+    for (const body of [db.reminderWriteCalls.at(-1)?.rows[0].body, inbox.ok && inbox.rows[0].body]) {
+      expect(body).toContain("Dec 28, 2026");
+      expect(body).toContain("could not read this award's invoices");
+      expect(body).not.toMatch(/USD|200\.00/);
     }
   });
 
