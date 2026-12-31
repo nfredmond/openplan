@@ -5,7 +5,6 @@
 
 # Files committed with CRLF or mixed endings keep their exact bytes.
 *.csv -text
-/openplan/pnpm-workspace.yaml -text
 /workers/planner_agent_connector/map-package-skill/transportation-gis/assets/vendor/** -text
 /docs/reviews/2026-10-07-land-use-authority/**/*.log -text
 
