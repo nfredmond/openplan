@@ -368,6 +368,7 @@ export function EngagementCampaignControls({
             </label>
             <select
               id="campaign-control-status"
+              aria-describedby="campaign-status-effect"
               className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
               value={status}
               onChange={(event) => setStatus(event.target.value)}
@@ -378,6 +379,10 @@ export function EngagementCampaignControls({
                 </option>
               ))}
             </select>
+            <p id="campaign-status-effect" className="text-xs text-muted-foreground">
+              Closed shows only a notice at an existing public link. Keep the campaign Active and use
+              Close comments to leave approved comments and published responses visible.
+            </p>
           </div>
 
           <div className="space-y-1.5">

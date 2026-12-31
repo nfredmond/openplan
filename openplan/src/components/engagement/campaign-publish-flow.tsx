@@ -163,18 +163,12 @@ export function CampaignPublishFlow({
     );
   }
 
-  // Closing keeps the page up and stops new comments; reopening clears the
-  // close time. Same PATCH as every other step. A page that never took
-  // comments has nothing to close.
-  //
-  // Once the participation end date has passed, reopening changes nothing a
-  // resident sees: the public page, the submit routes and the database all
-  // refuse comments after that date. So no reopen is offered; the planner is
-  // sent to the end date instead. The sentence naming the date is the status
-  // line (live) or the comments step's own detail (checklist).
+  // Clearing the staff closure does not change the submission switch or dates.
   const commentsClosed = Boolean(campaign.submissions_closed_at);
   const takesComments = commentsClosed || campaign.allow_public_submissions;
-  const datesEnded = takesComments && participationDateClosure(campaign, { timeZone })?.reason === "ended";
+  const dateClosure = takesComments ? participationDateClosure(campaign, { timeZone }) : null;
+  const datesEnded = dateClosure?.reason === "ended";
+  const canReopen = portalState.isPubliclyReachable && campaign.allow_public_submissions && !dateClosure;
   const closeCommentsButton = datesEnded ? (
     <a
       href="#campaign-control-participation-ends"
@@ -184,24 +178,34 @@ export function CampaignPublishFlow({
       Change the end date to take comments again
     </a>
   ) : takesComments ? (
+    <div className="space-y-1.5">
       <Button
         type="button"
         variant="outline"
         size="sm"
         className="w-fit"
+        aria-describedby="comment-closure-effect"
         onClick={() =>
           void patchCampaign(
             "submissions_closed",
             { submissionsClosed: !commentsClosed },
-            commentsClosed ? "Failed to reopen comments" : "Failed to close comments"
+            commentsClosed ? "Could not clear the staff closure" : "Failed to close comments"
           )
         }
         disabled={busyAction !== null}
       >
         {busyAction === "submissions_closed" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-        {commentsClosed ? "Reopen comments" : "Close comments"}
+        {!commentsClosed ? "Close comments" : canReopen ? "Reopen comments" : "Clear staff closure"}
       </Button>
-    ) : null;
+      <p id="comment-closure-effect" className="text-xs text-muted-foreground">
+        {!campaign.allow_public_submissions
+          ? "Public submissions stay off. To accept comments and survey responses, also turn them on under Public access."
+          : commentsClosed
+            ? "Residents can submit comments and survey responses only on a live page within the participation dates."
+            : "This stops new comments and survey responses. Approved comments and published responses stay visible."}
+      </p>
+    </div>
+  ) : null;
 
   const areaStep = (
     <MapAreaStep

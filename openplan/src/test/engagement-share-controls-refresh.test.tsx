@@ -43,6 +43,7 @@ describe("share settings follow saved values without losing drafts", () => {
   it("keeps unsaved submission changes separate from live status and sends only that edit", async () => {
     render(<EngagementShareControls campaign={{ ...initial, allow_public_submissions: true }} />);
     fireEvent.click(submissions()); expect(submissions()).not.toBeChecked();
+    expect(submissions()).toHaveAccessibleDescription(/comments and survey responses.*participation dates.*staff closure/i);
     expect(screen.getByText("Portal status: Live · accepting submissions")).toBeVisible();
     fireEvent.click(save()); await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce()); expect(body()).toEqual({ allowPublicSubmissions: false });
   });

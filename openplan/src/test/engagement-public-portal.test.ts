@@ -200,6 +200,20 @@ describe("staff copy follows the participation dates", () => {
     });
   });
 
+  it("does not promise an automatic start while a staff closure is saved", () => {
+    const campaign = {
+      ...LIVE, submissions_closed_at: "2026-10-01T00:00:00Z", participation_starts_at: "2026-10-20T16:00:00Z",
+    };
+    const state = getPublicPortalState(campaign, { now: NOW });
+    expect(state.isAcceptingSubmissions).toBe(false);
+    expect(state.detail).toMatch(/comments are closed/i);
+    expect(state.detail).not.toMatch(/comments open/i);
+    const step = getPublicPortalReadiness({ ...campaign, status: "draft" }, "set", { now: NOW })
+      .checks.find(check => check.id === "submission_mode");
+    expect(step?.detail).toMatch(/comments are closed/i);
+    expect(step?.detail).not.toMatch(/residents can comment/i);
+  });
+
   it("leaves a page that never took comments as view only", () => {
     expect(
       getPublicPortalState({ ...LIVE, allow_public_submissions: false, participation_ends_at: ENDED }, { now: NOW })

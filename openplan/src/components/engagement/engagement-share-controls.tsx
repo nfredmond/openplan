@@ -338,10 +338,9 @@ export function EngagementShareControls({
             <span className="ml-1.5 text-label font-normal text-muted-foreground">optional</span>
           </label>
           <p className="text-xs text-muted-foreground">
-            Give the portal a short name to make a printable address people can read off a flyer,
-            a slide, or a bus-shelter poster, like /engage/jefferson-street-study. Lowercase
-            letters, numbers, and hyphens only. It works alongside the share link above and only
-            answers while the campaign is Active. Save with the button below.
+            Choose a name people can read off a flyer, like /engage/jefferson-street-study.
+            Use lowercase letters, numbers and hyphens. This address needs a share link.
+            Both show only a notice when the campaign is Closed.
           </p>
           <Input
             id="public-slug"
@@ -413,17 +412,23 @@ export function EngagementShareControls({
           />
         </div>
 
-        <div className="flex items-center gap-3">
-          <input
-            id="allow-submissions"
-            type="checkbox"
-            checked={allowSubmissions}
-            onChange={(e) => setAllowSubmissions(e.target.checked)}
-            className="h-4 w-4 rounded border-border"
-          />
-          <label htmlFor="allow-submissions" className="text-sm font-medium">
-            Accept public submissions through the portal
-          </label>
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-3">
+            <input
+              id="allow-submissions"
+              type="checkbox"
+              aria-describedby="submission-limits"
+              checked={allowSubmissions}
+              onChange={(e) => setAllowSubmissions(e.target.checked)}
+              className="h-4 w-4 rounded border-border"
+            />
+            <label htmlFor="allow-submissions" className="text-sm font-medium">
+              Accept public submissions through the portal
+            </label>
+          </div>
+          <p id="submission-limits" className="pl-7 text-xs text-muted-foreground">
+            This setting covers comments and survey responses. Participation dates and any staff closure still apply.
+          </p>
         </div>
 
         <div className="space-y-1.5">
