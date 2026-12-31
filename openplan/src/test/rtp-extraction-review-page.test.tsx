@@ -273,6 +273,24 @@ describe("the review screen's header", () => {
 });
 
 describe("a candidate that disagrees with what the plan records", () => {
+  it("keeps all digits of an older source proposal beside the stored figures", async () => {
+    const measure = (tableData.rtp_extraction_candidates as Record<string, unknown>[])[1];
+    measure.proposed_json = { label: "Fatality rate", baselineValue: 1.23456, targetValue: 0.00004 };
+    measure.source_quote = "Fatality rate, baseline 1.23456, target 0.00004.";
+    tableData.rtp_extraction_candidates = [measure];
+    tableData.rtp_performance_measures = [{
+      id: "rate", measure_key: "rate", label: "Fatality rate", baseline_value: "1.2000", target_value: null,
+    }];
+    await renderPage();
+    for (const [field, stored, source] of [["Baseline", "1.2", "1.23456"], ["Target", "Not stated", "0.00004"]]) {
+      const row = within(screen.getByRole("row", { name: new RegExp(field) }));
+      const cells = row.getAllByRole("cell");
+      expect(cells[0]).toHaveTextContent(stored);
+      expect(cells[1]).toHaveTextContent(source);
+      expect(screen.getAllByText(source)).toHaveLength(2);
+    }
+  });
+
   it("shows BOTH figures, with the page and the document's own words", async () => {
     await renderPage();
 

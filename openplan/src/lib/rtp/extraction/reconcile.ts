@@ -49,7 +49,7 @@
  *      `amount_basis_year` exists.
  */
 
-import { measureDecimal } from "../performance-results";
+import { sourceMeasureDecimal } from "../performance-results";
 
 // ---------------------------------------------------------------------------
 // What the cycle already holds. Deliberately the shapes the existing loaders
@@ -192,7 +192,7 @@ function comparableValue(kind: ComparedValueKind, value: unknown): string | numb
   // Existing proposals can predate decimal strings. Compare the digits they
   // retained, even if a new proposal of that size would require text.
   if (kind === "number") {
-    return typeof value === "string" || typeof value === "number" ? measureDecimal(value) : null;
+    return typeof value === "string" || typeof value === "number" ? sourceMeasureDecimal(value) : null;
   }
   return kind === "text" || kind === "classification" ? toDisplayText(value) : toNumber(value);
 }

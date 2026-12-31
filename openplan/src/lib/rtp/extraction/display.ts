@@ -32,6 +32,7 @@
  *     wrong is worse than no citation at all.
  */
 
+import { resultNumber, sourceMeasureDecimal } from "../performance-results";
 import {
   RTP_EXTRACTION_TARGETS,
   type RtpExtractionTargetKind,
@@ -63,8 +64,6 @@ export const COST_BASIS_OPTIONS = [
 
 const classifications = [...ENTRY_KIND_OPTIONS, ...COST_BASIS_OPTIONS, ...RTP_PORTFOLIO_ROLE_OPTIONS];
 
-const PLAIN_NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
-
 /**
  * ABSENT IS ITS OWN WORD, and it is never "0" and never blank. The RTP schema
  * is explicit that a missing cost means UNPRICED, a different answer from zero
@@ -84,7 +83,8 @@ export function formatComparedValue(kind: ComparedValueKind, value: string | num
     return String(value);
   }
   if (kind === "number") {
-    return typeof value === "number" ? PLAIN_NUMBER.format(value) : String(value);
+    const decimal = sourceMeasureDecimal(value);
+    return decimal === null ? String(value) : resultNumber(decimal);
   }
   return String(value);
 }
