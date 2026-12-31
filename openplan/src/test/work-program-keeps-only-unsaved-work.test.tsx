@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { button, click as clickButton } from "./helpers/work-program-buttons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkProgramAccess } from "@/components/programs/work-program/access";
 import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
@@ -37,6 +38,19 @@ const v3 = saved(3, "Version three"), v4 = saved(4, "A colleague's version four"
 const preparation = (...revisions: (typeof v3)[]) => ({ latest: revisions[0], revisions, sources: [] }) as unknown as WorkProgramPreparation;
 const open = (current: WorkProgramPreparation) => render(<WorkProgramEditor programId="program" workspaceId="workspace" userId="planner" agency="Agency" initial={current} documents={[{ id: id(18), title: "Board minutes" }]} projects={[]} canWrite />);
 const narrative = () => screen.getByLabelText("Proposed program narrative");
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const click = (text: string) => fireEvent.click(screen.getByText(text, { selector: "button" }));
+
+function renderPage() {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "synthetic");
+  const scope = { programId: "program", workspaceId: "workspace", userId: "planner", canWrite: true };
+  return render(<WorkProgramAccess section="page" {...scope}>
+    <ReportingPanel {...scope}/>
+    <WorkProgramEditor {...scope} agency="Agency" initial={preparation(v3)} documents={[]} projects={[]}/>
+  </WorkProgramAccess>);
+}
+
 let server: (init?: RequestInit) => Response;
 beforeEach(() => {
   sessionStorage.clear();
@@ -47,9 +61,6 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe("the work program editor", () => {
   it.each(["account", "sign-out", "read-only", "review refusal", "packet refusal"])("withdraws the whole page on %s and rechecks the original account", async loss => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "synthetic");
-    const scope = { programId: "program", workspaceId: "workspace", userId: "planner", canWrite: true };
     const late = Promise.withResolvers<Response>();
     const reporting = { canManage: true, staff: [], periods: [], reports: [], events: [], revisions: [v3] };
     const headers: (string | null)[] = [], posts: string[] = [];
@@ -67,12 +78,7 @@ describe("the work program editor", () => {
       if (check === "denied") return Response.json({ ...reporting, canManage: false, canWrite: false, ownTime: [] });
       return Response.json(reporting);
     });
-    const view = render(<WorkProgramAccess section="page" {...scope}>
-      <ReportingPanel {...scope}/>
-      <WorkProgramEditor {...scope} agency="Agency" initial={preparation(v3)} documents={[]} projects={[]}/>
-    </WorkProgramAccess>);
-    const click = (text: string) => fireEvent.click(screen.getByText(text, { selector: "button" }));
-    const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const view = renderPage();
     const session = (id: string) => ({ user: { id } });
     const review = "Review note or requested changes";
     await screen.findByLabelText("Packet title");
@@ -124,9 +130,6 @@ describe("the work program editor", () => {
   });
 
   it.each(["sign-out", "packet denial", "newer version", "interrupted read", "failed read", "outdated read", "mismatched read", "incomplete read", "superseded read", "denied read"])("reopens the current proposal and the exact reviewed version after %s", async loss => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "synthetic");
-    const scope = { programId: "program", workspaceId: "workspace", userId: "planner", canWrite: true };
     const { report, draft } = packetFixture();
     draft.reportId = report.id;
     const packet = { id: id(70), version: 2, state: "draft", draft };
@@ -154,12 +157,7 @@ describe("the work program editor", () => {
       if (++readCount === 1 && loss.endsWith("read")) return delayed.promise;
       return Response.json(latest === v5 ? preparation(v5, v4, v3) : preparation(v4, v3));
     });
-    render(<WorkProgramAccess section="page" {...scope}>
-      <ReportingPanel {...scope}/>
-      <WorkProgramEditor {...scope} agency="Agency" initial={preparation(v3)} documents={[]} projects={[]}/>
-    </WorkProgramAccess>);
-    const click = (text: string) => fireEvent.click(screen.getByText(text, { selector: "button" }));
-    const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    renderPage();
     const note = "Review note or requested changes";
     await screen.findByLabelText(note);
     type("Proposed program narrative", v4.content_json.introduction);
@@ -220,7 +218,7 @@ describe("the work program editor", () => {
     const field = () => review ? screen.getByLabelText("Review note or requested changes") : narrative();
     fireEvent.change(field(), { target: { value: "Original work" } });
     const save = review ? "Save selected action" : "Save work program";
-    fireEvent.click(screen.getByRole("button", { name: save }));
+    clickButton(save);
     await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
     const stored = JSON.parse(sessionStorage.getItem(key)!);
     expect(review ? stored : stored.pending).toEqual(JSON.parse(String(requests[0].body)));
@@ -232,7 +230,7 @@ describe("the work program editor", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     view.rerender(form("planner"));
     await screen.findByText(/Review status: Draft/);
-    fireEvent.click(screen.getByRole("button", { name: review ? "Retry" : save }));
+    clickButton(review ? "Retry" : save);
     await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
     expect(requests.map(r => new Headers(r.headers).get("x-openplan-expected-user"))).toEqual(["planner", "planner"]);
     expect(JSON.parse(String(requests[1].body))).toEqual(JSON.parse(String(requests[0].body)));
@@ -250,7 +248,7 @@ describe("the work program editor", () => {
 
   it("does not call an unchanged version unsaved when a newer one arrives with a new source", async () => {
     const first = open(preparation(v3));
-    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+    clickButton("Attach");
     await screen.findByText(/The latest saved version is 4/);
     expect(document.body.textContent).not.toContain("You have unsaved changes.");
     first.unmount();
@@ -260,13 +258,13 @@ describe("the work program editor", () => {
   it("takes no review action on a newer version until that version is loaded", async () => {
     open(preparation(v3));
     await screen.findByText(/Review status: Draft/);
-    const note = () => screen.getByLabelText("Review note or requested changes"), action = () => screen.getByRole("button", { name: "Save selected action" });
+    const note = () => screen.getByLabelText("Review note or requested changes"), action = () => button("Save selected action");
     fireEvent.change(note(), { target: { value: "Adopted by the board" } });
     expect(action()).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+    clickButton("Attach");
     await screen.findByText(NEWER);
     expect(action()).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Discard changes and load the saved version" }));
+    clickButton("Discard changes and load the saved version");
     await waitFor(() => expect(narrative()).toHaveValue("A colleague's version four"));
     expect(screen.queryByText(NEWER)).toBeNull();
     expect(note()).toHaveValue("Adopted by the board");
@@ -287,13 +285,13 @@ describe("the work program editor", () => {
     view = open(preparation(v4, v3));
     await screen.findByText(BACK);
     expect(narrative()).toHaveValue("Typed and not saved");
-    fireEvent.click(screen.getByRole("button", { name: "Discard changes and load the saved version" }));
+    clickButton("Discard changes and load the saved version");
     await waitFor(() => expect(narrative()).toHaveValue("A colleague's version four"));
     expect(sessionStorage.getItem(KEY)).toBeNull();
 
     fireEvent.change(narrative(), { target: { value: "Typed again" } });
     server = (init) => Response.json({ revision: saved(5, JSON.parse(String(init!.body)).draft.introduction) });
-    fireEvent.click(screen.getByRole("button", { name: "Save work program" }));
+    clickButton("Save work program");
     await screen.findByText("Saved as version 5.");
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
@@ -323,7 +321,7 @@ describe("the work program editor", () => {
     const view = open(preparation(v3));
     fireEvent.change(narrative(), { target: { value: "Sent, no answer" } });
     server = () => { throw new TypeError("Failed to fetch"); };
-    fireEvent.click(screen.getByRole("button", { name: "Save work program" }));
+    clickButton("Save work program");
     await screen.findByText(/did not receive a response/);
     view.unmount();
     expect(JSON.parse(sessionStorage.getItem(KEY)!)).toMatchObject({ baseRevision: 3, pending: { expectedRevision: 3, draft: { introduction: "Sent, no answer" } } });
@@ -333,8 +331,6 @@ describe("the work program editor", () => {
 describe("starting an amendment", () => {
   const amendment = saved(4, v3.content_json.introduction);
   const note = "Review note or requested changes";
-  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  const click = (text: string) => fireEvent.click(screen.getByText(text, { selector: "button" }));
   const unavailable = () => Response.json({ error: "Unknown" }, { status: 503 });
 
   async function start() {
