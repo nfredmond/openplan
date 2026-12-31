@@ -202,6 +202,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         .order("invoice_date", { ascending: true }) as unknown as Promise<InvoiceQueryResult>;
 
     let invoiceResult = await readInvoices(DRAWDOWN_INVOICE_COLUMNS);
+    let paidDateSelected = true;
 
     if (invoiceResult.error && looksLikePendingSchema(invoiceResult.error.message ?? "") &&
         /\bpaid_date\b/i.test(invoiceResult.error.message ?? "")) {
@@ -210,6 +211,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
       if (!retry.error) {
         invoiceResult = retry;
+        paidDateSelected = false;
         assemblyNotices.push(
           "Payment dates are unavailable on this installation. Paid status is shown without a payment date."
         );
@@ -223,7 +225,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       });
       const rows = z.array(identity).safeParse(invoiceResult.data);
       if (!rows.success || !invoiceResult.data || invoiceResult.count !== rows.data.length ||
-          !hasValidReceiptHistories(invoiceResult.data) ||
+          !hasValidReceiptHistories(invoiceResult.data, { paidDateSelected }) ||
           new Set(rows.data.map((row) => row.id)).size !== rows.data.length) {
         return NextResponse.json({ error: "Complete invoice set unavailable. No partial worksheet total is accepted." }, { status: 503 });
       }

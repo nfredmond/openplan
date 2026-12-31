@@ -29,7 +29,7 @@ const USER = "22222222-2222-4222-8222-222222222222";
 const INVOICE_COLUMNS = `status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`;
 const context = () => ({ params: Promise.resolve({ awardId: AWARD }) });
 type Invoice = { status: string; amount: number; paid_date: string | null; invoice_date: string | null; request_receipts?: unknown };
-const deposit = { id: USER, day: "2026-12-14", kind: "payment", amount: "1000.00", disallowed: "0.00", withdrawn: false, corrects: null };
+const deposit = { id: USER, day: "2026-12-14", kind: "payment", amount: "1000.00", disallowed: "0.00", withdrawn: false, corrects: null, note: "Funder review" };
 let award: CloseableFundingAward;
 let rows: Invoice[];
 let workspace: { time_zone: string | null; home_country_code: string | null } | null;
@@ -178,7 +178,7 @@ describe.each(lanes)("ordinary close-out payment calendar: %s", (lane) => {
 
   it("does not treat withdrawn deposits as absent history", async () => {
     rows.push({ ...rows[0], status: "rejected", request_receipts: [
-      deposit, { ...deposit, id: PROJECT, corrects: USER, withdrawn: true },
+      deposit, { ...deposit, id: PROJECT, corrects: USER, withdrawn: true, reason: "Wrong request" },
     ] });
     expect((await send()).status).toBe(409);
     expect(mocks.command).not.toHaveBeenCalled();

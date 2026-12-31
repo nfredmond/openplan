@@ -57,7 +57,7 @@ describe("ordinary award close-out coverage", () => {
   } as const;
 
   it("keeps disallowed money out of paid coverage and partial deposits open", async () => {
-    const settled = read([{ status: "paid", amount: 1000, request_receipts: [deposit] }]);
+    const settled = read([{ status: "paid", paid_date: deposit.day, amount: 1000, request_receipts: [deposit] }]);
     expect(await evaluateFundingAwardCloseoutCoverage({ supabase: settled.supabase, award })).toMatchObject({
       outcome: "evaluated", earned: false, reconcilable: true, coverage: { paidAmount: 980, outstandingAmount: 20 },
     });
@@ -70,12 +70,12 @@ describe("ordinary award close-out coverage", () => {
 
   it.each([
     ["omitted history", undefined],
-    ["missing original", [{ ...deposit, corrects: "missing" }]],
+    ["missing original", [{ ...deposit, corrects: "missing", reason: "Updated amount" }]],
     ["incomplete settlement", [{ ...deposit, amount: "400" }]],
     ["fractional cent", [{ ...deposit, disallowed: "20.001" }]],
     ["excess retention", [{ ...deposit, kind: "retention" }]],
   ] as const)("withholds close-out coverage on %s", async (_label, history) => {
-    const db = read([{ status: "paid", amount: 1000, request_receipts: history && [...history] }]);
+    const db = read([{ status: "paid", paid_date: deposit.day, amount: 1000, request_receipts: history && [...history] }]);
     const result = await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award });
     expect(result).toMatchObject({ outcome: "read_failed", code: "incomplete_invoice_read" });
     expect(result).not.toHaveProperty("coverage");
@@ -107,7 +107,7 @@ describe("ordinary award close-out coverage", () => {
     ["USD", "revision", null, false], ["USD", null, "unresolved", false],
   ] as const)("checks comparable coverage and worksheet amounts for %s / %s / %s", async (currency_code, award_handoff_revision_id, handoff_applicable_revision_id, comparable) => {
     const rows: BillingInvoiceRecordLike[] = [
-      { status: "paid", currency_code: "USD", amount: 980, request_receipts: [{ ...deposit, amount: "960" }] },
+      { status: "paid", paid_date: deposit.day, currency_code: "USD", amount: 980, request_receipts: [{ ...deposit, amount: "960" }] },
       { status: "paid", currency_code, award_handoff_revision_id, handoff_applicable_revision_id, amount: 40 },
     ];
     const preview = await evaluateFundingAwardCloseoutCoverage({ supabase: read(rows).supabase, award });

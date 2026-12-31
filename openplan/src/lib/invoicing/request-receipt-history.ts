@@ -5,7 +5,7 @@ import { computeInvoiceRetentionWithheld, computeNetInvoiceAmount } from "@/lib/
 import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { moneyCents } from "@/lib/money/optional-amount";
 
-const receiptAmount = z.string().regex(/^\d{1,12}(?:\.\d{1,2})?$/);
+const receiptAmount = z.string().regex(/^\d{1,12}(?:\.\d{1,2})?$/).transform(value => moneyCents(value));
 const receiptId = z.string().regex(/^\S+$/);
 const receiptHistory = z.object({
   request_receipts: z.array(z.object({
@@ -18,6 +18,7 @@ const receiptHistory = z.object({
     day: requestDate,
     reference: z.string().nullish(),
     note: z.string().nullish(),
+    reason: z.string().nullish(),
   })),
 });
 
@@ -26,39 +27,66 @@ const settlement = z.object({
   amount: exactAmountSchema,
   retention_amount: exactAmountSchema.nullish(),
   retention_percent: exactAmountSchema.nullish(),
+  invoice_date: requestDate.nullish(),
+  paid_date: requestDate.nullish(),
 });
 
-/** Check the computed field before either award reader can treat missing
- * history as a legacy payment. A correction must resolve on its own invoice. */
-export function hasValidReceiptHistories(invoices: readonly unknown[]): boolean {
+/** Validate the computed field before treating an empty history as a manual payment.
+ * Readers selecting paid_date must also reject an omitted date on a settled deposit. */
+export function hasValidReceiptHistories(invoices: readonly unknown[], options?: { paidDateSelected: boolean }): boolean {
   const ids = new Set<string>();
   for (const invoice of invoices) {
     const parsed = receiptHistory.safeParse(invoice);
     if (!parsed.success) return false;
     const rows = parsed.data.request_receipts;
     if (!rows.length) continue;
-    const replaced = replacedEntries(rows, () => true);
+    // The writer copies the original entry on withdrawal. A correction can
+    // change the day or amounts, but can never turn a deposit into retention.
+    const replaced = replacedEntries(rows, (row, prior) => {
+      if (row.kind !== prior.kind || !row.reason?.trim()) return false;
+      return !row.withdrawn || (row.day === prior.day && row.amount === prior.amount &&
+        row.disallowed === prior.disallowed && row.reference === prior.reference && row.note === prior.note);
+    });
     if (!replaced) return false;
 
-    const settled: Partial<Record<"payment" | "retention", bigint>> = {};
+    let payment = BigInt(0), retention = BigInt(0);
+    let firstPayment: string | undefined;
+    let lastPayment: string | undefined;
+    let firstRelease: string | undefined;
     for (const row of rows) {
       if (ids.has(row.id)) return false;
       ids.add(row.id);
+      const total = row.amount + row.disallowed;
+      if (total === BigInt(0) || (row.disallowed > 0 && !row.note?.trim())) return false;
       if (row.withdrawn || replaced.has(row.id)) continue;
-      settled[row.kind] = (settled[row.kind] ?? BigInt(0)) + moneyCents(row.amount) + moneyCents(row.disallowed);
+      if (row.kind === "payment") {
+        payment += total;
+        if (!firstPayment || row.day < firstPayment) firstPayment = row.day;
+        if (row.amount > 0 && (!lastPayment || row.day > lastPayment)) lastPayment = row.day;
+      } else {
+        retention += total;
+        if (!firstRelease || row.day < firstRelease) firstRelease = row.day;
+      }
     }
-    const { payment, retention } = settled;
-    if (payment === undefined && retention === undefined) continue;
+    if (!firstPayment && !firstRelease) continue;
 
-    // An active deposit on a paid request must account for the whole net.
-    // A manually paid request can have only a later retention release.
     const request = settlement.safeParse(invoice);
     if (!request.success) return false;
-    const { status, amount, retention_amount, retention_percent } = request.data;
-    const net = moneyCents(computeNetInvoiceAmount(amount, retention_amount, retention_percent));
-    const held = moneyCents(computeInvoiceRetentionWithheld(amount, retention_amount, retention_percent));
-    if (payment !== undefined && (status === "paid" ? payment !== net : payment >= net)) return false;
-    if (retention !== undefined && (status !== "paid" || retention > held)) return false;
+    const { status, amount, retention_amount, retention_percent, paid_date, invoice_date } = request.data;
+    if (firstPayment) {
+      if (invoice_date && firstPayment < invoice_date) return false;
+      const net = moneyCents(computeNetInvoiceAmount(amount, retention_amount, retention_percent));
+      if (status === "paid") {
+        // Only cash against the original net sets the payment date.
+        if (payment !== net || !lastPayment) return false;
+        if ((options?.paidDateSelected || paid_date !== undefined) && paid_date !== lastPayment) return false;
+      } else if (payment >= net) return false;
+    }
+    if (firstRelease) {
+      const held = moneyCents(computeInvoiceRetentionWithheld(amount, retention_amount, retention_percent));
+      const earliest = lastPayment ?? paid_date ?? invoice_date;
+      if (status !== "paid" || retention > held || (earliest && firstRelease < earliest)) return false;
+    }
   }
   return true;
 }

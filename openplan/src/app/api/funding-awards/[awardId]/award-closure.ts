@@ -246,7 +246,8 @@ export async function evaluateFundingAwardCloseoutCoverage({
     };
   }
 
-  if (!Array.isArray(invoiceRows) || count !== invoiceRows.length || !hasValidReceiptHistories(invoiceRows)) {
+  if (!Array.isArray(invoiceRows) || count !== invoiceRows.length ||
+      !hasValidReceiptHistories(invoiceRows, { paidDateSelected: true })) {
     return {
       outcome: "read_failed",
       message: "The complete linked request set could not be verified; close-out totals are unavailable.",
