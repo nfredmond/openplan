@@ -1217,11 +1217,12 @@ describe("PublicEngagementPage", () => {
       expect(bundle.portalProps.readFailures.project).toBe(false);
     });
   });
-  it("links a published response to the comments it answers, on the map, in the reader's language", async () => {
+  it("links a response to a mapped comment and an approved reply in the reader's language", async () => {
     const CAMPAIGN = "11111111-1111-4111-8111-111111111111";
     itemsLimitMock.mockResolvedValue({
       data: [
         { id: "item-a", body: "The crossing at Main is too long.", title: "Long crossing", parent_item_id: null, category_id: null, created_at: "2026-09-06T12:00:00Z" },
+        { id: "reply-b", body: "Add a refuge.", title: null, parent_item_id: "item-a", category_id: null, created_at: "2026-09-07T12:00:00Z" },
       ],
       error: null,
     });
@@ -1234,7 +1235,7 @@ describe("PublicEngagementPage", () => {
           {
             id: "entry-1", campaign_id: CAMPAIGN, category_id: null, theme_title: "Crossings",
             you_said: "Crossings are long.", we_did: "Added a refuge island to the design.",
-            status: "published", ai_assisted: false, source_item_ids: ["item-a"], sort_order: 0,
+            status: "published", ai_assisted: false, source_item_ids: ["item-a", "reply-b"], sort_order: 0,
             published_at: "2026-09-12T00:00:00Z", created_at: "2026-09-12T00:00:00Z", updated_at: "2026-09-12T00:00:00Z",
           },
         ],
@@ -1244,7 +1245,7 @@ describe("PublicEngagementPage", () => {
 
     const result = await loadPublicPortalResult("share-token-12345");
     const bundle = (result as { status: "ok"; bundle: PublicPortalBundle }).bundle;
-    expect(bundle.portalProps.closeLoopEntries[0].sourceItemIds).toEqual(["item-a"]);
+    expect(bundle.portalProps.closeLoopEntries[0].sourceItemIds).toEqual(["item-a", "reply-b"]);
 
     render(await PublicEngagementPage({
       params: Promise.resolve({ shareToken: "share-token-12345" }),
@@ -1253,6 +1254,9 @@ describe("PublicEngagementPage", () => {
     fireEvent.click(screen.getByText(/Usted dijo \/ Nosotros hicimos/i).closest("button")!);
     const link = within(screen.getByTestId("close-loop-sources")).getByRole("link", { name: "Long crossing" });
     expect(link).toHaveAttribute("href", "/engage/share-token-12345?item=item-a&lang=es");
+    expect(screen.getByRole("link", { name: "Add a refuge." })).toHaveAttribute(
+      "href", "?lang=es&view=feedback#comment-reply-b"
+    );
   });
 
   it("says the response section could not be read when its cited comments could not be checked", async () => {

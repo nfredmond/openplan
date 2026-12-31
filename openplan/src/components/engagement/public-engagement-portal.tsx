@@ -1,7 +1,7 @@
 "use client";
 
 import { usePortalReady } from "./use-portal-ready";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   groupApprovedItems,
   type ApprovedItem,
@@ -505,21 +505,49 @@ export function PublicEngagementPortal({
     votesCount: displayedVotes(item),
     color: item.categoryId ? categoryById.get(item.categoryId)?.color ?? null : null,
   })), [activeTab, topLevel, displayedVotes, categoryById]);
+  // A tab switch unmounts the comment. A second link to the same document
+  // (even the same fragment) must put it back before the browser can focus it.
+  const pendingComment = useRef<string | null>(null);
+  useEffect(() => {
+    if (activeTab !== "feedback" || !pendingComment.current) return;
+    const target = document.getElementById(pendingComment.current);
+    pendingComment.current = null;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: "center" });
+  }, [activeTab]);
+
   const linkToMap = usePortalReady() && mapConfigured;
   const sourceLink = useMemo(() => {
-    if (previewMode || activeTab !== "closeloop") return null;
+    if (previewMode || readFailures.comments || activeTab !== "closeloop") return null;
     const items = new Map(topLevel.map(item => [item.id, item]));
+    for (const replies of repliesByParent.values()) {
+      for (const reply of replies) items.set(reply.id, reply);
+    }
     const language = new URLSearchParams(contextSearch).get(PORTAL_LOCALE_QUERY_PARAM) ?? locale.locale;
-    return {
-      href: (itemId: string) => linkToMap
-        ? `/engage/${shareToken}?item=${encodeURIComponent(itemId)}&lang=${encodeURIComponent(language)}`
-        : portalHrefForView(`?${contextSearch}`, "feedback", `comment-${itemId}`),
-      headline: (itemId: string) => {
-        const item = items.get(itemId);
-        return item ? item.title?.trim() || item.body.trim().split("\n")[0] : null;
-      },
+    return (itemId: string) => {
+      const item = items.get(itemId);
+      if (!item) return null;
+      const headline = item.title?.trim() || item.body.trim().split("\n", 1)[0];
+      if (!headline) return null;
+      if (linkToMap && !item.parentItemId) {
+        return { headline, href: `/engage/${shareToken}?item=${encodeURIComponent(itemId)}&lang=${encodeURIComponent(language)}` };
+      }
+      const anchor = `comment-${itemId}`;
+      return {
+        headline,
+        href: portalHrefForView(`?${contextSearch}`, "feedback", anchor),
+        onClick(event: MouseEvent<HTMLAnchorElement>) {
+          if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          const link = event.currentTarget;
+          if (link.search !== window.location.search) return;
+          event.preventDefault();
+          pendingComment.current = anchor;
+          window.location.hash = link.hash;
+          setActiveTab("feedback");
+        },
+      };
     };
-  }, [previewMode, activeTab, topLevel, contextSearch, locale.locale, linkToMap, shareToken]);
+  }, [previewMode, readFailures.comments, activeTab, topLevel, repliesByParent, contextSearch, locale.locale, linkToMap, shareToken]);
   /*
     The tab counts come from the function the review PDF, workbook and ZIP
     manifest count with, so a reader holding the public copy and this page sees

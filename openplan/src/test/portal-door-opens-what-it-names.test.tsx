@@ -121,7 +121,7 @@ const TEAM_RESPONSE: NonNullable<PortalProps["closeLoopEntries"]>[number] = {
   categoryLabelText: null,
 };
 
-function portal(overrides: Partial<PortalProps> = {}) {
+function portal(overrides: Partial<PortalProps> = {}, Portal = PublicEngagementPortal) {
   const props: PortalProps = {
     campaignTitle: { text: "Main Street" },
     mapFraming: resolvePortalMapFraming({}),
@@ -134,7 +134,7 @@ function portal(overrides: Partial<PortalProps> = {}) {
     messages: EN_MESSAGES,
     ...overrides,
   };
-  return <PublicEngagementPortal {...props} />;
+  return <Portal {...props} />;
 }
 
 function renderPortal(overrides: Partial<PortalProps> = {}) {
@@ -175,27 +175,87 @@ describe("the page behind the link", () => {
       id: "pin-1", title: "Signal timing", body: "There is no time to cross.", parentItemId: null, categoryId: null,
       submittedBy: null, latitude: 39, longitude: -121, createdAt: "2026-12-01T00:00:00Z", votesCount: 2, photoUrl: null,
     };
+    const reply = { ...item, id: "reply", title: null, body: "Give us five more seconds.", parentItemId: item.id };
     const props = {
       contextSearch: `lang=${requested}&view=closeloop`, locale, messages: buildPortalMessageBundle(locale),
-      approvedItems: [{ ...item, id: "pin-2", title: "Bus stop", body: "Another location." }, item],
-      closeLoopEntries: [{ ...TEAM_RESPONSE, sourceItemIds: [item.id] }],
+      approvedItems: [{ ...item, id: "pin-2", title: "Bus stop", body: "Another location." }, item, reply],
+      closeLoopEntries: [{ ...TEAM_RESPONSE, sourceItemIds: [item.id, reply.id] }],
     };
     const initial = (initialView: PortalProps["initialView"]) => new DOMParser().parseFromString(
       `<body>${renderToStaticMarkup(portal({ ...props, initialView }))}</body>`, "text/html"
     );
-    const link = initial("closeloop").querySelector('[data-testid="close-loop-sources"] a')!;
-    expect(link.textContent).toBe(item.title);
-    const href = link.getAttribute("href")!;
-    expect(href).toBe(`?lang=${requested}&view=feedback#comment-pin-1`);
-    const feedback = initial(portalRequestedView(searchParamsOf(href)));
-    expect(feedback.getElementById(href.split("#")[1])?.textContent).toContain(item.body);
+    const links = initial("closeloop").querySelectorAll('[data-testid="close-loop-sources"] a');
+    expect([...links].map(link => link.textContent)).toEqual([item.title, reply.body]);
+    for (const [index, source] of [item, reply].entries()) {
+      const href = links[index].getAttribute("href")!;
+      expect(href).toBe(`?lang=${requested}&view=feedback#comment-${source.id}`);
+      const feedback = initial(portalRequestedView(searchParamsOf(href)));
+      expect(feedback.getElementById(href.split("#")[1])?.textContent).toContain(source.body);
+    }
 
     const view = renderPortal({ ...props, initialView: "closeloop" });
     expect(screen.getByRole("link", { name: item.title })).toHaveAttribute(
       "href", `/engage/share-token-12345?item=pin-1&lang=${requested}`
     );
+    expect(screen.getByRole("link", { name: reply.body })).toHaveAttribute(
+      "href", `?lang=${requested}&view=feedback#comment-reply`
+    );
+    view.rerender(portal({ ...props, initialView: "closeloop", approvedItems: [reply] }));
+    expect(screen.queryByTestId("close-loop-sources")).toBeNull();
+    view.rerender(portal({ ...props, initialView: "closeloop",
+      readFailures: { comments: true, categories: false, project: false, closeLoop: false } }));
+    expect(screen.queryByTestId("close-loop-sources")).toBeNull();
     view.rerender(portal({ ...props, initialView: "closeloop", previewMode: true }));
     expect(screen.queryByTestId("close-loop-sources")).toBeNull();
+  });
+
+  it.each(["reply", "mapless comment"])("focuses a second or repeated %s from a feedback address", async (kind) => {
+    let Portal = PublicEngagementPortal;
+    if (kind === "mapless comment") {
+      vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "");
+      vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "");
+      vi.stubEnv("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL", "");
+      vi.resetModules();
+      Portal = (await import("@/components/engagement/public-engagement-portal")).PublicEngagementPortal;
+    }
+    const contextSearch = "lang=en&group=a&group=b&view=feedback";
+    const parent = {
+      id: "parent", title: "Shelter", body: "At the bus stop.", categoryId: null, submittedBy: null,
+      latitude: null, longitude: null, createdAt: "2026-12-01T00:00:00Z",
+    };
+    const sources = ["Add a bench", "Add a light"].map((title, i) => ({
+      ...parent, id: `source-${i}`, parentItemId: kind === "reply" ? parent.id : null, title, body: `Detail ${i}`,
+    }));
+    const original = location.href;
+    try {
+      history.replaceState(null, "", `/engage/share-token-12345/about?${contextSearch}#comment-source-0`);
+      render(portal({
+        contextSearch, initialView: "feedback", approvedItems: [parent, ...sources],
+        closeLoopEntries: [{ ...TEAM_RESPONSE, sourceItemIds: sources.map(source => source.id) }],
+      }, Portal));
+      for (const source of [sources[1], sources[1], sources[0]]) {
+        fireEvent.click(tab(words["portal.tab.closeLoop"])!);
+        const link = screen.getByRole("link", { name: source.title });
+        const anchor = `comment-${source.id}`;
+        expect(link).toHaveAttribute("href", `?${contextSearch}#${anchor}`);
+        // Suppress jsdom navigation only after the portal had its chance to handle the click.
+        const modified = vi.fn((event: Event) => {
+          const handled = event.defaultPrevented;
+          event.preventDefault();
+          return handled;
+        });
+        document.addEventListener("click", modified, { once: true });
+        fireEvent.click(link, { ctrlKey: true });
+        expect(modified).toHaveReturnedWith(false);
+        expect(link).toBeInTheDocument();
+        fireEvent.click(link);
+        expect(location.hash).toBe(`#${anchor}`);
+        expect(document.getElementById(anchor)).toHaveFocus();
+        expect(document.activeElement).toHaveTextContent(source.body);
+      }
+    } finally {
+      history.replaceState(null, "", original);
+    }
   });
 
   it("lets readers without scripts reach comments and responses without losing the language or other choices", () => {

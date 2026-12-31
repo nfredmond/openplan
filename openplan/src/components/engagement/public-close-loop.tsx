@@ -30,6 +30,7 @@
  * state (via `portalMessageView`) for OpenPlan's.
  */
 
+import type { MouseEventHandler } from "react";
 import { PORTAL_LOCALE_DIRECTION } from "@/lib/engagement/portal-i18n/locales";
 import {
   portalMessageView,
@@ -155,7 +156,11 @@ export function PublicCloseLoop({
    * Where each answered comment opens, and its one-line name. Omitted in the
    * operator preview, where a link would leave the console.
    */
-  sourceLink?: { href: (itemId: string) => string; headline: (itemId: string) => string | null } | null;
+  sourceLink?: ((itemId: string) => {
+    href: string;
+    headline: string;
+    onClick?: MouseEventHandler<HTMLAnchorElement>;
+  } | null) | null;
 }) {
   const answers = portalMessageView(translator, "closeLoop.answers");
   /*
@@ -185,6 +190,7 @@ export function PublicCloseLoop({
   return (
     <div className="public-ledger">
       {entries.map((entry) => {
+        const sources = sourceLink ? entry.sourceItemIds?.map(sourceLink).filter(link => link !== null) : null;
         const themeBadge = portalTextBadge(entry.themeTitleText, translator);
         // Resolved once per entry rather than at each of the three places it is
         // consulted: the badge's language, the caveat's language, and the caveat
@@ -272,12 +278,7 @@ export function PublicCloseLoop({
                 )}
               </div>
             </div>
-            {/*
-              THE COMMENTS THIS ANSWERS, each a link to it on the map. A response
-              a resident can trace to their own words is the difference between
-              "we heard you" and a record.
-            */}
-            {sourceLink && entry.sourceItemIds && entry.sourceItemIds.length > 0 ? (
+            {sources?.length ? (
               <div className="mt-3" data-testid="close-loop-sources">
                 <p
                   className="text-label font-semibold text-muted-foreground"
@@ -287,18 +288,13 @@ export function PublicCloseLoop({
                   {answers.sentence}
                 </p>
                 <ul className="mt-1 space-y-1 text-sm">
-                  {entry.sourceItemIds.map((itemId) => {
-                    const headline = sourceLink.headline(itemId);
-                    if (!headline) return null;
-                    return (
-                      <li key={itemId}>
-                        {/* A resident's own words: no `lang`. */}
-                        <a className="text-foreground underline underline-offset-4" href={sourceLink.href(itemId)}>
-                          {headline}
-                        </a>
-                      </li>
-                    );
-                  })}
+                  {sources.map(({ href, headline, onClick }) => (
+                    <li key={href}>
+                      <a className="text-foreground underline underline-offset-4" href={href} onClick={onClick}>
+                        {headline}
+                      </a>
+                    </li>
+                  ))}
                 </ul>
               </div>
             ) : null}
