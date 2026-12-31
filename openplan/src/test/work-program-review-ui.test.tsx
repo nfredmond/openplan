@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { button, click, findButton } from './helpers/work-program-buttons';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkProgramWorkflow } from '@/components/programs/work-program/workflow';
 import { emptyWorkflow } from '@/lib/programs/work-program/workflow';
@@ -123,7 +124,6 @@ describe('exact version review form',()=>{
    return replies.shift() ?? Response.json({});
   });
   const mount=()=>render(<WorkProgramWorkflow {...props()}/>);
-  const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
   const note='Review note or requested changes';
   const type=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
   const reload=async()=>{
@@ -141,11 +141,11 @@ describe('exact version review form',()=>{
    expect(screen.queryByDisplayValue(' Private approval ')).toBeNull();
    expect(sessionStorage.getItem(keyForReview)).toBe(posts[0]);
   };
-  return {mount,click,note,type,reload,finish,approve,replies,posts};
+  return {mount,note,type,reload,finish,approve,replies,posts};
  }
 
  it.each(['before reload','after reload','after remount','after refused retry'])('releases a refused approval %s and lets the writer comment',async timing=>{
-  const {mount,click,note,type,reload,finish,approve,replies,posts}=delayedApproval();
+  const {mount,note,type,reload,finish,approve,replies,posts}=delayedApproval();
   const view=mount();
   await approve();
   if(timing==='before reload')await finish(refusal);
@@ -172,7 +172,7 @@ describe('exact version review form',()=>{
  });
 
  it.each(['changed user','incomplete','unknown retry','unknown first','newer request'])('keeps the exact outstanding action after a delayed 403 and %s',async scenario=>{
-  const {mount,click,note,type,reload,finish,approve,replies,posts}=delayedApproval();
+  const {mount,note,type,reload,finish,approve,replies,posts}=delayedApproval();
   const view=mount();
   await approve();
   await reload();
@@ -192,21 +192,21 @@ describe('exact version review form',()=>{
     replies.push(unknown);
     click('Save selected action');
    }
-   await screen.findByRole('button',{name:'Retry'});
+   await findButton('Retry');
    await finish(refusal);
   }
   expect(posts[1]).toBe(posts[0]);
   const pending=scenario==='newer request'?posts[2]:posts[0];
   expect(sessionStorage.getItem(keyForReview)).toBe(pending);
   view.unmount();mount();
-  await screen.findByRole('button',{name:'Retry'});
+  await findButton('Retry');
   click('Retry');
   await waitFor(()=>expect(sessionStorage.getItem(keyForReview)).toBeNull());
   expect(posts.at(-1)).toBe(pending);
  });
 
  it.each([403,503])('waits for an overlapping retry before settling a refused approval (retry %i)',async status=>{
-  const {mount,click,note,reload,finish,approve,replies,posts}=delayedApproval();
+  const {mount,note,reload,finish,approve,replies,posts}=delayedApproval();
   const retry=Promise.withResolvers<Response>();
   replies.push(retry.promise);
   mount();
@@ -224,14 +224,14 @@ describe('exact version review form',()=>{
  });
 
  it('preserves an unknown first result when the retry loses access and its refusal arrives after remount',async()=>{
-  const {mount,click,note,reload,finish,replies,posts,type}=delayedApproval();
+  const {mount,note,reload,finish,replies,posts,type}=delayedApproval();
   replies.unshift(Response.json({error:'Unconfirmed'},{status:503}));
   mount();
   await screen.findByLabelText(note);
   type('Review action','approve');
   type(note,' Exact approval ');
   click('Save selected action');
-  fireEvent.click(await screen.findByRole('button',{name:'Retry'}));
+  fireEvent.click(await findButton('Retry'));
   await reload();
   await finish(refusal);
   expect(sessionStorage.getItem(keyForReview)).toBe(posts[0]);
@@ -251,7 +251,6 @@ describe('exact version review form',()=>{
   });
   const view=render(<WorkProgramWorkflow {...props()}/>);
   await screen.findByText(/Review status: Draft/);
-  const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
   const comment=(value:string)=>{
    fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value}});
    click('Save selected action');
@@ -264,7 +263,7 @@ describe('exact version review form',()=>{
   click('Retry');
   await waitFor(()=>expect(screen.getByLabelText('Review note or requested changes')).toHaveValue(''));
   comment('Second');
-  await screen.findByRole('button',{name:'Retry'});
+  await findButton('Retry');
   expect(posts).toHaveLength(3);
   await act(async()=>first.resolve(Response.json({}, {status})));
   view.unmount();
@@ -283,7 +282,7 @@ describe('exact version review form',()=>{
   await screen.findByText(/Review status: Draft/);
   fireEvent.change(screen.getByLabelText('Review action'),{target:{value:'comment'}});
   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Original'}});
-  fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
+  click('Save selected action');
   const other=JSON.stringify({...JSON.parse(sessionStorage.getItem(key)!),requestId:crypto.randomUUID(),note:'Other'});
   sessionStorage.setItem(key,other);
   await act(async()=>late.resolve(Response.json({})));
@@ -302,15 +301,15 @@ describe('exact version review form',()=>{
   await screen.findByText(/Review status: Draft/);
   fireEvent.change(screen.getByLabelText('Review action'),{target:{value:'comment'}});
   fireEvent.change(note(),{target:{value:' Original note '}});
-  fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
+  click('Save selected action');
   await screen.findByText(SIGNED_IN_AS_ANOTHER.error);
   expect(screen.queryByDisplayValue(' Original note ')).toBeNull();
   expect(screen.queryByText('Retry',{selector:'button'})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Reload review history'}));
+  click('Reload review history');
   await screen.findByText(/Review status: Draft/);
   fireEvent.change(note(),{target:{value:'Newer note'}});
   if(remount){view.unmount();view=open();await screen.findByText(/Review status: Draft/);}
-  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
+  click('Retry');
   await waitFor(()=>expect(screen.queryByRole('button',{name:'Retry'})).toBeNull());
   expect(note()).toHaveValue('Newer note');
   expect(screen.getByText(/still unsaved/i)).toBeInTheDocument();
@@ -320,7 +319,7 @@ describe('exact version review form',()=>{
   expect(sessionStorage.getItem('owp-review:user:program')).toBeNull();
   view.unmount();open();await screen.findByText(/Review status: Draft/);
   expect(note()).toHaveValue('Newer note');
-  fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
+  click('Save selected action');
   await waitFor(()=>expect(note()).toHaveValue(''));
   expect(JSON.parse(String(posts[2].body)).note).toBe('Newer note');
   expect(JSON.parse(String(posts[2].body)).requestId).not.toBe(JSON.parse(String(posts[0].body)).requestId);
@@ -335,7 +334,7 @@ describe('exact version review form',()=>{
   fireEvent.change(screen.getByRole('combobox',{name:'Version to review'}),{target:{value:two.id}});
   expect(screen.getByTestId('disclosure')).toHaveTextContent('false');
   fireEvent.click(consent);expect(screen.getByTestId('disclosure')).toHaveTextContent('true');
-  sequence=1;fireEvent.click(screen.getByRole('button',{name:'Reload review history'}));
+  sequence=1;click('Reload review history');
   await waitFor(()=>expect(screen.getByTestId('disclosure')).toHaveTextContent('false'));
  });
  it('recovers unfinished notes against their original revision when a newer one appears',async()=>{
@@ -366,7 +365,7 @@ describe('exact version review form',()=>{
   render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: Draft/);
   fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'comment'}});
   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Exact retry'}});
-  fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
+  click('Save selected action');
   await screen.findByText('This may not have been saved. Retry it.');
   const note=()=>screen.getByLabelText('Review note or requested changes');
   if(!retyped)fireEvent.change(screen.getByLabelText('Version to review'),{target:{value:two.id}});
@@ -378,13 +377,13 @@ describe('exact version review form',()=>{
   render(<WorkProgramWorkflow {...props()} />);
   await screen.findByText(/Review status: Draft/);
   expect(screen.getByLabelText('Version to review')).toHaveValue(retyped?one.id:two.id);
-  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
+  click('Retry');
   await waitFor(()=>expect(screen.queryByRole('button',{name:'Retry'})).toBeNull());
   expect(postBodies).toEqual([postBodies[0],postBodies[0]]);
   expect(note()).toHaveValue(retyped?'Exact retry':'');
   if(!retyped){
    await act(async()=>{fireEvent.change(screen.getByLabelText('Version to review'),{target:{value:one.id}});});
-   expect(screen.getByRole('button',{name:'Save selected action'})).toBeDisabled();
+   expect(button('Save selected action')).toBeDisabled();
   }
  });
  it('sends only visible authority fields after switching to a comment',async()=>{
@@ -400,7 +399,7 @@ describe('exact version review form',()=>{
   fireEvent.change(screen.getByLabelText('Decision or authorization date'),{target:{value:'2026-09-07'}});
   fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'comment'}});
   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Independent comment'}});
-  fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
+  click('Save selected action');
   await waitFor(()=>expect(sent).toBeDefined());
   expect(sent).toMatchObject({kind:'comment',authority:'',scope:'',evidenceDate:null,reviewerIds:[],dueOn:null,targetEventId:null});
  });
@@ -423,8 +422,8 @@ describe('exact version review form',()=>{
   await screen.findByText(/Review status: Draft/);
   fireEvent.change(screen.getByLabelText('Review action'),{target:{value:'comment'}});
   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Private note'}});
-  fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
-  await screen.findByRole('button',{name:'Retry'});
+  click('Save selected action');
+  await findButton('Retry');
   view.unmount();
   sessionStorage.setItem(key+':unreadable','Private backup');
   offline=true;
@@ -434,8 +433,8 @@ describe('exact version review form',()=>{
   expect(screen.queryByDisplayValue('Private backup')).toBeNull();
   expect(screen.queryByRole('button',{name:'Retry'})).toBeNull();
   offline=false;
-  fireEvent.click(screen.getByRole('button',{name:'Reload review history'}));
-  await screen.findByRole('button',{name:'Retry'});
+  click('Reload review history');
+  await findButton('Retry');
   expect(screen.getByDisplayValue('Private note')).toBeInTheDocument();
   expect(screen.getByDisplayValue('Private backup')).toBeInTheDocument();
  });

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { randomUUID } from "node:crypto";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { button, click, findButton } from "./helpers/work-program-buttons";
 import { afterEach, expect, it, vi } from "vitest";
 import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
 import { closeoutCommandSchema, initialCloseoutAssessment, type CloseoutData } from "@/lib/programs/work-program/closeout";
@@ -73,13 +74,12 @@ it.each(decisions)("keeps %s %s %s evidence for %s (%s)", async (section, state,
   const label = closeout ? "Reconciliation approval or reopening evidence" :
     packet ? "Review note, or the receipt from the funder" : "Review, return, issue or correction note";
   const change = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
-  const button = (name: string) => screen.getByRole("button", { name });
   async function open() {
     if (closeout) {
       const picker = "Reconciliation source report";
       await waitFor(() => expect(screen.getByLabelText(picker)).toBeEnabled());
       change(picker, report.id);
-    } else fireEvent.click(await screen.findByRole("button", { name: packet ? /^Synthetic packet/ : /^Synthetic August/ }));
+    } else fireEvent.click(await findButton(packet ? /^Synthetic packet/ : /^Synthetic August/));
     await screen.findByLabelText(label);
   }
   const tab = sessionStorage;
@@ -96,7 +96,7 @@ it.each(decisions)("keeps %s %s %s evidence for %s (%s)", async (section, state,
   change(label, note);
   if (scenario === "partial" || scenario === "saved partial") { expect(JSON.stringify(tab)).toContain(note); exhaust(); }
   expect(button(action)).toBeEnabled();
-  fireEvent.click(button(action));
+  click(action);
   await waitFor(() => expect(button("Retry")).toBeEnabled());
   if (scenario === "later") {
     change(label, "Later edit");
@@ -118,7 +118,7 @@ it.each(decisions)("keeps %s %s %s evidence for %s (%s)", async (section, state,
     await open();
     change(label, "Later edit");
   }
-  fireEvent.click(button("Retry"));
+  click("Retry");
   if (scenario === "access withdrawn") {
     await waitFor(() => expect(posts).toHaveLength(2));
     second.rerender(<ReportingPanel {...props} canWrite={false}/>);
