@@ -85,11 +85,24 @@ export const DEFAULT_PAGED_READ_SIZE = 500;
  */
 export const DEFAULT_PAGED_READ_MAX_PAGES = 200;
 
+/** A repeated identity can hide a missing row even when the count is exact. */
+export function hasUniqueKeys(rows: readonly unknown[], key: string): boolean {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const id = (row as Record<string, unknown> | null)?.[key];
+    if (typeof id !== "string" || !id.trim() || seen.has(id)) return false;
+    seen.add(id);
+  }
+  return true;
+}
+
 export type PagedReadOptions = {
+  /** Require a distinct, nonempty string identity across all pages and filter batches. */
+  uniqueBy?: string;
   pageSize?: number;
   maxPages?: number;
-  /** Set when the query selects with `{ count: "exact" }`: holding exactly that total also ends the read. */
-  exactCount?: boolean;
+  /** With `{ count: "exact" }`, true allows early completion. "required" also rejects missing pages or totals. */
+  exactCount?: boolean | "required";
   /**
    * No page ceiling, for a job that must reach every row however few the server
    * returns at a time. Every row must hold a unique value: a page that starts
@@ -129,6 +142,13 @@ export async function readEveryPage<Row, Err = { message: string }>(
       return { rows: [], complete: false, error };
     }
 
+    // A missing HTTP body can arrive as a successful null result, even on the last page.
+    if (
+      options.exactCount === "required" &&
+      (!Array.isArray(data) || typeof count !== "number" || !Number.isSafeInteger(count) || from + data.length > count)
+    ) {
+      return { rows: [], complete: false, error: null };
+    }
     const batch = Array.isArray(data) ? data : [];
     if (options.untilEnd && batch.length) {
       const start = JSON.stringify(batch[0]);
@@ -145,7 +165,10 @@ export async function readEveryPage<Row, Err = { message: string }>(
       return { rows: [], complete: false, error: null };
     }
     // Rule 1. Only an empty page, or holding exactly the server's own total, proves exhaustion.
-    if (batch.length === 0 || (options.exactCount && rows.length === count)) return { rows, complete: true, error: null };
+    if (batch.length === 0 || (options.exactCount && rows.length === count)) {
+      if (options.uniqueBy && !hasUniqueKeys(rows, options.uniqueBy)) return { rows: [], complete: false, error: null };
+      return { rows, complete: true, error: null };
+    }
 
     from += batch.length;
   }
@@ -239,18 +262,31 @@ export async function readEveryPageByIds<Row, Err extends { message: string } = 
   ids: readonly string[],
   read: (batch: string[], from: number, toInclusive: number) => PromiseLike<unknown>,
   incompleteMessage: string,
-  options: PagedReadOptions = {}
+  options: PagedReadOptions & { inBatch?: (row: Row, ids: ReadonlySet<string>) => boolean } = {}
 ): Promise<{ data: Row[] | null; error: Err | IncompletePagedRead | null }> {
+  const { uniqueBy, inBatch, ...paging } = options;
+  const batches = inBatches([...new Set(ids)]);
   const results = await Promise.all(
-    inBatches([...new Set(ids)]).map((batch) =>
+    batches.map((batch) =>
       readEveryPageAsResult<Row, Err>(
         (from, to) => read(batch, from, to) as PromiseLike<PagedReadPage<Row, Err>>,
         incompleteMessage,
-        options
+        paging
       )
     )
   );
   const failed = results.find((result) => result.error);
   if (failed) return { data: null, error: failed.error };
-  return { data: results.flatMap((result) => result.data ?? []), error: null };
+  // After flattening, a row returned for the wrong filter could look in scope.
+  if (inBatch) {
+    for (const [index, result] of results.entries()) {
+      const requested = new Set(batches[index]);
+      if (result.data?.some(row => !row || !inBatch(row, requested))) {
+        return { data: null, error: { message: incompleteMessage } };
+      }
+    }
+  }
+  const data = results.flatMap((result) => result.data ?? []);
+  if (uniqueBy && !hasUniqueKeys(data, uniqueBy)) return { data: null, error: { message: incompleteMessage } };
+  return { data, error: null };
 }

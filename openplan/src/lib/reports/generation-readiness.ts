@@ -354,24 +354,19 @@ export function buildReportGenerationReadiness(input: {
   const hasNotStarted = checks.some((check) => check.status === "not_started");
   // Optional unknown checks keep their existing behavior on unselected reports.
   const hasUnassessedGuidedComparison = Boolean(input.guidedComparison?.selected && !input.guidedComparison.problem);
-  const hasUnassessedSources = Boolean(unassessedSourceCount);
-  const allReadyOrUnknown = checks.every(
-    (check) => check.status === "ready" || check.status === "unknown"
-  );
+  const unchecked = checks.filter(check => check.status === "unknown" && (
+    check.id === "funding_profile" || (check.id === "comparison_context" && hasUnassessedGuidedComparison)
+    || (check.id === "source_context" && unassessedSourceCount)
+  ));
   const status: ReportGenerationReadinessStatus = hasBlocked
     ? "blocked"
     : hasAttention
       ? "attention"
       : hasNotStarted
         ? "not_started"
-        : hasUnassessedGuidedComparison || hasUnassessedSources
-          ? "unknown"
-          : allReadyOrUnknown
-            ? "ready"
-            : "unknown";
+        : unchecked.length ? "unknown" : "ready";
 
-  const attentionCount = checks.filter((check) => check.status === "attention" || check.status === "blocked" ||
-    ((hasUnassessedGuidedComparison && check.id === "comparison_context" || hasUnassessedSources && check.id === "source_context") && check.status === "unknown")).length;
+  const attentionCount = unchecked.length + checks.filter(check => check.status === "attention" || check.status === "blocked").length;
 
   return {
     status,
@@ -381,7 +376,7 @@ export function buildReportGenerationReadiness(input: {
         ? "Generation readiness needs review"
         : hasNotStarted
           ? "Generation readiness needs first packet"
-          : hasUnassessedGuidedComparison || hasUnassessedSources
+          : unchecked.length
             ? "Generation readiness unassessed"
             : "Generation readiness reviewed",
     detail: `${checks.filter((check) => check.status === "ready").length}/${checks.length} checks ready. ${attentionCount} ${attentionCount === 1 ? "needs" : "need"} review before sharing.${hasUnassessedGuidedComparison ? " Selected comparison live artifact bytes and custody remain unassessed." : ""}`,

@@ -114,7 +114,7 @@ function fakeQuery(tableName: string, columns: string, record: RecordedRead) {
     },
     order: () => q,
     limit: () => q,
-    range: pagingFake(() => resolveResult(), { serverCap: 1000 }).range,
+    range: pagingFake(() => resolveResult(), { serverCap: 1000, exactCount: true }).range,
     maybeSingle: async () => resolveResult(),
     then: (resolve) => Promise.resolve(resolveResult()).then(resolve),
   };
@@ -225,7 +225,7 @@ function seed() {
     ],
     project_rtp_cycle_links: [
       {
-        id: "link-1",
+        id: "link-1", project_id: "p1",
         portfolio_role: "constrained",
         priority_rationale: "Closes the worst gap in the bike network.",
         horizon_band_id: "band-1",
@@ -234,7 +234,7 @@ function seed() {
         projects: { id: "p1", workspace_id: WORKSPACE_ID, name: "Main Street complete street", summary: null },
       },
       {
-        id: "link-2",
+        id: "link-2", project_id: "p2",
         portfolio_role: "illustrative",
         priority_rationale: null,
         horizon_band_id: "band-1",
@@ -335,7 +335,7 @@ describe("public RTP document page: a plan with more projects than one database 
     const [first] = tableData.project_rtp_cycle_links as Array<Record<string, unknown>>;
     tableData.project_rtp_cycle_links = Array.from({ length: 1001 }, (_, index) => ({
       ...first,
-      id: `link-${index + 1}`,
+      id: `link-${index + 1}`, project_id: `p${index + 1}`,
       estimated_cost: index === 1000 ? "7654321" : "0",
       projects: { id: `p${index + 1}`, workspace_id: WORKSPACE_ID, name: `Project ${index + 1}`, summary: null },
     }));

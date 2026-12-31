@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { Children, isValidElement, type ComponentProps } from "react";
 import { ReportStandardDetail } from "@/app/(app)/reports/[reportId]/_components/report-standard-detail";
 import type { ProjectStageGateDecisionRow } from "@/lib/stage-gates/decision-queries";
@@ -139,10 +140,14 @@ const scenarioIndicatorSnapshotsSelectMock = vi.fn(() => ({ in: scenarioIndicato
 const scenarioComparisonSnapshotsInMock = vi.fn();
 const scenarioComparisonSnapshotsSelectMock = vi.fn(() => ({ in: scenarioComparisonSnapshotsInMock }));
 
-const projectFundingProfileMaybeSingleMock = vi.fn();
-const projectFundingProfileEqMock = vi.fn(() => ({ maybeSingle: projectFundingProfileMaybeSingleMock }));
+const projectFundingProfileLimitMock = vi.fn();
+const projectFundingProfileEqMock = vi.fn(() => ({ limit: projectFundingProfileLimitMock }));
 const projectFundingProfileSelectMock = vi.fn(() => ({ eq: projectFundingProfileEqMock, in: vi.fn(async () => ({ data: [], count: 0, error: null })) }));
 
+const contributionQuery = {
+  select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+  range: vi.fn().mockResolvedValue({ data: [], count: 0, error: null }),
+};
 const fundingAwardsOrderMock = vi.fn();
 const fundingAwardsEqMock = vi.fn(() => ({ order: (...args: unknown[]) => fundingAwardsOrderMock(...args).then(exactCountResult) }));
 const fundingAwardsSelectMock = vi.fn((_columns: string) => ({ eq: fundingAwardsEqMock, in: vi.fn(async () => ({ data: [], count: 0, error: null })) }));
@@ -301,6 +306,7 @@ const fromMock = vi.fn((table: string) => {
   if (table === "project_funding_profiles") {
     return { select: projectFundingProfileSelectMock };
   }
+  if (table === "award_contributions") return contributionQuery;
   if (table === "funding_awards") {
     return { select: fundingAwardsSelectMock };
   }
@@ -570,6 +576,10 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // the NEXT test's first read instead. Proven by the pair of tests at the
     // end of this file.
     vi.resetAllMocks();
+    contributionQuery.select.mockReturnThis();
+    contributionQuery.eq.mockReturnThis();
+    contributionQuery.order.mockReturnThis();
+    contributionQuery.range.mockResolvedValue({ data: [], count: 0, error: null });
     engagementItemsPaging.reset();
     artifactsPaging.reset();
     vi.mocked(readActiveWorkspaceId).mockResolvedValue("workspace-a");
@@ -948,27 +958,21 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     scenarioDataPackagesInMock.mockResolvedValue({ data: [], error: null });
     scenarioIndicatorSnapshotsInMock.mockResolvedValue({ data: [], error: null });
     scenarioComparisonSnapshotsInMock.mockResolvedValue({ data: [], error: null });
-    projectFundingProfileMaybeSingleMock.mockResolvedValue({
-      data: {
-        id: "profile-1",
+    projectFundingProfileLimitMock.mockResolvedValue({
+      data: [{
+        id: "profile-1", project_id: "project-1",
         funding_need_amount: 1000000,
         local_match_need_amount: 100000,
         notes: null,
         updated_at: "2026-03-28T15:00:00.000Z",
-      },
-      error: null,
+      }],
+      count: 1, error: null,
     });
     fundingAwardsOrderMock.mockResolvedValue({
       data: [
         {
-          id: "award-1",
-          latest_handoff_revision_id: null,
-        current_handoff_revision_id: null,
-        currency_code: null,
-        has_source_backed_issuance: false,
-        awarded_amount: 700000,
-          match_amount: 100000,
-          risk_flag: null,
+          ...openAward, id: "award-1", match_posture: "secured",
+          awarded_amount: 700000, match_amount: 100000,
           obligation_due_at: "2026-06-30T00:00:00.000Z",
           updated_at: "2026-03-28T15:15:00.000Z",
           created_at: "2026-03-28T15:00:00.000Z",
@@ -979,7 +983,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     fundingOpportunitiesOrderMock.mockResolvedValue({
       data: [
         {
-          id: "opportunity-1",
+          id: "opportunity-1", has_source_backed_issuance: false,
           expected_award_amount: 350000,
           decision_state: "pursue",
           opportunity_status: "open",
@@ -2885,6 +2889,36 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       },
     };
 
+    it("keeps unavailable saved contributions alongside verified award changes after access returns", async () => {
+      const artifact = structuredClone(FUNDING_ARTIFACT);
+      Object.assign(artifact.metadata_json.sourceContext.projectFundingSnapshot, {
+        recordedMatchRequirement: 100000, localMatchNeedAmount: 100000, committedMatchAmount: null, remainingMatchGap: null,
+      });
+      artifactsOrderMock.mockResolvedValueOnce({ data: [artifact], error: null });
+      await renderReport("history");
+      expect(guidedPageMocks.controls).toHaveBeenLastCalledWith(expect.objectContaining({
+        driftSummary: expect.objectContaining({
+          labels: expect.arrayContaining(["Funding posture"]),
+          unassessedLabels: expect.arrayContaining(["Saved match contributions unavailable"]),
+        }),
+      }));
+      expect(document.body).toHaveTextContent("Saved match contributions unavailable");
+      expect(document.body).toHaveTextContent("Current match. Project match target $100,000.");
+      expect(document.body).toHaveTextContent("Still needed $100,000.");
+      expect(document.body).toHaveTextContent("Committed awards: $8,000,000 -> $700,000");
+    });
+
+    it("finds a changed contribution even when the project and award dates did not change", async () => {
+      const artifact = structuredClone(FUNDING_ARTIFACT);
+      Object.assign(artifact.metadata_json.sourceContext.projectFundingSnapshot, {
+        recordedMatchRequirement: 100000, localMatchNeedAmount: 100000, committedMatchAmount: 100000, remainingMatchGap: 0,
+      });
+      artifactsOrderMock.mockResolvedValueOnce({ data: [artifact], error: null });
+      await renderReport("history");
+      expect(screen.getAllByText(/Saved match.*Confirmed contributions \$100,000.*Current match.*Confirmed contributions \$0/).length).toBeGreaterThan(0);
+      expect(contributionQuery.select).toHaveBeenCalledWith(expect.stringContaining("amount::text, received_amount::text"), { count: "exact" });
+    });
+
     it("publishes the funding-posture drift row when the live funding reads SUCCEED", async () => {
       artifactsOrderMock.mockResolvedValueOnce({ data: [FUNDING_ARTIFACT], error: null });
 
@@ -2919,6 +2953,13 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(screen.getAllByText("$800,000 awarded, $100,000 match. The funding gap has not been assessed.").length).toBeGreaterThan(0);
       expect(document.body).not.toHaveTextContent(revisionId);
       expect(document.body).not.toHaveTextContent("800000 USD");
+    });
+
+    it("withholds the funding comparison on a missing profile response", async () => {
+      artifactsOrderMock.mockResolvedValueOnce({ data: [FUNDING_ARTIFACT], error: null });
+      projectFundingProfileLimitMock.mockResolvedValueOnce({ data: null, count: null, error: null });
+      await renderReport("history");
+      expect(document.body).toHaveTextContent(/this project's live funding awards, opportunities and invoices/i);
     });
 
     it("withholds the funding-posture drift row when the live funding reads FAILED", async () => {
@@ -2996,14 +3037,21 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(screen.queryByText(/Report loading error/i)).not.toBeInTheDocument();
     });
   });
-  it("refuses an incomplete successful funding read while retaining the version projections", async () => {
-    fundingAwardsOrderMock.mockResolvedValueOnce({ data: [], count: 1, error: null });
-    await expect(ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }), searchParams: Promise.resolve({}) })).rejects.toThrow("No partial financial snapshot is accepted");
-    for (const select of [fundingAwardsSelectMock, fundingOpportunitiesSelectMock, billingInvoicesSelectMock]) expect(select).toHaveBeenCalledWith(expect.any(String), { count: "exact" });
-    const columns = fundingAwardsSelectMock.mock.calls[0][0];
-    for (const field of ["currency_code", "current_handoff_revision_id", "latest_handoff_revision_id"]) expect(columns).toContain(field);
-    expect(billingInvoicesSelectMock.mock.calls[0][0]).toContain("handoff_applicable_revision_id");
-  });
+  it.each([
+    ["incomplete awards", fundingAwardsOrderMock, []],
+    ["repeated awards", fundingAwardsOrderMock, [{ id: "a" }, { id: "a" }]],
+    ["repeated opportunities", fundingOpportunitiesOrderMock, [{ id: "a" }, { id: "a" }]],
+    ["repeated invoices", billingInvoicesOrderMock, [{ id: "a" }, { id: "a" }]],
+  ] as const)(
+    "refuses %s while retaining the version projections", async (_, read, data) => {
+      read.mockResolvedValueOnce({ data, count: data.length || 1, error: null });
+      await expect(ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }), searchParams: Promise.resolve({}) })).rejects.toThrow("No partial financial snapshot is accepted");
+      for (const select of [fundingAwardsSelectMock, fundingOpportunitiesSelectMock, billingInvoicesSelectMock]) expect(select).toHaveBeenCalledWith(expect.any(String), { count: "exact" });
+      const columns = fundingAwardsSelectMock.mock.calls[0][0];
+      for (const field of ["currency_code", "current_handoff_revision_id", "latest_handoff_revision_id"]) expect(columns).toContain(field);
+      expect(billingInvoicesSelectMock.mock.calls[0][0]).toContain("handoff_applicable_revision_id");
+    }
+  );
 it.each(["legacy", "explicit"] as const)("renders unassessed grant support for a retained %s comparison with no known drift", async (summary) => {
   selectRetainedScenarioFixture(summary);
   await renderReport("packet");

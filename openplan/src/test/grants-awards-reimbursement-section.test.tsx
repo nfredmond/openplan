@@ -64,7 +64,7 @@ function stack(awards = [award()], linkedInvoices = requests): Props["fundingPro
 function props(item = stack()): Props {
   return {
     fundingAwardsCount: item.awards.length, fundingProjectStacks: [item], committedAwardAmount: item.summary.committedFundingAmount,
-    trackedMatchAmount: item.summary.committedMatchAmount, uninvoicedCommittedAmount: item.summary.uninvoicedAwardAmount,
+    trackedMatchAmount: item.summary.recordedMatchRequirement, uninvoicedCommittedAmount: item.summary.uninvoicedAwardAmount,
     matchLeftOut: matchLeftOutText(item.awards), awardWatchCount: 0, linkedInvoices: item.linkedInvoices, fundingAwards: item.awards,
     reimbursementComposerStack: null, reimbursementProfile: null, activeFocusedProjectId: null,
     workspaceCalendar: { timeZone: "UTC", source: "utc_fallback" },
@@ -133,7 +133,7 @@ describe("Grants reimbursement closure presentation", () => {
     render(<GrantsAwardsReimbursementSection {...props(stack([managed, award({ id: "blank", match_amount: 0, match_posture: "partial" })]))} />);
     // Once over the whole section and once in the project's own row.
     expect(document.body.textContent?.match(/1 award left out of match/g)).toHaveLength(2);
-    expect(card("Match tracked")).not.toHaveTextContent("left out of match");
+    expect(card("Required match")).not.toHaveTextContent("left out of match");
   });
 
   it.each([[false], [true]])("says to check a closed award that passed its recorded obligation date, beside an obligated one: %s", (mixed) => {
@@ -145,9 +145,9 @@ describe("Grants reimbursement closure presentation", () => {
 
   it("does not print $0.00 when no award states its match", () => {
     render(<GrantsAwardsReimbursementSection {...props(stack([award({ match_amount: 0, match_posture: "partial" })]))} trackedMatchAmount={Number.NaN} />);
-    expect(card("Match tracked")).not.toHaveTextContent("$0.00");
-    expect(card("Match tracked")).toHaveTextContent("1 award left out of match: zero or not entered.");
-    expect(screen.queryByText("Match $0.00")).toBeNull();
+    expect(card("Required match")).not.toHaveTextContent("$0.00");
+    expect(card("Required match")).toHaveTextContent("1 award left out of match: zero or not entered.");
+    expect(screen.queryByText("Required match $0.00")).toBeNull();
   });
 
   it("renders the released rehearsal as financially closed without changing requested or paid money", () => {
@@ -155,7 +155,7 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.getByText("Financially closed")).toBeInTheDocument();
     expect(screen.getByText("Closed with balance released")).toBeInTheDocument();
     expect(screen.getByText("Committed $105,000.00 ($95,000.00 released at closeout)")).toBeInTheDocument();
-    expect(screen.getByText("Match $50,000.00")).toBeInTheDocument();
+    expect(screen.getByText("Required match $50,000.00")).toBeInTheDocument();
     expect(screen.queryByText(/Recorded award ceilings: Unassessed/)).toBeNull();
     expect(screen.getByText(/Award limits do not authorize spending/)).toBeInTheDocument();
     expect(card("Uninvoiced")).toHaveTextContent("$0.00");
@@ -292,7 +292,7 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.queryByText(/Check currency, cost year and award terms/)).toBeNull();
     if (field === "current_handoff_revision_id") {
       expect(screen.getByText("Committed CA$105,000.00 (CA$95,000.00 released at closeout)")).toBeInTheDocument();
-      expect(screen.getByText("Match CA$50,000.00")).toBeInTheDocument();
+      expect(screen.getByText("Required match CA$50,000.00")).toBeInTheDocument();
     } else {
       expect(screen.getByText(/^Recorded award ceilings Unassessed/)).toBeInTheDocument();
     }
@@ -496,7 +496,7 @@ describe("Grants award project counts", () => {
       expect(card(label)).toHaveTextContent("1 award left out: rescinded by the funder.");
       expect(card(label)).toHaveTextContent("1 award left out: no currency in current award terms.");
     }
-    expect(card("Match tracked")).toHaveTextContent("$15,000.00");
+    expect(card("Required match")).toHaveTextContent("$15,000.00");
     expect(screen.getByText("1 rescinded")).toBeInTheDocument();
     expect(within(screen.getByTestId("composer")).queryByText("rescinded")).toBeNull();
   });

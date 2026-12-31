@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { meetingNotes } from "@/lib/projects/meeting-date";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
@@ -140,13 +141,13 @@ const meetingsEqMock = vi.fn(() => ({ order: meetingsOrderMock }));
 const meetingsSelectMock = vi.fn(() => ({ eq: meetingsEqMock }));
 
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
-const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
-  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
+const paged = (read: (...args: unknown[]) => unknown, exactCount = false) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000, exactCount }).chain;
 
-const fundingProfilesMaybeSingleMock = vi.fn();
+const fundingProfilesLimitMock = vi.fn();
 const fundingProfilesInMock = vi.fn();
-const fundingProfilesEqMock = vi.fn(() => ({ maybeSingle: fundingProfilesMaybeSingleMock }));
-const fundingProfilesSelectMock = vi.fn(() => ({ eq: fundingProfilesEqMock, in: paged(fundingProfilesInMock) }));
+const fundingProfilesEqMock = vi.fn(() => ({ limit: fundingProfilesLimitMock }));
+const fundingProfilesSelectMock = vi.fn(() => ({ eq: fundingProfilesEqMock, in: paged(fundingProfilesInMock, true) }));
 
 type FundingReadResult = { data: unknown[] | null; error: unknown; count?: unknown };
 type FundingSelectOptions = { count?: string };
@@ -159,6 +160,10 @@ async function countedFundingRead(read: Promise<FundingReadResult>, options?: Fu
   return { ...result, count: !result.error && Array.isArray(result.data) ? result.data.length : null };
 }
 
+const contributionQuery = {
+  select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+  range: vi.fn().mockResolvedValue({ data: [], count: 0, error: null }),
+};
 const fundingAwardsOrderMock = vi.fn();
 const fundingAwardsInMock = vi.fn();
 const fundingAwardsEqMock = vi.fn((..._args: unknown[]) => ({ order: fundingAwardsOrderMock }));
@@ -167,7 +172,7 @@ const fundingAwardsSelectMock = vi.fn((_columns: string, options?: FundingSelect
     const query = fundingAwardsEqMock(...args);
     return { order: (...orderArgs: unknown[]) => countedFundingRead(query.order(...orderArgs), options) };
   },
-  in: paged(fundingAwardsInMock),
+  in: paged(fundingAwardsInMock, true),
 }));
 
 const fundingOpportunitiesOrderMock = vi.fn();
@@ -178,7 +183,7 @@ const fundingOpportunitiesSelectMock = vi.fn((_columns: string, options?: Fundin
     const query = fundingOpportunitiesEqMock(...args);
     return { order: (...orderArgs: unknown[]) => countedFundingRead(query.order(...orderArgs), options) };
   },
-  in: paged(fundingOpportunitiesInMock),
+  in: paged(fundingOpportunitiesInMock, true),
 }));
 
 const billingInvoicesOrderMock = vi.fn();
@@ -189,7 +194,7 @@ const billingInvoicesSelectMock = vi.fn((_columns: string, options?: FundingSele
     const query = billingInvoicesEqMock(...args);
     return { order: (...orderArgs: unknown[]) => countedFundingRead(query.order(...orderArgs), options) };
   },
-  in: paged(billingInvoicesInMock),
+  in: paged(billingInvoicesInMock, true),
 }));
 
 // Aerial provenance for the packet. Loaded through the aerial module's own
@@ -232,7 +237,7 @@ const rtpChaptersEqMock = vi.fn(() => ({ order: () => ({ order: () => ({
 const rtpChaptersSelectMock = vi.fn(() => ({ eq: rtpChaptersEqMock }));
 
 const projectRtpLinksReadMock = vi.fn();
-const projectRtpLinksSelectMock = vi.fn(() => ({ in: paged(projectRtpLinksReadMock) }));
+const projectRtpLinksSelectMock = vi.fn(() => ({ in: paged(projectRtpLinksReadMock, true) }));
 
 const countyRunsLimitMock = vi.fn();
 const countyRunsOrderMock = vi.fn(() => ({ limit: countyRunsLimitMock }));
@@ -500,6 +505,7 @@ const fromMock = vi.fn((table: string) => {
     };
   }
 
+  if (table === "award_contributions") return contributionQuery;
   if (table === "funding_awards") {
     return {
       select: fundingAwardsSelectMock,
@@ -926,7 +932,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     issuesLimitMock.mockResolvedValue({ data: [], error: null });
     decisionsLimitMock.mockResolvedValue({ data: [], error: null });
     meetingsLimitMock.mockResolvedValue({ data: [], error: null });
-    fundingProfilesMaybeSingleMock.mockResolvedValue({ data: null, error: null });
+    fundingProfilesLimitMock.mockResolvedValue({ data: [], count: 0, error: null });
     fundingProfilesInMock.mockResolvedValue({ data: [], error: null });
     fundingAwardsOrderMock.mockResolvedValue({ data: [], error: null });
     fundingAwardsInMock.mockResolvedValue({ data: [], error: null });
@@ -2528,20 +2534,109 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(artifactsInsertMock).not.toHaveBeenCalled();
   });
 
+  const projectAward = { ...openAward, id: "a", awarded_amount: 200000, match_amount: 50000, match_posture: "unfunded" };
+  const projectCall = { id: "call", expected_award_amount: 50000, decision_state: "pursue", opportunity_status: "open",
+    closes_at: null, updated_at: openAward.updated_at, created_at: openAward.created_at, has_source_backed_issuance: false };
+  const invoiceLinks = { currency_code: null, handoff_applicable_revision_id: null, award_handoff_revision_id: null, request_receipts: [] };
+  const projectInvoice = { ...invoiceLinks, id: "invoice", funding_award_id: null, status: "submitted", amount: 1,
+    retention_percent: 0, retention_amount: 0, net_amount: 1, due_date: null, invoice_date: null, created_at: openAward.created_at };
+  it.each([
+    ["duplicate awards", fundingAwardsOrderMock, [projectAward, projectAward]],
+    ["duplicate opportunities", fundingOpportunitiesOrderMock, [projectCall, projectCall]],
+    ["duplicate invoices", billingInvoicesOrderMock, [projectInvoice, projectInvoice]],
+    ["a missing opportunity link", fundingAwardsOrderMock, [{ ...projectAward, funding_opportunity_id: undefined }]],
+    ["an incomplete call", fundingOpportunitiesOrderMock, [{ ...projectCall, decision_state: undefined }]],
+    ["an incomplete invoice", billingInvoicesOrderMock, [{ ...projectInvoice, status: undefined }]],
+    ["a missing target", fundingProfilesLimitMock, [{ id: "profile", project_id: "44444444-4444-4444-8444-444444444444",
+      notes: null, funding_need_amount: 100000, updated_at: openAward.updated_at }]],
+  ] as const)("refuses to save a project packet with %s", async (_, order, data) => {
+    order.mockResolvedValueOnce({ data, count: data.length, error: null });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }) }),
+      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(500);
+    expect(artifactsInsertMock).not.toHaveBeenCalled();
+  });
+
+  const unassigned = { id: "call", workspace_id: "33333333-3333-4333-8333-333333333333", project_id: null };
+  async function generateWithOpportunity(result: FundingReadResult) {
+    fundingProfilesLimitMock.mockResolvedValueOnce({ data: [{ id: "profile", project_id: "44444444-4444-4444-8444-444444444444",
+      updated_at: openAward.updated_at, funding_need_amount: 300000, local_match_need_amount: 50000 }], count: 1, error: null });
+    fundingAwardsOrderMock.mockResolvedValueOnce({ data: [{ ...projectAward, funding_opportunity_id: "call" }], error: null });
+    fundingOpportunitiesInMock.mockResolvedValueOnce(result);
+    return postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }) }),
+      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+  }
+
+  it("keeps the award on a verified unassigned opportunity without counting a pursuit", async () => {
+    const response = await generateWithOpportunity({ data: [unassigned], error: null });
+    expect(response.status).toBe(200);
+    expect(fundingOpportunitiesInMock).toHaveBeenCalledWith("id", ["call"]);
+    expect(fundingOpportunitiesSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id", { count: "exact" });
+    expect(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext).toMatchObject({
+      projectFundingSnapshot: { committedFundingAmount: 200000, likelyFundingAmount: 0, unfundedAfterLikelyAmount: 100000 },
+    });
+  });
+
+  it.each([
+    ["missing project", [{ ...unassigned, project_id: undefined }]],
+    ["missing workspace", [{ ...unassigned, workspace_id: undefined }]],
+    ["foreign workspace", [{ ...unassigned, workspace_id: "other" }]],
+    ["another project", [{ ...unassigned, project_id: "other" }]],
+    ["wrong id", [{ ...unassigned, id: "other" }]],
+    ["duplicate", [unassigned, unassigned]],
+    ["absent", []],
+    ["unavailable", null],
+    ["uncounted", [unassigned]],
+  ] as const)("refuses an unverified opportunity (%s)", async (reason, rows) => {
+    const response = await generateWithOpportunity({ data: rows && [...rows], error: rows ? null : { message: "offline" },
+      count: reason === "uncounted" ? null : rows?.length });
+    expect(fundingOpportunitiesInMock).toHaveBeenCalledWith("id", ["call"]);
+    expect(response.status).toBe(500);
+    expect(artifactsInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("withholds match coverage on a partial contribution read", async () => {
+    fundingProfilesLimitMock.mockResolvedValueOnce({ data: [{ id: "profile", project_id: "44444444-4444-4444-8444-444444444444", notes: null, updated_at: openAward.updated_at, funding_need_amount: 100000, local_match_need_amount: 50000 }], count: 1, error: null });
+    fundingAwardsOrderMock.mockResolvedValueOnce({ data: [{ ...projectAward, awarded_amount: 100000 }], error: null });
+    contributionQuery.range.mockResolvedValueOnce({ data: [], count: 1, error: null });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }) }),
+      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    expect(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext).toMatchObject({
+      projectFundingSnapshot: {
+        committedFundingAmount: 100000, recordedMatchRequirement: 50000, committedMatchAmount: null, remainingMatchGap: null,
+        awardMatches: [{ id: "a", posture: "unfunded", required: 50000, confirmed: null }],
+      },
+      projectFundingProfileScan: { lanes: expect.arrayContaining([
+        expect.objectContaining({ id: "local_match", status: "unknown", amount: null }),
+      ]) },
+      fundingSourceContextReadiness: { status: expect.stringMatching(/^(attention|blocked)$/) },
+    });
+  });
+
   it("persists project funding profile scan and source-context readiness in artifact metadata", async () => {
-    fundingProfilesMaybeSingleMock.mockResolvedValueOnce({
-      data: {
-        id: "funding-profile-1",
+    contributionQuery.range.mockResolvedValueOnce({ count: 1, data: [{
+      workspace_id: "33333333-3333-4333-8333-333333333333", funding_awards: { id: "award-1", project_id: "44444444-4444-4444-8444-444444444444" },
+      contributor: "County", form: "cash", evidence: "Letter", received_on: "2026-05-01", reference: null, reason: null,
+      id: "entry", award_id: "award-1", status: "confirmed", amount: "150000", received_amount: "50000",
+      currency_code: "USD", recorded_at: "2026-05-10T15:00:00.000Z", withdrawn: false, corrects: null,
+    }] });
+    fundingProfilesLimitMock.mockResolvedValueOnce({
+      data: [{
+        id: "funding-profile-1", notes: null, project_id: "44444444-4444-4444-8444-444444444444",
         funding_need_amount: 2_000_000,
         local_match_need_amount: 400_000,
         updated_at: "2026-05-09T12:00:00.000Z",
-      },
-      error: null,
+      }],
+      count: 1, error: null,
     });
     fundingAwardsOrderMock.mockResolvedValueOnce({
       data: [
         {
-          id: "award-1",
+          ...openAward, id: "award-1", match_posture: "secured",
           awarded_amount: 900_000,
           match_amount: 150_000,
           risk_flag: "none",
@@ -2555,7 +2650,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     fundingOpportunitiesOrderMock.mockResolvedValueOnce({
       data: [
         {
-          id: "opportunity-1",
+          id: "opportunity-1", has_source_backed_issuance: false,
           expected_award_amount: 500_000,
           decision_state: "pursue",
           opportunity_status: "open",
@@ -2569,7 +2664,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     billingInvoicesOrderMock.mockResolvedValueOnce({
       data: [
         {
-          id: "invoice-1",
+          ...invoiceLinks, id: "invoice-1",
           funding_award_id: "award-1",
           status: "submitted",
           amount: 250_000,
@@ -2577,11 +2672,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
           retention_amount: 0,
           net_amount: 250_000,
           due_date: null,
-          invoice_date: "2026-05-09T15:00:00.000Z",
+          invoice_date: "2026-05-09",
           created_at: "2026-05-09T15:00:00.000Z",
         },
         // Not linked to an award, with the stored net left at the column's default.
-        { id: "invoice-2", funding_award_id: null, status: "submitted", amount: 100, retention_percent: 0, retention_amount: 10, net_amount: 0, due_date: null, invoice_date: null, created_at: "2026-05-09T15:00:00.000Z" },
+        { ...invoiceLinks, id: "invoice-2", funding_award_id: null, status: "submitted", amount: 100, retention_percent: 0, retention_amount: 10, net_amount: 0, due_date: null, invoice_date: null, created_at: "2026-05-09T15:00:00.000Z" },
       ],
       error: null,
     });
@@ -2604,12 +2699,15 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(fundingOpportunitiesEqMock).toHaveBeenCalledWith("project_id", "44444444-4444-4444-8444-444444444444");
     expect(billingInvoicesEqMock).toHaveBeenCalledWith("project_id", "44444444-4444-4444-8444-444444444444");
 
+    expect(contributionQuery.select).toHaveBeenCalledWith(expect.stringContaining("corrects, withdrawn, reason, recorded_at"), { count: "exact" });
+    expect(contributionQuery.eq).toHaveBeenCalledWith("funding_awards.project_id", "44444444-4444-4444-8444-444444444444");
     expect(sourceContext.projectFundingSnapshot).toMatchObject({
+      recordedMatchRequirement: 150_000, committedMatchAmount: 150_000, remainingMatchGap: 250_000,
       fundingNeedAmount: 2_000_000,
       committedFundingAmount: 900_000,
       likelyFundingAmount: 500_000,
       unfundedAfterLikelyAmount: 600_000,
-      latestSourceUpdatedAt: "2026-05-09T15:00:00.000Z",
+      latestSourceUpdatedAt: "2026-05-10T15:00:00.000Z",
     });
     expect(sourceContext.projectFundingProfileScan).toMatchObject({
       status: "attention",
@@ -3352,11 +3450,17 @@ describe("POST /api/reports/[reportId]/generate", () => {
       ],
       error: null,
     });
+    contributionQuery.range.mockResolvedValueOnce({ count: 1, data: [{
+      workspace_id: "33333333-3333-4333-8333-333333333333", funding_awards: { id: "plan-award", project_id: "44444444-4444-4444-8444-444444444444" },
+      contributor: "County", form: "cash", evidence: "Letter", received_on: "2026-05-01", reference: null, reason: null,
+      id: "entry", award_id: "plan-award", status: "confirmed", amount: "100000", received_amount: "20000",
+      currency_code: "USD", recorded_at: "2026-05-09T12:30:00.000Z", withdrawn: false, corrects: null,
+    }] });
     fundingAwardsInMock.mockResolvedValueOnce({
       data: [
         {
           project_id: "44444444-4444-4444-8444-444444444444",
-          awarded_amount: 1_000_000,
+          ...openAward, id: "plan-award", awarded_amount: 1_000_000, match_posture: "secured",
           match_amount: 100_000,
           risk_flag: "none",
           obligation_due_at: "2099-01-01T00:00:00.000Z",
@@ -3371,13 +3475,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
       data: [
         {
           project_id: "44444444-4444-4444-8444-444444444444",
-          status: "paid",
+          id: "plan-invoice", funding_award_id: "plan-award", status: "paid",
+          currency_code: null, award_handoff_revision_id: null, handoff_applicable_revision_id: null, request_receipts: [],
           amount: 1_000_000,
           retention_percent: 0,
           retention_amount: 0,
           net_amount: 1_000_000,
           due_date: null,
-          invoice_date: "2026-05-09T13:00:00.000Z",
+          invoice_date: null,
           created_at: "2026-05-09T13:00:00.000Z",
         },
       ],
@@ -3392,6 +3497,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
     ]);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
     const sourceContext = generatedArtifact?.metadata_json?.sourceContext as Record<string, unknown>;
+    expect(fundingProfilesSelectMock).toHaveBeenCalledWith("project_id, funding_need_amount, local_match_need_amount, updated_at", { count: "exact" });
+    expect(fundingAwardsSelectMock).toHaveBeenCalledWith(expect.stringContaining("match_amount, match_posture"), { count: "exact" });
     // Later pages judge the packet by this record of what it printed.
     expect(sourceContext.planRecord).toMatchObject({
       schema: "openplan.rtp-packet-plan.v2",
@@ -3413,6 +3520,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
         projectId: "44444444-4444-4444-8444-444444444444",
         projectName: "Nevada County Safety Action Program",
         portfolioRole: "constrained",
+        match: expect.objectContaining({
+          recordedMatchRequirement: 100_000, committedMatchAmount: 100_000, remainingMatchGap: 0,
+          awardMatches: [{ id: "plan-award", posture: "secured", required: 100000, confirmed: 100000 }],
+          latestFundingRecordAt: "2026-05-09T13:00:00.000Z",
+        }),
         latestFundingSourceUpdatedAt: "2026-05-09T13:00:00.000Z",
         scan: expect.objectContaining({
           status: "attention",
@@ -4947,6 +5059,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
       modelingEvidence: [],
     });
     expect(countyRunsLimitMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses to retain a blank target from a missing profile response", async () => {
+    fundingProfilesLimitMock.mockResolvedValueOnce({ data: null, count: null, error: null });
+    const response = await postHtmlReport();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ error: "Failed to load this project's funding records" });
+    expect(artifactsInsertMock).not.toHaveBeenCalled();
   });
 
   it("refuses the project packet when a funding read fails, instead of totalling it to zero", async () => {

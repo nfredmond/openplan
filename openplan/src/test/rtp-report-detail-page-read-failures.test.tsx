@@ -137,7 +137,7 @@ async function packetRow() {
       ...Object.fromEntries(Object.entries(metadata).map(([key, value]) => [key, JSON.stringify(value)])) }] : [],
   }], error: null };
 }
-const packetRowsSelectMock = vi.fn((_columns: string) => pagingFake(packetRow).chain);
+const packetRowsSelectMock = vi.fn((_columns: string) => pagingFake(packetRow, { exactCount: true }).chain);
 const reportSelectMock = vi.fn((columns: string) =>
   columns.includes("report_artifacts!report_id") ? packetRowsSelectMock(columns) : { eq: reportEqMock });
 
@@ -197,20 +197,20 @@ const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ eq: previewId, order
 const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
 
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
-const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
-  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
+const paged = (read: (...args: unknown[]) => unknown, exactCount = false) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000, exactCount }).chain;
 
 /** Records of this plan: `.select(...).in("rtp_cycle_id", [...])`, paged, saved before the packet was made. */
-const ofPlan = (read: () => Promise<{ data: object[] | null; error: unknown }>) => ({
+const ofPlan = (read: () => Promise<{ data: object[] | null; error: unknown }>, exactCount = false) => ({
   in: paged(async () => {
     const result = await read();
     return { ...result, data: result.data?.map((row) => ({ title: "Record", rtp_cycle_id: "cycle-1", updated_at: "2026-04-01T12:00:00.000Z", ...row })) ?? null };
-  }),
+  }, exactCount),
 });
 const rtpChaptersReadMock = vi.fn();
 const rtpChaptersSelectMock = vi.fn(() => ofPlan(rtpChaptersReadMock));
 const rtpProjectLinksInMock = vi.fn();
-const rtpProjectLinksSelectMock = vi.fn(() => ofPlan(rtpProjectLinksInMock));
+const rtpProjectLinksSelectMock = vi.fn(() => ofPlan(rtpProjectLinksInMock, true));
 const rtpCampaignsReadMock = vi.fn();
 const campaignSelectMock = vi.fn(() => ofPlan(rtpCampaignsReadMock));
 const noFinancialRowsSelectMock = vi.fn(() => ofPlan(async () => ({ data: [], error: null })));
@@ -226,16 +226,16 @@ const engagementItemsSelectMock = vi.fn((...args: unknown[]) => {
 
 // The four RTP funding reads, all `.select(...).in("project_id", [...])`.
 const rtpFundingProfilesInMock = vi.fn();
-const rtpFundingProfilesSelectMock = vi.fn(() => ({ in: paged(rtpFundingProfilesInMock) }));
+const rtpFundingProfilesSelectMock = vi.fn(() => ({ in: paged(rtpFundingProfilesInMock, true) }));
 
 const rtpFundingAwardsInMock = vi.fn();
-const rtpFundingAwardsSelectMock = vi.fn(() => ({ in: paged(rtpFundingAwardsInMock) }));
+const rtpFundingAwardsSelectMock = vi.fn(() => ({ in: paged(rtpFundingAwardsInMock, true) }));
 
 const rtpFundingOpportunitiesInMock = vi.fn();
-const rtpFundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(rtpFundingOpportunitiesInMock) }));
+const rtpFundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(rtpFundingOpportunitiesInMock, true) }));
 
 const rtpBillingInvoicesInMock = vi.fn();
-const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: paged(rtpBillingInvoicesInMock) }));
+const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: paged(rtpBillingInvoicesInMock, true) }));
 
 const fromMock = vi.fn((table: string) => {
   if (table === "workspace_members") return { select: membershipSelectMock };
@@ -389,6 +389,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       data: Array.from({ length: 42 }, (_unused, index) => ({
         id: `link-${index}`,
         project_id: `project-${index}`,
+        projects: { id: `project-${index}`, project_funding_profiles: null },
       })),
       error: null,
     });

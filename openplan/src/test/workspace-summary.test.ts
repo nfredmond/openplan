@@ -27,6 +27,16 @@ function assistantWorkspace(operationsSummary: WorkspaceAssistantContext["operat
 
 describe("workspace summary RTP funding review", () => {
   it.each([
+    ["funding awards", "funding_awards"], ["project funding profiles", "project_funding_profiles"],
+    ["funding opportunities", "funding_opportunities"], ["grant reimbursement invoices", "billing_invoice_records"],
+  ])("marks duplicate %s unreadable", async (label, table) => {
+    const row = { id: "a", project_id: "p", match_amount: 50000, awarded_amount: 200000, has_source_backed_issuance: false };
+    const source = createWorkspaceOperationsSupabaseStub({ [table]: [row, row] });
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(source, "workspace-1");
+    expect(summary.moduleObservations?.unreadable).toContainEqual({ label, message: expect.stringContaining("incomplete") });
+  });
+
+  it.each([
     { awardCount: 1, invoiceCount: 0, starts: 1, missing: null },
     { awardCount: 2, invoiceCount: 0, starts: 0, missing: "funding awards" },
     { awardCount: 1, invoiceCount: 1, starts: 0, missing: "grant reimbursement invoices" },
@@ -818,7 +828,7 @@ describe("workspace summary reads that failed", () => {
 
   it("ends a queue sentence once when the record's title already ends it", async () => {
     const supabase = createWorkspaceOperationsSupabaseStub({
-      reports: [{ id: "r", title: "Who can reach transit?", status: "draft", report_type: "project_status", updated_at: "2026-12-01T12:00:00Z" }],
+      reports: [{ id: "r", workspace_id: "workspace-1", title: "Who can reach transit?", status: "draft", report_type: "project_status", updated_at: "2026-12-01T12:00:00Z" }],
     });
     const summary = await loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
     expect(summary.nextCommand?.detail).toMatch(/Start with Who can reach transit\?$/);

@@ -1,3 +1,4 @@
+import { loadMatchEvidence, matchFacts } from "@/lib/projects/match-coverage";
 import { buildRtpPacketPlanRecord } from "@/lib/reports/rtp-packet-plan";
 /**
  * ONE place that decides what an exported RTP document contains.
@@ -41,10 +42,10 @@ import { countPlanComments, PUBLIC_COMMENT_FIELDS, type CountedComment } from "@
 import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
-  buildPortfolioFundingSnapshot,
+  type PortfolioFundingSnapshot,
   buildProjectFundingProfileScan,
   buildProjectFundingSnapshot,
-  buildProjectFundingStackSummary,
+  buildPortfolioFundingSnapshot,
 } from "@/lib/projects/funding";
 import {
   buildRtpCycleReadiness,
@@ -323,7 +324,7 @@ export function summarizeRtpFundingProfileScanReadiness(
   const blockedCount = scans.filter(
     (item) => item.scan.status === "blocked" || item.scan.status === "not_started"
   ).length;
-  const attentionCount = scans.filter((item) => item.scan.status === "attention").length;
+  const attentionCount = scans.filter((item) => item.scan.status === "attention" || item.scan.status === "unknown").length;
   const readyCount = scans.filter((item) => item.scan.status === "ready").length;
 
   let status: RtpExportFundingSourceContextReadiness["status"] = "ready";
@@ -418,7 +419,7 @@ export type RtpExportInputContext = {
   readiness: ReturnType<typeof buildRtpCycleReadiness>;
   workflow: ReturnType<typeof buildRtpCycleWorkflowSummary>;
   modelingEvidence: ReportModelingEvidence[];
-  portfolioFundingSnapshot: ReturnType<typeof buildPortfolioFundingSnapshot>;
+  portfolioFundingSnapshot: PortfolioFundingSnapshot;
   fundingProfileScans: RtpExportFundingProfileScan[];
   fundingSourceContextReadiness: RtpExportFundingSourceContextReadiness;
   /** True when the jurisdiction binding could not be read, so nothing was cited. */
@@ -595,7 +596,7 @@ export async function buildRtpCycleExportInput(input: {
     .map((link) => link.project?.id ?? null)
     .filter((value): value is string => Boolean(value));
 
-  const funding = await readPlanFunding(supabase, linkedProjectIds);
+  const funding = await readPlanFunding(supabase, linkedProjectIds, cycle.workspace_id);
 
   // These four reads are TOTALLED into the funding snapshot. A failure read as
   // `?? []` does not leave a gap a reader could notice — it prints $0 committed
@@ -623,14 +624,20 @@ export async function buildRtpCycleExportInput(input: {
   const fundingOpportunitiesByProjectId = groupByProject(funding.opportunities.data);
   const fundingInvoicesByProjectId = groupByProject(funding.invoices.data);
 
+  const contributions = await loadMatchEvidence(supabase, cycle.workspace_id, fundingAwardsByProjectId);
+  const snapshots = linkedProjects.map((link) => {
+    const id = link.project?.id ?? link.project_id;
+    return buildProjectFundingSnapshot({
+      projectUpdatedAt: link.project?.updated_at, capturedAt, contributions,
+      profile: fundingProfileByProjectId.get(id),
+      awards: fundingAwardsByProjectId.get(id) ?? [],
+      opportunities: fundingOpportunitiesByProjectId.get(id),
+      invoices: fundingInvoicesByProjectId.get(id),
+    });
+  });
   const portfolioFundingSnapshot = buildPortfolioFundingSnapshot({
-    projects: linkedProjectIds.map((projectId) => ({
-      projectUpdatedAt: linkedProjects.find((link) => link.project?.id === projectId)?.project?.updated_at ?? null,
-      profile: fundingProfileByProjectId.get(projectId) ?? null,
-      awards: fundingAwardsByProjectId.get(projectId) ?? [],
-      opportunities: fundingOpportunitiesByProjectId.get(projectId) ?? [],
-      invoices: fundingInvoicesByProjectId.get(projectId) ?? [],
-    })),
+    projects: linkedProjects.flatMap(({ project }, i) => project?.id
+      ? [{ snapshot: snapshots[i], awards: fundingAwardsByProjectId.get(project.id) ?? [] }] : []),
     capturedAt,
   });
 
@@ -643,30 +650,16 @@ export async function buildRtpCycleExportInput(input: {
     ? null
     : { timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source };
 
-  const fundingProfileScans: RtpExportFundingProfileScan[] = linkedProjects.map((link) => {
-    const projectId = link.project?.id ?? link.project_id;
-    const summary = buildProjectFundingStackSummary(
-      fundingProfileByProjectId.get(projectId) ?? null,
-      fundingAwardsByProjectId.get(projectId) ?? [],
-      fundingOpportunitiesByProjectId.get(projectId) ?? [],
-      fundingInvoicesByProjectId.get(projectId) ?? []
-    );
-    const scan = buildProjectFundingProfileScan({ summary, timeZone: calendar?.timeZone, hasComparisonEvidence: false });
-
+  const fundingProfileScans: RtpExportFundingProfileScan[] = linkedProjects.map((link, index) => {
+    const summary = snapshots[index];
     return {
-      projectId,
+      projectId: link.project?.id ?? link.project_id,
       projectName: link.project?.name ?? null,
       portfolioRole: link.portfolio_role,
       priorityRationale: link.priority_rationale,
-      latestFundingSourceUpdatedAt: buildProjectFundingSnapshot({
-        profile: fundingProfileByProjectId.get(projectId) ?? null,
-        awards: fundingAwardsByProjectId.get(projectId) ?? [],
-        opportunities: fundingOpportunitiesByProjectId.get(projectId) ?? [],
-        invoices: fundingInvoicesByProjectId.get(projectId) ?? [],
-        capturedAt,
-        projectUpdatedAt: link.project?.updated_at ?? null,
-      }).latestSourceUpdatedAt,
-      scan,
+      latestFundingSourceUpdatedAt: summary.latestSourceUpdatedAt,
+      ...(!summary.comparableFunding ? { match: matchFacts(summary) } : {}),
+      scan: buildProjectFundingProfileScan({ summary, timeZone: calendar?.timeZone, hasComparisonEvidence: false }),
     };
   });
 

@@ -41,7 +41,7 @@ export function AwardContributions(props: Props) {
 
 function ContributionList({ award, history, workspaceId, writer, calendar }: Props) {
   const { current, past, repeated } = history ?? NO_ENTRIES;
-  const { currency, issuance, required, confirmed, received, inKind, difference } = contributionTotals(award, current);
+  const { currency, issuance, required, confirmed, received, inKind, difference } = contributionTotals(award, current, repeated);
   const money = (cents: bigint) => formatMoney(moneyFromCents(cents), { precision: "cents", currency });
   const split = (total: bigint, given: bigint) => inKind.confirmed && total
     ? `${money(total)} (cash ${money(total - given)}, in kind ${money(given)})` : money(total);
@@ -185,7 +185,7 @@ function ContributionList({ award, history, workspaceId, writer, calendar }: Pro
       {current.map(item => <div key={item.id} className="border-t pt-2">
         {describe(item)}
         {item.currency_code !== currency && <p className="font-medium">Left out of totals. Check the currency ({item.currency_code}).</p>}
-        {repeated.includes(item.id) && <p className="font-medium">Another award lists this contributor and reference. Check for a duplicate.</p>}
+        {repeated.includes(item.id) && <p className="font-medium">This contributor and reference appear more than once. Excluded from totals until resolved.</p>}
         {controls && <div className="flex flex-wrap gap-2 print:hidden">
           {currency && <Button id={`correct-${item.id}`} size="sm" variant="link" aria-label={`Correct contribution from ${item.contributor}`}
             onClick={event => open(event.currentTarget.id, item)}>Correct</Button>}

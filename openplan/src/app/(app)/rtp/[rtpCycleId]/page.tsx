@@ -346,7 +346,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   if (addableProjects) reads.check("the projects that can be added to this plan", addableProjects);
 
   const linkedProjectIds = projectLinks.map((link) => link.project_id);
-  const funding = await readPlanFunding(supabase, linkedProjectIds);
+  const funding = await readPlanFunding(supabase, linkedProjectIds, cycle.workspace_id);
 
   // One label for the four funding reads: the planner reads them as one number,
   // and naming four tables in the disclosure sentence would tell them nothing

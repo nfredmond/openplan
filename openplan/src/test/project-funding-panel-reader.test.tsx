@@ -81,6 +81,45 @@ describe("the project Funding tab for a reader", () => {
     expect(screen.getByText("No readiness notes recorded yet.")).toBeInTheDocument();
   });
 
+  it("keeps the unfunded award and empty ledger consistent with the project scan", () => {
+    const awards = [{ id: "one", project_id: "project", title: "Bridge", awarded_amount: 100000, match_amount: 50000,
+      risk_flag: "none", match_posture: "unfunded", spending_status: "active", updated_at: "2026-12-01T00:00:00Z" }];
+    const contributions = { histories: new Map([["one", { current: [], past: [], repeated: [] }]]) };
+    const profile = { funding_need_amount: 100000, local_match_need_amount: 50000 };
+    const summary = buildProjectFundingStackSummary(profile, awards, [], [], { contributions });
+    renderPanel(false, { fundingAwards: awards, projectFundingProfile: profile, fundingStackSummary: summary,
+      committedMatchAmount: summary.committedMatchAmount, contributionRead: contributions });
+    expect(document.body).toHaveTextContent("No match committed");
+    expect(document.body).toHaveTextContent("Still needed: $50,000.00");
+    expect(document.body).toHaveTextContent("Award match status: Unfunded");
+    expect(document.body).not.toHaveTextContent("Match covered");
+  });
+
+  it.each([true, false])("distinguishes a denied profile from an empty one, denied %s", denied => {
+    const awards = [{ id: "one", project_id: "project", title: "Bridge", awarded_amount: 100000, match_amount: 50000,
+      risk_flag: "none", match_posture: "unfunded", spending_status: "active", updated_at: "2026-12-01T00:00:00Z" }];
+    const contributions = { histories: new Map([["one", { current: [], past: [], repeated: [] }]]) };
+    const summary = buildProjectFundingStackSummary(null, awards, [], [], { contributions });
+    renderPanel(true, { fundingAwards: awards, projectFundingProfile: null, projectFundingProfileReadFailed: denied,
+      fundingStackSummary: summary, committedMatchAmount: summary.committedMatchAmount, contributionRead: contributions });
+    expect(document.body).toHaveTextContent("Award shortfall $50,000.");
+    expect(document.body).toHaveTextContent(denied ? "Project match target unavailable." : "Project match target not recorded.");
+    expect(Boolean(screen.queryByTestId("funding-profile-form"))).toBe(!denied);
+    expect(screen.getByTestId("award-form")).toBeInTheDocument();
+    if (denied) {
+      expect(document.body).toHaveTextContent("Funding profile unavailable");
+      expect(document.body).not.toHaveTextContent(/No funding need|target not set|target not recorded|need is set/i);
+    }
+  });
+
+  it("leaves a denied target unassessed when there is no award shortfall", () => {
+    renderPanel(true, { projectFundingProfile: null, projectFundingProfileReadFailed: true,
+      fundingStackSummary: buildProjectFundingStackSummary(null, []) });
+    expect(document.body).toHaveTextContent("Project match target unavailable.");
+    expect(document.body).not.toHaveTextContent(/Match covered|Match target not set|No local match need/);
+    expect(screen.queryByTestId("funding-profile-form")).toBeNull();
+  });
+
   it("still gives the forms to a role that can save them", () => {
     renderPanel(true);
     for (const form of ["funding-profile-form", "award-form", "decision-form"]) expect(screen.getByTestId(form), form).toBeInTheDocument();

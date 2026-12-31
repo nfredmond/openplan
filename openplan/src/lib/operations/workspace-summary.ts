@@ -1,5 +1,6 @@
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { hasUniqueKeys } from "@/lib/supabase/paged-read";
 import { CURRENT_TERMS_SELECT, checkedFundingRead } from "@/lib/grants/award-handoff";
 import { buildAerialProjectPosture, type AerialProjectPosture } from "@/lib/aerial/public";
 import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
@@ -1234,21 +1235,25 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       packet_evidence_unavailable: unavailable,
     };
   });
+  // This list may be intentionally capped. Keep the partial-read notice for a valid prefix.
+  const calls = fundingOpportunitiesResult?.data;
   const fundingOpportunities = readRows<WorkspaceOperationsFundingOpportunitySourceRow>(
     "funding opportunities",
-    Array.isArray(fundingOpportunitiesResult?.data) && fundingOpportunitiesResult.data.some((row) =>
+    Array.isArray(calls) && calls.some((row) =>
       !row || typeof row !== "object" || !("has_source_backed_issuance" in row) || typeof row.has_source_backed_issuance !== "boolean"
     )
       ? { data: null, error: { message: "Award issuance could not be assessed." } }
-      : fundingOpportunitiesResult
+      : Array.isArray(calls) && !hasUniqueKeys(calls, "id")
+        ? { data: null, error: { message: "The funding opportunity list is incomplete." } }
+        : fundingOpportunitiesResult
   );
   const fundingAwards = readRows<WorkspaceOperationsFundingAwardSourceRow>(
     "funding awards",
-    checkedFundingRead(fundingAwardsResult)
+    checkedFundingRead(fundingAwardsResult, "id")
   );
   const fundingInvoices = readRows<WorkspaceOperationsBillingInvoiceSourceRow>(
     "grant reimbursement invoices",
-    checkedFundingRead(fundingInvoicesResult)
+    checkedFundingRead(fundingInvoicesResult, "id")
   );
   const projectSubmittals = readRows<WorkspaceOperationsProjectSubmittalSourceRow>(
     "project submittals",
@@ -1256,7 +1261,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   );
   const projectFundingProfiles = readRows<WorkspaceOperationsProjectFundingProfileSourceRow>(
     "project funding profiles",
-    checkedFundingRead(projectFundingProfilesResult)
+    checkedFundingRead(projectFundingProfilesResult, "project_id")
   );
 
   const safetyCrashIngests = readRows<WorkspaceSafetyIngestSourceRow>("safety crash data pulls", safetyCrashIngestsResult);

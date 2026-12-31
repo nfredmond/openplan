@@ -1,7 +1,7 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import type { ReportPacketFreshness } from "@/lib/reports/catalog";
-import { comparableFundingTotals, isOrdinaryUsdAward, isRescindedAward, matchLeftOutText, statedMatchTotal, releasedAtCloseoutText } from "@/lib/grants/award-handoff";
+import { comparableFundingTotals, isOrdinaryUsdAward, isRescindedAward, matchLeftOutText, releasedAtCloseoutText } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts, AwardFundingNote } from "@/components/grants/award-funding-facts";
 import { formatCurrency, formatCurrencyTotals, REQUEST_AMOUNT_NOT_KNOWN, requestAmount, requestRetention } from "@/lib/grants/award-currency";
 import { formatMoney } from "@/lib/money/format";
@@ -208,7 +208,7 @@ type ProjectFundingPanelProps = {
  */
 function awardMatchText(amount: number | string | null | undefined, posture: string | null | undefined): string {
   if (isFundingAwardMatchZeroOrBlank(amount, posture)) return fundingAwardMatchZeroOrBlankText();
-  return Number(amount ?? 0) !== 0 ? fmtCurrency(amount) : "not required";
+  return Number(amount ?? 0) !== 0 ? `${fmtCurrency(amount)} required` : "not required";
 }
 
 /** A posture label is a phrase. It wraps inside its column instead of running over the next one. */
@@ -286,6 +286,7 @@ export function ProjectFundingPanel({
       : usage > 0.99 && usage < 1 ? "More than 99%" : `${Math.round(usage * 100)}%`;
   const fundingProfileScan = buildProjectFundingProfileScan({
     summary: fundingStackSummary,
+    profileUnread: projectFundingProfileReadFailed,
     timeZone,
     hasComparisonEvidence: Boolean(comparisonBackedFundingReport?.comparisonDigest),
     comparisonStanding: comparisonBackedFundingReport?.packetStanding,
@@ -360,7 +361,7 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Funding need</p>
               {/* A need nobody entered is not a zero need (lane 84). */}
-              <p className="module-summary-value text-base leading-tight">{projectFundingProfile?.funding_need_amount == null ? "Not recorded" : fmtCurrency(comparableFunding ? projectFundingProfile.funding_need_amount : fundingNeedAmount)}</p>
+              <p className="module-summary-value text-base leading-tight">{projectFundingProfileReadFailed ? "Unavailable" : projectFundingProfile?.funding_need_amount == null ? "Not recorded" : fmtCurrency(comparableFunding ? projectFundingProfile.funding_need_amount : fundingNeedAmount)}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Committed awards</p>
@@ -375,12 +376,13 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Still unfunded</p>
-              <p className="module-summary-value text-base leading-tight">{!comparableFunding && projectFundingProfile?.funding_need_amount != null ? `${gapAtMost ? "At most " : ""}${fmtCurrency(remainingFundingGap)}` : "Not assessed"}</p>
+              <p className="module-summary-value text-base leading-tight">{!projectFundingProfileReadFailed && !comparableFunding && projectFundingProfile?.funding_need_amount != null ? `${gapAtMost ? "At most " : ""}${fmtCurrency(remainingFundingGap)}` : "Not assessed"}</p>
               <p className="module-summary-detail">After committed awards and likely dollars, {GAP_LEAVES_OUT}.</p>
             </div>
             <div className="module-summary-card">
-              <p className="module-summary-label">Match tracked</p>
-              <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "match")) : formatCurrency(statedMatchTotal(fundingAwards, committedMatchAmount))}</p>
+              <p className="module-summary-label">Required match</p>
+              <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "match")) : formatCurrency(fundingStackSummary.recordedMatchRequirement)}</p>
+              {!comparableFunding && <p className="module-summary-detail">{Number.isFinite(committedMatchAmount) ? `Confirmed contributions ${formatCurrency(committedMatchAmount)}.` : "Contributions unverified."}</p>}
               {!comparableFunding && matchLeftOutText(fundingAwards) ? <p className="module-summary-detail">{matchLeftOutText(fundingAwards)}</p> : null}
             </div>
             <div className="module-summary-card">
@@ -393,19 +395,23 @@ export function ProjectFundingPanel({
           <div className="grid gap-4 md:grid-cols-3 mt-5">
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
               <h3 className="text-sm font-semibold text-foreground">Committed and likely funding</h3>
-              <div className="mt-2">
-                <StatusBadge className={WRAPPING_BADGE} tone={projectFundingStackTone(fundingStackSummary.pipelineStatus)}>{fundingWords(fundingStackSummary.pipelineLabel)}</StatusBadge>
-              </div>
-              {comparableFunding && projectFundingProfile?.funding_need_amount != null ? null : <p className="mt-2 text-sm text-muted-foreground">
-                {fundingStackSummary.hasTargetNeed
-                  ? `${gapAtMost ? "At least " : ""}${Math.round((fundingStackSummary.pipelineCoverageRatio ?? 0) * 100)}% covered by committed + likely funding`
-                  : "Funding target not set yet"}
-              </p>}
-              <p className="mt-2 text-sm text-muted-foreground">
-                {fundingStackSummary.hasTargetNeed
-                  ? `${fmtCurrency(committedFundingAmount)} committed, ${likelyPhrase}, leaving ${gapAtMost ? "at most " : ""}${fmtCurrency(remainingFundingGap)} still unfunded, ${GAP_LEAVES_OUT}, against a ${fmtCurrency(fundingNeedAmount)} target need.`
-                  : fundingWords(fundingStackSummary.pipelineReason)}
-              </p>
+              {projectFundingProfileReadFailed ? (
+                <p className="mt-2 text-sm" role="alert">Funding profile unavailable. Reload the project to check the funding need and match target before editing.</p>
+              ) : <>
+                <div className="mt-2">
+                  <StatusBadge className={WRAPPING_BADGE} tone={projectFundingStackTone(fundingStackSummary.pipelineStatus)}>{fundingWords(fundingStackSummary.pipelineLabel)}</StatusBadge>
+                </div>
+                {comparableFunding && projectFundingProfile?.funding_need_amount != null ? null : <p className="mt-2 text-sm text-muted-foreground">
+                  {fundingStackSummary.hasTargetNeed
+                    ? `${gapAtMost ? "At least " : ""}${Math.round((fundingStackSummary.pipelineCoverageRatio ?? 0) * 100)}% covered by committed + likely funding`
+                    : "Funding target not set yet"}
+                </p>}
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {fundingStackSummary.hasTargetNeed
+                    ? `${fmtCurrency(committedFundingAmount)} committed, ${likelyPhrase}, leaving ${gapAtMost ? "at most " : ""}${fmtCurrency(remainingFundingGap)} still unfunded, ${GAP_LEAVES_OUT}, against a ${fmtCurrency(fundingNeedAmount)} target need.`
+                    : fundingWords(fundingStackSummary.pipelineReason)}
+                </p>
+              </>}
               {comparisonBackedFundingReport?.comparisonDigest ? (
                 <div className="module-note mt-3 text-sm">
                   Saved comparison context from {comparisonBackedFundingReport.title} requires evidence review before reuse. It is planning evidence to review against each funding source, not proof of award likelihood.
@@ -498,12 +504,12 @@ export function ProjectFundingPanel({
           </>}
           {canWriteAwards ? (
             <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr] mt-5">
-              <ProjectFundingProfileEditor
+              {!projectFundingProfileReadFailed && <ProjectFundingProfileEditor
                 projectId={projectId}
                 initialFundingNeedAmount={projectFundingProfile?.funding_need_amount ?? null}
                 initialLocalMatchNeedAmount={projectFundingProfile?.local_match_need_amount ?? null}
                 initialNotes={projectFundingProfile?.notes ?? null}
-              />
+              />}
 
               <ProjectFundingAwardCreator
                 projectId={projectId}

@@ -1,3 +1,4 @@
+import { compareMatchFacts, fundingDateChange, matchDescription, matchTargetChanged, savedMatchLimitation, type MatchFacts } from "@/lib/projects/match-coverage";
 import { comparableFundingChanges } from "@/lib/grants/award-currency";
 import { releasedAtCloseoutAside, type ComparableFunding } from "@/lib/grants/award-handoff";
 import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
@@ -10,7 +11,7 @@ function formatRecordedAmount(value: number | null): string {
   return value === null ? "Not recorded" : formatCurrency(value);
 }
 
-type FundingSnapshotLike = {
+type FundingSnapshotLike = MatchFacts & {
   awardCount: number;
   pursuedOpportunityCount: number;
   reimbursementPacketCount: number;
@@ -78,6 +79,28 @@ export function buildFundingPostureDriftItem(
     );
   }
 
+  const match = compareMatchFacts(storedFundingSnapshot, liveFundingSnapshot);
+  const ordinary = !storedFundingSnapshot.comparableFunding && !liveFundingSnapshot.comparableFunding;
+  const liveLedger = ordinary && liveFundingSnapshot.recordedMatchRequirement !== undefined;
+  const comparableMatch = liveLedger && storedFundingSnapshot.recordedMatchRequirement !== undefined;
+  const limitation = liveLedger && !match.contributionsChecked
+    ? savedMatchLimitation(storedFundingSnapshot) ?? "Match contributions unavailable" : null;
+  if (ordinary && !comparableMatch && matchTargetChanged(storedFundingSnapshot, liveFundingSnapshot.localMatchNeedAmount)) {
+    const before = storedFundingSnapshot.localMatchNeedAmount === 0 ? "Not recorded or $0" : formatRecordedAmount(storedFundingSnapshot.localMatchNeedAmount);
+    fundingValueChanges.push(`Project match target: ${before} -> ${formatRecordedAmount(liveFundingSnapshot.localMatchNeedAmount)}.`);
+  }
+  if (comparableMatch) {
+    if (match.requirementsChanged || match.contributionsChanged) {
+      const before = matchDescription(storedFundingSnapshot, { withContributions: match.contributionsChecked });
+      const after = matchDescription(liveFundingSnapshot, { withContributions: Number.isFinite(liveFundingSnapshot.committedMatchAmount) });
+      fundingValueChanges.push(`Saved match. ${before} Current match. ${after}`);
+    }
+    if (match.historyChanged) {
+      const before = formatCompactDateTime(storedFundingSnapshot.latestContributionAt ?? null, calendar);
+      const after = formatCompactDateTime(liveFundingSnapshot.latestContributionAt ?? null, calendar);
+      fundingValueChanges.push(`Contribution history changed. ${before} -> ${after}.`);
+    }
+  }
   if (storedFundingSnapshot.comparableFunding && liveFundingSnapshot.comparableFunding) {
     fundingValueChanges.push(...comparableFundingChanges(storedFundingSnapshot.comparableFunding, liveFundingSnapshot.comparableFunding));
   }
@@ -126,26 +149,24 @@ export function buildFundingPostureDriftItem(
     );
   }
 
-  const fundingTimingChanged =
-    storedFundingSnapshot.latestSourceUpdatedAt !== liveFundingSnapshot.latestSourceUpdatedAt;
+  const timing = fundingDateChange(storedFundingSnapshot.latestFundingRecordAt, liveFundingSnapshot.latestFundingRecordAt,
+    storedFundingSnapshot.latestSourceUpdatedAt, match.contributionsChecked || (!comparableMatch && !liveFundingSnapshot.latestContributionAt)
+      ? liveFundingSnapshot.latestSourceUpdatedAt : undefined);
 
+  const status = fundingCountChanges.length ? "count changed"
+    : fundingValueChanges.length || fundingLabelChanges.length || timing ? "updated"
+    : limitation ? "unassessed" : "unchanged";
   return {
-    key: "funding-posture",
-    label: "Funding posture",
-    status:
-      fundingCountChanges.length > 0
-        ? "count changed"
-        : fundingValueChanges.length > 0 || fundingLabelChanges.length > 0 || fundingTimingChanged
-          ? "updated"
-          : "unchanged",
+    key: "funding-posture", status,
+    label: status === "unassessed" && limitation ? limitation : "Funding posture",
     detail:
       [
         ...fundingCountChanges,
         ...fundingValueChanges,
         ...fundingLabelChanges,
-        fundingTimingChanged
-          ? `Funding source timing: ${formatCompactDateTime(storedFundingSnapshot.latestSourceUpdatedAt, calendar)} -> ${formatCompactDateTime(liveFundingSnapshot.latestSourceUpdatedAt, calendar)}.`
-          : null,
+        timing ? `Funding source timing: ${formatCompactDateTime(timing.before, calendar)} -> ${formatCompactDateTime(timing.after, calendar)}.` : null,
+        limitation ? limitation + "." : null,
+        limitation && comparableMatch && !match.requirementsChanged && Number.isFinite(liveFundingSnapshot.committedMatchAmount) ? `Current match. ${matchDescription(liveFundingSnapshot)}` : null,
       ].filter((value): value is string => Boolean(value)).join(" ") ||
       "Funding counts, posture labels, and reimbursement state still match the latest artifact snapshot.",
   };

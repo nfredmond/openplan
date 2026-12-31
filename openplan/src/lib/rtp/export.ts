@@ -144,6 +144,7 @@ export type RtpExportFundingProfileScan = {
   portfolioRole: string | null;
   priorityRationale: string | null;
   latestFundingSourceUpdatedAt: string | null;
+  match?: import("@/lib/projects/match-coverage").MatchFacts;
   scan: ProjectFundingProfileScan;
 };
 

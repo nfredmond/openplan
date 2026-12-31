@@ -1,7 +1,9 @@
+import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { createClient } from "@/lib/supabase/server";
-import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
+import { assertProjectFundingReads } from "@/lib/projects/funding-read-fields";
+import { FUNDING_AWARD_COLUMNS } from "@/lib/grants/award-handoff";
 import type { ReportNarrativeDraftRow } from "@/components/reports/report-narrative-draft-panel";
 import { sectionSupportsAiNarrative } from "@/lib/reports/catalog";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
@@ -334,27 +336,6 @@ type ReportDetailClientLike = {
   };
 };
 
-type ProjectFundingQueryClientLike = {
-  from: (table: string) => {
-    select: (columns: string, options?: {count:"exact"}) => {
-      eq: (
-        column: string,
-        value: string
-      ) => {
-        // `error` is narrowed to its message here — unlike the loose `unknown`
-        // elsewhere in this file — because the caller has to be able to SAY
-        // which read failed, and a page that cannot name the failure ends up
-        // presenting the empty result instead.
-        maybeSingle: () => Promise<{ data: unknown; error?: { message?: string | null } | null }>;
-        order: (
-          column: string,
-          options: { ascending: boolean }
-        ) => Promise<{ data: unknown; error?: { message?: string | null } | null }>;
-      };
-    };
-  };
-};
-
 /**
  * The project's live funding source rows (profile, awards, opportunities,
  * award-linked invoices) in the exact shape `buildProjectFundingSnapshot`
@@ -362,7 +343,8 @@ type ProjectFundingQueryClientLike = {
  */
 export async function loadProjectFundingSourceRows(
   supabase: unknown,
-  projectId: string | null
+  projectId: string | null,
+  workspaceId?: string
 ): Promise<{
   profile: { id: string; funding_need_amount: number | null; local_match_need_amount: number | null; notes?: string | null; updated_at: string | null } | null;
   awards: Array<Record<string, unknown>>;
@@ -378,13 +360,9 @@ export async function loadProjectFundingSourceRows(
     return { profile: null, awards: [], opportunities: [], invoices: [], unreadable: false, unreadableMessage: null };
   }
 
-  const client = supabase as ProjectFundingQueryClientLike;
+  const client = supabase as Pick<Awaited<ReturnType<typeof createClient>>, "from">;
   const [profileResult, awardsResult, opportunitiesResult, invoicesResult] = await Promise.all([
-    client
-      .from("project_funding_profiles")
-      .select("id, funding_need_amount, local_match_need_amount, notes, updated_at")
-      .eq("project_id", projectId)
-      .maybeSingle(),
+    readProjectFundingProfile(client, projectId),
     client
       .from("funding_awards")
       .select(FUNDING_AWARD_COLUMNS,{count:"exact"})
@@ -403,7 +381,7 @@ export async function loadProjectFundingSourceRows(
   ]);
 
   // Failed reads keep their named disclosure below; successful partial sets still refuse.
-  assertCompleteFundingRead(...[awardsResult, opportunitiesResult, invoicesResult].filter((result) => !result.error));
+  await assertProjectFundingReads(client, workspaceId, awardsResult, opportunitiesResult, invoicesResult);
   return {
     profile: (profileResult.data ?? null) as Awaited<
       ReturnType<typeof loadProjectFundingSourceRows>

@@ -164,8 +164,10 @@ function createSupabase(
         let answer: TableResult = table === "stage_gate_decisions" && !result.error
           ? { ...result, count: result.count ?? (Array.isArray(result.data) ? result.data.length : null) }
           : result;
+        let exactCount = false;
         const node: Record<string, unknown> = {
-          select: (columns?: string) => {
+          select: (columns?: string, options?: { count?: string }) => {
+            exactCount = options?.count === "exact";
             const projection = columns ?? "*";
             selects.push({ table, columns: projection });
             if (projected.has(table)) answer = projectResult(result, projection);
@@ -179,7 +181,7 @@ function createSupabase(
           not: () => node,
           order: () => node,
           limit: () => node,
-          range: (from: number, toInclusive: number) => pagingFake(() => answer, { serverCap: 1000 }).range(from, toInclusive),
+          range: (from: number, toInclusive: number) => pagingFake(() => answer, { serverCap: 1000, exactCount }).range(from, toInclusive),
           maybeSingle: async () => answer,
           // The server holds an unranged response to 1,000 rows too, and says nothing.
           then: (resolve: (value: TableResult) => unknown, reject: (reason: unknown) => unknown) =>
@@ -257,7 +259,7 @@ describe("the RTP cycle copilot over a failed chapter read", () => {
       workspace_members: MEMBERSHIP,
       rtp_cycles: RTP_CYCLE_ROW,
       rtp_cycle_chapters: { data: null, error: { message: "permission denied for table rtp_cycle_chapters" } },
-      project_rtp_cycle_links: { data: [{ id: "link-1" }], error: null },
+      project_rtp_cycle_links: { data: [{ id: "link-1", project_id: "p", projects: { id: "p" } }], error: null },
     }).client;
 
   it("discloses the chapter read instead of counting zero chapters", async () => {
@@ -584,12 +586,13 @@ describe("the RTP cycle copilot reads the financial element", () => {
     const [priced] = constrainedLink("600000000").data as Array<Record<string, unknown>>;
     const rows = (prefix: string, row: Record<string, unknown> = {}) =>
       Array.from({ length: 1001 }, (_, index) => ({ ...row, id: `${prefix}-${index}` }));
-    const links = rows("link", { ...priced, estimated_cost: "0" });
-    links[1000] = { ...links[1000], ...priced, id: "link-1000" };
+    const links = rows("link").map(({ id }, i) => ({
+      ...priced, id, project_id: id, projects: { id, name: "Project " + i }, estimated_cost: i === 1000 ? priced.estimated_cost : "0",
+    }));
     const supabase = financialWorkspace({
       project_rtp_cycle_links: { data: links, error: null },
       engagement_campaigns: { data: rows("campaign"), error: null },
-      reports: { data: rows("packet", { rtp_cycle_id: "cycle-1", report_type: "board_packet", title: "Packet", updated_at: "2026-03-28T17:35:00.000Z" }), error: null },
+      reports: { data: rows("packet", { workspace_id: "workspace-1", rtp_cycle_id: "cycle-1", report_type: "board_packet", title: "Packet", updated_at: "2026-03-28T17:35:00.000Z" }), error: null },
     });
     const context = await loadAssistantContext(supabase.client, "user-1", RTP_TARGET);
     if (!context || context.kind !== "rtp_cycle") throw new Error("Expected an RTP cycle context");
@@ -724,7 +727,7 @@ describe("the project copilot over a failed funding read", () => {
       workspace_members: MEMBERSHIP,
       projects: PROJECT_ROW,
       reports: {
-        data: [{ id: "report-1", project_id: "project-1", title: "Recorded report", status: "generated",
+        data: [{ id: "report-1", workspace_id: "workspace-1", project_id: "project-1", title: "Recorded report", status: "generated",
           generated_at: "2026-03-28T20:00:00.000Z", latest_artifact_kind: "html",
           updated_at: "2026-03-28T20:00:00.000Z", metadata_json: metadata }],
         error: null,

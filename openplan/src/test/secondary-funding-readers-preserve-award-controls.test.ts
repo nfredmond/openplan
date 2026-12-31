@@ -44,10 +44,13 @@ const award = {
   spending_status: "fully_spent", closure_basis: "reconciled_with_balance", closure_released_amount: "600.00",
   closed_at: "2026-12-01T00:00:00Z", reopened_at: null,
   latest_handoff_revision_id: "revision-1", current_handoff_revision_id: "revision-1",
-  currency_code: "USD", has_source_backed_issuance: true, updated_at: null,
+  currency_code: "USD", has_source_backed_issuance: true, current_terms: { state: "issued" },
+  updated_at: "2026-12-01T00:00:00Z", created_at: "2026-01-01T00:00:00Z",
+  risk_flag: "none", obligation_due_at: null, obligated_on: null,
 };
 const invoice = {
   id: "invoice-linked", project_id: "project-1", funding_award_id: award.id,
+  invoice_date: null, created_at: "2026-11-01T00:00:00Z",
   status: "paid", amount: "400.00", retention_percent: 0, retention_amount: "0.00",
   net_amount: "400.00", due_date: null, award_handoff_revision_id: "revision-1",
   handoff_applicable_revision_id: "revision-1", currency_code: "USD", request_receipts: [],
@@ -120,7 +123,7 @@ describe("secondary funding reader projections", () => {
         const query = {
           select(columns: string) { selected = columns.split(",").map((key) => key.trim()); projections[table] = selected; return query; },
           eq(column: string, value: string) { scopes.push([table, column, value]); return query; },
-          maybeSingle: async () => ({ data: null, error: null }),
+          limit: async () => result(),
           order: async () => result(),
         };
         return query;
@@ -142,7 +145,7 @@ describe("secondary funding reader projections", () => {
   it("the report source loader refuses successful but incomplete financial sets", async () => {
     const query = {
       select: () => query, eq: () => query,
-      maybeSingle: async () => ({ data: null, error: null }),
+      limit: async () => ({ data: [], count: 0, error: null }),
       order: async () => ({ data: [], error: null, count: 1 }),
     };
     await expect(loadProjectFundingSourceRows({ from: () => query }, "project-1"))

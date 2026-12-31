@@ -68,7 +68,7 @@ const invoiceRecordsSelectMock = vi.fn((_columns: string) => ({ eq: invoiceRecor
 
 const projectFundingProfilesEqMock = vi.fn();
 const projectFundingProfilesSelectMock = vi.fn(() => ({
-  eq: () => pagingFake(() => projectFundingProfilesEqMock(), { serverCap: 1000 }).chain,
+  eq: () => pagingFake(() => projectFundingProfilesEqMock(), { serverCap: 1000, exactCount: true }).chain,
 }));
 
 const reportsOrderMock = vi.fn();
@@ -117,7 +117,11 @@ const draftScope = vi.fn();
 const draftOrder = vi.fn();
 const draftLimit = vi.fn();
 
+const contributions = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
+  order: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [], count: 0, error: null }) };
+
 const fromMock = vi.fn((table: string) => {
+  if (table === "award_contributions") return contributions;
   if (table === "funding_opportunity_narrative_drafts") {
     const query = {
       select: (fields: string) => { draftProjection(fields); return query; },
@@ -1354,6 +1358,46 @@ describe("GrantsPage", () => {
     expect(screen.queryByText(/^Next obligation Award A/)).toBeNull();
   });
 
+  it("shows the award status beside its independently checked contribution gap", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    fundingAwardsOrderMock.mockResolvedValue({ data: [{ ...award, match_posture: "secured", match_amount: 50000 }], error: null });
+    await renderPage({ tab: "awards" });
+    expect(document.body).toHaveTextContent("Award match status Secured");
+    expect(document.body).toHaveTextContent("Confirmed contributions $0.");
+    expect(document.body).toHaveTextContent("Review the difference");
+    expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toEqual(expect.arrayContaining(["match_posture", "match_amount", "id"]));
+    expect(contributions.select).toHaveBeenCalledWith(expect.stringContaining("amount::text, received_amount::text"), { count: "exact" });
+    expect(contributions.eq).toHaveBeenCalledWith("funding_awards.project_id", "project-1");
+    expect(contributions.eq).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    expect(projectFundingProfilesSelectMock).toHaveBeenCalledWith(expect.stringContaining("local_match_need_amount"), { count: "exact" });
+  });
+
+  it.each([
+    { data: null, count: null, error: null },
+    { data: [90000, 50000].map(local_match_need_amount => ({ project_id: "project-1", local_match_need_amount })), count: 2, error: null },
+  ])("keeps the award gap with missing or conflicting profiles %j", async response => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    fundingAwardsOrderMock.mockResolvedValue({ data: [{ ...award, match_posture: "secured", match_amount: 50000 }], error: null });
+    projectFundingProfilesEqMock.mockResolvedValue(response);
+    await renderPage({ tab: "awards" });
+    expect(document.body).toHaveTextContent("Project match target unavailable");
+    expect(document.body).toHaveTextContent("Award shortfall $50,000.");
+  });
+
+  it("keeps a failed target and failed contributions separate from a blank or empty register", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    fundingAwardsOrderMock.mockResolvedValue({ data: [{ ...award, match_posture: "secured", match_amount: 50000 }], error: null });
+    contributions.range.mockResolvedValueOnce({ data: null, error: { message: "denied" } });
+    projectFundingProfilesEqMock.mockResolvedValue({ data: null, error: { message: "denied" } });
+    await renderPage({ tab: "awards" });
+    expect(document.body).toHaveTextContent("Project match target unavailable. Required by awards $50,000. Contributions unverified.");
+    expect(document.body).toHaveTextContent("Award match status Secured");
+    expect(document.body).not.toHaveTextContent("Review the difference");
+  });
+
   it("does not total a blank match as a confirmed zero", async () => {
     seedComposerStackAward();
     const [award] = (await fundingAwardsOrderMock()).data;
@@ -1368,7 +1412,7 @@ describe("GrantsPage", () => {
     });
     await renderPage({ tab: "awards" });
     expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toContain("match_posture");
-    const card = screen.getByText("Match tracked", { selector: "p.module-summary-label" }).parentElement!;
+    const card = screen.getByText("Required match", { selector: "p.module-summary-label" }).parentElement!;
     expect(document.body).toHaveTextContent("1 award left out of match: zero or not entered.");
     expect(card).toHaveTextContent("$0.00");
   });
@@ -1511,9 +1555,12 @@ describe("GrantsPage", () => {
     expect(screen.getByText(/could not read this workspace's funding awards/i)).toBeInTheDocument();
   });
 
-  it.each(["unreadable invoices", "empty response", "failed retry", "truncated retry", "truncated opportunity retry"])(
+  it.each(["unreadable invoices", "empty response", "duplicate awards", "failed retry", "truncated retry", "truncated opportunity retry"])(
     "withholds the money summary after %s", async (failure) => {
-      if (failure === "unreadable invoices" || failure === "empty response") {
+      if (failure === "duplicate awards") {
+        const award = { id: "a", project_id: "project-1", awarded_amount: 200000, match_amount: 50000 };
+        fundingAwardsOrderMock.mockResolvedValueOnce({ data: [award, award], count: 2, error: null });
+      } else if (failure === "unreadable invoices" || failure === "empty response") {
         invoiceRecordsOrderMock.mockResolvedValueOnce({
           data: null, count: null, error: failure === "empty response" ? null : { message: "read denied" },
         });
@@ -1869,7 +1916,7 @@ it.each(["projects", "needs"])("shows no gaps when the second page of the %s fai
   const needs = { data: ids.map((project_id) => ({ project_id, funding_need_amount: null, local_match_need_amount: null, notes: null })), error: null };
   projectsOrderMock.mockResolvedValue(projects);
   projectFundingProfilesEqMock.mockResolvedValue(needs);
-  const failing = pagingFake(() => (list === "projects" ? projects : needs), { serverCap: 1000 });
+  const failing = pagingFake(() => (list === "projects" ? projects : needs), { serverCap: 1000, exactCount: list === "needs" });
   failing.failPage(2, { message: "timeout" });
   // Each page is a request of its own, so both pages are answered here.
   const select = list === "projects" ? projectsSelectMock : projectFundingProfilesSelectMock;

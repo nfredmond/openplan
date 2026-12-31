@@ -1,3 +1,4 @@
+import { fundingReadIssues, identity, profileFields } from "@/lib/projects/funding-read-fields";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FundingAwardLike, FundingInvoiceLike, FundingOpportunityLike } from "@/lib/projects/funding";
@@ -17,16 +18,15 @@ export type PlanReadError = { message: string; code?: string | null };
 type PlanRead<Row> = { data: Row[] | null; error: PlanReadError | null };
 type PlanPage<Row> = PromiseLike<PagedReadPage<Row, PlanReadError>>;
 
-/**
- * Every project listed in these plans, newest first within a plan. The read is
- * refused when the total changes between two pages. Without a total from the
- * server, a link that comes back twice is kept once, so no cost counts twice.
- */
-export async function readPlanProjectLinks<Row extends { id: string }>(
+/** Every project link, newest first. A repeated link cannot establish a complete portfolio. */
+export async function readPlanProjectLinks<Row extends {
+  id: string; project_id?: string; rtp_cycle_id?: string; projects?: { id: string } | { id: string }[] | null;
+}>(
   supabase: PlanReadClient,
   rtpCycleIds: readonly string[],
   columns: string
 ): Promise<PlanRead<Row>> {
+  const singlePlan = !columns.includes("rtp_cycle_id") && rtpCycleIds.length === 1 ? rtpCycleIds[0] : undefined;
   const links = await readEveryPageByIds<Row, PlanReadError>(
     rtpCycleIds,
     (ids, from, to) =>
@@ -37,9 +37,31 @@ export async function readPlanProjectLinks<Row extends { id: string }>(
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
         .range(from, to) as PlanPage<Row>,
-    "the plan's project list has more rows than could be read", { exactCount: true }
+    "The plan's project list could not be read in full.", {
+      exactCount: "required", uniqueBy: "id",
+      inBatch(link, ids) {
+        const id = link.rtp_cycle_id ?? singlePlan;
+        return !!id && ids.has(id);
+      },
+    }
   );
-  return links.data ? { ...links, data: [...new Map(links.data.map((link) => [link.id, link])).values()] } : links;
+  // A project may belong to several plans, but only once in each plan.
+  const embedded = /\bprojects\s*\(/.test(columns);
+  if (!embedded && !columns.includes("project_id")) return links;
+  const projects = new Set<string>();
+  for (const link of links.data ?? []) {
+    const planId = link.rtp_cycle_id ?? singlePlan;
+    const key = JSON.stringify([planId, link.project_id]);
+    const matches = Array.isArray(link.projects)
+      ? link.projects.length === 1 && link.projects[0]?.id === link.project_id
+      : link.projects?.id === link.project_id;
+    if (!identity.safeParse(link.project_id).success
+      || projects.has(key) || (embedded && !matches)) {
+      return { data: null, error: { message: "The plan's project links could not be verified." } };
+    }
+    projects.add(key);
+  }
+  return links;
 }
 
 /** How many figures copied out of a document each plan has saved and waiting, counted by the database. */
@@ -107,15 +129,20 @@ export type PlanFundingReads = {
   invoices: PlanRead<PlanFundingInvoiceRow>;
 };
 
+function projectInBatch(row: { project_id: string }, ids: ReadonlySet<string>) {
+  return ids.has(row.project_id) && identity.safeParse(row.project_id).success;
+}
+
 /** Every funding record behind these projects. Each read is complete or carries its own error. */
 export async function readPlanFunding(
   supabase: PlanReadClient,
   projectIds: readonly string[],
-  joinedProfiles?: PlanFundingProfileRow[]
+  workspaceId: string,
+  joinedProfiles?: PlanRead<PlanFundingProfileRow>
 ): Promise<PlanFundingReads> {
-  const incomplete = "the funding records have more rows than could be read";
+  const incomplete = "The funding records could not be verified.";
   const [profiles, awards, opportunities, invoices] = await Promise.all([
-    joinedProfiles ? { data: joinedProfiles, error: null } : readEveryPageByIds<PlanFundingProfileRow, PlanReadError>(
+    joinedProfiles ?? readEveryPageByIds<PlanFundingProfileRow, PlanReadError>(
       projectIds,
       (ids, from, to) =>
         supabase
@@ -124,7 +151,7 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete, { exactCount: true }
+      "The project match targets could not be read in full.", { exactCount: "required", uniqueBy: "project_id", inBatch: projectInBatch }
     ),
     readEveryPageByIds<PlanFundingAwardRow, PlanReadError>(
       projectIds,
@@ -135,7 +162,7 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete, { exactCount: true }
+      "The award records could not be read in full.", { exactCount: "required", uniqueBy: "id", inBatch: projectInBatch }
     ),
     readEveryPageByIds<PlanFundingOpportunityRow, PlanReadError>(
       projectIds,
@@ -146,21 +173,30 @@ export async function readPlanFunding(
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete, { exactCount: true }
+      incomplete, { exactCount: "required", uniqueBy: "id", inBatch: projectInBatch }
     ),
     readEveryPageByIds<PlanFundingInvoiceRow, PlanReadError>(
       projectIds,
       (ids, from, to) =>
         supabase
           .from("billing_invoice_records")
-          .select(`project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
+          .select(`id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete, { exactCount: true }
+      incomplete, { exactCount: "required", uniqueBy: "id", inBatch: projectInBatch }
     ),
   ]);
-  return { profiles, awards, opportunities, invoices };
+  const unread = { data: null, error: { message: incomplete } };
+  const requested = new Set(projectIds);
+  const issues = await fundingReadIssues(supabase, workspaceId, awards.data, opportunities.data, invoices.data);
+  // Keep a failed query's own error, including pending schema information.
+  return {
+    profiles: profiles.data?.some(row => !profileFields.safeParse(row).success || !requested.has(row.project_id)) ? unread : profiles,
+    awards: awards.data && issues.awards ? unread : awards,
+    opportunities: opportunities.data && issues.opportunities ? unread : opportunities,
+    invoices: invoices.data && issues.invoices ? unread : invoices,
+  };
 }
 
 /** Rows keyed by the project they belong to. A failed read groups to nothing. */

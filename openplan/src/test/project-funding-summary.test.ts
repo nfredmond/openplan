@@ -21,7 +21,7 @@ it.each(["CAD", "USD", "ZZZ"])("does not count an unresolved %s award toward a p
     fundedProjectCount: 0, committedFundingAmount: null, comparableFunding: snapshot.comparableFunding,
   });
   expect(buildProjectFundingStackSummary(project.profile, [{ ...project.awards[0], currency_code: null }]))
-    .toMatchObject({ committedFundingAmount: 1000, committedMatchAmount: 200, coverageRatio: 1, remainingMatchGap: 0 });
+    .toMatchObject({ committedFundingAmount: 1000, recordedMatchRequirement: 200, committedMatchAmount: Number.NaN, coverageRatio: 1, remainingMatchGap: Number.NaN });
 });
 
 describe("the next obligation date", () => {
@@ -165,8 +165,9 @@ describe("project funding stack summary", () => {
       pipelineStatus: "funded",
       committedFundingAmount: 2_000_000,
       remainingFundingGap: 0,
-      committedMatchAmount: 250_000,
-      remainingMatchGap: 0,
+      recordedMatchRequirement: 250_000,
+      committedMatchAmount: Number.NaN,
+      remainingMatchGap: Number.NaN,
       awardRiskCount: 1,
       requestedReimbursementAmount: 1_200_000,
       paidReimbursementAmount: 900_000,

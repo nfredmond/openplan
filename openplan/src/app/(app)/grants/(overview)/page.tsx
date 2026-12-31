@@ -76,7 +76,7 @@ import {
   describeProjectGrantModelingReadiness,
 } from "@/lib/grants/modeling-evidence";
 import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
-import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { hasUniqueKeys, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type { createClient } from "@/lib/supabase/server";
 
 import {
@@ -116,7 +116,8 @@ import { countFundingDecisions, fundingAwardEndsWork, isAwardedFundingOpportunit
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
-import { CURRENT_TERMS_SELECT, isOrdinaryUsdAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
+import { loadMatchEvidence, matchDescription, projectMatch } from "@/lib/projects/match-coverage";
+import { CURRENT_TERMS_SELECT, isOrdinaryUsdAward, matchLeftOutText } from "@/lib/grants/award-handoff";
 
 export const metadata = moduleMetadata("Grants");
 
@@ -285,11 +286,11 @@ export default async function GrantsPage({
       (from, to) =>
         supabase
           .from("project_funding_profiles")
-          .select("project_id, funding_need_amount, local_match_need_amount, notes")
+          .select("project_id, funding_need_amount, local_match_need_amount, notes", { count: "exact" })
           .eq("workspace_id", membership.workspace_id)
           .order("project_id", { ascending: true })
           .range(from, to),
-      "this workspace has more funding profiles than could be read"
+      "The project funding profiles could not be read in full.", { exactCount: "required", uniqueBy: "project_id" }
     ),
     // Latest screening per project via the DISTINCT ON view â€” bounded by
     // project count, so no workspace-wide row cap can drop an older project's
@@ -373,7 +374,8 @@ export default async function GrantsPage({
     && /request_receipt_history|request_receipts/i.test(fundingInvoicesRead.error?.message ?? "");
   if (!depositsPending) reads.check("reimbursement invoices", fundingInvoicesRead);
   const financialReads = [opportunityResult, awardResult, ...(depositsPending ? [] : [fundingInvoicesRead])];
-  if (reads.any || financialReads.some(({ data, count }) => !Array.isArray(data) || count !== data.length)) {
+  if (reads.any || financialReads.some(({ data, count }) => !Array.isArray(data) || count !== data.length)
+    || !hasUniqueKeys(awardResult.data ?? [], "id")) {
     return (
       <section className="module-page">
         <ReadFailureNotice className="mb-4" reads={reads} />
@@ -609,7 +611,7 @@ export default async function GrantsPage({
   const awardTotals = ordinaryAwards ? committedAwardTotals(fundingAwards) : null;
   const committedAwardAmount = awardTotals?.committed ?? Number.NaN;
   const trackedMatchAmount = !ordinaryAwards ? Number.NaN
-    : statedMatchTotal(fundingAwards, fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0));
+    : projectMatch(fundingAwards, 0).recordedMatchRequirement;
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
   // Per award, never netted across awards (KI-2026-11-16-133): one award's
   // over-claim may not hide another award's unclaimed balance.
@@ -869,6 +871,9 @@ export default async function GrantsPage({
     })
   );
 
+  const contributions = activeTab === "awards" && !depositsPending
+    ? await loadMatchEvidence(supabase, membership.workspace_id, fundingAwardsByProjectId) : null;
+
   return (
     <section className="module-page">
       <PlanningContextStrip context={planningContext} className="mb-4" />
@@ -1064,7 +1069,13 @@ export default async function GrantsPage({
               <GrantsAwardsReimbursementSection
                 workspaceCalendar={workspaceCalendar}
                 fundingAwardsCount={fundingAwards.length}
-                fundingProjectStacks={fundingProjectStacks}
+                fundingProjectStacks={fundingProjectStacks.map(item => {
+                  const localMatchNeedAmount = fundingNeedsUnread ? Number.NaN : item.summary.localMatchNeedAmount;
+                  const matchDetail = contributions && !item.summary.comparableFunding ? matchDescription({
+                    localMatchNeedAmount, ...projectMatch(item.awards, localMatchNeedAmount, contributions),
+                  }, { targetUnread: fundingNeedsUnread }) : null;
+                  return { ...item, matchDetail };
+                })}
                 committedAwardAmount={committedAwardAmount}
                 committedReleasedAmount={awardTotals?.released}
                 trackedMatchAmount={trackedMatchAmount}

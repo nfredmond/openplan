@@ -150,6 +150,19 @@ describe("readEveryPage", () => {
     expect(asked).toHaveLength(2);
   });
 
+  it("requires a counted array on every page only when requested", async () => {
+    const strict = { exactCount: "required" } as const;
+    const missing = async () => ({ data: null, count: 0, error: null });
+    expect((await readEveryPage(missing, { exactCount: true })).complete).toBe(true);
+    expect((await readEveryPage(missing, strict)).complete).toBe(false);
+    const read = await readEveryPage(async from => ({
+      data: from ? [2] : [1], count: from ? null : 2, error: null,
+    }), strict);
+    expect(read).toEqual({ rows: [], complete: false, error: null });
+    const { fetchPage } = server(3, 1, 3);
+    expect(await readEveryPage(fetchPage, strict)).toEqual({ rows: [0, 1, 2], complete: true, error: null });
+  });
+
   it("never takes a stated total below the rows held as the end", async () => {
     // A stand-in that never refuses a range, so only the comparison is on trial.
     const fetchPage = async (from: number, to: number): Promise<PagedReadPage<number>> => ({
@@ -189,6 +202,14 @@ describe("readEveryPage", () => {
 });
 
 describe("readEveryPageByIds", () => {
+  it("refuses a repeated identity across filter batches only when requested", async () => {
+    const ids = Array.from({ length: 101 }, (_, i) => String(i));
+    const fetch = async () => ({ data: [{ id: "a" }], count: 1, error: null });
+    const read = (uniqueBy?: string) => readEveryPageByIds(ids, fetch, "incomplete", { exactCount: "required", uniqueBy });
+    expect((await read()).data).toHaveLength(2);
+    expect(await read("id")).toEqual({ data: null, error: { message: "incomplete" } });
+  });
+
   const ids = Array.from({ length: 150 }, (_, index) => `id-${index}`);
   /** Twelve rows for every id asked for, capped at 1,000 a response like the server. */
   const rowsFor = (batch: string[]) => batch.flatMap((id) => Array.from({ length: 12 }, (_, row) => `${id}/${row}`));

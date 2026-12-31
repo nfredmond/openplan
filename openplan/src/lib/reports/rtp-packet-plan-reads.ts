@@ -1,7 +1,8 @@
+import { loadMatchEvidence, matchFacts, type MatchFacts } from "@/lib/projects/match-coverage";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { buildPortfolioFundingSnapshot, portfolioReimbursementAsFirstCounted } from "@/lib/projects/funding";
+import { buildProjectFundingSnapshot, buildPortfolioFundingSnapshot, portfolioReimbursementAsFirstCounted } from "@/lib/projects/funding";
 import { getRtpPacketPresetAlignment, rtpPacketSectionKeys } from "@/lib/reports/catalog";
-import { buildRtpPacketPlanRecord, commentRevision, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
+import { savedMatchScans, buildRtpPacketPlanRecord, commentRevision, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary, planReviewNow } from "@/lib/rtp/catalog";
 import {
   modelingEvidenceMarkup, normalizeRtpLinkedProjects, resolveEnabledSectionKeys,
@@ -55,6 +56,23 @@ const readRegionalCampaigns = (client: Pick<SupabaseClient, "from">, workspaceId
     .select(RTP_EXPORT_CAMPAIGN_COLUMNS + ", rtp_cycle_id, updated_at", count).in("rtp_cycle_id", ids).eq("workspace_id", workspaceId)
     .order("updated_at", { ascending: false }).order("id", { ascending: true }).range(from, to), incomplete, counted);
 
+/** The same project can appear on several plans, each with the same one-to-one profile. */
+function portfolioProfiles(links: ReturnType<typeof normalizeRtpLinkedProjects>): PlanFundingReads["profiles"] {
+  const byProject = new Map<string, PlanFundingProfileRow | null>();
+  const unread = { data: null, error: { message: "The linked project match targets could not be verified." } };
+  for (const { project_id, project } of links) {
+    const joined = (project as { project_funding_profiles?: PlanFundingProfileRow | PlanFundingProfileRow[] | null } | null)?.project_funding_profiles;
+    if (project?.id !== project_id || joined === undefined || (Array.isArray(joined) && (joined.length > 1 || (joined.length === 1 && !joined[0])))) return unread;
+    const profile = Array.isArray(joined) ? joined[0] ?? null : joined;
+    if (profile && profile.project_id !== project_id) return unread;
+    const prior = byProject.get(project_id);
+    if (prior !== undefined && (prior?.local_match_need_amount !== profile?.local_match_need_amount
+      || prior?.funding_need_amount !== profile?.funding_need_amount || prior?.updated_at !== profile?.updated_at)) return unread;
+    byProject.set(project_id, profile);
+  }
+  return { data: [...byProject.values()].flatMap(row => row ?? []), error: null };
+}
+
 /** The registry already reads each report's cycle. A shared cycle needs one set of section inputs. */
 export async function loadRtpLivePlans(
   supabase: unknown, workspaceId: string, targets: readonly RtpPacketTarget[], detail = false, regional?: RegionalPlanReads
@@ -70,11 +88,15 @@ export async function loadRtpLivePlans(
   const cached: ReturnType<typeof buildRtpPacketPlanRecord>["chapters"] = Object.create(null);
   const records = new Set<string>();
   const generated = new Set<string>();
+  const matchIds = new Set<string>();
   // Each plan's comment text, by the revisions it was digested at. A plan with those revisions needs no text read.
   const commentTexts = new Map<string, string>();
   for (const target of targets) {
     const keys = savedSections(target.source);
     const saved = readPacketRecord(target.source);
+    if (keys && resolveEnabledSectionKeys(keys).includes("portfolio_posture")) {
+      for (const scan of savedMatchScans(target.source)) matchIds.add(scan.projectId);
+    }
     if (saved) records.add(target.cycle.id);
     if (saved?.commentRevision && saved.commentText && target.source?.rtpCycleId === target.cycle.id) {
       commentTexts.set(target.cycle.id + saved.commentRevision, saved.commentText);
@@ -123,10 +145,6 @@ export async function loadRtpLivePlans(
   const campaignIds = (ids: string[]) => (campaigns.data ?? []).filter((c) => ids.includes(c.rtp_cycle_id)).map((c) => c.id);
   const funded = needs("portfolio_posture");
   const portfolio = normalizeRtpLinkedProjects((links.data ?? []).filter((link) => funded.includes(link.rtp_cycle_id)));
-  const profiles = portfolio.flatMap(({ project }) => {
-    const joined = (project as { project_funding_profiles?: PlanFundingProfileRow | PlanFundingProfileRow[] } | null)?.project_funding_profiles;
-    return joined ?? [];
-  });
   // trg_rtp_cycle_chapters_updated_at runs before every UPDATE (20260409000037).
   // The id is read on every pass so inserts, removals and changed revisions cannot disappear.
   const digests = printed("chapter_digest");
@@ -144,7 +162,7 @@ export async function loadRtpLivePlans(
     readEveryPageByIds<ResponseRow>(campaignIds(printed("comment_response")), (ids, from, to) => client.from("engagement_closeloop_entries")
       .select("id, campaign_id, you_said, we_did, status, source_item_ids, sort_order, published_at, created_at", count)
       .in("campaign_id", ids).order("id", { ascending: true }).range(from, to), incomplete, counted),
-    shared && portfolio.length ? shared.funding : readPlanFunding(client, portfolio.map((l) => l.project_id), profiles),
+    shared && portfolio.length ? shared.funding : readPlanFunding(client, portfolio.map((l) => l.project_id), workspaceId, portfolioProfiles(portfolio)),
     readEveryPageByIds<RtpExportChapter & OfPlan>(changed.map((c) => c.id), (ids, from, to) => client.from("rtp_cycle_chapters")
       .select("id, rtp_cycle_id, updated_at, summary, content_markdown", count).in("id", ids)
       .order("id", { ascending: true }).range(from, to), incomplete, counted),
@@ -203,6 +221,22 @@ export async function loadRtpLivePlans(
   const opportunities = groupByProject(funding.opportunities.data);
   const invoices = groupByProject(funding.invoices.data);
   const fundingUnread = links.error || funding.profiles.error || funding.awards.error || funding.opportunities.error || funding.invoices.error;
+  const matchAwards = new Map<string, PlanFundingAwardRow[]>();
+  for (const { project } of portfolio) {
+    if (project && matchIds.has(project.id)) matchAwards.set(project.id, awards.get(project.id) ?? []);
+  }
+  const snapshots = new Map<string, ReturnType<typeof buildProjectFundingSnapshot>>();
+  const matchByProject = new Map<string, MatchFacts>();
+  if (!fundingUnread && matchAwards.size) {
+    const contributions = await loadMatchEvidence(client, workspaceId, matchAwards);
+    if (contributions.problem) failures.push({ label: "match contributions", error: { message: contributions.problem } });
+    for (const [id, rows] of matchAwards) {
+      const snapshot = buildProjectFundingSnapshot({ profile: profileById.get(id), awards: rows, contributions,
+        opportunities: opportunities.get(id), invoices: invoices.get(id) });
+      snapshots.set(id, snapshot);
+      if (!snapshot.comparableFunding) matchByProject.set(id, matchFacts(snapshot));
+    }
+  }
   /** Null when the text could not be read, or was saved again while it was being read. */
   const readText = (id: string, entries: ReturnType<typeof responseOf>["entries"]) => {
     if (!entries.length) return undefined;
@@ -252,15 +286,20 @@ export async function loadRtpLivePlans(
       packets: { examined: true, recordCount: 1, generatedCount: generated.has(id) ? 1 : 0 },
       waitingCommentCount: counts.pending + counts.flagged, approvedCommentCount: counts.approved, readyCommentCount: counts.ready,
     });
-    const fund = (awardsOf: (id: string) => PlanFundingAwardRow[]) => fundingUnread || !keys.has("portfolio_posture") ? null : buildPortfolioFundingSnapshot({
-      projects: projects.flatMap(({ project }) => project ? [{
-        profile: profileById.get(project.id), awards: awardsOf(project.id),
-        opportunities: opportunities.get(project.id) ?? [], invoices: invoices.get(project.id) ?? [],
-      }] : []), capturedAt: null,
+    const fund = (historic = false) => fundingUnread || !keys.has("portfolio_posture") ? null : buildPortfolioFundingSnapshot({
+      projects: projects.flatMap(({ project }) => {
+        if (!project) return [];
+        const rows = awards.get(project.id) ?? [];
+        const saved = !historic && snapshots.get(project.id);
+        return [saved ? { snapshot: saved, awards: rows } : {
+          profile: profileById.get(project.id),
+          awards: historic ? rows.map(award => ({ ...award, funding_opportunity_id: null })) : rows,
+          opportunities: opportunities.get(project.id), invoices: invoices.get(project.id),
+        }];
+      }), capturedAt: null,
     });
-    const snapshot = fund((project) => awards.get(project) ?? []);
-    const oldGap = targets.some((t) => t.cycle.id === id && t.source && t.source.planRecord === undefined)
-      ? fund((project) => (awards.get(project) ?? []).map((award) => ({ ...award, funding_opportunity_id: null }))) : null;
+    const snapshot = fund();
+    const oldGap = targets.some((t) => t.cycle.id === id && t.source && t.source.planRecord === undefined) ? fund(true) : null;
     const firstCounted = oldGap && { ...oldGap, ...portfolioReimbursementAsFirstCounted(projects.flatMap(({ project }) =>
       project ? [{ awards: awards.get(project.id) ?? [], invoices: invoices.get(project.id) ?? [] }] : [])) };
     const unavailable: PacketKey[] = [];
@@ -305,7 +344,7 @@ export async function loadRtpLivePlans(
         .map((s) => ({ sectionKey: s.section_key, enabled: s.enabled, sortOrder: s.sort_order }));
       const model = target.modelId ? models.get(target.modelId) : null;
       plans.set(target.reportId, {
-        rows, sectionKeys: choices ? rtpPacketSectionKeys(choices) ?? [] : null,
+        rows, matchByProject, sectionKeys: choices ? rtpPacketSectionKeys(choices) ?? [] : null,
         facts: facts && reportFacts(facts, cycle, target.title,
           model && !model.error ? modelingEvidenceMarkup(model.items, calendar) : null,
           model?.error ? [...unavailable, "traffic_modeling"] : unavailable),
