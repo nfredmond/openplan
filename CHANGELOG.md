@@ -8,45 +8,16 @@ note under 0.3.0 first.
 
 ## Unreleased
 
-## 0.73.0 (2026-12-31)
+### Planner records
 
-**Upgrading from 0.72.0 requires a maintenance window and 57 database changes.**
-The release has 487 migrations. One file, `20261018000003_award_condition_handoff.sql`,
-sorts below the last migration in 0.70.0 through 0.72.0. Check the full history
-before testing `supabase migration up --include-all` on a separate disposable
-copy with an explicit `--local --workdir` as in the guide below. Use that
-exception only if this is the sole missing file below the installed maximum
-and your base matches a listed release. Never replay an installed migration.
+These changes are candidates for 0.74.0. They require the complete
+478-migration history from 0.73.x. Rehearse the [upgrade](openplan/docs/SELF_HOSTING.md#upgrading-to-0740)
+on a restored copy. Apply the nine files below together and check all
+487 versions before deploying the new app and workers. Do not replay
+earlier groups. [Verification record](docs/reviews/2026-12-31-v074-planner-records/VERIFICATION.md).
 
-Follow the [upgrade procedure](openplan/docs/SELF_HOSTING.md#upgrading-to-0730).
-Verify a database and private Storage restore, preserve worker state, stop old
-app instances and pause writes and crash retrieval. Apply the changes in
-version order with the required transaction groups and recovery checkpoints.
-Deploy the app and workers after verification. The automatic demo updater
-refuses the out-of-order history. The December 29 rolling procedure starts
-at 462 migrations and cannot take a 430-migration installation through this upgrade.
-
-**What changes for planners and residents**
-
-- Shared plans show the targets and citations saved at adoption. If an
-  older plan has no saved copy, it explains which history is missing.
-- You can still mark a reimbursement request paid in one step. Individual
-  deposits and retention releases remain read-only during this upgrade.
-- Follow projects through funding decisions, reimbursement, submittal reviews
-  and delivery. Corrections keep the earlier entry and its reason.
-- Compare a program amendment with the schedule in force. Print prior editions
-  and track yearly results without rewriting an adopted regional plan.
-- Review named roads and crash locations, prepare application records and see
-  what a resident's comment or survey response could reveal in a public download.
-
-The dated entries below describe individual changes and their evidence at the
-time. The [release record](docs/reviews/2026-12-31-v073-release/VERIFICATION.md)
-distinguishes tested workflows from open work. Model comparisons do not
-establish nationwide accuracy.
-
-### Records you add to and correct (December 30, 2026)
-
-Install these database changes in this order, then deploy. They change no saved record.
+One-step payment remains available. Individual reimbursement deposits
+and retention releases stay read-only until a separate upgrade.
 
 - `20261230000100_record_helpers.sql`
 - `20261230000200_submittal_steps.sql`
@@ -92,6 +63,40 @@ Install these database changes in this order, then deploy. They change no saved 
 - Release costs from a rejected request and keep its original list and reason.
 - Each drawdown worksheet separates the costs listed on a request from all spending recorded during the period.
 
+## 0.73.0 (2026-12-31)
+
+**Upgrading from 0.72.0 requires a maintenance window and 48 database changes.**
+The release has 478 migrations. One file, `20261018000003_award_condition_handoff.sql`,
+sorts below the last migration in 0.70.0 through 0.72.0. Check the full history
+before testing `supabase migration up --include-all` on a separate disposable
+copy with an explicit `--local --workdir` as in the guide below. Use that
+exception only if this is the sole missing file below the installed maximum
+and your base matches a listed release. Never replay an installed migration.
+
+Follow the [upgrade procedure](openplan/docs/SELF_HOSTING.md#upgrading-to-0730).
+Verify a database and private Storage restore, preserve worker state, stop old
+app instances and pause writes and crash retrieval. Apply the changes in
+version order with the required transaction groups and recovery checkpoints.
+Deploy the app and workers after verification. The automatic demo updater
+refuses the out-of-order history. The December 29 rolling procedure starts
+at 462 migrations and cannot take a 430-migration installation through this upgrade.
+
+**What changes for planners and residents**
+
+- Follow an award from the funding decision through billing and close-out.
+  Review the payment calendar and held retention before closing an award.
+- Remove a saved survey point while keeping the street name, even when
+  the map is unavailable. Retry a failed photo upload.
+- Find high-injury roads by name. See how many crashes still need a road
+  lookup before using the rankings in a report.
+- Shared plans keep the source digits and citations attached to each
+  available target. Older records identify missing adoption history.
+
+The dated entries below describe individual changes and their evidence at the
+time. The [release record](docs/reviews/2026-12-31-v073-release/VERIFICATION.md)
+distinguishes tested workflows from open work. Model comparisons do not
+establish nationwide accuracy.
+
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 
 Install the 16 database changes in this order. They change no saved record. Run `20261229030000` and `20261229030100` when no crash retrieval is running.
@@ -102,8 +107,8 @@ at the matching 462-migration history. First verify `deployment.commit` at
 `/api/health` on every instance. Build `6ff88ab38` includes
 [both required comment readers](docs/ops/hosted-install-windows/20261229-private-comment-codes/README.md).
 If a build reports `unknown`, supply `OPENPLAN_COMMIT_SHA` at startup and
-verify the source before proceeding. Check the 478-version history after
-this group. Complete the remaining migrations before starting 0.73.0.
+verify the source before proceeding. Check all 478 versions before
+starting 0.73.0.
 
 An older build still running after that change shows errors until this release replaces it. v0.72.0 cannot open comment review or history, add a staff comment, export a campaign, or show or export a plan's comments and responses. A build with `15dbb46ca` but not `e04474aa4` opens those, but fails on comment counts on a plan, chapter drafts, plan packets and plan exports.
 

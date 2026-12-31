@@ -4,16 +4,9 @@ import { describe, expect, it } from "vitest";
 import { migrationFiles } from "./read-migrations";
 
 /**
- * A migration below a shipped high-water mark can block a normal upgrade
- * or leave a deployment missing a change. The hazard is proven
- * in-repo: 20260321000033 was committed on 2026-04-04, eleven days AFTER
- * 20260324000134 which sorts after it (pre-release, so no promise broke —
- * post-1.0 the same slip is unrecoverable).
- *
- * RELEASE DUTY: cutting a release adds a row here (tag, last migration,
- * count — read them off `git ls-tree <tag>`) in the same commit that tags.
- * The CHANGELOG check below keeps the operator-facing migration story tied
- * to these recorded facts.
+ * A migration below a shipped mark can block an upgrade or leave a gap.
+ * Add a row from the release tree when updating the package and changelog.
+ * Keep the exact exceptions in the ledger shared with the upgrade workflow.
  */
 
 const RELEASES: ReadonlyArray<{ tag: string; lastMigration: string; migrationsAtRelease: number }> = [
@@ -518,8 +511,8 @@ const RELEASES: ReadonlyArray<{ tag: string; lastMigration: string; migrationsAt
   },
   {
     tag: "0.73.0",
-    lastMigration: "20261230000900_program_schedule_editions.sql",
-    migrationsAtRelease: 487,
+    lastMigration: "20261229050000_confirm_contract_billing.sql",
+    migrationsAtRelease: 478,
   },
 ];
 
@@ -527,8 +520,8 @@ const RELEASES: ReadonlyArray<{ tag: string; lastMigration: string; migrationsAt
  * Files that sort below a shipped mark because the hosted installation already
  * applied them under that version. Renaming would orphan the hosted history row,
  * so the file keeps its version and each listed release's count gains one.
- * Deployments already on a listed release must apply it with
- * `supabase migration up --include-all`. Keep that guidance when cutting the release.
+ * Installed sites follow the grouped upgrade in SELF_HOSTING.md. Reserve
+ * `supabase migration up --include-all` for a verified disposable CLI copy.
  * Name exact tags. A future release row counts the file from its own tag tree.
  * The upgrade-path workflow reads the same file, so CI passes --include-all only
  * for these files and these tags.
@@ -648,15 +641,21 @@ describe("released migration ordering", () => {
     if (added.length) expect(section).not.toMatch(/no migrations/i);
   });
 
-  it("the CHANGELOG's newest release section exists and its migration references resolve", () => {
-    const previous = RELEASES[RELEASES.length - 2];
-    const { section, added: inRelease } = checkNotes(latest.tag, previous, shippedWith(latest));
+  // Keep the 0.72.0 upgrade exception covered after later releases ship.
+  const firstChecked = RELEASES.findIndex(({ tag }) => tag === "0.73.0");
+  it("keeps the first release with a below-mark upgrade in the ledger", () => {
+    expect(firstChecked).toBeGreaterThan(0);
+  });
+
+  it.each(RELEASES.slice(firstChecked))("checks the migration list and upgrade instructions for $tag", (release) => {
+    const previous = RELEASES[RELEASES.indexOf(release) - 1];
+    const { section, added: inRelease } = checkNotes(release.tag, previous, shippedWith(release));
 
     const suffixes = new Set(inRelease.map((file) => version(file).slice(-6)));
     for (const match of section.matchAll(/(?:…|\.{3})(\d{6})/g)) {
       expect(
         suffixes.has(match[1]),
-        `CHANGELOG ${latest.tag} references migration …${match[1]}, which is not in that release`
+        `CHANGELOG ${release.tag} references migration …${match[1]}, which is not in that release`
       ).toBe(true);
     }
   });

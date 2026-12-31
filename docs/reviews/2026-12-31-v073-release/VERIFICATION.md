@@ -1,89 +1,63 @@
 # OpenPlan 0.73.0 development release checks
 
-**Candidate under verification, December 31, 2026 UTC.** GPT-6.3 Astra
-performed these checks with synthetic records. This record covers the
-tested revisions. The Git tag and hosted deployment require separate
-verification of the final merge.
+**Scope on December 31, 2026 UTC.** This release records the features on
+main at `3a38c3090`. It adds no SQL to that revision. Sites on 0.72.0 need
+the [seven upgrade steps](../../../openplan/docs/SELF_HOSTING.md#upgrading-to-0730).
+The nine later migrations in development are outside this release.
+Compare the final merge with the served build before tagging it.
 
-## Receipt entry and deployment
+## Upgrade from 0.72.0
 
-**Repeat the upgrade rehearsals before installation.** The earlier
-exercises below included a grant that allowed deposits before older
-versions retired. The revised 478 to 487 group contains 132 statements.
-It leaves individual deposits and retention releases read-only. A later
-grant requires the [separate window](../../ops/hosted-install-windows/20261231-planner-records/README.md#separate-window-for-deposit-entry).
+The 430 migration files from `6bf9f7ad8509` are unchanged. The
+[changelog](../../../CHANGELOG.md#0730-2026-12-31) names all 48 additions.
+The October award file sorts below the old maximum. The ordinary demo
+update cannot fill that gap.
 
-With a synthetic PostgreSQL 17.5 fixture, the earlier grant let a signed-in
-owner settle a $1,000 request with $980 deposited and $20 disallowed. The
-revised permissions denied the direct call to all three application
-roles. A temporary grant in a rolled-back transaction preserved the
-amounts on retry. The original one-step payment worked after rollback.
-The check caught an early grant, an inherited default grant and direct
-table write access. It ran the receipt functions and trigger against a
-minimal schema in PGlite. It did not exercise the entire database,
-PostgREST or the deployment.
+GPT-6.3 Astra checked a local Supabase copy populated with synthetic
+records. The first seven transactions of the December 31 rehearsal took
+that copy through 448, 455, 458, 459, 461, 462 and 478 migrations. The
+[offline generator](../../../scripts/ops/hosted-install/prepare_local_073.py)
+reproduced all seven SQL files byte for byte with the rehearsal cluster
+identifier. Each checkpoint matched the complete ordered migration names
+and versions. Counts stayed at 13 rows across 11 tables. Four checksum
+fields and selected values stayed unchanged. No invalid indexes appeared.
 
-## Earlier upgrade rehearsals
+The exercise rejected a different cluster, a group applied out of order
+and a repeat of each committed group. Deliberate errors before the first
+and second commits preserved the preceding checkpoints. A failed later
+transaction left the 478 checkpoint intact. The rehearsal continued on
+to another development revision. Its final insert checks apply only to
+that later revision. The checksum fields alone cannot prove a file restore.
+An independent agency installation remains unverified.
 
-The candidate preserves every migration from v0.72.0 and adds 57 files.
-The [operator guide](../../../openplan/docs/SELF_HOSTING.md#upgrading-to-0730)
-lists the maintenance steps and recovery checkpoints.
+## Hosted installation and application checks
 
-- **430 to 487.** A new local stack started with the exact SQL files from
-  v0.72.0 (`6bf9f7ad8509`). The ordinary command refused the earlier award
-  version and left history unchanged. After checking the full history and
-  the single permitted exception, the local upgrade with `--include-all`
-  applied all 57 changes. The 13 seeded rows across 11 tables and four
-  file checksum fields survived. Three operational inserts passed. This
-  checks file metadata only. It cannot establish that file contents restore.
-- **430 to 487 in eight transactions.** A second populated 0.72.0 copy
-  ran the independent upgrade files in the operator guide. The wrong
-  cluster, an out-of-order file and every repeated group were refused.
-  Deliberate failures before the first, second and last commits left the
-  starting history and sample records for each group intact. All 13 rows
-  and four checksum fields survived. Three new operational inserts passed.
-  All 487 versions had statement records and no index was invalid. The
-  generator reproduced the eight tested files byte for byte after the
-  change to support shallow checkouts.
-- **478 to 487.** A separate local stack rehearsed 133 statements from
-  `15eae6c3665d` with 27 records in 12 tables. Existing draft, adopted and
-  archived plans gained no invented adoption snapshot. The old and new
-  award closeout calls were exercised. Rollback returned to 478. Applying
-  the nine files then produced the complete 487-version history with no
-  invalid indexes. All 259 tests in 12 selected database access suites passed.
+The December 30 installation record for [PR 551](https://github.com/nfredmond/openplan/pull/551)
+reports a restored database and 268 Storage objects before installing the
+final 16 files. The subsequent catalog check matched all 211 expected
+changes. The database and application both reported 478 versions through
+`20261229050000` at `abf29f944`. The migration tree is identical at
+`3a38c3090`. Do not reapply those files. A health response alone reports
+the application's expectation.
 
-All three exercises used the earlier version of the nine files. None used
-a production database or verified an independent agency installation.
+GPT-6.3 Astra ran these checks on synthetic records at 1,440 and 390 pixels.
 
-A separate [installation rehearsal](../../ops/hosted-install-windows/20261231-planner-records/README.md)
-used a network-isolated PostgreSQL 17.11 schema fixture with a synthetic
-history ledger. On the nine files at `8fe962910`, the rollback trial
-left 478 versions and the original catalog. The installation reached
-487 and matched all 371 catalog changes. Lock times were 420 ms and
-592 ms respectively. The access probes rolled back without changing
-the catalog. The checks caught a missing prerequisite, a disabled
-trigger, missing row security and incorrect function permissions. This
-exercise does not predict locks or traffic on a populated installation.
-
-## Workflow checks and limits
-
-On local build `081667c96e`, an agent entered a program schedule, amended it
-and recorded the two simulated decisions on desktop and at 390 pixels.
-The opening printout retained its original amount and reference. The current
-line and balance downloads reconciled. A viewer could retrieve both files
-without edit controls. Additional exercises covered payment corrections,
-withdrawals, two submittal rounds and recovery after a lost delivery response.
-These earlier checks predate the final integration.
-
-On local build `7d0549242c`, desktop and 390-pixel exercises covered
-recording, correcting and withdrawing a contribution. The balance
-returned to $200.00 and history retained both earlier amounts. A separate
-regional plan exercise kept the current result and corrected source in
-the document without private notes or reasons. A viewer could inspect
-both histories at 390 pixels. These fixtures used local accounts.
+- At `8a66cfa61ecc`, 36 local runs covered account navigation, reports,
+  public forms, interrupted uploads and map recovery.
+- At `ae81a78d06b1`, the local land use plan checks exercised an owner
+  session and signed-out requests. The first narrow run waited for a
+  desktop link. The retry opened the mobile menu and reached the plan.
+- At `f3257e9b8787`, the production build rendered nine shared-plan states
+  at each width using a simulated local API. They included original
+  citations, missing history and unavailable records. Both unshared links
+  returned the expected 404. The source tree matches `3a38c3090`.
+- At `4a47a586413c`, the Windows production build reported version
+  0.73.0 and 478 expected migrations. All 18 shared-plan views passed
+  again against the simulated API. The only console errors came from
+  the two unshared links. The independent review confirmed that the seven
+  generated files match the rehearsal, including both history checks.
 
 The [hosted engagement exercises](../../product/capability-evidence/second-proven-job/README.md)
-used synthetic comments. They leave screen reader use, sustained staff
-workload, formal hearings and the comparative evaluation open. No new
-calibration or validation run is part of this release. Agreement between
-models cannot establish forecast accuracy.
+used synthetic submissions. Sustained intake, assistive technology and
+formal hearings remain open. These checks establish neither agency adoption
+nor national forecast accuracy. No validation holdout was used.
