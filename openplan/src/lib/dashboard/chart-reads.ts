@@ -172,7 +172,7 @@ export async function loadDashboardChartRows(
     ),
     // Ordered by id alone, so an edit between two pages cannot move a row across them.
     readUpToCap<AwardInvoiceRow>(
-      (from, toInclusive) => readReimbursementPage(
+      (from, toInclusive) => readReimbursementPage(from,
         supabase
           .from("billing_invoice_records")
           .select(`funding_award_id, amount, retention_percent, retention_amount, status, currency_code, award_handoff_revision_id, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`)

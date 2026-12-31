@@ -5,12 +5,13 @@ type InvoicePage = {
   error: { message?: string | null; code?: string | null } | null;
 };
 
-/** Only an empty array proves exhaustion. A missing field can hide existing invoices. */
-export async function readReimbursementPage(query: PromiseLike<InvoicePage>) {
+/** Only the first page can establish that invoicing has not been installed.
+ * Once rows have arrived, a missing table means the list is incomplete. */
+export async function readReimbursementPage(from: number, query: PromiseLike<InvoicePage>) {
   const page = await query;
   if (page?.error) {
     const failure = { ...page.error, message: page.error.message ?? "Invoice read failed." };
-    if (looksLikePendingSchema(failure.message) && !isMissingPublicTable(failure, "billing_invoice_records")) {
+    if (looksLikePendingSchema(failure.message) && (from > 0 || !isMissingPublicTable(failure, "billing_invoice_records"))) {
       return { data: null, error: { message: "The reimbursement invoice details are unavailable." } };
     }
     return { data: null, error: failure };

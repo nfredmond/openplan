@@ -1746,7 +1746,7 @@ async function loadInvoicingLaneSummary(
   workspaceId: string
 ): Promise<InvoicingAssistantLaneSummary> {
   const [rawReimbursements, receivableResult] = await Promise.all([
-    readEveryLaneRow((from, to) => readReimbursementPage(
+    readEveryLaneRow((from, to) => readReimbursementPage(from,
       supabase
         .from("billing_invoice_records")
         .select(MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS)

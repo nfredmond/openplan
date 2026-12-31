@@ -887,7 +887,7 @@ async function loadAwardDrawdownLedgers(
   try {
     const result = await readEveryPageByIds<Record<string, unknown>>(
       awardIds,
-      (batch, from, to) => readReimbursementPage(
+      (batch, from, to) => readReimbursementPage(from,
         client.from("billing_invoice_records")
           .select(AWARD_LEDGER_INVOICE_COLUMNS)
           .in("funding_award_id", batch)
