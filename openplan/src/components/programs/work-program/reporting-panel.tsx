@@ -11,7 +11,7 @@ import { ReportingDrafts, useConfirmEntry, usePeriodEditor, useRateDraft, useRep
 import { RetrySave } from "@/components/ui/retry-save";
 import { EARLIER_SAVED, useHistoryRead, useWorkProgramSave } from "./use-work-program-save";
 import type { ActualCommand, ManagementCommand, ReportingPeriod, PeriodReport } from "@/lib/programs/work-program/reporting";
-type Data = ReportingData & { periods: ReportingPeriod[]; reports: PeriodReport[]; events: { id: string; revision_id: string; kind: string; payload: { targetEventId?: string } }[] };
+type Data = ReportingData & { canWrite?: boolean; periods: ReportingPeriod[]; reports: PeriodReport[]; events: { id: string; revision_id: string; kind: string; payload: { targetEventId?: string } }[] };
 type Props = { programId: string; workspaceId: string; userId: string };
 /** `canWrite` is the `programs.write` check the routes make. Without it there is nothing here to enter or read. */
 export function ReportingPanel({ canWrite, ...props }: Props & { canWrite: boolean }) {
@@ -26,13 +26,17 @@ function ProgramReporting({ programId, workspaceId, userId }: Props) {
  const { confirmRate } = useRateDraft();
  const { confirm: confirmPeriod, action } = usePeriodEditor();
  const openSource = useRef<OpenSource>(null);
- const { read, reading } = useHistoryRead<Data>(userId);
+ const { read, reading, historyAvailable, invalidate } = useHistoryRead<Data>(userId);
  const [data, setData] = useState<Data | null>(null), [busy, setBusy] = useState(false);
  const key = `owp-reporting-pending:${userId}:${programId}`, url = `/api/programs/${programId}/work-program/reporting`;
- const { pending, restore, held, earlier, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave(url, key, userId, useReportingDraft("pendingReporting", null), action.settleNote);
+ const { pending, restore, held, earlier, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave(url, key, userId, useReportingDraft("pendingReporting", null), action.settleNote, { data, invalidate });
  const reload = useCallback(async () => {
   try {
    const result = await read(url, () => setData(null));
+   if (result?.canWrite === false) {
+    setData(null);
+    throw new Error("Your role has read-only access.");
+   }
    if (result) setData(result);
    return result;
   } catch (error) {
@@ -64,5 +68,5 @@ function ProgramReporting({ programId, workspaceId, userId }: Props) {
    return true;
   } finally { setBusy(false); }
  };
- return <div className="space-y-6 min-w-0" {...refusal.pressed}><nav aria-label="Work program sections" className="flex flex-wrap gap-4 text-sm underline">{!!data?.revisions.length && <a href="#actual-work">Actual work</a>}{data?.canManage && data.revisions.length > 0 && <><a href="#period-reports">Period reports</a><a href="#budget-position">Budget position</a><a href="#reimbursement-packets">Reimbursement packets</a><a href="#closeout-review">Closeout review</a><a href="#closeout-reconciliation">Saved reconciliation</a></>}<a href="#preparation">Preparation and adoption history</a><a href={`/invoicing?direction=receivables&workspaceId=${encodeURIComponent(workspaceId)}#staff-time-access`}>Staff and account setup</a></nav><div className="flex flex-wrap gap-3"><Button className="h-auto min-h-10 max-w-full whitespace-normal" variant="outline" disabled={busy || reading} onClick={() => { setMessage(""); void reload().catch(e => setMessage(describeReadFailure(e, "read the entries"))); }}>{reading ? "Reloading entries…" : "Reload entries"}</Button></div><div ref={notice.ref} tabIndex={-1} className="space-y-3">{message && <p role="status" className="rounded-lg border p-3 text-sm">{message}</p>}{pending && <RetrySave what={guidance} busy={busy} onRetry={() => void save(pending)}/>}</div>{data?.canManage && earlier(false)}{data ? data.revisions.length ? <><ActualEntry key={String(data.canManage)} ref={openSource} programId={programId} data={data} save={save} disabled={busy || !!pending}/>{data.canManage && <><PeriodReporting openSource={(...args) => openSource.current?.(...args)} reading={reading} programId={programId} data={data} save={save} disabled={busy || !!pending}/><ReimbursementPanel programId={programId} userId={userId} reports={data.reports}/></>}</> : <p>Save the work program before you enter time or costs. Adopt it before you issue a report.</p> : message && !reading ? <p role="alert">Reporting unavailable. Reload entries to try again.</p> : <p>Loading reporting entries…</p>}</div>;
+ return <div className="space-y-6 min-w-0" {...refusal.pressed}><nav aria-label="Work program sections" className="flex flex-wrap gap-4 text-sm underline">{!!data?.revisions.length && <a href="#actual-work">Actual work</a>}{data?.canManage && data.revisions.length > 0 && <><a href="#period-reports">Period reports</a><a href="#budget-position">Budget position</a><a href="#reimbursement-packets">Reimbursement packets</a><a href="#closeout-review">Closeout review</a><a href="#closeout-reconciliation">Saved reconciliation</a></>}<a href="#preparation">Preparation and adoption history</a><a href={`/invoicing?direction=receivables&workspaceId=${encodeURIComponent(workspaceId)}#staff-time-access`}>Staff and account setup</a></nav><div className="flex flex-wrap gap-3"><Button className="h-auto min-h-10 max-w-full whitespace-normal" variant="outline" disabled={busy || reading} onClick={() => { setMessage(""); void reload().catch(e => setMessage(describeReadFailure(e, "read the entries"))); }}>{reading ? "Reloading entries…" : "Reload entries"}</Button></div><div ref={notice.ref} tabIndex={-1} className="space-y-3">{message && <p role="status" className="rounded-lg border p-3 text-sm">{message}</p>}{pending && <RetrySave what={guidance} busy={busy} onRetry={() => void save(pending)}/>}</div>{historyAvailable && data && earlier(data)}{data ? data.revisions.length ? <><ActualEntry key={String(data.canManage)} ref={openSource} programId={programId} data={data} save={save} disabled={busy || !!pending}/>{data.canManage && <><PeriodReporting openSource={(...args) => openSource.current?.(...args)} reading={reading} programId={programId} data={data} save={save} disabled={busy || !!pending}/><ReimbursementPanel programId={programId} userId={userId} reports={data.reports}/></>}</> : <p>Save the work program before you enter time or costs. Adopt it before you issue a report.</p> : message && !reading ? <p role="alert">Reporting unavailable. Reload entries to try again.</p> : <p>Loading reporting entries…</p>}</div>;
 }

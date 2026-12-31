@@ -1031,3 +1031,70 @@ it.each(["entry", "period", "packet", "rate"])("keeps the exact refused %s for c
   expect(posts).toEqual([posts[0], posts[0]]);
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 });
+
+it.each(["member", "full tab", "incomplete", "demoted manager"])("shows refused staff time only to its active author (%s)", async mode => {
+  const { snapshot } = fixture(), posts: string[] = [];
+  const staff = { id: randomUUID(), user_id: userId, active: true, name: "Planner" };
+  let canManage = mode === "demoted manager", canWrite = true, offline = false;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (offline) return Response.json({}, { status: 503 });
+    if (init.method !== "POST") return Response.json(url.endsWith("/reimbursement") ? history :
+      { ...history, canManage, canWrite, staff: [staff], revisions: [snapshot.baseline], periods: [], ownTime: [] });
+    posts.push(String(init.body));
+    const status = [503, mode === "incomplete" ? 400 : 409, 403][posts.length - 1];
+    return Response.json({}, { status });
+  });
+  const tab = sessionStorage, first = render(panel());
+  await screen.findByLabelText("Hours");
+  type("ID in your own books", "Field visit");
+  if (mode !== "incomplete") type("Description", "Counts");
+  type("Hours", "2.75");
+  type("Where this comes from", "  Original time log  ");
+  fireEvent.change(within(document.getElementById("actual-work")!).getByLabelText("Staff"), { target: { value: staff.id } });
+  if (canManage) type("Cost", "unvalued");
+  if (mode === "full tab") vi.stubGlobal("sessionStorage", {
+    getItem: tab.getItem.bind(tab), removeItem: tab.removeItem.bind(tab), setItem() { throw new DOMException("Full"); },
+  });
+  click("Save entry");
+  await screen.findByRole("button", { name: "Retry" });
+  first.unmount();
+  vi.stubGlobal("sessionStorage", tab);
+  canManage = false;
+  if (mode === "member" || mode === "incomplete") localStorage.clear(); // Only the original tab still holds this submission.
+  const second = render(panel()), label = "Earlier financial draft";
+  await screen.findByLabelText("Hours");
+  click("Retry");
+  await screen.findByText(/retry was refused/i);
+  expect(posts).toEqual([posts[0], posts[0]]);
+  const original = JSON.parse(posts[0]);
+  expect(original).toMatchObject({ staffId: staff.id, basis: "unvalued", hours: "2.75", amount: null });
+  if (mode === "demoted manager") {
+    expect(screen.queryByLabelText(label)).toBeNull();
+    canManage = true;
+    click("Reload entries");
+  }
+  expect(JSON.parse((await screen.findByLabelText<HTMLTextAreaElement>(label)).value)).toEqual(original);
+  second.unmount();
+  render(panel());
+  expect(screen.queryByLabelText(label)).toBeNull();
+  await screen.findByLabelText(label);
+  if (mode === "member") {
+    offline = true;
+    click("Reload entries");
+    await waitFor(() => expect(screen.getByText("Reload entries")).toBeEnabled());
+    expect(screen.queryByLabelText(label)).toBeNull();
+    offline = false;
+    click("Reload entries");
+    await screen.findByLabelText(label);
+    click("Save entry");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save entry" })).toBeEnabled());
+    expect(screen.queryByLabelText(label)).toBeNull();
+  }
+  canManage = false;
+  for (const [active, linked, write] of [[false, true, true], [true, false, true], [true, true, false]]) {
+    staff.active = active; staff.user_id = linked ? userId : randomUUID(); canWrite = write;
+    click("Reload entries");
+    await waitFor(() => expect(screen.getByText("Reload entries")).toBeEnabled());
+    expect(screen.queryByLabelText(label)).toBeNull();
+  }
+});

@@ -102,7 +102,7 @@ function ReimbursementPanelEditor({ programId, userId, reports }: Props) {
   <p className="text-sm">Choose an issued report, then say which costs are eligible and who pays each share. Only owners and administrators see private costs. Nothing here sends a claim or records a payment.</p>
   <div className="flex flex-wrap gap-2">{data.claims.map(c => <Button className={buttonClass} variant="outline" key={c.id} disabled={busy || !!pending} onClick={() => { refusal.clear(); setClaim(c); }}>{c.draft.title} · {workProgramWord(c.state)}</Button>)}<Button className={buttonClass} variant="outline" disabled={busy || !!pending} onClick={() => { refusal.clear(); setClaim(blank()); }}>New reimbursement packet</Button>{reload}</div>
   {status}
-  {historyAvailable && earlier(true)}
+  {historyAvailable && earlier("packet")}
   {missing ? <p role="status">The selected packet is unavailable. Reload packet history to check again.</p> : <>
   <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save({ kind: "save", requestId: crypto.randomUUID(), claimId: claim.id, expectedVersion: claim.version, draft: claim.draft }); }}>
    <fieldset disabled={!editable || busy || !!pending} className="space-y-4 min-w-0">

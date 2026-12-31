@@ -98,8 +98,16 @@ it.each(decisions)("keeps %s %s %s evidence for %s (%s)", async (section, state,
   expect(button(action)).toBeEnabled();
   fireEvent.click(button(action));
   await waitFor(() => expect(button("Retry")).toBeEnabled());
-  if (scenario === "later") change(label, "Later edit");
-  else expect(screen.getByText(/could not update the review notes/)).toBeInTheDocument();
+  if (scenario === "later") {
+    change(label, "Later edit");
+    // Older backups tagged a later edit with the still-pending request.
+    if (section === "period") {
+      const key = `owp-decisions:team:${props.programId}:${props.userId}`;
+      const backup = JSON.parse(tab.getItem(key)!);
+      backup.actionNotes[`period:${period.id}`].editedAfter = JSON.parse(posts[0]).requestId;
+      tab.setItem(key, JSON.stringify(backup));
+    }
+  } else expect(screen.getByText(/could not update the review notes/)).toBeInTheDocument();
   first.unmount();
   if (scenario !== "full" && scenario !== "saved fragment") vi.stubGlobal("sessionStorage", tab);
   if (scenario === "source") data.sourceHash = "d".repeat(64);
@@ -137,7 +145,7 @@ it.each(decisions)("keeps %s %s %s evidence for %s (%s)", async (section, state,
       expect(button(next)).toBeEnabled();
     } else {
       expect(button(next)).toBeDisabled();
-      expect(screen.queryByDisplayValue(note.trim())).toBeNull();
+      expect(screen.getByLabelText(label)).toHaveValue(scenario === "saved partial" ? note : "Older text");
       second.unmount();
       vi.stubGlobal("sessionStorage", tab);
       render(editor);
@@ -156,6 +164,10 @@ it.each(decisions)("keeps %s %s %s evidence for %s (%s)", async (section, state,
   }
   if (scenario === "later" || scenario === "during retry") {
     expect(screen.getByLabelText(label)).toHaveValue("Later edit");
+    if (scenario === "later") {
+      expect(button(action)).toBeDisabled();
+      change(label, "Edited after restore");
+    }
     expect(button(action)).toBeEnabled();
   } else {
     const alternate = kind === "return" ? (packet ? "Record that it was sent" : "Issue reviewed report") :
@@ -179,5 +191,5 @@ it.each(decisions)("keeps %s %s %s evidence for %s (%s)", async (section, state,
   render(editor);
   await open();
   checkEvidence();
-  expect(screen.getByLabelText(label)).toHaveValue("Later edit");
+  expect(screen.getByLabelText(label)).toHaveValue(scenario === "later" ? "Edited after restore" : "Later edit");
 });

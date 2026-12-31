@@ -2,15 +2,16 @@
 import { createContext, useCallback, useContext, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { z } from "zod";
 import { useKeptDraft } from "@/lib/ui/use-kept-draft";
-import { actualCommandSchema, managementCommandSchema, newReportingPeriod, type ActualCommand, type ManagementCommand, type ReportingPeriod } from "@/lib/programs/work-program/reporting";
+import { actualCommandSchema, allocationSchema, managementCommandSchema, newReportingPeriod, type ActualCommand, type ManagementCommand, type ReportingPeriod } from "@/lib/programs/work-program/reporting";
 import { reimbursementCommandSchema, type ReimbursementClaim, type ReimbursementCommand } from "@/lib/programs/work-program/reimbursement";
 import { closeoutAssessmentSchema, closeoutCommandSchema, type CloseoutAssessment, type CloseoutCommand } from "@/lib/programs/work-program/closeout";
+import type { ReportingData } from "./actual-entry";
 
-export type PendingSave<T> = { submitted?: T; other?: T } | null;
+export type PendingSave<T> = { submitted?: T; staffAuthor?: string; other?: T } | null;
 const blankRate = { staffId: "", startsOn: "", endsOn: "", hourlyCost: "", sourceReference: "" };
 const actionNote = z.strictObject({
   text: z.string(),
-  editedAfter: z.string().uuid().optional(),
+  editedAfter: z.string().uuid().optional(), // Read older backups without inferring a fresh edit.
   needsEdit: z.boolean().optional(),
   submission: z.strictObject({ requestId: z.string().uuid(), action: z.string(), version: z.union([z.string(), z.number()]) }).optional(),
 });
@@ -28,7 +29,7 @@ const reconciliation = z.strictObject({
 // A refused command can fail validation. Keep it as text for copying only,
 // never as an editable record or a command to retry.
 const financialCopy = z.strictObject({
-  requestId: z.string(), packet: z.boolean(), label: z.string(), text: z.string(),
+  requestId: z.string(), packet: z.boolean(), label: z.string(), text: z.string(), staffAuthor: z.string().optional(),
 });
 type Drafts = {
   refused: z.infer<typeof financialCopy>[];
@@ -80,12 +81,24 @@ function RateBackup({ owner, draft, update, visible }: BackupProps) {
 function rawCommand<T>(schema: z.ZodType<T>) {
   return z.custom<T>(raw => schema.safeParse(raw).success).optional().catch(undefined);
 }
+// A refused staff entry can have unfinished fields. Check its shape and
+// exclude all management fields without requiring it to pass save validation.
+const staffTime = actualCommandSchema.extend({
+  kind: z.literal("labor"), status: z.literal("draft"), basis: z.literal("unvalued"),
+  entryDate: z.string(), sourceKey: z.string(), sourceReference: z.string(), description: z.string(),
+  hours: z.string().nullable(), correctionNote: z.string(),
+  allocations: z.array(allocationSchema.extend({ elementId: z.string(), share: z.number() })),
+  amount: z.null(), rateId: z.null(), timeEntryId: z.null(), spendEntryId: z.null(),
+  openingStart: z.null(), openingEnd: z.null(), openingBasis: z.literal(""),
+  reconciliationNote: z.literal(""), linkedRecordReference: z.literal(""),
+});
 const decisionCopy = z.strictObject({
   actionNotes: z.record(z.string(), actionNote).optional(),
   // Tabs opened before the upgrade kept one draft.
   reconciliation: z.union([z.array(reconciliation), reconciliation.transform(value => [value])]).nullish(),
   refused: z.array(financialCopy).optional(),
-  reporting: rawCommand(z.union([managementCommandSchema, actualCommandSchema])),
+  staffAuthor: z.string().optional(),
+  reporting: rawCommand(z.union([managementCommandSchema, actualCommandSchema, staffTime])),
   packet: rawCommand(reimbursementCommandSchema),
   closeout: rawCommand(closeoutCommandSchema),
 });
@@ -96,6 +109,7 @@ function DecisionBackup({ owner, draft, update, visible }: BackupProps) {
   const copy = {
     actionNotes: draft?.actionNotes, reconciliation: draft?.reconciliations,
     refused: draft?.refused,
+    staffAuthor: draft?.pendingReporting?.staffAuthor,
     reporting: reporting?.kind === "rate" ? undefined : reporting,
     packet,
     closeout: draft?.pendingCloseout?.submitted,
@@ -105,18 +119,16 @@ function DecisionBackup({ owner, draft, update, visible }: BackupProps) {
   const kept = useKeptDraft(`owp-decisions:${owner}`, dirty ? copy : null, raw => {
     const result = decisionCopy.safeParse(raw);
     if (!result.success) return;
-    const { actionNotes, reconciliation, reporting, packet, closeout, refused } = result.data;
+    const { actionNotes, reconciliation, reporting, staffAuthor, packet, closeout, refused } = result.data;
     // A full tab can retain a keystroke but miss both submission and
     // settlement. Unbound text alone cannot authorize a decision on reload.
     for (const note of Object.values(actionNotes ?? {})) {
-      if (!note.submission && ![reporting, packet, closeout].some(command => command && command.requestId === note.editedAfter)) {
-        note.needsEdit = true;
-      }
+      if (!note.submission) note.needsEdit = true;
     }
     update(all => ({ ...all, [owner]: {
       ...all[owner], actionNotes, refused, reconciliations: reconciliation ?? [],
       closeoutReport: closeout?.reportId ?? reconciliation?.[0]?.reportId ?? "",
-      ...(reporting && { pendingReporting: { submitted: reporting } }),
+      ...(reporting && { pendingReporting: { submitted: reporting, staffAuthor } }),
       ...(packet && { pendingPacket: { submitted: packet } }),
       ...(closeout && { pendingCloseout: { submitted: closeout } }),
     } }));
@@ -152,18 +164,35 @@ export function closeoutVersion(version: number, closure: number) {
 
 export type ReportingCommand = ActualCommand | ManagementCommand | ReimbursementCommand | CloseoutCommand;
 
-export function useRefusedDrafts() {
+export function ownStaffTime(command: unknown, data: ReportingData, userId: string) {
+  if (data.canManage !== false || !data.ownTime) return false;
+  const result = staffTime.safeParse(command);
+  if (!result.success) return false;
+  const { staffId, entryId, expectedVersion, contractId } = result.data;
+  return data.staff.some(s => s.id === staffId && s.active && s.user_id === userId) &&
+    (expectedVersion ? data.ownTime.some(row =>
+      row.entryId === entryId && row.staffId === staffId && row.contractId === contractId) : contractId === null);
+}
+
+export function useRefusedDrafts(userId: string) {
   const [copies, update] = useReportingDraft("refused", []);
-  function keep(command: ReportingCommand) {
+  function keep(command: ReportingCommand, staffAuthor?: string) {
     const label = "entryId" in command ? "Actual work" : command.kind === "rate" ? "Cost rate" :
       command.kind === "period" ? "Reporting period" : "draft" in command ? "Reimbursement packet" : null;
     if (!label) return;
     const version = "expectedVersion" in command && command.expectedVersion ? `based on version ${command.expectedVersion}` : "before first save";
-    const copy = { requestId: command.requestId, packet: "claimId" in command, label: `${label} · ${version}`, text: JSON.stringify(command, null, 2) };
+    const copy = { staffAuthor, requestId: command.requestId, packet: "claimId" in command, label: `${label} · ${version}`, text: JSON.stringify(command, null, 2) };
     update(current => current.some(item => item.text === copy.text) ? current : [...current, copy]);
   }
-  function earlier(packet: boolean) {
-    return copies.filter(copy => copy.packet === packet).map((copy, index) =>
+  function earlier(history: "packet" | ReportingData) {
+    return copies.filter(copy => {
+      if (history === "packet") return copy.packet;
+      if (copy.packet) return false;
+      if (history.canManage === true) return copy.staffAuthor === undefined || copy.staffAuthor === userId;
+      if (copy.staffAuthor !== userId) return false;
+      try { return ownStaffTime(JSON.parse(copy.text), history, userId); }
+      catch { return false; }
+    }).map((copy, index) =>
       <details key={`${copy.requestId}:${index}`} className="min-w-0 rounded-lg border p-3 text-sm">
         <summary className="cursor-pointer font-semibold">Earlier financial draft · {copy.label}</summary>
         <p>Check this refused request against the current records before copying any amounts or notes.</p>
@@ -190,9 +219,6 @@ function decision(command: Exclude<Extract<ReportingCommand, { note: string }>, 
  * text stays with that version. A receipt retires only its own submission. */
 export function useActionNote(scope: string, version: string | number, reportScope?: string) {
   const [notes, update] = useReportingDraft("actionNotes", {});
-  const draft = useContext(DraftContext)?.draft;
-  const pending = reportScope ? draft?.pendingCloseout :
-    scope.startsWith("claim:") ? draft?.pendingPacket : draft?.pendingReporting;
   const key = `${scope}:${version}`;
   const editKey = reportScope ? `${key}:draft` : scope;
   const submitted = notes[editKey] ? undefined : notes[key];
@@ -209,7 +235,7 @@ export function useActionNote(scope: string, version: string | number, reportSco
     });
   }
   function setNote(text: string) {
-    replace({ text, editedAfter: (pending?.other ?? pending?.submitted)?.requestId });
+    replace({ text });
   }
   function available(action: string) {
     return !!note.trim() && !notes[editKey]?.needsEdit && (!submitted || submitted.submission?.action === action);
@@ -219,7 +245,7 @@ export function useActionNote(scope: string, version: string | number, reportSco
     replace({ text: note, submission: { requestId, action, version } });
     return requestId;
   }
-  function settleNote(command: ReportingCommand, held: boolean, outcome: "saved" | "refused") {
+  function settleNote(command: ReportingCommand, outcome: "saved" | "refused") {
     if (!("note" in command) || command.kind === "period" || typeof command.note !== "string") return;
     const { scope, action, version } = decision(command);
     const matches = (key: string) => key === `${scope}:${version}` ||
@@ -237,16 +263,6 @@ export function useActionNote(scope: string, version: string | number, reportSco
       if (id) delete next[id];
       if (outcome === "refused") {
         next[id && matches(id) ? id : `${scope}:earlier:${requestId}`] = { text, submission: { requestId, action, version } };
-      }
-      if (held) {
-        // A full tab may have saved an earlier keystroke but missed the
-        // submission. Never treat that snapshot as a fresh decision.
-        for (const [key, entry] of Object.entries(current)) {
-          if (entry.submission || !entry.needsEdit) continue;
-          if (key !== scope && !(key.endsWith(":draft") && matches(key.slice(0, -":draft".length)))) continue;
-          if (entry.editedAfter === requestId) next[key] = { ...entry, needsEdit: false };
-          else if (entry.text === text) delete next[key];
-        }
       }
       return next;
     });
@@ -306,7 +322,7 @@ export function usePeriodEditor() {
   const shared = useContext(DraftContext) !== null;
   const action = useActionNote(`period:${editor.period.id}`, editor.period.version);
   function confirm(command: PeriodCommand) {
-    if (!shared) action.settleNote(command, false, "saved");
+    if (!shared) action.settleNote(command, "saved");
     const version = command.expectedVersion + 1;
     const state = { review: "review", return: "returned", issue: "issued", correct: "correcting" } as const;
     function reconcile(history: ReportingPeriod[] = []) {
