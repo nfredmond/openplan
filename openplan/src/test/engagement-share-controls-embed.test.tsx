@@ -42,4 +42,11 @@ describe("EngagementShareControls embed snippet", () => {
     render(<EngagementShareControls campaign={campaign({ share_token: null })} />);
     expect(screen.queryByText("Embed on your website")).toBeNull();
   });
+
+  it("keeps a view-only embed available without promising that visitors can submit", () => {
+    render(<EngagementShareControls campaign={campaign({ submissions_closed_at: "2026-10-01T00:00:00Z" })} />);
+    expect(screen.getByText(/<iframe/)).toBeVisible();
+    expect(screen.queryByText(/anyone who can see your page can submit/i)).toBeNull();
+    expect(screen.getByText(/embedded page.*submission settings and participation dates/i)).toBeVisible();
+  });
 });
