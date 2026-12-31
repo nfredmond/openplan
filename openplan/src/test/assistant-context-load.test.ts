@@ -1,3 +1,4 @@
+import { invalidHistories, settlement } from "./helpers/summary-receipts";
 import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { createPacketReader } from "@/lib/assistant/packet-reader";
@@ -547,7 +548,7 @@ function createProgramSupabaseStub(funding?: {
                 return {
                   in: async (key: string, ids: string[]) => {
                     expect([key, ids]).toEqual(["funding_award_id", ["a"]]);
-                    const data = [{ id: "p", funding_award_id: "a", status: "paid", amount: 600, retention_amount: 0, retention_percent: 0 }];
+                    const data = [{ id: "p", funding_award_id: "a", request_receipts: [], status: "paid", amount: 600, retention_amount: 0, retention_percent: 0 }];
                     return { data, error: null, count: funding?.invoiceCount === undefined ? data.length : funding.invoiceCount };
                   },
                 };
@@ -885,7 +886,7 @@ const suggestionAward: SuggestionRow = {
   latest_handoff_revision_id: null, current_handoff_revision_id: null,
 };
 const suggestionInvoice: SuggestionRow = {
-  id: "invoice-suggested", project_id: "project-1", funding_award_id: null, status: "draft",
+  id: "invoice-suggested", project_id: "project-1", funding_award_id: null, status: "draft", request_receipts: [],
   amount: 100, retention_percent: 0, retention_amount: 0, currency_code: "USD",
   award_handoff_revision_id: null, handoff_applicable_revision_id: null,
 };
@@ -1297,6 +1298,24 @@ describe("program award coverage across projects", () => {
       .toEqual(kind === "project" ? ["record_stage_gate_hold"] : []);
   });
 
+  for (const kind of ["project", "program"] as const) {
+    const invoice = { id: "paid", project_id: "project-1", funding_award_id: suggestionAward.id, status: "paid", amount: 1000 };
+    it.each(invalidHistories)(`withholds ${kind} reimbursement for $problem history on a later invoice`, async ({ fields }) => {
+      const context = await loadSuggestionFixture(kind, {
+        invoices: [{ ...invoice, id: "first", status: "rejected", request_receipts: [] }, { ...invoice, ...fields }],
+      });
+      expect(context.fundingSummary).toMatchObject({
+        awardCount: 1, requestedReimbursementAmount: null, uninvoicedAwardAmount: null, reimbursementStatus: null,
+      });
+      expect(context.unreadable?.map(row => row.label)).toContain("reimbursement invoices");
+    });
+
+    it(`keeps the ${kind} award partially reimbursed for a $20 disallowance`, async () => {
+      const context = await loadSuggestionFixture(kind, { invoices: [{ ...invoice, request_receipts: [settlement] }] });
+      expect(context.fundingSummary).toMatchObject({ reimbursementStatus: "partially_paid", uninvoicedAwardAmount: 0 });
+    });
+  }
+
   it.each(["program", "project"] as const)("includes released retention in the %s payment status", async kind => {
     const context = await loadSuggestionFixture(kind, {
       awards: [{ ...suggestionAward, awarded_amount: 600 }],
@@ -1328,6 +1347,15 @@ describe("program award coverage across projects", () => {
     expect(explicit.fundingSummary.reimbursementNote).toContain("Check the award currency");
     const legacy = await loadSuggestionFixture(kind, { invoices: [{ ...paidAgainstAward, project_id: "project-1", currency_code: null }] });
     expect(legacy.fundingSummary.uninvoicedAwardAmount).toBe(400);
+  });
+
+  it("rejects the same receipt returned in separate program invoice batches", async () => {
+    const awards = Array.from({ length: 101 }, (_, i) => ({ ...suggestionAward, id: `a-${i}` }));
+    const invoices = [0, 100].map(i => ({
+      ...paidAgainstAward, id: `i-${i}`, funding_award_id: `a-${i}`, amount: 1000, request_receipts: [settlement],
+    }));
+    const context = await loadSuggestionFixture("program", { awards, invoices, expectedInvoiceBatches: 2 });
+    expect(context.fundingSummary).toMatchObject({ awardCount: 101, requestedReimbursementAmount: null });
   });
 
   it("reads every scoped invoice batch and withholds a truncated later batch", async () => {

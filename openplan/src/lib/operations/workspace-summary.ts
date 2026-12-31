@@ -1,4 +1,5 @@
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { hasUniqueKeys } from "@/lib/supabase/paged-read";
 import { CURRENT_TERMS_SELECT, checkedFundingRead } from "@/lib/grants/award-handoff";
@@ -1251,9 +1252,12 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
     "funding awards",
     checkedFundingRead(fundingAwardsResult, "id")
   );
+  const invoiceRead = checkedFundingRead(fundingInvoicesResult, "id");
   const fundingInvoices = readRows<WorkspaceOperationsBillingInvoiceSourceRow>(
     "grant reimbursement invoices",
-    checkedFundingRead(fundingInvoicesResult, "id")
+    invoiceRead.data && !hasValidReceiptHistories(invoiceRead.data)
+      ? { data: null, error: { message: "Reimbursement receipt history is incomplete." } }
+      : invoiceRead
   );
   const projectSubmittals = readRows<WorkspaceOperationsProjectSubmittalSourceRow>(
     "project submittals",

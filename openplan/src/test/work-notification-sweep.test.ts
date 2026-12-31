@@ -1,3 +1,4 @@
+import { invalidHistories, settlement } from "./helpers/summary-receipts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -306,6 +307,7 @@ function fixtures() {
         workspace_id: WORKSPACE_ONE,
         project_id: PROJECT_TWO,
         funding_award_id: "fa-lapse",
+        request_receipts: [],
         invoice_number: "2026-101",
         status: "paid",
         amount: 80000,
@@ -319,6 +321,7 @@ function fixtures() {
         workspace_id: WORKSPACE_ONE,
         project_id: PROJECT_TWO,
         funding_award_id: "fa-lapse",
+        request_receipts: [],
         invoice_number: "2026-102",
         status: "approved_for_payment",
         amount: 33333.33,
@@ -332,6 +335,7 @@ function fixtures() {
         workspace_id: WORKSPACE_ONE,
         project_id: PROJECT_TWO,
         funding_award_id: "fa-lapse",
+        request_receipts: [],
         invoice_number: "2026-103",
         status: "draft",
         amount: 9000,
@@ -345,6 +349,7 @@ function fixtures() {
         workspace_id: WORKSPACE_ONE,
         project_id: PROJECT_TWO,
         funding_award_id: "fa-lapse",
+        request_receipts: [],
         invoice_number: "2026-104",
         status: "rejected",
         amount: 55000,
@@ -960,6 +965,7 @@ describe("the daily deadline sweep", () => {
     ]));
     expect(selected("billing_invoice_records", "retention_amount")).toEqual(expect.arrayContaining([
       "funding_award_id", "currency_code", "award_handoff_revision_id", "handoff_applicable_revision_id",
+      "amount", "status", "retention_percent", "retention_amount", "request_receipts:request_receipt_history",
     ]));
   });
 
@@ -1461,7 +1467,7 @@ describe("the reminder window on each workspace's calendar", () => {
     // The inbox checks the date and unclaimed balance again.
     due.all.funding_awards = [due.row];
     due.all.billing_invoice_records.push({
-      id: "later", workspace_id: WORKSPACE_ONE, funding_award_id: due.row.id,
+      id: "later", workspace_id: WORKSPACE_ONE, funding_award_id: due.row.id, request_receipts: [],
       amount: 250, status: "submitted", currency_code: "USD", due_date: null,
     });
     due.all.work_notifications = [{ ...stored, is_read: false, created_at: ends }];
@@ -1484,10 +1490,36 @@ describe("the reminder window on each workspace's calendar", () => {
     }
   });
 
+  it.each(invalidHistories)("keeps the deadline without quoting a balance for $problem history", async ({ fields }) => {
+    const now = new Date("2026-12-29T02:00:00Z");
+    const { db, all, row } = awardDb("America/Los_Angeles", { expenditure_deadline_at: "2026-12-29T03:00:00Z", awarded_amount: 1200 });
+    const claim = { workspace_id: WORKSPACE_ONE, funding_award_id: row.id, status: "paid", amount: 1000 };
+    all.billing_invoice_records.push({ ...claim, id: "a", amount: 100, request_receipts: [] }, { ...claim, id: "b", ...fields });
+    const result = await run(db, { now });
+    expect(result.perSource.award_expenditure_due.contextUnavailable).toBe(true);
+    expect(db.notifications[0].body).toContain("The spend-by deadline is Dec 28, 2026. OpenPlan could not read");
+    expect(db.notifications[0].body).not.toContain("USD");
+  });
+
+  it("uses gross claims for the deadline and drops a stale figure if the inbox loses receipts", async () => {
+    const now = new Date("2026-12-29T02:00:00Z");
+    const { db, all, row } = awardDb("America/Los_Angeles", { expenditure_deadline_at: "2026-12-29T03:00:00Z", awarded_amount: 1200 });
+    const claim = { workspace_id: WORKSPACE_ONE, funding_award_id: row.id, id: "b", status: "paid", amount: 1000 };
+    all.billing_invoice_records.push({ ...claim, request_receipts: [settlement] });
+    await run(db, { now });
+    expect(db.notifications[0].body).toContain("200.00 of this award remains unclaimed");
+    all.funding_awards = [row];
+    all.billing_invoice_records[0] = claim;
+    all.work_notifications = [{ ...db.notifications[0], is_read: false, created_at: now.toISOString() }];
+    const inbox = await loadWorkNotifications(db, ALICE);
+    expect(inbox.ok && inbox.rows[0].body).toContain("could not read this award's invoices");
+    expect(inbox.ok && inbox.rows[0].body).not.toContain("200.00");
+  });
+
   it("rechecks an unread lapse amount after a duplicate sweep without rewriting the original reminder", async () => {
     const now = new Date("2026-12-29T02:00:00Z");
     const { db, all, row } = awardDb("America/Los_Angeles", { expenditure_deadline_at: "2026-12-29T03:00:00Z" });
-    const claim = { workspace_id: WORKSPACE_ONE, funding_award_id: row.id, status: "paid", due_date: null };
+    const claim = { workspace_id: WORKSPACE_ONE, funding_award_id: row.id, request_receipts: [], status: "paid", due_date: null };
     all.billing_invoice_records.push(
       { ...claim, id: "a", amount: 980, currency_code: "USD" },
       { ...claim, id: "b", amount: 40, currency_code: "CAD" }

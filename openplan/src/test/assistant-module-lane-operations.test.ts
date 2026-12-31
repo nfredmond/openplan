@@ -420,9 +420,9 @@ describe("invoicing lane operations", () => {
   const unlinkedResponses = {
     billing_invoice_records: {
       data: [
-        { id: "inv-1", funding_award_id: null, status: "draft", amount: 500, net_amount: 500 },
-        { id: "inv-2", funding_award_id: "award-1", funding_awards: { id: "award-1", latest_handoff_revision_id: null, current_handoff_revision_id: null }, status: "submitted", amount: 1000, retention_amount: 50, net_amount: 950 },
-        { id: "inv-3", funding_award_id: null, status: "draft", amount: 700, net_amount: 700 },
+        { id: "inv-1", request_receipts: [], funding_award_id: null, status: "draft", amount: 500, net_amount: 500 },
+        { id: "inv-2", request_receipts: [], funding_award_id: "award-1", funding_awards: { id: "award-1", latest_handoff_revision_id: null, current_handoff_revision_id: null }, status: "submitted", amount: 1000, retention_amount: 50, net_amount: 950 },
+        { id: "inv-3", request_receipts: [], funding_award_id: null, status: "draft", amount: 700, net_amount: 700 },
       ],
       error: null,
     },
@@ -785,7 +785,7 @@ describe("module-lane quick links are reads only", () => {
     {
       kind: "invoicing",
       responses: {
-        billing_invoice_records: { data: [{ id: "i1", funding_award_id: null, status: "submitted", amount: 1, net_amount: 1 }], error: null },
+        billing_invoice_records: { data: [{ id: "i1", request_receipts: [], funding_award_id: null, status: "submitted", amount: 1, net_amount: 1 }], error: null },
       },
     },
     {

@@ -28,6 +28,7 @@ import { groupByCurrency } from "@/lib/money/currency-mix";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { REQUEST_RECEIPT_COLUMNS, resolveOrdinaryInvoiceAwardRelink, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { amountsLeftOut, buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
 import {
   buildProgramReadiness,
@@ -1229,6 +1230,13 @@ function pendingFundingLead(current: AssistantFundingOpportunity[]) {
   })[0] ?? null;
 }
 
+function checkedInvoiceHistories<T extends { data: unknown }>(read: T) {
+  if (Array.isArray(read.data) && !hasValidReceiptHistories(read.data)) {
+    return { data: null, count: null, error: { message: "Reimbursement receipt history is incomplete." } };
+  }
+  return read;
+}
+
 // The existing query must include every row and its issuance assessment before advice is safe.
 function checkedAssistantOpportunities(read: ReadResultLike & { data: unknown; count?: number | null }) {
   const complete = checkedFundingRead(read);
@@ -1736,7 +1744,7 @@ async function loadInvoicingLaneSummary(
   reads: ReadFailureLog,
   workspaceId: string
 ): Promise<InvoicingAssistantLaneSummary> {
-  const [reimbursementResult, receivableResult] = await Promise.all([
+  const [rawReimbursements, receivableResult] = await Promise.all([
     readEveryLaneRow((from, to) =>
       supabase
         .from("billing_invoice_records")
@@ -1755,6 +1763,7 @@ async function loadInvoicingLaneSummary(
     ),
   ]);
 
+  const reimbursementResult = checkedInvoiceHistories(rawReimbursements);
   const reimbursementFailed = laneReadFailed(
     reads,
     ASSISTANT_READ_SUBJECTS.reimbursementInvoices,
@@ -2391,7 +2400,7 @@ async function loadProjectContext(
   const fundingOpportunitiesResult = checkedAssistantOpportunities(rawOpportunities);
   const opportunitiesAvailable = !fundingOpportunitiesResult.error;
   const fundingAwardsResult = checkedFundingRead(rawAwards);
-  const fundingInvoicesResult = checkedFundingRead(rawInvoices);
+  const fundingInvoicesResult = checkedInvoiceHistories(checkedFundingRead(rawInvoices));
   // Every count and dollar figure below is spoken by the copilot as a fact
   // about this project. Classify the one failure that truthfully means "none
   // exist" — an unapplied migration — and disclose every other one by name.
@@ -3212,7 +3221,7 @@ async function readProgramInvoices(supabase: SupabaseLike, workspaceId: string, 
       invoices.push(row);
     }
   }
-  return { data: invoices, count: invoices.length, error: null };
+  return checkedInvoiceHistories({ data: invoices, count: invoices.length, error: null });
 }
 
 async function loadProgramContext(

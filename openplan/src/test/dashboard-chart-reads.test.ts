@@ -1,3 +1,5 @@
+import { awardDrawdownTotals } from "@/lib/dashboard/chart-series";
+import { invalidHistories, settlement } from "./helpers/summary-receipts";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { describe, expect, it } from "vitest";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
@@ -141,7 +143,44 @@ describe("the dashboard's chart reads", () => {
     expect(invoices?.eq).toContainEqual(["workspace_id", "workspace-1"]);
     // Every column the drawdown builder reads. A missing one is a runtime
     // undefined that silently becomes "not drawn".
-    expect(invoices?.select).toBe(`funding_award_id, amount, status, currency_code, award_handoff_revision_id, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`);
+    expect(invoices?.select).toBe(`funding_award_id, amount, retention_percent, retention_amount, status, currency_code, award_handoff_revision_id, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`);
+  });
+
+  const award = { id: "a", awarded_amount: 2000 };
+  const paid = { funding_award_id: "a", amount: 1000, status: "paid" };
+
+  it.each(invalidHistories)("fails only invoices when a later history is $problem", async ({ fields }) => {
+    const { client } = fakeClient({
+      funding_awards: { data: [award], error: null },
+      billing_invoice_records: { data: [{ ...paid, request_receipts: [] }, { ...paid, ...fields }], error: null },
+    });
+    const rows = await loadDashboardChartRows(client, "workspace-1", SINCE);
+    expect(rows.invoices).toEqual({ rows: [], failed: true, pending: false, truncated: false });
+    expect(rows.awards.rows).toEqual([award]);
+    expect(awardDrawdownTotals(rows.awards, rows.invoices)).toBeNull();
+  });
+
+  it("accepts an empty history on a claim under current award terms", async () => {
+    const { client } = fakeClient({
+      funding_awards: { data: [{ ...award, currency_code: "CAD", current_handoff_revision_id: "terms",
+        latest_handoff_revision_id: "terms", current_terms: { state: "active" } }], error: null },
+      billing_invoice_records: { data: [{ ...paid, currency_code: "CAD", award_handoff_revision_id: "terms",
+        request_receipts: [] }], error: null },
+    });
+    const rows = await loadDashboardChartRows(client, "workspace-1", SINCE);
+    expect(awardDrawdownTotals(rows.awards, rows.invoices)).toMatchObject({ drawn: 1000, currency: "CAD" });
+  });
+
+  it("draws $980 after disallowance plus the gross $1,000 on a retained request", async () => {
+    const { client } = fakeClient({
+      funding_awards: { data: [award], error: null },
+      billing_invoice_records: { data: [
+        { ...paid, request_receipts: [settlement] },
+        { ...paid, retention_percent: 10, request_receipts: [{ ...settlement, id: "net", amount: "900", disallowed: "0" }] },
+      ], error: null },
+    });
+    const rows = await loadDashboardChartRows(client, "workspace-1", SINCE);
+    expect(awardDrawdownTotals(rows.awards, rows.invoices)).toMatchObject({ drawn: 1980, percent: 99 });
   });
 
   it("hands a failed read back as failed, not as an empty list", async () => {
@@ -229,7 +268,7 @@ describe("the dashboard's chart reads", () => {
     [1200, false],
     [INVOICE_READ_CAP, true],
   ])("reads %i reimbursement requests in full, or says the read was cut off", async (length, truncated) => {
-    const data = Array.from({ length }, (_, i) => ({ funding_award_id: "award-1", amount: i, status: "paid" }));
+    const data = Array.from({ length }, (_, i) => ({ funding_award_id: "award-1", amount: i, status: "paid", request_receipts: [] }));
     const { client, calls } = fakeClient({ billing_invoice_records: { data, error: null } });
     const rows = await loadDashboardChartRows(client, "workspace-1", SINCE);
 

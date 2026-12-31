@@ -1,3 +1,4 @@
+import { invalidHistories, settlement } from "./helpers/summary-receipts";
 import { comparableAwardFunding } from "@/lib/grants/award-handoff";
 import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
@@ -30,10 +31,37 @@ describe("workspace summary RTP funding review", () => {
     ["funding awards", "funding_awards"], ["project funding profiles", "project_funding_profiles"],
     ["funding opportunities", "funding_opportunities"], ["grant reimbursement invoices", "billing_invoice_records"],
   ])("marks duplicate %s unreadable", async (label, table) => {
-    const row = { id: "a", project_id: "p", match_amount: 50000, awarded_amount: 200000, has_source_backed_issuance: false };
+    const row = { id: "a", project_id: "p", request_receipts: [], match_amount: 50000, awarded_amount: 200000, has_source_backed_issuance: false };
     const source = createWorkspaceOperationsSupabaseStub({ [table]: [row, row] });
     const summary = await loadWorkspaceOperationsSummaryForWorkspace(source, "workspace-1");
     expect(summary.moduleObservations?.unreadable).toContainEqual({ label, message: expect.stringContaining("incomplete") });
+  });
+
+  const invoice = { id: "claim", project_id: "p", funding_award_id: "a", status: "paid", amount: 1000 };
+  function withInvoices(rows: unknown[]) {
+    return loadWorkspaceOperationsSummaryForWorkspace(createWorkspaceOperationsSupabaseStub({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery" }],
+      funding_awards: [{ id: "a", project_id: "p", awarded_amount: 1000, spending_status: "active" }],
+      billing_invoice_records: rows,
+      client_invoices: [{ id: "client", status: "draft" }],
+    }), "workspace-1");
+  }
+
+  it.each(invalidHistories)("withholds reimbursement advice when a later history is $problem", async ({ fields }) => {
+    const summary = await withInvoices([{ ...invoice, id: "first", request_receipts: [] }, { ...invoice, ...fields }]);
+    expect(summary.moduleObservations?.unreadable?.map(row => row.label)).toEqual(["grant reimbursement invoices"]);
+    expect(summary.reimbursementNotice).toMatch(/unassessed/);
+    const actions = summary.fullCommandQueue.map(row => row.key);
+    expect(actions).toContain("advance-client-invoice-drafts");
+    expect(actions).not.toContain("advance-project-reimbursement-invoicing");
+  });
+
+  it("keeps a $980 payment with $20 disallowed in review and accepts a legacy payment", async () => {
+    const adjusted = await withInvoices([{ ...invoice, request_receipts: [settlement] }]);
+    expect(adjusted.counts.projectFundingReimbursementActiveProjects).toBe(1);
+    const legacy = await withInvoices([{ ...invoice, request_receipts: [] }]);
+    expect(legacy.reimbursementNotice).toBeNull();
+    expect(legacy.counts.projectFundingReimbursementActiveProjects).toBe(0);
   });
 
   it.each([
