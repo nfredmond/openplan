@@ -1,3 +1,4 @@
+import { deposit } from "./helpers/receipt-reads";
 import { openAward } from "./helpers/funding-rows";
 import { describe, expect, it } from "vitest";
 import { createClient } from "@supabase/supabase-js";
@@ -85,16 +86,27 @@ describe("project and plan batches", () => {
     }
   });
 
+  it("withholds only invoices when a later paid request falls short by one cent", async () => {
+    const read = (amount: string) => readPlanFunding(clientFor(false, award, [invoice, {
+      ...invoice, id: "later", amount: 1000, net_amount: 1000, request_receipts: [{ ...deposit, amount }],
+    }]), ids, "workspace");
+    expect((await read(deposit.amount)).invoices.data).toHaveLength(2);
+    const incomplete = await read("979.99");
+    expect(incomplete.awards.data).toHaveLength(1);
+    expect(incomplete.invoices.data).toBeNull();
+    expect(incomplete.invoices.error).toBeTruthy();
+  });
+
   it("requires linked opportunities and receipt corrections to belong to the same record", async () => {
-    const paid = { id: "r", kind: "payment", amount: "50.00", disallowed: "0", corrects: null, withdrawn: false };
-    const change = { ...paid, id: "new", corrects: paid.id, amount: "100.00" };
+    const paid = { ...deposit, amount: "50.00", disallowed: "0" };
+    const change = { ...paid, id: "new", corrects: paid.id, reason: "Corrected amount", amount: "100.00" };
     const read = (funding_opportunity_id: string, request_receipts: object[]) => readPlanFunding(
       clientFor(false, { ...award, funding_opportunity_id }, { ...invoice, request_receipts }), ids, "workspace");
     const good = await read("call", [change, paid]);
     expect(good.invoices.error).toBeNull();
     expect(good.awards.error).toBeNull();
     expect((await read("unknown", [])).awards.data).toBeNull();
-    const bill = { ...invoice, request_receipts: [paid] };
+    const bill = { ...invoice, request_receipts: [paid, change] };
     expect((await readPlanFunding(clientFor(false, award, [bill, { ...bill, id: "other" }]), ids, "workspace")).invoices.data).toBeNull();
     for (const rows of [[paid, paid], [change], [{ ...paid, withdrawn: true }]]) {
       expect((await read("call", rows)).invoices.data).toBeNull();

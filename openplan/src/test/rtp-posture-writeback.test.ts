@@ -1,3 +1,4 @@
+import { deposit } from "./helpers/receipt-reads";
 import { pagingFake } from "./helpers/paging-fake";
 import { openAward } from "./helpers/funding-rows";
 import { describe, expect, it, vi } from "vitest";
@@ -32,6 +33,7 @@ type FundingOpportunityRow = {
 };
 
 type BillingInvoiceRow = {
+  request_receipts: object[];
   id: string;
   status: string;
   amount: number | string | null;
@@ -130,7 +132,7 @@ function buildSupabase({
         select: vi.fn((projection:string) => { projections[table]=projection; return ({
           eq: vi.fn(() => ({
             eq: vi.fn(async () => ({
-              data: (invoices ?? []).map(row => ({ funding_award_id: null, currency_code: null, request_receipts: [],
+              data: (invoices ?? []).map(row => ({ funding_award_id: null, currency_code: null,
                 award_handoff_revision_id: null, handoff_applicable_revision_id: null, ...row })),
               count:(invoices??[]).length,
               error: null,
@@ -363,12 +365,27 @@ describe("rebuildProjectRtpPosture", () => {
     expect(result.updatedAt).toBeNull();
   });
 
+  it("keeps posture invalidated when the selected deposits do not settle a paid request", async () => {
+    const invoice = { id: "invoice", status: "paid", amount: 1000, retention_percent: 0, retention_amount: 0,
+      net_amount: 1000, due_date: null, invoice_date: null, created_at: openAward.created_at };
+    for (const amount of [deposit.amount, "979.99"]) {
+      const later = { ...invoice, id: "later", request_receipts: [{ ...deposit, amount }] };
+      const { supabase, capturedUpdate, projections } = buildSupabase({
+        profile: null, awards: [], invoices: [{ ...invoice, request_receipts: [] }, later],
+      });
+      const result = await rebuildProjectRtpPosture({ supabase, projectId: "project-1", workspaceId: "workspace-1" });
+      expect(projections.billing_invoice_records).toContain("request_receipts:request_receipt_history");
+      expect(Boolean(result.error)).toBe(amount !== deposit.amount);
+      expect(Boolean(capturedUpdate.values)).toBe(amount === deposit.amount);
+    }
+  });
+
   it.each(["missing profile response", "missing award status", "duplicate awards", "duplicate opportunities", "duplicate invoices"])("keeps the posture invalidated after %s", async fault => {
     const award = { id: "a", awarded_amount: 200000, match_amount: 50000, risk_flag: fault === "missing award status" ? "" : "none",
       obligation_due_at: null, updated_at: openAward.updated_at, created_at: openAward.created_at };
     const opportunity = { id: "call", expected_award_amount: 50000, decision_state: "pursue", opportunity_status: "open",
       closes_at: null, created_at: openAward.created_at, updated_at: openAward.updated_at };
-    const invoice = { id: "invoice", status: "paid", amount: 100, retention_percent: 0, retention_amount: 0,
+    const invoice = { id: "invoice", request_receipts: [], status: "paid", amount: 100, retention_percent: 0, retention_amount: 0,
       net_amount: 100, due_date: null, invoice_date: null, created_at: openAward.created_at };
     const { supabase, persisted, capturedUpdate } = buildSupabase({
       opportunities: fault === "duplicate opportunities" ? [opportunity, opportunity] : [],

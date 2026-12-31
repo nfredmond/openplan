@@ -1,3 +1,4 @@
+import { deposit, invalidHistories } from "./helpers/receipt-reads";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -224,6 +225,27 @@ describe("assembleOpportunityEvidence — a failed read is reported, never answe
       ? { data: [], error: null, count }
       : succeeding(table, columns));
     await expect(assembleOpportunityEvidence(client, opportunity())).rejects.toThrow("Complete funding currency/version source sets are unavailable");
+  });
+
+  const paid = { id: "paid", funding_award_id: "award", status: "paid", amount: 1000,
+    retention_percent: 0, retention_amount: 0, net_amount: 1000, due_date: null };
+  function readInvoices(fields: object) {
+    return assembleOpportunityEvidence(clientResolving((table, columns) => {
+      if (table === "funding_awards") return { data: [{ id: "award", awarded_amount: 1000, match_amount: 0 }], error: null };
+      if (table === "billing_invoice_records") return { data: [
+        { ...paid, id: "first", status: "draft", request_receipts: [] }, { ...paid, ...fields },
+      ], count: 2, error: null };
+      return succeeding(table, columns);
+    }), opportunity());
+  }
+
+  it.each(invalidHistories)("refuses grant evidence for $fault on a later invoice", async ({ fields }) => {
+    await expect(readInvoices(fields)).rejects.toThrow(/incomplete/i);
+  });
+
+  it("distinguishes a disallowance from an empty legacy payment history", async () => {
+    expect((await readInvoices({ request_receipts: [deposit] })).fundingSummary?.paidReimbursementAmount).toBe(980);
+    expect((await readInvoices({ request_receipts: [] })).fundingSummary?.paidReimbursementAmount).toBe(1000);
   });
 
   it("keeps the missing match count with the amount in grant evidence", async () => {

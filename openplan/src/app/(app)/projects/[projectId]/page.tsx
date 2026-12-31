@@ -1,3 +1,4 @@
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { projectScenarioSets, projectScenarioReadiness } from "./_components/_scenario-readiness";
@@ -105,6 +106,13 @@ import type {
 import { isUuid } from "@/lib/uuid";
 import { loadProjectRecordForRequest } from "./_components/project-record-for-request";
 import { checkedFundingRead, CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
+
+// The profile fallback can omit profile fields, never the receipt history.
+function checkedInvoiceRead(read: { data: unknown[] | null; count: number | null; error: { message?: string } | null }) {
+  if (read.error) return { ...read, data: null };
+  if (Array.isArray(read.data) && hasValidReceiptHistories(read.data)) return read;
+  return { data: null, count: null, error: { message: "Incomplete invoice receipt history." } };
+}
 
 // A pending COLUMN is a pending schema too, and looksLikePendingSchema used to
 // recognise only a pending TABLE. PostgREST answers a select naming a column the
@@ -227,7 +235,7 @@ export default async function ProjectDetailPage({
   const {
     projectMembershipResult, workspaceRead, calendarRead, projectCorridorResult, projectRtpLinkResult, availableRunsResult, stageGateRunsResult,
     documentsLane, projectRunsResult, projectModelRunsResult, projectReportResult, scenarioSetsResult, scheduleLaneRead, budgetInputs,
-    assigneeRosterRead, recordLaneRead, engagementCampaignRead, invoiceResult, projectFundingProfileResult, fundingAwardsResult,
+    assigneeRosterRead, recordLaneRead, engagementCampaignRead, invoiceResult: projectInvoiceRead, projectFundingProfileResult, fundingAwardsResult,
     fundingOpportunitiesResult, datasetLinksResult, crashRead, aerialEvidence, aerialCached, contractRows,
   } = await readTogether({
     // Project controls follow the workspace that owns the RLS-readable project.
@@ -381,7 +389,7 @@ export default async function ProjectDetailPage({
       .order("created_at", { ascending: false })) as { count:number|null; data: unknown[] | null; error: { message?: string } | null };
   const {
     evidenceReads: { evidenceKpisResult, currentKpis }, evidenceDisclosures, rtpHorizonBands, scenarioEntriesResult, stageGateBoard,
-    engagementItemsResult, datasetReads: { datasetsResult, connectorsResult }, contributions, awardInvoicesResult, obligationRead, packetLoad,
+    engagementItemsResult, datasetReads: { datasetsResult, connectorsResult }, contributions, awardInvoicesResult: awardInvoiceRead, obligationRead, packetLoad,
     citationReads: { linkedReportRuns, linkedReportRunIds, citedModelRuns, citedCountyRuns, linkedRunsResult },
   } = await readTogether({
     contributions: () => loadContributions(supabase, project.workspace_id, project.id, fundingAwardIds),
@@ -613,6 +621,7 @@ export default async function ProjectDetailPage({
         created_at: string;
       }>;
 
+  const invoiceResult = checkedInvoiceRead(projectInvoiceRead);
   const projectInvoicesPending = looksLikePendingSchema(invoiceResult.error?.message);
   const invoiceLabel = "reimbursement invoices for this project";
   const projectInvoicesReadFailed = projectInvoicesPending ? false : reads.check(invoiceLabel, invoiceResult);
@@ -748,6 +757,7 @@ export default async function ProjectDetailPage({
   // display list (KI-2026-11-16-132). A failed read or a length that differs
   // from the exact count withholds the totals with the reason; nothing falls
   // back to the six newest rows.
+  const awardInvoicesResult = checkedInvoiceRead(awardInvoiceRead);
   const awardInvoiceRows = awardInvoicesResult.error
     ? []
     : ((awardInvoicesResult.data ?? []) as BillingInvoiceRow[]).map((invoice) => ({

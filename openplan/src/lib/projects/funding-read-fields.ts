@@ -1,12 +1,12 @@
 import { assertCompleteFundingRead, checkedFundingRead, exactAmountSchema as amount } from "@/lib/grants/award-handoff";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { hasUniqueKeys, readEveryPageByIds } from "@/lib/supabase/paged-read";
+import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { z } from "zod";
 import { FUNDING_AWARD_CLOSURE_BASIS_OPTIONS, FUNDING_AWARD_MATCH_POSTURE_OPTIONS,
   FUNDING_AWARD_RISK_FLAG_OPTIONS, FUNDING_AWARD_SPENDING_STATUS_OPTIONS,
   FUNDING_OPPORTUNITY_DECISION_OPTIONS, FUNDING_OPPORTUNITY_STATUS_OPTIONS } from "@/lib/programs/catalog";
 import { BILLING_INVOICE_STATUSES } from "@/lib/invoicing/invoice-records";
-import { replacedEntries } from "@/lib/grants/correction-history";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 
 // Snapshot builders also accept older, partial records. Live reads must distinguish
 // a selected null from a missing column before those defaults can erase a figure.
@@ -47,10 +47,6 @@ const invoiceFields = z.object({
   due_date: z.iso.date().nullable(), invoice_date: z.iso.date().nullable(), created_at: timestamp,
   currency_code: currency,
   award_handoff_revision_id: identity.nullable(), handoff_applicable_revision_id: identity.nullable(),
-  request_receipts: z.array(z.object({
-    id: identity, kind: z.enum(["payment", "retention"]), amount, disallowed: amount,
-    corrects: identity.nullable(), withdrawn: z.boolean(),
-  })).refine(rows => replacedEntries(rows, () => true) !== null),
 });
 
 type FundingClient = Pick<SupabaseClient, "from">;
@@ -93,15 +89,16 @@ export async function fundingReadIssues(
 ) {
   const calls = opportunityFields.array().safeParse(opportunities);
   const grants = awardFields.array().safeParse(awards);
-  const bills = invoiceFields.array().safeParse(invoices);
+  const bills = Array.isArray(invoices) && hasValidReceiptHistories(invoices)
+    ? invoiceFields.array().safeParse(invoices).data
+    : undefined;
   const callProjects = new Map(calls.data?.map(row => [row.id, row.project_id]));
   const awardProjects = new Map(grants.data?.map(row => [row.id, row.project_id]));
   return {
     opportunities: !calls.success,
     awards: !grants.success || (calls.success && !(await verifyAwardOpportunities(client, workspaceId, grants.data, callProjects))),
-    invoices: !bills.success || !hasUniqueKeys(bills.data.flatMap(row => row.request_receipts), "id")
-      || (grants.success && bills.data.some(({ funding_award_id: id, project_id }) =>
-        id !== null && (!awardProjects.has(id) || awardProjects.get(id) !== project_id))),
+    invoices: !bills || (grants.success && bills.some(({ funding_award_id: id, project_id }) =>
+      id !== null && (!awardProjects.has(id) || awardProjects.get(id) !== project_id))),
   };
 }
 

@@ -1,3 +1,4 @@
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { checkObligationDate } from "@/lib/projects/award-obligation";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { managedCloseout } from "@/lib/grants/award-handoff-server";
@@ -613,7 +614,7 @@ async function readClaimedGross({
     .eq("funding_award_id", award.id);
   const invoices = (data ?? null) as unknown as DrawdownInvoiceLike[] | null;
   const built =
-    error || !invoices || count !== invoices.length
+    error || !Array.isArray(invoices) || count !== invoices.length || !hasValidReceiptHistories(invoices)
       ? null
       : buildAwardDrawdownLedger({ award, invoiceRead: { ok: true, invoices } });
   if (built?.ok) return built.ledger.claimedGrossToDate;

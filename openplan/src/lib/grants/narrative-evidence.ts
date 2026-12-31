@@ -1,3 +1,4 @@
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead, comparableFundingDisclosure, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { counted } from "@/lib/text/words";
@@ -288,7 +289,7 @@ function fundingSummaryClaims(
  * opportunity's own project and workspace through the caller's RLS-scoped
  * client.
  *
- * NEVER THROWS AND NEVER SWALLOWS. Every failed read is returned in
+ * Incomplete financial sets throw before assembly. Query errors are returned in
  * `readFailures` for the caller to surface. A caller whose prompt turns an
  * empty evidence family into "do not reference this evidence" MUST check that
  * list first — see the field's own note for what happens when it does not.
@@ -389,6 +390,9 @@ export async function assembleOpportunityEvidence(
 
     // Failed reads keep their named disclosure below; successful partial sets still refuse.
     assertCompleteFundingRead(...[awardsResult, projectOpportunitiesResult, invoicesResult].filter((result) => !result.error));
+    if (!invoicesResult.error && (!Array.isArray(invoicesResult.data) || !hasValidReceiptHistories(invoicesResult.data))) {
+      throw new Error("Incomplete project funding evidence.");
+    }
     collectReadFailure("the linked project", projectResult);
     collectReadFailure("the project's funding profile", profileResult);
     collectReadFailure("the project's funding awards", awardsResult);

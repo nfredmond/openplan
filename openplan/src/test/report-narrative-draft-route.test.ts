@@ -1,3 +1,4 @@
+import { deposit } from "./helpers/receipt-reads";
 import { openAward } from "./helpers/funding-rows";
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
@@ -472,6 +473,19 @@ describe("/api/reports/[reportId]/narrative-draft", () => {
       expect(draftInsertMock).not.toHaveBeenCalled();
     }
   );
+
+  it("refuses a short settlement before drafting a report", async () => {
+    const reads = financialReads();
+    const [first] = reads.billing_invoice_records.data as object[];
+    reads.billing_invoice_records = { data: [first, { ...first, id: "later", amount: 1000, net_amount: 1000,
+      request_receipts: [{ ...deposit, amount: "979.99" }] }], count: 2, error: null };
+    const selects = installClient({ financialReads: reads });
+    const response = await postNarrativeDraft(jsonRequest(), routeContext());
+    expectFinancialSelects(selects);
+    expect(response.status).toBe(500);
+    expect(generateTextMock).not.toHaveBeenCalled();
+    expect(draftInsertMock).not.toHaveBeenCalled();
+  });
 
   it.each(FINANCIAL_TABLES)("refuses to draft from repeated %s", async table => {
     const reads = financialReads();
