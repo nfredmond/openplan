@@ -28,6 +28,7 @@ import { groupByCurrency } from "@/lib/money/currency-mix";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { REQUEST_RECEIPT_COLUMNS, resolveOrdinaryInvoiceAwardRelink, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
+import { readReimbursementPage } from "@/lib/invoicing/reimbursement-page";
 import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { amountsLeftOut, buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
 import {
@@ -1745,14 +1746,14 @@ async function loadInvoicingLaneSummary(
   workspaceId: string
 ): Promise<InvoicingAssistantLaneSummary> {
   const [rawReimbursements, receivableResult] = await Promise.all([
-    readEveryLaneRow((from, to) =>
+    readEveryLaneRow((from, to) => readReimbursementPage(
       supabase
         .from("billing_invoice_records")
         .select(MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS)
         .eq("workspace_id", workspaceId)
         .order("id", { ascending: true })
         .range(from, to)
-    ),
+    )),
     readEveryLaneRow((from, to) =>
       supabase
         .from("client_invoices")

@@ -1,4 +1,5 @@
 import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
+import { readReimbursementPage } from "@/lib/invoicing/reimbursement-page";
 import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded, unsettledObligationFilter } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT, submittalAwardRescinded } from "@/lib/projects/submittal-award";
@@ -884,13 +885,18 @@ async function loadAwardDrawdownLedgers(
   if (awardIds.length === 0) return EMPTY_SWEEP_CONTEXT;
 
   try {
-    const result = await readEveryPageByIds<Record<string, unknown>>(awardIds, (batch, from, to) => client
-      .from("billing_invoice_records")
-      // Read the claim amounts and the fields that establish whether the ledger can add them.
-      .select(AWARD_LEDGER_INVOICE_COLUMNS)
-      .in("funding_award_id", batch)
-      .order("id", { ascending: true })
-      .range(from, to), "award invoices have more rows than could be read", TO_THE_END);
+    const result = await readEveryPageByIds<Record<string, unknown>>(
+      awardIds,
+      (batch, from, to) => readReimbursementPage(
+        client.from("billing_invoice_records")
+          .select(AWARD_LEDGER_INVOICE_COLUMNS)
+          .in("funding_award_id", batch)
+          .order("id", { ascending: true })
+          .range(from, to)
+      ),
+      "award invoices have more rows than could be read",
+      TO_THE_END
+    );
 
     const read = toDrawdownInvoiceRead({
       data: (result.data ?? null) as DrawdownInvoiceLike[] | null,
