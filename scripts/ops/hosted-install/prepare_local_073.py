@@ -1,4 +1,4 @@
-"""Write eight offline psql files for an independent 0.72.0 installation.
+"""Write seven offline psql files for an independent 0.72.0 installation.
 
 This generator never connects to a database. Use the pinned release files
 and the existing SQL lexer. The hosted installer still requires every new
@@ -18,9 +18,9 @@ from sqllex import prepare_migration
 # Pin the release contents, including filenames, even in a shallow checkout.
 MIGRATIONS = pathlib.Path(__file__).resolve().parents[3] / "openplan/supabase/migrations"
 BASE = "1d98db01367d1f87bd293b269ae47b28c92116a5a462b09878424cfd6ebcc963"
-TARGET = "ad4e9d91fd7ecfb426b8c9ed6bbbf1b69190c562c1c54850e7dc8bb779f8a75c"
+TARGET = "ec9ca0ec7f16ae4d6f5b02eca6c1aa8a04606d35a34bb532a9fd5e9e065d39bd"
 AWARD = "20261018000003_award_condition_handoff"
-STOPS = (430, 448, 455, 458, 459, 461, 462, 478, 487)
+STOPS = (430, 448, 455, 458, 459, 461, 462, 478)
 WRAPPED = {
     "20261022010001", "20261022050000", "20261022070000", "20261023190200",
     "20261102100000", "20261102100100", "20261229040000",
@@ -36,7 +36,7 @@ def digest(files):
 
 def release_files(directory):
     files = {file.stem: file.read_bytes() for file in sorted(directory.glob("*.sql"))
-             if file.name[:14] <= "20261230000900"}
+             if file.name[:14] <= "20261229050000"}
     base = {name: data for name, data in files.items()
             if name[:14] <= "20261021215752" and name != AWARD}
     if digest(base) != BASE or digest(files) != TARGET:

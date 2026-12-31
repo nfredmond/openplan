@@ -52,6 +52,7 @@ import health_readback  # noqa: E402
 import kitcommon as kc  # noqa: E402
 import postverify  # noqa: E402
 import prepare_local_073 as local073  # noqa: E402
+import prepare_local_074 as local074  # noqa: E402
 import run_sql  # noqa: E402
 import sqllex  # noqa: E402
 import stdin_env  # noqa: E402
@@ -266,18 +267,37 @@ class Fixture:
 
 
 class IndependentUpgradeTest(unittest.TestCase):
-    """The independent 0.72.0 bridge never changes the hosted install policy."""
+    """The independent upgrades never change the hosted install policy."""
 
     def test_one_transaction_per_checkpoint_with_history_and_target_checks(self):
         groups = local073.groups("123456789")
-        stops = (430, 448, 455, 458, 459, 461, 462, 478, 487)
+        stops = (430, 448, 455, 458, 459, 461, 462, 478)
         expected = [f"{a}-to-{b}.sql" for a, b in zip(stops, stops[1:])]
         self.assertEqual(list(groups), expected)
         base, pending = local073.release_files(local073.MIGRATIONS)
         self.assertEqual(len(base), 430)
-        self.assertEqual(len(pending), 57)
+        self.assertEqual(len(pending), 48)
         self.assertEqual(next(iter(pending)), "20261018000003_award_condition_handoff")
-        for (name, script), start, end in zip(groups.items(), stops, stops[1:]):
+        self.check_groups(groups, stops, list(pending))
+
+    def test_planner_records_start_at_the_complete_073_history(self):
+        groups = local074.groups("123456789")
+        self.assertEqual(list(groups), ["478-to-487.sql"])
+        pending = sorted(p.stem for p in local073.MIGRATIONS.glob("20261230*.sql")
+                         if p.name[:14] <= "20261230000900")
+        self.assertEqual(len(pending), 9)
+        self.check_groups(groups, (478, 487), pending)
+        sql = groups["478-to-487.sql"]
+        additions = sql.split("END $history$;", 1)[1].split("DO $history$", 1)[0]
+        changes = [s for s in sqllex.split_statements(additions)
+                   if not s.starts_with("INSERT", "INTO", "SUPABASE_MIGRATIONS")]
+        self.assertEqual(len(changes), 132)
+        permissions = [s.first for s in changes if s.first in {"GRANT", "REVOKE"}
+                       and "record_request_receipts" in s.text.lower()]
+        self.assertEqual(permissions, ["REVOKE"])
+
+    def check_groups(self, groups, stops, pending):
+        for (name, script), start, end in zip(groups.items(), stops[:-1], stops[1:], strict=True):
             with self.subTest(group=name):
                 header, sql = script.split("\n", 1)
                 self.assertEqual(header, r"\set ON_ERROR_STOP on")
@@ -295,20 +315,26 @@ class IndependentUpgradeTest(unittest.TestCase):
                 self.assertEqual(len(writes), end - start)
                 self.assertLess(sql.index(before), sql.index(writes[0]))
                 self.assertLess(sql.index(writes[-1]), sql.index(after))
-                for write, stem in zip(writes, list(pending)[start - 430:end - 430]):
+                for write, stem in zip(writes, pending[start - stops[0]:end - stops[0]], strict=True):
                     version, label = stem.split("_", 1)
                     self.assertIn(f"VALUES ('{version}', '{label}', ARRAY[", write)
 
     def test_refuses_wrong_files_and_non_numeric_cluster(self):
         with self.assertRaisesRegex(ValueError, "system identifier"):
             local073.groups("123;")
+        with self.assertRaisesRegex(ValueError, "system identifier"):
+            local074.groups("123;")
         original = pathlib.Path.read_bytes
-        for name in ("20261021215752_assistant_chat_turns", local073.AWARD):
+        for name in ("20261021215752_assistant_chat_turns", local073.AWARD, "20261229050000_confirm_contract_billing",
+                     "20261230000700_request_receipts", "20261230000900_program_schedule_editions"):
             def altered(file):
                 return original(file) + (b"\n-- changed" if file.stem == name else b"")
             with self.subTest(file=name), mock.patch.object(pathlib.Path, "read_bytes", altered):
+                if name[:14] <= "20261229050000":
+                    with self.assertRaisesRegex(ValueError, "exact migration files"):
+                        local073.groups("123")
                 with self.assertRaisesRegex(ValueError, "exact migration files"):
-                    local073.groups("123")
+                    local074.groups("123")
 
 
 class BuilderTest(unittest.TestCase):
