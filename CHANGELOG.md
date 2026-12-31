@@ -8,6 +8,25 @@ note under 0.3.0 first.
 
 ## Unreleased
 
+## 0.73.1 (2026-12-31)
+
+**No database changes from 0.73.0.** Both versions use the same 478
+migrations. For an earlier installation, follow the
+[0.73.0 upgrade procedure](openplan/docs/SELF_HOSTING.md#upgrading-to-0730) first.
+
+- Residents can follow a link to a specific comment or reply, switch
+  languages and return from project details without losing their place.
+  A failed read keeps the link available for another try.
+- Public maps keep their position when residents sort comments or support
+  one. A refused attempt stays available to retry. Long comments fit the
+  map on small screens.
+- Residents can read project details, published comments and staff responses
+  with JavaScript off. Drawing, sending and showing support need JavaScript.
+- Before someone sends a comment or survey, the form explains what can
+  appear in public downloads. Translated notices include machine translations.
+- Staff can see how closing comments differs from taking a campaign offline.
+  An active public page can still accept support after comments close.
+
 ## 0.73.0 (2026-12-31)
 
 **Upgrading from 0.72.0 requires a maintenance window and 48 database changes.**
