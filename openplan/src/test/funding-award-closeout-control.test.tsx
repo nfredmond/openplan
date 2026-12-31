@@ -115,7 +115,7 @@ describe("FundingAwardCloseoutPanel", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderPanel({ awards: [receiptAward] });
     openConfirmStep();
-    expect(screen.getByText(/Keep the award open while the funder holds back/)).toHaveTextContent("paid request. Record released retention");
+    expect(screen.getByText(/Keep the award open while the funder holds back/)).toHaveTextContent("read-only until the upgrade is complete");
     const confirm = screen.getByRole("button", { name: "Confirm close-out" });
     fireEvent.click(confirm);
     const check = await screen.findByRole("checkbox");

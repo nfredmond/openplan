@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { RECEIPT_ENTRY_NOTICE } from "@/lib/invoicing/receipt-entry";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -675,7 +676,7 @@ function FundingAwardCloseoutRow({
             </li>
             <li>
               Keep the award open while the funder holds back part of a paid request.
-              {!award.currentRevisionId && " Record released retention on the original request."}
+              {!award.currentRevisionId && ` ${RECEIPT_ENTRY_NOTICE ?? "Record released retention on the original request."}`}
             </li>
           </ul>
 

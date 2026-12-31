@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { FundingAwardRow } from "@/lib/grants/page-helpers";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
 import { RequestDeposits } from "@/components/invoicing/request-deposits";
+import * as entry from "@/lib/invoicing/receipt-entry";
 import { depositReferenceTotals, requestPosition, summarizeBillingInvoiceRecords, type RequestReceipt } from "@/lib/invoicing/invoice-records";
 import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { requestTotals, summarizeAwardBalances, uninvoicedByCurrency } from "@/lib/grants/reimbursement-summary";
@@ -19,7 +20,7 @@ const invoice = { id: crypto.randomUUID(), amount: "1100", retention_amount: "10
 const props = { calendar: { timeZone: "UTC", source: "workspace_setting" as const }, totals: { [first.id]: "$400.00" }, invoice, owner };
 const fetcher = vi.fn();
 beforeEach(() => { vi.stubGlobal("fetch", fetcher); fetcher.mockReset(); localStorage.clear(); });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("applies only current entries, leaves open claims whole and totals shared references across requests", () => {
   const second = { ...first, id: "next", reference: "shared", amount: "580", disallowed: "20" };
@@ -68,7 +69,25 @@ it("counts explicit USD exactly like implicit dollars without guessing unresolve
   expect(screen.getByText("$1,000.00")).toBeInTheDocument();
 });
 
+it("shows history without entry, corrections or retries during the reader upgrade", async () => {
+  const key = `request-deposits:${owner}:${invoice.id}`;
+  const pending = JSON.stringify({ requestId: crypto.randomUUID(), seen, entry: { rows: [] } });
+  localStorage.setItem(key, pending);
+  const view = render(<RequestDeposits {...props} />);
+  fireEvent.click(screen.getByText(/Deposits ·/));
+  expect(await screen.findByText(/read-only until the upgrade is complete/)).toBeVisible();
+  expect(screen.getByText("Deposit history")).toBeVisible();
+  expect(screen.getByText(/Received so far/)).toHaveTextContent("$400.00");
+  expect(screen.queryAllByRole("button", { hidden: true })).toHaveLength(0);
+  view.rerender(<RequestDeposits {...props} invoice={{ ...invoice, status: "paid", request_receipts: [] }} />);
+  expect(screen.getByText("No deposit detail recorded")).toBeVisible();
+  expect(screen.queryByText("Record released retention")).toBeNull();
+  expect(localStorage.getItem(key)).toBe(pending);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
 it("keeps an unsent draft separate from a held save until the refreshed request is reviewed", async () => {
+  vi.spyOn(entry, "RECEIPT_ENTRY_NOTICE", "get").mockReturnValue(null);
   const view = render(<RequestDeposits {...props} />);
   fireEvent.click(screen.getByText(/Deposits ·/));
   fireEvent.click(screen.getByText("Record deposit"));
@@ -99,6 +118,7 @@ it("keeps an unsent draft separate from a held save until the refreshed request 
 });
 
 it("keeps the form on refusal, resends a lost response unchanged and stays open across a register refresh", async () => {
+  vi.spyOn(entry, "RECEIPT_ENTRY_NOTICE", "get").mockReturnValue(null);
   const view = render(<RequestDeposits {...props} />);
   fireEvent.click(screen.getByText(/Deposits ·/));
   fireEvent.click(screen.getByText("Record deposit"));

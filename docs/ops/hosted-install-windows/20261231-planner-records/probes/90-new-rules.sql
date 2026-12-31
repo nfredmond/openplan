@@ -24,6 +24,9 @@ BEGIN
     PERFORM public.request_receipt_totals(ghost);
     RAISE EXCEPTION 'Receipt totals callable';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF has_function_privilege(current_user,
+      'public.record_request_receipts(uuid,timestamptz,uuid,jsonb)','EXECUTE') IS DISTINCT FROM false
+  THEN RAISE EXCEPTION 'Receipt entry opened before old readers retired'; END IF;
   RESET ROLE;
   SET LOCAL ROLE anon;
   IF has_function_privilege(current_user,'public.read_program_schedule(uuid,uuid,integer)','EXECUTE') IS DISTINCT FROM false

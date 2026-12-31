@@ -41,7 +41,7 @@ WITH expected(sig,args,result,lang,vol,definer,member_exec,service_exec,body_md5
     ('read_request_costs(uuid[],boolean)','p_invoices,p_picker','jsonb','sql','s',false,true,false,'db068576b0d29edea4cbbb3002f2ddf9'),
     ('request_receipt_history(public.billing_invoice_records)','','jsonb','sql','s',false,true,true,'e5f0e3925dd6fa09e1b0b48895885648'),
     ('request_receipt_totals(uuid)','p_invoice,payments,paid,disallowed,last_day,released,release_cut','record','sql','s',true,false,true,'d6c1b2776ad7bf7da22034afb56f4998'),
-    ('record_request_receipts(uuid,timestamptz,uuid,jsonb)','p_invoice,p_seen,p_request,p_entry','timestamptz','plpgsql','v',true,true,false,'8da6efc38dd4e941dbde95e7c0df010c'),
+    ('record_request_receipts(uuid,timestamptz,uuid,jsonb)','p_invoice,p_seen,p_request,p_entry','timestamptz','plpgsql','v',true,false,false,'8da6efc38dd4e941dbde95e7c0df010c'),
     ('guard_request_receipts()','','trigger','plpgsql','v',true,false,false,'afd7b68cc4a45b6691a647cf84929e02'),
     ('guard_reimbursement_request_status()','','trigger','plpgsql','v',true,false,false,'221d032623727f34cd0ddb41cd5d0fb1'),
     ('guard_reimbursement_request_terms()','','trigger','plpgsql','v',true,false,false,'429fee3a00795bb29478593f2db01da4'),

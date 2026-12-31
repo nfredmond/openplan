@@ -14,6 +14,7 @@ import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { formatWorkspaceRecordTime, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { useReimbursementCalendarDay } from "./use-reimbursement-calendar-day";
+import { RECEIPT_ENTRY_NOTICE } from "@/lib/invoicing/receipt-entry";
 
 type Draft = {
   kind: RequestReceipt["kind"]; day: string; amount: string; disallowed: string; reference: string; note: string;
@@ -70,7 +71,7 @@ function DepositEditor({ invoice, calendar, owner, totals, draft, setDraft }: Pr
   if (!history) return <p role="alert">Deposits could not be loaded. Reload this page.</p>;
   const position = requestPosition(invoice);
   const payments = position.rows.some(row => row.kind === "payment");
-  const writable = owner && invoice.updated_at && calendar;
+  const writable = !RECEIPT_ENTRY_NOTICE && owner && invoice.updated_at && calendar;
 
   function add(kind: Draft["kind"], row?: RequestReceipt, withdraw = false) {
     if (!draft.length) {
@@ -140,7 +141,7 @@ function DepositEditor({ invoice, calendar, owner, totals, draft, setDraft }: Pr
 
   return <details className="mt-3 min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]"
     onToggle={event => {
-      if (owner && event.currentTarget.open && !draft.length) {
+      if (writable && event.currentTarget.open && !draft.length) {
         try {
           const command = JSON.parse(localStorage.getItem(key) ?? "null");
           setRetry(command ? { command, own: false } : null);
@@ -166,7 +167,7 @@ function DepositEditor({ invoice, calendar, owner, totals, draft, setDraft }: Pr
       {[...history].sort((a,b) => a.recorded_at.localeCompare(b.recorded_at) || a.line - b.line).map(row =>
         <p key={row.id}>{formatWorkspaceRecordTime(row.recorded_at, calendar)} · {row.withdrawn ? "Withdrawn" : row.corrects ? "Corrected" : "Recorded"} · {description(row)} {row.reason}</p>)}
     </details>}
-    {owner && !writable && <p>Reload this page before entering a deposit.</p>}
+    {owner && !writable && <p>{RECEIPT_ENTRY_NOTICE ?? "Reload this page before entering a deposit."}</p>}
     {writable && (retry ? <div>
       <p>Check whether the previous save went through.</p>
       <Button disabled={pending} onClick={() => send(retry.command)}>{pending ? "Checking…" : "Retry save"}</Button>

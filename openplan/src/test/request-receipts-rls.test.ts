@@ -60,8 +60,23 @@ function refuses(sql: string, code = "22023") {
   function run(input: string) {
     return execFileSync("docker", args, { input, encoding: "utf8", timeout: 45000 }).trim().split(/\r?\n/);
   }
-  const trial = (sql: string) => run(`begin; ${setup} ${sql} rollback;`).at(-1)!;
+  const writer = "public.record_request_receipts(uuid,timestamptz,uuid,jsonb)";
+  // Only rolled-back cases simulate activation. Committed concurrency fixtures
+  // use the function owner, so no other connection gains the privilege.
+  const activated = `${setup} grant execute on function ${writer} to authenticated;`;
+  const trial = (sql: string) => run(`begin; ${activated} ${sql} rollback;`).at(-1)!;
 
+  it("keeps deposits read-only even for an owner during the reader upgrade", () => {
+    const call = save([deposit("1000")], a, key, "null");
+    const check = ["anon", "authenticated", "service_role"].map(role => `
+      set local role ${role};
+      select has_function_privilege(current_user,'${writer}','execute');
+      ${refuses(call, "42501")} reset role;`).join("\n");
+    expect(run(`begin; ${setup} ${approve} ${check}
+      set local role authenticated;
+      select i.request_receipt_history, i.status from public.billing_invoice_records i where i.id='${a}';
+      ${manual} ${status} rollback;`)).toEqual(["f", "f", "f", "[]|approved_for_payment", "paid|2025-01-02"]);
+  });
 
   it("settles an unawarded request in two deposits and blocks one-step payment and rejection after the first", () => {
     const first = save([deposit("400")]);
@@ -95,7 +110,7 @@ function refuses(sql: string, code = "22023") {
       (select count(*) from public.project_milestones where funding_award_id='${award}')
       from public.funding_awards where id='${award}';`;
     const depositRow = deposit(String(paid), { disallowed: String(amount - paid), note: "Settlement" });
-    const states = run(`begin; ${setup} ${claim}
+    const states = run(`begin; ${activated} ${claim}
       set local role authenticated; ${save([depositRow])}
       set local role service_role; ${refuses(legacy, "PT409")}
       ${refuses(command(event, paid - 1), "PT409")} ${result}
@@ -162,7 +177,7 @@ function refuses(sql: string, code = "22023") {
   it("keeps viewer access read-only and refuses outsiders, removed members, signed-out users and direct changes", () => {
     const denied = refuses(payment, "PT404");
     const count = `select count(*) from public.request_receipts where invoice_id='${a}';`;
-    expect(run(`begin; ${setup} ${approve} ${payment} set local role authenticated;
+    expect(run(`begin; ${activated} ${approve} ${payment} set local role authenticated;
       ${login(viewer)} ${denied} ${count} ${refuses("delete from public.request_receipts;", "42501")}
       ${login(stranger)} ${denied} ${count}
       reset role; delete from public.workspace_members where user_id='${viewer}' and workspace_id='${w}';

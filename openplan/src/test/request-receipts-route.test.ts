@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as availability from "@/lib/invoicing/receipt-entry";
 
 vi.mock("server-only", () => ({}));
 const user = crypto.randomUUID();
@@ -23,7 +24,17 @@ beforeEach(() => {
   getUser.mockResolvedValue({ data: { user: { id: user } } });
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe("deposit route", () => {
+  it("keeps a valid save out of the database during the reader upgrade", async () => {
+    rpc.mockResolvedValue({ data: seen });
+    const response = await save();
+    expect(response.status).toBe(403);
+    expect((await response.json()).error).toContain("read-only until the upgrade is complete");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it("refuses malformed record IDs before reading or writing", async () => {
     const invalid = { params: Promise.resolve({ invoiceId: "new" }) };
     expect((await POST(new NextRequest(url, { method: "POST" }), invalid)).status).toBe(400);
@@ -31,6 +42,7 @@ describe("deposit route", () => {
   });
 
   it("passes the original timestamp and amounts to the signed-in function", async () => {
+    vi.spyOn(availability, "RECEIPT_ENTRY_NOTICE", "get").mockReturnValue(null);
     rpc.mockResolvedValue({ data: seen });
     expect((await save()).status).toBe(200);
     expect(rpc).toHaveBeenCalledWith("record_request_receipts", {
@@ -40,6 +52,7 @@ describe("deposit route", () => {
   });
 
   it("rejects a changed login, assistant execution, numeric money and unlinked withdrawals", async () => {
+    vi.spyOn(availability, "RECEIPT_ENTRY_NOTICE", "get").mockReturnValue(null);
     expect((await save(undefined, { "x-openplan-expected-user": crypto.randomUUID() })).status).toBe(403);
     expect((await save(undefined, { "x-openplan-assistant-execution-source": "planner_agent_quick_link" })).status).toBe(403);
     expect((await save({ rows: [{ ...rows[0], amount: 60.01 }] })).status).toBe(422);
@@ -50,6 +63,7 @@ describe("deposit route", () => {
   });
 
   it.each([["PT404", 404], ["PT409", 409], ["22023", 422], ["23514", 422]] as const)("reports %s", async (code, status) => {
+    vi.spyOn(availability, "RECEIPT_ENTRY_NOTICE", "get").mockReturnValue(null);
     rpc.mockResolvedValue({ error: { code, message: "Record not found" } });
     const response = await save();
     expect(response.status).toBe(status);

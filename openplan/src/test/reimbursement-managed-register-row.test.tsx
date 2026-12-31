@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { ID_FILTER_BATCH_SIZE } from "@/lib/supabase/paged-read";
 import { ReimbursementLane } from "@/app/(app)/invoicing/_components/reimbursement-lane";
+import * as availability from "@/lib/invoicing/receipt-entry";
 
 const caller = vi.hoisted(() => ({
   refresh: vi.fn(), composer: vi.fn(), linker: vi.fn(), projection: vi.fn(),
@@ -47,7 +48,7 @@ async function row(overrides:Record<string,unknown>={}) {
   const node=document.getElementById("invoice-record-i1");expect(node).not.toBeNull();
   return within(node!);
 }
-afterEach(()=>{cleanup();vi.useRealTimers();});
+afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();});
 beforeEach(()=>{vi.clearAllMocks();caller.awardRead="complete";sources.calendarRow={};sources.calendarError=null;sources.composerCalendars=[];sources.rows=[];sources.selects=[];sources.evidence={};sources.cutOff=null;sources.awards=[{id:"a1",project_id:"p1",title:"Synthetic award",current_handoff_revision_id:"r2",latest_handoff_revision_id:"r2",currency_code:"EUR"}];});
 
 describe("reviewing award suggestions in the reimbursement register", () => {
@@ -140,6 +141,7 @@ describe("reviewing award suggestions in the reimbursement register", () => {
 });
 
 it.each([false, true])("keeps a filtered correction through a held settlement and refresh (other overdue row %s)", async other => {
+  vi.spyOn(availability, "RECEIPT_ENTRY_NOTICE", "get").mockReturnValue(null);
   const seen = "2026-04-20T08:04:10.123456+00:00";
   const updatedAt = "2026-04-21T00:00:00Z";
   const deposit = { id: crypto.randomUUID(), day: "2025-01-02", amount: "400", disallowed: "0",
@@ -344,6 +346,7 @@ describe("the totals above requests bound to award terms", () => {
   });
 
   it.each([true, false])("keeps historical deposits outside managed totals with controls only for writers (%s)", async canWriteInvoices => {
+    vi.spyOn(availability, "RECEIPT_ENTRY_NOTICE", "get").mockReturnValue(null);
     sources.rows = [invoice({
       status: "approved_for_payment", award_handoff_revision_id: null, handoff_applicable_revision_id: null,
       currency_code: "USD", updated_at: "2026-12-29T01:00:00Z", request_receipts: [{

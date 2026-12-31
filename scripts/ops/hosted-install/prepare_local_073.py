@@ -18,7 +18,7 @@ from sqllex import prepare_migration
 # Pin the release contents, including filenames, even in a shallow checkout.
 MIGRATIONS = pathlib.Path(__file__).resolve().parents[3] / "openplan/supabase/migrations"
 BASE = "1d98db01367d1f87bd293b269ae47b28c92116a5a462b09878424cfd6ebcc963"
-TARGET = "e3d3017fa8bec9480e972c47775e6a6ed972c159bd123e47a4883b26060b3ba6"
+TARGET = "ad4e9d91fd7ecfb426b8c9ed6bbbf1b69190c562c1c54850e7dc8bb779f8a75c"
 AWARD = "20261018000003_award_condition_handoff"
 STOPS = (430, 448, 455, 458, 459, 461, 462, 478, 487)
 WRAPPED = {

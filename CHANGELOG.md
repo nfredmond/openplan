@@ -28,6 +28,10 @@ at 462 migrations and cannot take a 430-migration installation through this upgr
 
 **What changes for planners and residents**
 
+- Shared plans show the targets and citations saved at adoption. If an
+  older plan has no saved copy, it explains which history is missing.
+- You can still mark a reimbursement request paid in one step. Individual
+  deposits and retention releases remain read-only during this upgrade.
 - Follow projects through funding decisions, reimbursement, submittal reviews
   and delivery. Corrections keep the earlier entry and its reason.
 - Compare a program amendment with the schedule in force. Print prior editions

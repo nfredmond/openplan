@@ -5,7 +5,25 @@ performed these checks with synthetic records. This record covers the
 tested revisions. The Git tag and hosted deployment require separate
 verification of the final merge.
 
-## Upgrades
+## Receipt entry and deployment
+
+**Repeat the upgrade rehearsals before installation.** The earlier
+exercises below included a grant that allowed deposits before older
+versions retired. The revised 478 to 487 group contains 132 statements.
+It leaves individual deposits and retention releases read-only. A later
+grant requires the [separate window](../../ops/hosted-install-windows/20261231-planner-records/README.md#separate-window-for-deposit-entry).
+
+With a synthetic PostgreSQL 17.5 fixture, the earlier grant let a signed-in
+owner settle a $1,000 request with $980 deposited and $20 disallowed. The
+revised permissions denied the direct call to all three application
+roles. A temporary grant in a rolled-back transaction preserved the
+amounts on retry. The original one-step payment worked after rollback.
+The check caught an early grant, an inherited default grant and direct
+table write access. It ran the receipt functions and trigger against a
+minimal schema in PGlite. It did not exercise the entire database,
+PostgREST or the deployment.
+
+## Earlier upgrade rehearsals
 
 The candidate preserves every migration from v0.72.0 and adds 57 files.
 The [operator guide](../../../openplan/docs/SELF_HOSTING.md#upgrading-to-0730)
@@ -34,7 +52,7 @@ lists the maintenance steps and recovery checkpoints.
   the nine files then produced the complete 487-version history with no
   invalid indexes. All 259 tests in 12 selected database access suites passed.
 
-All three exercises used the same nine final migration files. None used
+All three exercises used the earlier version of the nine files. None used
 a production database or verified an independent agency installation.
 
 A separate [installation rehearsal](../../ops/hosted-install-windows/20261231-planner-records/README.md)

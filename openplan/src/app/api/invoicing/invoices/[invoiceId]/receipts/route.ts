@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { isUuid } from "@/lib/uuid";
+import { RECEIPT_ENTRY_NOTICE } from "@/lib/invoicing/receipt-entry";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { SIGNED_IN_AS_ANOTHER, signedInAsAnother } from "@/lib/http/expected-user";
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest, { params }: Context) {
   const { data: { user } } = await client.auth.getUser();
   if (!user) return failure("Sign in to save deposits.", 401);
   if (signedInAsAnother(request.headers, user.id)) return NextResponse.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+  if (RECEIPT_ENTRY_NOTICE) return failure(RECEIPT_ENTRY_NOTICE, 403);
   const { requestId, seen, entry } = parsed.data;
   // record_writer checks and locks the caller's finance role on the actual invoice workspace.
   const { data, error } = await client.rpc("record_request_receipts", {

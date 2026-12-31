@@ -3,6 +3,7 @@ import type { CloseoutReview } from "@/lib/grants/award-closeout-review";
 import { isOrdinaryUsdAward } from "@/lib/grants/award-handoff";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
+import { RECEIPT_ENTRY_NOTICE } from "@/lib/invoicing/receipt-entry";
 
 import {
   runFundingAwardCloseoutCommand,
@@ -144,7 +145,7 @@ export function fundingAwardRetentionRefusal(coverage: FundingAwardCloseoutCover
   return {
     code: "retention_held",
     error: "Close-out is blocked by held retention on paid requests",
-    details: `${formatCurrency(coverage.retentionHeld)} remains held on paid requests. The gross claim already includes this money. Record released retention on the original request. Keep the award open. Do not remove retention or create another claim for it.`,
+    details: `${formatCurrency(coverage.retentionHeld)} remains held on paid requests. The gross claim already includes this money. ${RECEIPT_ENTRY_NOTICE ?? "Record released retention on the original request."} Keep the award open. Do not remove retention or create another claim for it.`,
     retentionHeld: coverage.retentionHeld,
     coverage,
   };

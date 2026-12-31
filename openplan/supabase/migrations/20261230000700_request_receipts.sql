@@ -179,8 +179,9 @@ begin
 exception when invalid_text_representation then
   raise exception 'Check the deposit details' using errcode='22023';
 end $$;
-revoke all on function public.record_request_receipts(uuid,timestamptz,uuid,jsonb) from public, anon, service_role;
-grant execute on function public.record_request_receipts(uuid,timestamptz,uuid,jsonb) to authenticated;
+-- Older readers count the entire net as paid. Keep even direct calls
+-- disabled until a separate migration after those readers have retired.
+revoke all on function public.record_request_receipts(uuid,timestamptz,uuid,jsonb) from public, anon, authenticated, service_role;
 
 create function public.guard_request_receipts() returns trigger
 language plpgsql security definer set search_path='' as $$

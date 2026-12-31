@@ -551,7 +551,15 @@ cmp "$work/original" "$work/after-rehearsal"
 | 459 to 461 | Apply both [measure controls](../../docs/ops/hosted-install-windows/20261215-measure-controls/README.md) in one READ COMMITTED transaction. |
 | 461 to 462 | Take a new backup. Install the [award calendar](../../docs/ops/hosted-install-windows/20261215-award-calendar/README.md) separately. |
 | 462 to 478 | Check workspace links, crash geometry, reminder recipients and billing. Only sites already at this starting history can use the [rolling comment reader sequence](../../docs/ops/hosted-install-windows/20261229-private-comment-codes/README.md). |
-| 478 to 487 | Apply the nine December 30 files together, starting with record helpers. Check permissions, correction histories, frozen plan results and award closeout. |
+| 478 to 487 | Apply the nine December 30 files together, starting with record helpers. Check permissions, correction histories, frozen plan results and award closeout. Confirm all app roles lack permission to call `record_request_receipts`. |
+
+**Keep individual reimbursement deposits and retention releases read-only
+in 0.73.0.** The original one-step payment remains available. Older apps
+can overstate payment by the amount the funder disallowed. Do not grant
+entry manually. The [separate activation checks](../../docs/ops/hosted-install-windows/20261231-planner-records/README.md#separate-window-for-deposit-entry)
+describe what must be verified before enabling it. Keep older instances
+offline. After a plan is adopted, a rollback build must show its saved
+targets and citations even if staff later change the monitoring figures.
 
 Check the entire final history through `20261230000900`, then deploy the
 matching app and workers. Build AequilibraE from the repository root and
