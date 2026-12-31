@@ -10,6 +10,8 @@ export type PendingSave<T> = { submitted?: T; other?: T } | null;
 const blankRate = { staffId: "", startsOn: "", endsOn: "", hourlyCost: "", sourceReference: "" };
 const actionNote = z.strictObject({
   text: z.string(),
+  editedAfter: z.string().uuid().optional(),
+  needsEdit: z.boolean().optional(),
   submission: z.strictObject({ requestId: z.string().uuid(), action: z.string(), version: z.union([z.string(), z.number()]) }).optional(),
 });
 const reconciliation = z.strictObject({
@@ -119,32 +121,92 @@ export function ReportingDrafts({ owner, children }: { owner: string; children: 
   </DraftContext.Provider>;
 }
 
+export const periodActions = {
+  review: "Freeze report for review", return: "Return for changes", issue: "Issue reviewed report", correct: "Start corrected version",
+};
+export const packetActions = {
+  review: "Freeze packet for review", submit: "Record that it was sent", return: "Record return for correction", accept: "Record that it was accepted",
+};
+export const closeoutActions = {
+  approve: "Save reconciliation approval", reopen: "Reopen approved reconciliation",
+  close_period: "Close accounting period", reopen_period: "Reopen accounting period",
+};
+export function closeoutVersion(version: number, closure: number) {
+  return `${version}, period decision ${closure}`;
+}
+
+type ReportingCommand = ActualCommand | ManagementCommand | ReimbursementCommand | CloseoutCommand;
+
+// A restored request can belong to a different selection. Only the command
+// identifies its evidence. Approval and reopening carry no period version.
+function decision(command: Exclude<Extract<ReportingCommand, { note: string }>, { kind: "period" }>) {
+  const version = command.expectedVersion;
+  if ("periodId" in command) return { scope: `period:${command.periodId}`, action: periodActions[command.kind], version };
+  if ("claimId" in command) return { scope: `claim:${command.claimId}`, action: packetActions[command.kind], version };
+  return {
+    scope: `closeout:${command.reportId}:${command.sourceHash}`, action: closeoutActions[command.kind],
+    version: "expectedClosureVersion" in command ? closeoutVersion(version, command.expectedClosureVersion) : version,
+  };
+}
+
 /** Closeout notes can authorize a specific reconciliation, so even unsent
  * text stays with that version. A receipt retires only its own submission. */
 export function useActionNote(scope: string, version: string | number, reportScope?: string) {
   const [notes, update] = useReportingDraft("actionNotes", {});
+  const draft = useContext(DraftContext)?.draft;
+  const other = reportScope ? draft?.pendingCloseout?.other :
+    scope.startsWith("claim:") ? draft?.pendingPacket?.other : draft?.pendingReporting?.other;
   const key = `${scope}:${version}`;
   const editKey = reportScope ? `${key}:draft` : scope;
   const submitted = notes[editKey] ? undefined : notes[key];
   const note = notes[editKey]?.text ?? submitted?.text ?? "";
-  function setNote(text: string) {
+  function replace(entry: Drafts["actionNotes"][string]) {
     update(current => {
-      const next = { ...current, [editKey]: { text } };
+      const next = { ...current };
+      const prior = current[key];
+      if (prior?.submission) next[`${scope}:earlier:${prior.submission.requestId}`] = prior;
       delete next[key];
+      delete next[editKey];
+      next[entry.submission ? key : editKey] = entry;
       return next;
     });
   }
+  function setNote(text: string) {
+    replace({ text, editedAfter: other?.requestId });
+  }
   function available(action: string) {
-    return !!note.trim() && (!submitted || submitted.submission?.action === action);
+    return !!note.trim() && !notes[editKey]?.needsEdit && (!submitted || submitted.submission?.action === action);
   }
   function startAction(action: string) {
     const requestId = crypto.randomUUID();
+    replace({ text: note, submission: { requestId, action, version } });
+    return requestId;
+  }
+  function refuseNote(command: ReportingCommand, held: boolean) {
+    if (!("note" in command) || command.kind === "period" || typeof command.note !== "string") return;
+    const { scope, action, version } = decision(command);
+    const matches = (key: string) => key === `${scope}:${version}` ||
+      (typeof version === "number" && "sourceHash" in command && key.startsWith(`${scope}:${version}, period decision `));
+    const { requestId, note: text } = command;
     update(current => {
-      const next = { ...current, [key]: { text: note, submission: { requestId, action, version } } };
-      delete next[editKey];
+      const next = { ...current };
+      // Keep an unchanged submission editable for the same action only.
+      // After an edit, retain its original separately for review and copying.
+      const id = Object.keys(current).find(id => current[id].submission?.requestId === requestId);
+      if (id) delete next[id];
+      next[id && matches(id) ? id : `${scope}:earlier:${requestId}`] = { text, submission: { requestId, action, version } };
+      if (held) {
+        // A full tab may have saved an earlier keystroke but missed the
+        // submission. Never treat that snapshot as a fresh decision.
+        for (const [key, entry] of Object.entries(current)) {
+          if (entry.submission || entry.editedAfter === requestId) continue;
+          if (key !== scope && !(key.endsWith(":draft") && matches(key.slice(0, -":draft".length)))) continue;
+          if (entry.text === text) delete next[key];
+          else next[key] = { ...entry, needsEdit: true };
+        }
+      }
       return next;
     });
-    return requestId;
   }
   function confirmNote(requestId: string) {
     update(current => {
@@ -156,6 +218,7 @@ export function useActionNote(scope: string, version: string | number, reportSco
     });
   }
   const previous = <>
+    {notes[editKey]?.needsEdit && <p className="text-sm">This draft may predate the retry. Edit it before choosing an action.</p>}
     {submitted?.submission && <p className="text-sm">This note is for “{submitted.submission.action}”. Edit the note before choosing another action.</p>}
     {Object.entries(notes).map(([id, entry]) =>
       entry.text && id !== editKey && entry !== submitted && id.startsWith((reportScope ?? scope) + ":") && <details key={id} className="text-sm">
@@ -163,7 +226,7 @@ export function useActionNote(scope: string, version: string | number, reportSco
         <p className="whitespace-pre-wrap break-words">{entry.text}</p>
       </details>)}
   </>;
-  return { note, setNote, startAction, confirmNote, available, previous };
+  return { note, setNote, startAction, confirmNote, refuseNote, available, previous };
 }
 
 /** A retry can settle outside the rate form. Retire only the edit it sent. */

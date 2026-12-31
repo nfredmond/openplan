@@ -38,6 +38,7 @@ export function useHistoryRead<T>(userId: string) {
 export function useWorkProgramSave<T extends { requestId: string }>(
   url: string, key: string, userId: string,
   [recovery, setRecovery]: readonly [PendingSave<T>, Dispatch<SetStateAction<PendingSave<T>>>, boolean],
+  refuseNote: (command: T, held: boolean) => void,
 ) {
   const active = useRef(true);
   useLayoutEffect(() => {
@@ -80,6 +81,7 @@ export function useWorkProgramSave<T extends { requestId: string }>(
       const confirmed = held ? undefined : confirm(result.body);
       return active.current ? { ...result, confirmed } : null;
     }
+    if (result.outcome === "refused" && !result.kept) refuseNote(command, held);
     if (!active.current) return null;
     // A late history read can replace the status message. Keep sign-in instructions with Retry.
     setGuidance(result.outcome === "refused" && result.kept ? result.body.error : undefined);

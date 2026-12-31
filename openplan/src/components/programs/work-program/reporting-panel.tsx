@@ -24,12 +24,12 @@ export function ReportingPanel({ canWrite, ...props }: Props & { canWrite: boole
 function ProgramReporting({ programId, workspaceId, userId }: Props) {
  const confirmEntry = useConfirmEntry(), { timeZone } = useEntryZone();
  const { confirmRate } = useRateDraft();
- const { confirm: confirmPeriod } = usePeriodEditor();
+ const { confirm: confirmPeriod, action } = usePeriodEditor();
  const openSource = useRef<OpenSource>(null);
  const { read, reading } = useHistoryRead<Data>(userId);
  const [data, setData] = useState<Data | null>(null), [busy, setBusy] = useState(false);
  const key = `owp-reporting-pending:${userId}:${programId}`, url = `/api/programs/${programId}/work-program/reporting`;
- const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave(url, key, userId, useReportingDraft("pendingReporting", null));
+ const { pending, restore, held, submit, message, setMessage, notice, refusal, guidance } = useWorkProgramSave(url, key, userId, useReportingDraft("pendingReporting", null), action.refuseNote);
  const reload = useCallback(async () => {
   try {
    const result = await read(url, () => setData(null));

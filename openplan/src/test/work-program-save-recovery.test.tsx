@@ -463,7 +463,10 @@ it.each([
   render(panel());
   await open();
   expect(screen.getByLabelText(label)).toHaveValue(later);
-  expect(screen.queryByText(/Earlier note for/)).toBeNull();
+  if (status === 400) {
+    const earlier = screen.getByText(packet ? "Earlier note for “Freeze packet for review” · version 1" : "Earlier note for “Freeze report for review” · version 1");
+    expect(earlier.parentElement!.querySelector("p")!.textContent).toBe("  Original  ");
+  } else expect(screen.queryByText(/Earlier note for/)).toBeNull();
 });
 
 function periodEditor(post: (index: number) => Response | Promise<Response>, nextVersion = 6, state = "draft", offline = false) {

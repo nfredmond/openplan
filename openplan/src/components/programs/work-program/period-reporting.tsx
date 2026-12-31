@@ -8,7 +8,7 @@ import { counted } from "@/lib/text/words";
 import { contractDateProblem } from "@/lib/invoicing/request-dates";
 import { Button } from "@/components/ui/button";
 import { Field, SelectField } from "./fields";
-import { usePeriodEditor, useRateDraft } from "./reporting-drafts";
+import { periodActions, usePeriodEditor, useRateDraft } from "./reporting-drafts";
 import { decimalText, entriesAfterCutoff, inReportDates, newReportingPeriod, progressInBaseline, progressProblem, summarizeReport, type ManagementCommand, type ReportingPeriod, type PeriodReport, type PeriodProgress, type ReportSnapshot, type ActualVersion } from "@/lib/programs/work-program/reporting";
 import { dateTimeInputOf, instantFromWallClock } from "@/lib/time/workspace-calendar";
 import { entryName, TechnicalDetails, useEntryZone, useSavedTime, workProgramWord } from "./display";
@@ -153,13 +153,13 @@ export function PeriodReporting({ programId, data, save, disabled, openSource, r
   {action.previous}
   <Field label="Review, return, issue or correction note" name="note" value={action.note} onChange={action.setNote} multiline/>
   <div className="flex flex-wrap gap-2">{([
-    ["review", "Freeze report for review", ["draft", "returned", "correcting"].includes(period.state)],
-    ["return", "Return for changes", period.state === "review"],
-    ["issue", "Issue reviewed report", period.state === "review"],
-    ["correct", "Start corrected version", period.state === "issued"],
-  ] as const).filter(([, , available]) => available).map(([kind, label]) =>
-    <Button className="h-auto min-h-10 max-w-full whitespace-normal" key={kind} disabled={disabled || !action.available(label) || (kind === "review" && !!dirty)}
-      onClick={() => void savePeriod({ kind, requestId: action.startAction(label), periodId: period.id, expectedVersion: period.version, note: action.note })}>{label}</Button>)}</div>
+    ["review", ["draft", "returned", "correcting"].includes(period.state)],
+    ["return", period.state === "review"],
+    ["issue", period.state === "review"],
+    ["correct", period.state === "issued"],
+  ] as const).filter(([, available]) => available).map(([kind]) =>
+    <Button className="h-auto min-h-10 max-w-full whitespace-normal" key={kind} disabled={disabled || !action.available(periodActions[kind]) || (kind === "review" && !!dirty)}
+      onClick={() => void savePeriod({ kind, requestId: action.startAction(periodActions[kind]), periodId: period.id, expectedVersion: period.version, note: action.note })}>{periodActions[kind]}</Button>)}</div>
   <p className="text-sm">Pick the saved period above to see its frozen figures.</p>
  </div>}
  {data.periods.find(p => p.id === period.id)?.review_snapshot && <Button className="h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground" variant="outline" onClick={() => show(data.periods.find(p => p.id === period.id)!.review_snapshot!)}>See frozen budget position</Button>}
