@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "./helpers/work-program-session";
 import { randomUUID } from "node:crypto";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { button, click, findButton } from "./helpers/work-program-buttons";

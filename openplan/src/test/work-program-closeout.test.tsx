@@ -1,3 +1,4 @@
+import "./helpers/work-program-session";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { button, click, findButton } from "./helpers/work-program-buttons";

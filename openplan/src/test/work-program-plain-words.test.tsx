@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "./helpers/work-program-session";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActualEntry } from "@/components/programs/work-program/actual-entry";
