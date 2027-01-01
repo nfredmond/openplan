@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,74 @@ import urllib.error
 import hashlib
 
 from oracle import controls, verify
+
+
+STARTUP_ERRORS = ('ImportError', 'ModuleNotFoundError', 'OSError', 'PermissionError',
+                  'FileExistsError', 'FileNotFoundError', 'ValueError', 'RuntimeError',
+                  'OperationalError', 'DatabaseError', 'IntegrityError', 'SystemExit', 'Other')
+
+
+def worker_wrapper(host):
+    return f'''import os, sys
+from contextlib import suppress
+from pathlib import Path
+
+os.umask(0o077)
+listener = Path(sys.argv[2])
+stage = 'import'
+try:
+    sys.path.insert(0, sys.argv[1])
+    import main
+    original = main.build_server
+    sys.path.insert(0, sys.argv[3])
+    from readiness import publish_readiness
+
+    def local_server(*args, **kwargs):
+        global stage
+        stage = 'bind'
+        server = original(host={host!r}, port=0)
+        payload = dict(port=server.server_address[1], pid=os.getpid())
+        stage = 'status'
+        payload['admission'] = main.ADMISSIONS.status()
+        stage = 'publish'
+        publish_readiness(listener, payload)
+        stage = 'serve'
+        return server
+
+    main.build_server = local_server
+    stage = 'initialize'
+    main.main()
+except BaseException as error:
+    with suppress(Exception):
+        kind = type(error).__name__
+        if kind not in {STARTUP_ERRORS!r}:
+            kind = 'Other'
+        detail = f'stage={{stage}} exception={{kind}}'
+        for label, field in (('sqlite', 'sqlite_errorcode'), ('errno', 'errno')):
+            code = getattr(error, field, None)
+            if type(code) is int and 0 <= code <= 65535:
+                detail += f' {{label}}={{code}}'
+                break
+        with listener.with_suffix('.startup').open('x', encoding='ascii') as stream:
+            stream.write(detail)
+    raise
+'''.encode()
+
+
+def startup_detail(listener):
+    # Only an exact, bounded diagnostic may leave the private fixture directory.
+    try:
+        with listener.with_suffix('.startup').open('rb') as stream:
+            detail = stream.read(128).decode('ascii')
+    except (OSError, UnicodeError):
+        return ''
+    pattern = (r'stage=(?:import|initialize|bind|status|publish|serve) '
+               rf'exception=(?:{"|".join(STARTUP_ERRORS)})'
+               r'(?: (?:sqlite|errno)=([0-9]{1,5}))?')
+    match = re.fullmatch(pattern, detail)
+    if not match or int(match[1] or 0) > 65535:
+        return ''
+    return ' ' + detail
 
 
 def run(repo, out):
@@ -71,13 +140,7 @@ def run(repo, out):
                 self.empty(418)
 
     wrapper = out / 'worker-wrapper.py'
-    helpers.write(wrapper, ('import json,os,sys\nfrom pathlib import Path\nos.umask(0o077)\n'
-                           'sys.path.insert(0,sys.argv[1])\nimport main\noriginal=main.build_server\n'
-                           'sys.path.insert(0,sys.argv[3])\nfrom readiness import publish_readiness\n'
-                           'def local_server(*args,**kwargs):\n'
-                           f'    server=original(host={helpers.HOST!r},port=0)\n'
-                           '    publish_readiness(Path(sys.argv[2]), {"port":server.server_address[1],"pid":os.getpid(),"admission":main.ADMISSIONS.status()})\n'
-                           '    return server\nmain.build_server=local_server\nmain.main()\n').encode())
+    helpers.write(wrapper, worker_wrapper(helpers.HOST))
     server = ThreadingHTTPServer((helpers.HOST, 0), Handler)
     server.daemon_threads = True
     thread = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.05), daemon=True)
@@ -104,7 +167,12 @@ def run(repo, out):
                                    cwd=out, env=dict(env, ODM_WORKER_WORK_DIR=str(out/(name+'-scratch')), ODM_WORKER_MANAGED_STATE_DIR=str(work_dir)),
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         children.append(process)
-        helpers.wait_for(listener.exists, process)
+        try:
+            helpers.wait_for(listener.exists, process)
+        except RuntimeError as error:
+            if name in ('initial', 'replacement') and type(process.returncode) is int and hasattr(error, 'add_note'):
+                error.add_note(f'{name} worker exit={process.returncode}' + startup_detail(listener))
+            raise
         return process, json.loads(listener.read_text())['port']
     def refused_start(label, copied_root, original_name, diagnostic):
         listener=out/(label+'-listener-private.json');log_path=out/(label+'-worker-private.log')
