@@ -23,6 +23,7 @@ import re
 import sys
 import types
 import zipfile
+from datetime import date
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -108,6 +109,7 @@ OTHER_WORKSPACE = "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb"
 FEED_ID = "cccccccc-3333-4333-8333-cccccccccccc"
 VERSION_ID = "dddddddd-4444-4444-8444-dddddddddddd"
 PUBLISHER_URL = "http://agency.example/gtfs.zip"
+LAST_SERVICE_DAY = date(2026, 12, 31)
 
 
 # --------------------------------------------------------------------------- #
@@ -723,7 +725,9 @@ def test_an_archive_that_cannot_be_downloaded_is_refused_with_that_reason():
     assert exc.no_feed_reason == "selected_feed_bytes_unavailable", exc.no_feed_reason
 
 
-def test_an_expired_schedule_reaches_the_evidence_instead_of_being_hidden():
+@patch.object(gs, "datetime")
+def test_an_expired_schedule_reaches_the_evidence_instead_of_being_hidden(clock):
+    clock.date.today.return_value = LAST_SERVICE_DAY
     raw = _feed_bytes()
     fake = _FakeRequests(version_rows=[_version_row(service_end_date="2025-04-05", _bytes=raw)],
                          object_bytes=raw)
@@ -806,7 +810,9 @@ def test_a_chosen_feed_that_does_not_serve_this_study_area_is_a_fact_about_the_f
     assert "no stops inside this study area" in str(exc), str(exc)
 
 
-def test_an_expired_schedule_says_so_in_the_run_log_as_well_as_the_meta():
+@patch.object(gs, "datetime")
+def test_an_expired_schedule_says_so_in_the_run_log_as_well_as_the_meta(clock):
+    clock.date.today.return_value = LAST_SERVICE_DAY
     raw = _feed_bytes()
     fake = _FakeRequests(version_rows=[_version_row(service_end_date="2025-04-05", _bytes=raw)],
                          object_bytes=raw)
@@ -817,12 +823,21 @@ def test_an_expired_schedule_says_so_in_the_run_log_as_well_as_the_meta():
     # A live feed says nothing about expiry — a warning nobody needs is a warning
     # everybody learns to skip.
     fake2 = _FakeRequests(version_rows=[_version_row()], object_bytes=raw)
-    _meta2, _skim2, log2 = _with_requests(fake2, lambda: main.skim_selected_feed_version(
+    meta2, _skim2, log2 = _with_requests(fake2, lambda: main.skim_selected_feed_version(
         VERSION_ID, WORKSPACE, COVERED_LONS, COVERED_LATS))
+    assert meta2["feed_schedule_expired"] is False, meta2
     assert "published service ended" not in log2, log2
 
+    clock.date.today.return_value = date(2027, 1, 1)
+    meta3, _skim3, log3 = _with_requests(fake2, lambda: main.skim_selected_feed_version(
+        VERSION_ID, WORKSPACE, COVERED_LONS, COVERED_LATS))
+    assert meta3["feed_schedule_expired"] is True, meta3
+    assert "published service ended on 2026-12-31" in log3, log3
 
-def test_every_feed_origin_discloses_an_expired_schedule_not_only_a_chosen_one():
+
+@patch.object(gs, "datetime")
+def test_every_feed_origin_discloses_an_expired_schedule_not_only_a_chosen_one(clock):
+    clock.date.today.return_value = LAST_SERVICE_DAY
     # `schedule_expired` had exactly ONE caller — the chosen-feed path — so a run
     # that used the operator's GTFS_URL, a discovered catalog feed, or the feed
     # BUNDLED WITH THE WORKER modeled from a schedule of any age with nothing on
@@ -858,6 +873,10 @@ def test_every_feed_origin_discloses_an_expired_schedule_not_only_a_chosen_one()
     }), source_name="Undated Feed")
     assert main._transit_feed_summary(silent)["feed_schedule_expired"] is None
 
+    clock.date.today.return_value = date(2027, 1, 1)
+    assert main._transit_feed_summary(live)["feed_schedule_expired"] is True
+    assert main._transit_feed_summary(silent)["feed_schedule_expired"] is None
+
     # THE SENTENCE ITSELF, from the shared helper both paths print — so an
     # expired bundled feed cannot be silent in the run log either.
     assert "published service ended on 2025-04-05" in main._feed_expiry_log_note(summary)
@@ -872,7 +891,9 @@ def test_every_feed_origin_discloses_an_expired_schedule_not_only_a_chosen_one()
     assert "NOT the schedule in force today" in prov, prov
 
 
-def test_a_chosen_feeds_own_ingest_window_still_wins_over_the_parsers():
+@patch.object(gs, "datetime")
+def test_a_chosen_feeds_own_ingest_window_still_wins_over_the_parsers(clock):
+    clock.date.today.return_value = LAST_SERVICE_DAY
     # The two windows legitimately disagree in real feeds (migration
     # 20260805000006 records it), and the chosen-feed path is the one with a
     # database row behind it. Adding the parser-derived expiry to the SHARED

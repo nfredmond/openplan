@@ -1,16 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { hasEngagementLocation, readStoredEngagementGeometry, type EngagementGeometry } from "@/lib/engagement/geometry";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
+import { useMapStartup } from "@/lib/maps/use-map-startup";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import { syncContextLayers } from "@/lib/engagement/context-layer-paint";
 import { ParticipantMapLegend } from "./participant-map-legend";
+import type { EN_MAP_LEGEND_WORDS } from "@/lib/engagement/portal-i18n/drawing-map-words";
 import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-layers-panel";
@@ -44,7 +48,7 @@ function safeHexColor(value: string | null | undefined): string | null {
   return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value.trim()) ? value.trim() : null;
 }
 
-type SupportHandler = (itemId: string) => Promise<number | null>;
+type OpenPopup = { item: MapItem; content: HTMLElement; frame: HTMLElement };
 
 function collectGeometryPositions(geometry: EngagementGeometry): [number, number][] {
   if (geometry.type === "Point") return [geometry.coordinates];
@@ -56,15 +60,9 @@ function collectGeometryPositions(geometry: EngagementGeometry): [number, number
  * Popup content is ALWAYS built via DOM nodes — title/body are public free
  * text and must never be interpolated into HTML strings.
  */
-function buildPopupContent(
-  item: MapItem,
-  options: {
-    onSupport?: SupportHandler;
-    hasVoted?: (itemId: string) => boolean;
-  }
-): HTMLElement {
+function buildPopupContent(item: MapItem): HTMLElement {
   const content = document.createElement("div");
-  content.style.cssText = "padding: 4px; color: black;";
+  content.className = "engagement-popup-body";
 
   if (item.title) {
     const title = document.createElement("strong");
@@ -77,50 +75,12 @@ function buildPopupContent(
   body.textContent = item.body;
   content.appendChild(body);
 
-  if (typeof item.votesCount === "number" && options.onSupport) {
-    const voteRow = document.createElement("div");
-    voteRow.style.cssText = "margin-top: 6px; display: flex; align-items: center; gap: 6px;";
-
-    const voteButton = document.createElement("button");
-    voteButton.type = "button";
-    voteButton.style.cssText =
-      "font-size: 12px; font-weight: 600; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px 8px; background: #f8fafc; cursor: pointer; color: #0f172a;";
-
-    const renderLabel = (count: number, voted: boolean) => {
-      voteButton.textContent = voted ? `▲ Supported · ${count}` : `▲ Support · ${count}`;
-      voteButton.disabled = voted;
-      if (voted) {
-        voteButton.style.cursor = "default";
-        voteButton.style.opacity = "0.7";
-      }
-    };
-
-    renderLabel(item.votesCount, options.hasVoted?.(item.id) ?? false);
-
-    voteButton.addEventListener("click", () => {
-      if (voteButton.disabled) return;
-      voteButton.disabled = true;
-      const optimisticCount = (item.votesCount ?? 0) + 1;
-      renderLabel(optimisticCount, true);
-      void options.onSupport?.(item.id).then((confirmedCount) => {
-        if (typeof confirmedCount === "number") {
-          item.votesCount = confirmedCount;
-          renderLabel(confirmedCount, true);
-        }
-      });
-    });
-
-    voteRow.appendChild(voteButton);
-    content.appendChild(voteRow);
-  }
-
   return content;
 }
 
 export function LocationDisplayMap({
   items,
-  onSupport,
-  hasVoted,
+  renderSupport,
   contextLayers = null,
   privateAerialOrthos = false,
   onSelectItem,
@@ -128,10 +88,9 @@ export function LocationDisplayMap({
 }: {
   items: MapItem[];
   /** The public portal's own translated words for a map that cannot draw. A resident is not told about keys. */
-  residentNotice?: { title: string; message: string; retry: string; loading: string };
+  residentNotice?: typeof EN_MAP_LEGEND_WORDS & { title: string; message: string; retry: string; loading: string };
   onSelectItem?: (id: string) => void;
-  onSupport?: SupportHandler;
-  hasVoted?: (itemId: string) => boolean;
+  renderSupport?: (item: MapItem) => ReactNode;
   /**
    * Operator-published GIS context, drawn under the community's own input.
    *
@@ -149,15 +108,39 @@ export function LocationDisplayMap({
   // The map itself, not a flag: a rebuilt map must paint its layers again.
   const [builtMap, setBuiltMap] = useState<mapboxgl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
-  // The browser could not start the map library (no WebGL), or it never arrived.
-  const [cannotStart, setCannotStart] = useState(false);
-  const markersRef = useRef<mapboxgl.Marker[]>([]);
-  const onSupportRef = useRef(onSupport);
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
+  const hasMapData = items.some(hasEngagementLocation) || Boolean(contextLayers?.layers.length);
+  const [popup, setPopup] = useState<OpenPopup | null>(null);
+  const readingComments = Boolean(residentNotice);
   const onSelectRef = useRef(onSelectItem);
-  const hasVotedRef = useRef(hasVoted);
   // Read inside the map-creation effect for the opening frame only; the paint
   // effect below owns keeping the drawn layers in step.
   const contextLayersRef = useRef(contextLayers);
+
+  // The engine positions the popup before the translated vote control or
+  // retry message arrives. Keep the close button reachable without panning.
+  useEffect(() => {
+    const container = mapContainerRef.current;
+    if (!popup || !builtMap || !container || typeof ResizeObserver === "undefined") return;
+    const { frame } = popup;
+    const fit = () => {
+      frame.style.translate = "";
+      const view = container.getBoundingClientRect();
+      const box = frame.getBoundingClientRect();
+      if (box.right < view.left || box.left > view.right || box.bottom < view.top || box.top > view.bottom) return;
+      const x = Math.max(view.left + 4 - box.left, Math.min(0, view.right - 4 - box.right));
+      const y = Math.max(view.top + 4 - box.top, Math.min(0, view.bottom - 4 - box.bottom));
+      frame.style.translate = `${x}px ${y}px`;
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(frame);
+    observer.observe(container);
+    builtMap.on("moveend", fit);
+    return () => {
+      observer.disconnect();
+      builtMap.off("moveend", fit);
+    };
+  }, [popup, builtMap]);
 
   useAerialOrthoMapBinding({
     mapRef,
@@ -170,22 +153,13 @@ export function LocationDisplayMap({
   });
 
   useEffect(() => {
-    onSupportRef.current = onSupport;
     onSelectRef.current = onSelectItem;
-    hasVotedRef.current = hasVoted;
     contextLayersRef.current = contextLayers;
-  }, [onSupport, hasVoted, contextLayers, onSelectItem]);
+  }, [contextLayers, onSelectItem]);
 
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container || mapRef.current || MAP_ENGINE.kind === "none") return;
-
-    const popupOptions = {
-      onSupport: onSupportRef.current
-        ? (itemId: string) => onSupportRef.current?.(itemId) ?? Promise.resolve(null)
-        : undefined,
-      hasVoted: (itemId: string) => hasVotedRef.current?.(itemId) ?? false,
-    };
+    if (!container || mapRef.current || MAP_ENGINE.kind === "none" || cannotStart || !hasMapData) return;
 
     // Split items into marker points (Point geometry or legacy lat/lng) and
     // shape items (LineString/Polygon rendered as styled layers).
@@ -224,7 +198,7 @@ export function LocationDisplayMap({
             ? [(contextSeed[0] + contextSeed[2]) / 2, (contextSeed[1] + contextSeed[3]) / 2]
             : null;
 
-    return startMap(MAP_ENGINE, (gl) => {
+    return startMap(MAP_ENGINE, (gl, firstDraw) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -243,8 +217,35 @@ export function LocationDisplayMap({
       map.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");
 
       const shapeItemById = new Map(shapeItems.map((item) => [item.id, item]));
+      const markers: mapboxgl.Marker[] = [];
+
+      // Only the open popup needs a live vote control. It shares the list's
+      // state without replacing the map, its camera or the reader's marker.
+      function popupFor(item: MapItem, offset: number) {
+        const content = buildPopupContent(item);
+        const popup = new gl.Popup({
+          offset, className: "engagement-comment-popup", maxWidth: "min(320px, calc(100% - 24px))",
+        }).setDOMContent(content);
+        if (readingComments) {
+          popup.on("open", () => {
+            const frame = popup.getElement();
+            if (frame && mapRef.current === map) setPopup({ item, content, frame });
+          });
+          popup.on("close", () => setPopup(active => active?.content === content ? null : active));
+        }
+        return popup;
+      }
+
+      // A failed background can recover. A later tile error must not hide a usable map.
+      let loaded = false;
+      map.on("error", () => {
+        if (!loaded && mapRef.current === map) startup.onDelayed(true);
+      });
 
       map.on("load", () => {
+        if (mapRef.current !== map || loaded) return;
+        loaded = true;
+        firstDraw();
         setMapReady(true);
         // Lines and areas render as styled layers with click popups.
         if (shapeItems.length > 0) {
@@ -294,10 +295,7 @@ export function LocationDisplayMap({
             if (!item) return;
             if (onSelectRef.current) { onSelectRef.current(item.id); return; }
 
-            new gl.Popup({ offset: 12, maxWidth: "min(300px, calc(100% - 24px))" })
-              .setLngLat(event.lngLat)
-              .setDOMContent(buildPopupContent(item, popupOptions))
-              .addTo(map);
+            popupFor(item, 12).setLngLat(event.lngLat).addTo(map);
           };
 
           for (const layerId of ["engagement-shapes-fill", "engagement-shapes-line"]) {
@@ -313,10 +311,6 @@ export function LocationDisplayMap({
 
         // Native review buttons open full detail; reading maps attach popups.
         pointItems.forEach((item) => {
-          const popup = new gl.Popup({ offset: 25, maxWidth: "min(300px, calc(100% - 24px))" }).setDOMContent(
-            buildPopupContent(item, popupOptions)
-          );
-
           const el = document.createElement(onSelectRef.current ? 'button' : 'div');
           if (onSelectRef.current) {
             el.setAttribute('type','button'); el.setAttribute('aria-label',`Review contribution ${item.title || item.id}`);
@@ -330,9 +324,8 @@ export function LocationDisplayMap({
             .addTo(map);
           // Staff review opens the full item beside the map. Reading maps retain popups.
           if (onSelectRef.current) el.setAttribute("role", "button");
-          else marker.setPopup(popup);
-
-          markersRef.current.push(marker);
+          else marker.setPopup(popupFor(item, 25));
+          markers.push(marker);
         });
 
         // Frame everything the map carries, community input and operator context
@@ -361,13 +354,16 @@ export function LocationDisplayMap({
 
       return () => {
         stopSizing();
-        map.remove();
         mapRef.current = null;
+        markers.forEach((marker) => marker.remove());
+        map.remove();
+        startup.onDelayed(false);
+        setPopup(null);
         setBuiltMap(null);
         setMapReady(false);
       };
-    }, setCannotStart);
-  }, [items, cannotStart]);
+    }, startup);
+  }, [items, hasMapData, cannotStart, attempt, startup, readingComments]);
 
   // Operator context, painted UNDER the community's shapes. `beforeId` is the
   // first shape layer when one exists; a campaign with only points has no
@@ -398,63 +394,54 @@ export function LocationDisplayMap({
     return whenStyleAccepts(map, paint);
   }, [contextLayers, items, builtMap]);
 
-  const hasMappedItems = items.some(hasEngagementLocation);
-  // A campaign that has published context but collected no located input yet
-  // still has something a resident needs to see. The old rule — render nothing
-  // unless somebody has already commented — hid the project from the very
-  // people being asked about it.
-  //
-  // A FAILED layer read counts too, and for the stronger reason: returning null
-  // there would turn "we could not load this campaign's layers" into "this
-  // campaign has no map", which is a confident claim nobody checked.
-  const hasContextLayers = (contextLayers?.layers.length ?? 0) > 0;
-  const contextLayersFailed = Boolean(contextLayers?.readFailure);
-  if (!hasMappedItems && !hasContextLayers && !contextLayersFailed) {
-    return null;
-  }
-
-  // THE MAP HAS SOMETHING TO SHOW AND CANNOT DRAW IT. This used to be a bare
-  // `return null` — a resident on the public portal silently lost the map, and
-  // an unmapped campaign is indistinguishable from a misconfigured deployment
-  // (the 2026-08-03 review's finding #6). Checked AFTER the something-to-show
-  // gate above, so a campaign with no located input and no layers still renders
-  // nothing rather than a notice about an empty map.
-  if (MAP_ENGINE.kind === "none" || cannotStart) {
-    // The paged review list sits below the full campaign map. Its controls
-    // still work without markers, and the overview already explains why.
-    if (onSelectItem && MAP_ENGINE.kind === "none") return null;
-    return (
-      <MapUnavailableNotice
-        className="mb-4"
-        id="engagement-map-unavailable"
-        testId="engagement-map-unavailable"
-        cause={cannotStart ? "cannot_start" : "not_set_up"}
-        unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
-        title={residentNotice?.title}
-        residentMessage={residentNotice?.message}
-        stillWorks={residentNotice ? undefined : "Commenting and surveys work without it."}
-      >
-        {cannotStart ? <MapRetryButton label={residentNotice?.retry} mapRef={mapContainerRef} onRetry={() => setCannotStart(false)} /> : null}
-      </MapUnavailableNotice>
-    );
-  }
+  // A failed layer read still needs its disclosure, even without a pin.
+  if (!hasMapData && !contextLayers?.readFailure) return null;
+  // The overview already explains a missing engine above the paged review list.
+  if (onSelectItem && MAP_ENGINE.kind === "none") return null;
+  const unavailable = MAP_ENGINE.kind === "none" || cannotStart;
+  const notice = unavailable || delayed ? (
+    <MapUnavailableNotice
+      className="mb-4"
+      id="engagement-map-unavailable"
+      testId="engagement-map-unavailable"
+      cause={cannotStart || delayed ? "cannot_start" : "not_set_up"}
+      unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
+      title={residentNotice?.title}
+      residentMessage={residentNotice?.message}
+      stillWorks={residentNotice ? undefined : "Commenting and surveys work without it."}
+    >
+      {cannotStart || delayed ? <MapRetryButton label={residentNotice?.retry} mapRef={mapContainerRef} onRetry={retry} /> : null}
+    </MapUnavailableNotice>
+  ) : null;
+  if (unavailable || !hasMapData) return (
+    <>
+      {hasMapData ? notice : null}
+      {contextLayers?.readFailure ? <ParticipantMapLegend contextLayers={contextLayers} words={residentNotice} className="text-xs" /> : null}
+    </>
+  );
 
   return (
     <div className="space-y-4">
+      {popup && renderSupport ? createPortal(renderSupport(popup.item), popup.content) : null}
       {privateAerialOrthos ? (
         <div className="rounded-lg border border-border/60 bg-background/40 p-4">
           <AerialOrthoLayersPanel compact />
         </div>
       ) : null}
       <div className="relative overflow-hidden rounded-[0.5rem] border border-border/70 mb-4">
-        <div ref={mapContainerRef} className="h-[300px] w-full bg-muted/10" />
-        {!mapReady && (hasMappedItems || hasContextLayers) ? (
-          <MapUnavailableNotice cause="loading" residentMessage={residentNotice?.loading} />
-        ) : null}
-        <div className="absolute top-3 left-3 flex items-center gap-2 rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
-          <span className="font-medium text-foreground">Community Input Map</span>
-        </div>
-        <ParticipantMapLegend contextLayers={contextLayers} />
+        <div ref={mapContainerRef} inert={delayed || undefined} className="h-[300px] w-full bg-muted/10" />
+        {delayed ? (
+          <div className="absolute inset-0 z-10 overflow-auto bg-background p-3">
+            {notice}
+            <ParticipantMapLegend contextLayers={contextLayers} words={residentNotice} className="text-xs" />
+          </div>
+        ) : !mapReady && hasMapData ? <MapUnavailableNotice cause="loading" residentMessage={residentNotice?.loading} /> : null}
+        {residentNotice || delayed ? null : (
+          <div className="absolute top-3 left-3 rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur-sm">
+            Community Input Map
+          </div>
+        )}
+        {delayed ? null : <ParticipantMapLegend contextLayers={contextLayers} words={residentNotice} />}
       </div>
     </div>
   );

@@ -2,7 +2,7 @@
 
 <!-- openplan-active-roadmap
 reviewed_commit: cda7decd0c2be87838c1d9382958c3e1a4a287cf
-current_release: v0.73.0
+current_release: v0.73.1
 review_by: 2027-01-14
 paths:
 - AGENTS.md
@@ -172,7 +172,7 @@ means the audit is the latest record. "PR" means a pull request open on October
 | M8a | NEPA and CEQA review | Later | Audit | Not started |
 | M8b | Civil rights program year | Later | Audit | Not started |
 | M9a | Public map input | In progress, partial | [Local drawing and keyboard exercise](reviews/2026-11-02-engagement-case/README.md), [three hosted exercises](product/capability-evidence/second-proven-job/README.md), [photo sweep](https://github.com/nfredmond/openplan/pull/253) | Six templates and blank setup support a project map, custom layers, point, line and area comments, and surveys. Test setup changes with existing responses, assistive technology, translated and fallback instructions and sustained intake. Resolve earlier unswept photos and signup bot protection (KI-013). Verify the hosted email cap. |
-| M9b | Moderate, interpret and respond | In progress, partial | [Local project trace](reviews/2026-11-02-engagement-case/README.md), [hosted response record](product/capability-evidence/second-proven-job/README.md), [draft coverage](../openplan/src/components/engagement/close-loop-builder.tsx) | In November an agent moderated four synthetic comments in each of three places, linked a response to a proposed decision and checked public and staff files. Drafts disclose the number of comments used. Verify the project packet and a larger staff queue. Distinguish ending input from taking down the public response. Provide a private route for status and review. Trace an approved outcome through implementation while protecting internal decisions. |
+| M9b | Moderate, interpret and respond | In progress, partial | [Local project trace](reviews/2026-11-02-engagement-case/README.md), [hosted response record](product/capability-evidence/second-proven-job/README.md), [draft coverage](../openplan/src/components/engagement/close-loop-builder.tsx) | In November an agent moderated four synthetic comments in each of three places, linked a response to a proposed decision and checked public and staff files. Drafts disclose the number of comments used. Verify the project packet and a larger staff queue. Check the saved comment closure and public response on the hosted site. Provide a private route for status and review. Trace an approved outcome through implementation while protecting internal decisions. |
 | M9c | Beat Social Pinpoint, shown in comparative tasks | Later | Audit | Comparative trial |
 | M9d | Statutory hearing record | Later | Audit | Not started |
 | M10 | Capital projects (M10a–d, a.1–d.2) | Later (C3) | Audit | California bridge case |

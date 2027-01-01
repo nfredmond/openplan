@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { EN_MAP_LEGEND_WORDS } from "@/lib/engagement/portal-i18n/drawing-map-words";
 
 import type {
   ParticipantContextLayer,
@@ -73,11 +74,10 @@ export type PublicMapLayerPickerLabels = {
 };
 
 export const EN_PUBLIC_MAP_LAYER_PICKER_LABELS: PublicMapLayerPickerLabels = {
-  heading: "What's on the map",
+  heading: EN_MAP_LEGEND_WORDS.layersHeading,
   hint: "Turn things on and off. This only changes what you see.",
-  toggleLabel: "What's on the map",
-  readFailure:
-    "The project's map information could not be loaded, so none of it is drawn. That does not mean there is none.",
+  toggleLabel: EN_MAP_LEGEND_WORDS.layersHeading,
+  readFailure: EN_MAP_LEGEND_WORDS.layersReadFailure,
   showAll: "Show all",
   hideAll: "Hide all",
 };

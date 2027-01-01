@@ -106,6 +106,7 @@ class FakeControl {
 }
 
 class FakePopup {
+  private events: Partial<Record<"open" | "close", () => void>> = {};
   content: HTMLElement | null = null;
   lngLat: [number, number] | null = null;
   addedTo: FakeMapboxMap | null = null;
@@ -113,6 +114,11 @@ class FakePopup {
   readonly element = document.createElement("div");
 
   constructor(readonly options?: unknown) {}
+
+  on(event: "open" | "close", handler: () => void): this {
+    this.events[event] = handler;
+    return this;
+  }
 
   setLngLat(value: [number, number]): this {
     this.lngLat = value;
@@ -129,11 +135,13 @@ class FakePopup {
     this.addedTo = map;
     this.removed = false;
     map.openPopups.push(this);
+    this.events.open?.();
     return this;
   }
 
   remove(): this {
     this.removed = true;
+    this.events.close?.();
     return this;
   }
 
@@ -179,6 +187,10 @@ class FakeMarker {
   }
 
   /** The popup a resident would open by tapping this pin. */
+  openPopup(map: FakeMapboxMap) {
+    return this.popup?.addTo(map);
+  }
+
   popupContent(): HTMLElement | null {
     return this.popup?.content ?? null;
   }

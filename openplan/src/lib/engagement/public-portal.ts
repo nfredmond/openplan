@@ -1,5 +1,8 @@
 import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 
+export const PUBLIC_SUPPORT_NOTICE =
+  "Residents can select Support on approved comments while the page is live. Support totals can change even after comments close.";
+
 export type PublicPortalCampaignLike = {
   status?: string | null;
   share_token?: string | null;
@@ -184,14 +187,12 @@ export function getPublicPortalState(
     };
   }
 
-  // The dates outrank a staff close, because they are what still keeps the
-  // page closed after comments are reopened. A page that never took comments
-  // stays "view only" below: the dates change nothing about it.
+  // An end date still blocks reopening. A future start cannot undo a staff closure.
   const dateClosure =
     campaign.submissions_closed_at || campaign.allow_public_submissions
       ? participationDateClosure(campaign, options)
       : null;
-  if (dateClosure) {
+  if (dateClosure && (dateClosure.reason === "ended" || !campaign.submissions_closed_at)) {
     return {
       shareToken,
       portalPath,
@@ -234,9 +235,9 @@ export function getPublicPortalState(
     shareToken,
     portalPath,
     visibility: "live_closed",
-    label: "Live · view only",
+    label: "Live · submissions off",
     shortLabel: "Live",
-    detail: "The public page is live. Comments are turned off.",
+    detail: "The public page is live. Comments and survey responses are turned off.",
     isPubliclyReachable: true,
     isAcceptingSubmissions: false,
   };
@@ -302,11 +303,9 @@ export function getPublicPortalReadiness(
       // turning comments on; it stays in the done wording too.
       detail: dateClosure?.reason === "ended"
         ? dateClosure.sentence
-        : allowsSubmissions
-        ? "Residents can comment. Each comment waits for staff review before residents see it."
         : submissionsClosed
-          ? "Comments are closed, so the page is view only."
-          : "Each comment waits for staff review before residents see it.",
+          ? "Comments are closed. Publishing the page will not reopen them."
+          : "This setting covers comments and survey responses during the participation period. Each comment waits for staff review before residents see it.",
     },
   ];
 

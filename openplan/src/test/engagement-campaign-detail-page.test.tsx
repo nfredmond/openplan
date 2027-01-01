@@ -2180,6 +2180,18 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.queryByTestId("publish-step-share_token")).not.toBeInTheDocument();
     });
 
+    it.each([
+      ["live with comments paused", { submissions_closed_at: "2026-10-01T00:00:00Z" }, true],
+      ["live and view only", { allow_public_submissions: false }, true],
+      ["notice only", { status: "closed" }, false],
+      ["draft with a link", { status: "draft" }, false],
+      ["active without a link", { share_token: null }, false],
+    ] as const)("shows the missing accessibility contact reminder only on a reachable page (%s)", async (_, fields, reachable) => {
+      campaignMaybeSingleMock.mockResolvedValueOnce({ data: campaignRow(fields), error: null });
+      await renderPage({ tab: "setup" });
+      expect(screen.queryByText(/no way to ask for another one/i) !== null).toBe(reachable);
+    });
+
     it("tells the survey results which saved definition is the one in use", async () => {
       // Without it no result card can say it is an earlier form of a question,
       // and cards fall back to the order answers arrived in.

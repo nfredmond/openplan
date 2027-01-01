@@ -137,7 +137,6 @@ export const EN_PORTAL_MESSAGES = {
   "page.submissionsClosed": "Closed for comments",
   "page.submissionStatusDetail":
     "The project team reviews comments before they are shown here or used in reports.",
-  "page.publishedFeedbackDetail": "Approved community items currently visible on this campaign page.",
   "page.defaultDescription":
     "Share your input on this project. Comments are reviewed before they appear publicly.",
 
@@ -195,7 +194,7 @@ export const EN_PORTAL_MESSAGES = {
   "portal.reply": "Reply",
   "portal.replyingTo": "Replying to:",
   "portal.located": "Located",
-  "portal.noFeedbackYet": "No published feedback yet. Be the first to share something.",
+  "portal.noFeedbackYet": "No published feedback yet.",
   // Shown INSTEAD of noFeedbackYet when the comment read failed. "No feedback
   // yet" is a claim about this campaign; a query that failed cannot make it, and
   // on a public portal it tells residents nobody took part.
@@ -326,6 +325,7 @@ export const EN_PORTAL_MESSAGES = {
   "portal.mapMissingTitle": "Map unavailable",
   "portal.mapRetry": "Try again",
   "portal.mapLoading": "Loading the map…",
+  "portal.requiresScript": "Maps and forms require JavaScript.",
   "portal.mapMissingBody":
     "You can still tell us what you think. Answer the questions below, and describe the place in your own words.",
 
@@ -455,7 +455,6 @@ export const EN_PORTAL_MESSAGES = {
   "portal.feedClose": "Close comments",
   "portal.feedSearch": "Search comments",
   "portal.feedShowing": "{shown} of {total}",
-  "portal.feedEmpty": "No comments yet.",
   "portal.feedNoMatches": "No comments match.",
   "portal.feedBack": "All comments",
   "portal.feedPrevious": "Previous comment",
@@ -683,8 +682,6 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "page.submissionsClosed": "Período de comentarios cerrado",
   "page.submissionStatusDetail":
     "El equipo del proyecto revisa los comentarios antes de mostrarlos aquí o usarlos en informes.",
-  "page.publishedFeedbackDetail":
-    "Aportes de la comunidad aprobados y visibles actualmente en esta página.",
   "page.defaultDescription":
     "Comparta su opinión sobre este proyecto. Los comentarios se revisan antes de publicarse.",
 
@@ -739,7 +736,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.reply": "Responder",
   "portal.replyingTo": "Respondiendo a:",
   "portal.located": "Ubicado",
-  "portal.noFeedbackYet": "Todavía no hay comentarios publicados. Sea la primera persona en compartir algo.",
+  "portal.noFeedbackYet": "Todavía no hay comentarios publicados.",
   "portal.feedbackUnavailable":
     "No se pudieron cargar los comentarios publicados, por lo que no se muestran. Esto no significa que nadie haya comentado.",
   "portal.partOfPageUnavailable":
@@ -851,7 +848,6 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.feedClose": "Cerrar comentarios",
   "portal.feedSearch": "Buscar comentarios",
   "portal.feedShowing": "{shown} de {total}",
-  "portal.feedEmpty": "Todavía no hay comentarios.",
   "portal.feedNoMatches": "Ningún comentario coincide.",
   "portal.feedBack": "Todos los comentarios",
   "portal.feedPrevious": "Comentario anterior",
@@ -926,6 +922,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.mapMissingTitle": "Mapa no disponible",
   "portal.mapRetry": "Volver a intentarlo",
   "portal.mapLoading": "Cargando el mapa…",
+  "portal.requiresScript": "Los mapas y los formularios requieren JavaScript.",
   "portal.mapMissingBody":
     "Aun así puede contarnos qué opina. Responda las preguntas de abajo y describa el lugar con sus propias palabras.",
 

@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
  */
 import { surveyAnswersKey, surveyDraftTokenKey } from "@/lib/engagement/held-text";
 import type { ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
@@ -120,7 +121,7 @@ const TEAM_RESPONSE: NonNullable<PortalProps["closeLoopEntries"]>[number] = {
   categoryLabelText: null,
 };
 
-function portal(overrides: Partial<PortalProps> = {}) {
+function portal(overrides: Partial<PortalProps> = {}, Portal = PublicEngagementPortal) {
   const props: PortalProps = {
     campaignTitle: { text: "Main Street" },
     mapFraming: resolvePortalMapFraming({}),
@@ -133,7 +134,7 @@ function portal(overrides: Partial<PortalProps> = {}) {
     messages: EN_MESSAGES,
     ...overrides,
   };
-  return <PublicEngagementPortal {...props} />;
+  return <Portal {...props} />;
 }
 
 function renderPortal(overrides: Partial<PortalProps> = {}) {
@@ -168,6 +169,124 @@ describe("the link on the map", () => {
 });
 
 describe("the page behind the link", () => {
+  it.each(["en", "es"])("opens a cited comment in the reader's chosen %s before and after hydration", (requested) => {
+    const locale = resolvePortalLocale({ requested, acceptLanguage: requested === "en" ? "es" : "en" });
+    const item = {
+      id: "pin-1", title: "Signal timing", body: "There is no time to cross.", parentItemId: null, categoryId: null,
+      submittedBy: null, latitude: 39, longitude: -121, createdAt: "2026-12-01T00:00:00Z", votesCount: 2, photoUrl: null,
+    };
+    const reply = { ...item, id: "reply", title: null, body: "Give us five more seconds.", parentItemId: item.id };
+    const props = {
+      contextSearch: `lang=${requested}&view=closeloop`, locale, messages: buildPortalMessageBundle(locale),
+      approvedItems: [{ ...item, id: "pin-2", title: "Bus stop", body: "Another location." }, item, reply],
+      closeLoopEntries: [{ ...TEAM_RESPONSE, sourceItemIds: [item.id, reply.id] }],
+    };
+    const initial = (initialView: PortalProps["initialView"]) => new DOMParser().parseFromString(
+      `<body>${renderToStaticMarkup(portal({ ...props, initialView }))}</body>`, "text/html"
+    );
+    const links = initial("closeloop").querySelectorAll('[data-testid="close-loop-sources"] a');
+    const paused = new DOMParser().parseFromString(renderToStaticMarkup(
+      portal({ ...props, acceptingSubmissions: false, initialView: "feedback" })
+    ), "text/html");
+    expect(paused.querySelector("#comment-pin-1 h4")?.textContent).toBe(requested === "es" ? "Respuestas (1)" : "Replies (1)");
+    expect(paused.querySelector("#comment-reply")?.textContent).not.toContain(requested === "es" ? "Responder" : "Reply");
+    expect([...links].map(link => link.textContent)).toEqual([item.title, reply.body]);
+    for (const [index, source] of [item, reply].entries()) {
+      const href = links[index].getAttribute("href")!;
+      expect(href).toBe(`?lang=${requested}&view=feedback&comment=${source.id}#comment-${source.id}`);
+      const feedback = initial(portalRequestedView(searchParamsOf(href)));
+      expect(feedback.getElementById(href.split("#")[1])?.textContent).toContain(source.body);
+    }
+
+    const view = renderPortal({ ...props, initialView: "closeloop" });
+    expect(screen.getByRole("link", { name: item.title })).toHaveAttribute(
+      "href", `/engage/share-token-12345?item=pin-1&lang=${requested}`
+    );
+    expect(screen.getByRole("link", { name: reply.body })).toHaveAttribute(
+      "href", `?lang=${requested}&view=feedback&comment=reply#comment-reply`
+    );
+    view.rerender(portal({ ...props, initialView: "closeloop", approvedItems: [reply] }));
+    expect(screen.queryByTestId("close-loop-sources")).toBeNull();
+    view.rerender(portal({ ...props, initialView: "closeloop",
+      readFailures: { comments: true, categories: false, project: false, closeLoop: false } }));
+    expect(screen.queryByTestId("close-loop-sources")).toBeNull();
+    view.rerender(portal({ ...props, initialView: "closeloop", previewMode: true }));
+    expect(screen.queryByTestId("close-loop-sources")).toBeNull();
+  });
+
+  it.each(["reply", "mapless comment"])("focuses a second or repeated %s from a feedback address", async (kind) => {
+    let Portal = PublicEngagementPortal;
+    if (kind === "mapless comment") {
+      vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "");
+      vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "");
+      vi.stubEnv("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL", "");
+      vi.resetModules();
+      Portal = (await import("@/components/engagement/public-engagement-portal")).PublicEngagementPortal;
+    }
+    const contextSearch = "lang=en&group=a&group=b&view=feedback";
+    const parent = {
+      id: "parent", title: "Shelter", body: "At the bus stop.", categoryId: null, submittedBy: null,
+      latitude: null, longitude: null, createdAt: "2026-12-01T00:00:00Z",
+    };
+    const sources = ["Add a bench", "Add a light"].map((title, i) => ({
+      ...parent, id: `source-${i}`, parentItemId: kind === "reply" ? parent.id : null, title, body: `Detail ${i}`,
+    }));
+    const original = location.href;
+    try {
+      history.replaceState(null, "", `/engage/share-token-12345/about?${contextSearch}&comment=source-1#comment-source-1`);
+      render(portal({
+        contextSearch: location.search.slice(1), initialView: "feedback", approvedItems: [parent, ...sources],
+        closeLoopEntries: [{ ...TEAM_RESPONSE, sourceItemIds: sources.map(source => source.id) }],
+      }, Portal));
+      for (const source of [sources[1], sources[1], sources[0]]) {
+        fireEvent.click(tab(words["portal.tab.closeLoop"])!);
+        const link = screen.getByRole("link", { name: source.title });
+        const anchor = `comment-${source.id}`;
+        expect(link).toHaveAttribute("href", `?${contextSearch}&comment=${source.id}#${anchor}`);
+        // Suppress jsdom navigation only after the portal had its chance to handle the click.
+        const modified = vi.fn((event: Event) => {
+          const handled = event.defaultPrevented;
+          event.preventDefault();
+          return handled;
+        });
+        document.addEventListener("click", modified, { once: true });
+        fireEvent.click(link, { ctrlKey: true });
+        expect(modified).toHaveReturnedWith(false);
+        expect(link).toBeInTheDocument();
+        if (source === sources[0]) {
+          // A different query loads the target document, including its own language links.
+          document.addEventListener("click", modified, { once: true });
+          fireEvent.click(link);
+          expect(modified).toHaveLastReturnedWith(false);
+          continue;
+        }
+        fireEvent.click(link);
+        expect(location.hash).toBe(`#${anchor}`);
+        expect(document.getElementById(anchor)).toHaveFocus();
+        expect(document.activeElement).toHaveTextContent(source.body);
+      }
+    } finally {
+      history.replaceState(null, "", original);
+    }
+  });
+
+  it("lets readers without scripts reach comments and responses without losing the language or other choices", () => {
+    const contextSearch = "lang=en&group=a&group=b&view=survey";
+    const props = { contextSearch, closeLoopEntries: [TEAM_RESPONSE], surveyQuestions: [SURVEY_QUESTION] };
+    const page = (initialView: PortalProps["initialView"]) => {
+      const html = renderToStaticMarkup(portal({ ...props, initialView }));
+      return new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+    };
+    const links = [...page("survey").querySelectorAll("noscript a")];
+    expect(links.map(link => link.textContent)).toEqual([words["portal.tab.feedback"], words["portal.tab.closeLoop"]]);
+    for (const [i, view] of ["feedback", "closeloop"].entries()) {
+      const href = links[i].getAttribute("href")!;
+      expect(href).toBe(`?lang=en&group=a&group=b&view=${view}#portal-sections`);
+      const target = page(portalRequestedView(searchParamsOf(href)));
+      expect(target.getElementById("portal-sections")?.textContent).toContain(i ? TEAM_RESPONSE.weDid : words["portal.noFeedbackYet"]);
+    }
+  });
+
   it("returns unsent answers after a refusal and a reload with comments closed", async () => {
     const send = vi.spyOn(global, "fetch").mockResolvedValue(Response.json({ error: "Closed" }, { status: 403 }));
     const props = { initialView: "survey" as const, surveyQuestions: [SURVEY_QUESTION] };
@@ -406,7 +525,7 @@ describe("reading and writing the choice on an address", () => {
   });
 
   it("leaves the choice off the way back to the map", () => {
-    expect(portalSearchStringWithoutView({ lang: "es", view: "survey" })).toBe("lang=es");
+      expect(portalSearchStringWithoutView({ lang: "es", view: "feedback", comment: "reply", item: "stop" })).toBe("lang=es&item=stop");
     expect(portalSearchStringWithoutView({ view: "survey" })).toBe("");
   });
 });

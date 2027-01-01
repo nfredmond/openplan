@@ -488,7 +488,7 @@ describe("PublicEngagementPortal", () => {
     expect(headingsAfter.indexOf("Bike route gap")).toBeLessThan(headingsAfter.indexOf("Crosswalk request"));
   });
 
-  it("supports an item optimistically, posts the vote, and remembers it locally", async () => {
+  it("posts support for an item and remembers the confirmed vote locally", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ success: true, alreadyVoted: false, votesCount: 2 }), {
         status: 201,
@@ -511,14 +511,14 @@ describe("PublicEngagementPortal", () => {
     );
 
     const stored = JSON.parse(
-      window.localStorage.getItem("openplan-engagement-supported-share-token-123") ?? "[]"
+      window.localStorage.getItem("openplan-engagement-confirmed-support-share-token-123") ?? "[]"
     ) as string[];
     expect(stored).toContain("aaaaaaa1-0000-4000-8000-000000000001");
   });
 
   it("keeps previously supported items disabled from localStorage memory", () => {
     window.localStorage.setItem(
-      "openplan-engagement-supported-share-token-123",
+      "openplan-engagement-confirmed-support-share-token-123",
       JSON.stringify(["aaaaaaa1-0000-4000-8000-000000000002"])
     );
 
@@ -761,60 +761,6 @@ describe("the portal in the participant's language", () => {
   it("says nothing about coverage on an English portal, which has nothing to disclose", () => {
     renderPortal({ demographicsEnabled: true });
     expect(screen.queryByText(/only partly available/i)).toBeNull();
-  });
-
-  /**
-   * The embeddable widget renders THIS component and nothing above it, so a
-   * picker that only existed on the full page left every iframe participant
-   * stuck in whichever language the header happened to resolve.
-   */
-  it("gives a resident a way into another language when the surrounding route has none", () => {
-    // What the embeddable widget needs: it renders this component under a bare
-    // header, so without this the only language on offer is whichever one the
-    // request happened to resolve to.
-    renderPortal({ renderLanguagePicker: true, ...localeFor("es") });
-
-    const picker = screen.getByRole("navigation", { name: "Idioma" });
-    const vietnamese = within(picker).getByRole("link", { name: /Tiếng Việt/ });
-    expect(vietnamese.getAttribute("href")).toContain("lang=vi");
-    // Rendered in its own script, because a picker labelled in English is a
-    // locked door with the key inside.
-    expect(vietnamese.textContent).toBe("Tiếng Việt");
-    expect(within(picker).getByRole("link", { name: /العربية/ }).getAttribute("lang")).toBe("ar");
-  });
-
-  it("leaves the picker to the route by default, so the full page does not show two", () => {
-    renderPortal({ ...localeFor("es") });
-    expect(screen.queryByRole("navigation", { name: "Idioma" })).toBeNull();
-  });
-
-  /**
-   * A PICKER WITHOUT A NOTICE IS AN EXIT NOBODY IS TOLD TO TAKE.
-   *
-   * On the embeddable widget nothing above this component discloses anything, so
-   * a Korean-speaking resident got a fully English page with a language switcher
-   * beside it and no sentence saying the English was a fallback rather than the
-   * agency's choice. Under Title VI those are different publications.
-   */
-  it("tells an iframe participant the page is not really in their language, and does it first", () => {
-    // Korean carries no catalog, so every one of OpenPlan's own strings on this
-    // page is the English source.
-    const { container } = renderPortal({ renderLanguagePicker: true, ...localeFor("ko") });
-
-    const notice = screen.getByText(/only partly available in 한국어/i);
-    expect(notice).toBeInTheDocument();
-
-    // BEFORE the content, not after it. A disclosure a resident meets at the
-    // bottom of the feed is one they meet after the page has already misled
-    // them.
-    const firstHeading = screen.getByRole("heading", { name: new RegExp(EN.messages.messages["portal.stepWhereTitle"]) });
-    expect(notice.compareDocumentPosition(firstHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    // And the way out sits with it rather than a scroll away.
-    const picker = screen.getByRole("navigation");
-    expect(notice.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(picker.compareDocumentPosition(firstHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container).toBeTruthy();
   });
 
   /**

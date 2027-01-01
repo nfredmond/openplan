@@ -403,9 +403,9 @@ describe("the background a resident chooses", () => {
 });
 
 describe("when the map does not come", () => {
-  it("says so, in the resident's own words, when no background ever loaded", async () => {
+  it.each([true, false])("explains a missing background when accepting comments is %s", async (acceptingSubmissions) => {
     const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
-    render(<PublicMapShell {...shellProps()} />);
+    render(<PublicMapShell {...shellProps({ acceptingSubmissions })} />);
     await mapLibraryLoaded();
     const map = lastFakeMap();
 
@@ -417,6 +417,7 @@ describe("when the map does not come", () => {
     // inviting them to tap it, forever.
     expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument();
     expect(screen.getByText(EN_MESSAGES.messages["portal.mapMissingTitle"])).toBeInTheDocument();
+    expect(screen.getByTestId("portal-map-stage-unavailable").textContent?.includes(EN_MESSAGES.messages["portal.mapMissingBody"])).toBe(acceptingSubmissions);
   });
 
   it("treats a failed tile on a working map as the hiccup it is", async () => {
@@ -560,8 +561,8 @@ describe("when the map does not come", () => {
     expect(payload).not.toHaveProperty("geometry");
   });
 
-  it("keeps the working map when a SWAP fails, and marks only the background that failed", async () => {
-    const { map } = await renderWithLoadedMap();
+  it.each([true, false])("keeps the working map after a background switch fails when accepting comments is %s", async (acceptingSubmissions) => {
+    const { map } = await renderWithLoadedMap({ acceptingSubmissions });
 
     fireEvent.click(screen.getByRole("button", { name: /map background/i }));
     act(() => {
@@ -571,6 +572,7 @@ describe("when the map does not come", () => {
 
     // Keep the picker available and give the resident a way to retry.
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(Boolean(screen.queryByText(EN_MESSAGES.messages["portal.mapMissingBody"]))).toBe(acceptingSubmissions);
     expect(screen.queryByTestId("portal-map-stage-unavailable")).not.toBeInTheDocument();
     expect(basemapRadio("streets")).toBeDisabled();
     expect(basemapRadio("satellite")).not.toBeDisabled();

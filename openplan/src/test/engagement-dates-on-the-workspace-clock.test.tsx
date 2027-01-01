@@ -115,6 +115,9 @@ describe("participation dates on the workspace clock", () => {
     );
     expect(closes()).toHaveValue("2026-10-20T18:00");
     expect(opens()).toHaveValue("2026-10-01T08:00");
+    for (const control of [opens(), closes()]) {
+      expect(control).toHaveAccessibleDescription(/comments and survey responses.*support/i);
+    }
     expect(screen.getByText(/Participation closes \(America\/Los_Angeles\)/)).toBeInTheDocument();
     expect(screen.queryByText(/closes, UTC/)).not.toBeInTheDocument();
 
