@@ -519,6 +519,11 @@ const RELEASES: ReadonlyArray<{ tag: string; lastMigration: string; migrationsAt
     lastMigration: "20261229050000_confirm_contract_billing.sql",
     migrationsAtRelease: 478,
   },
+  {
+    tag: "0.74.0",
+    lastMigration: "20261230000900_program_schedule_editions.sql",
+    migrationsAtRelease: 487,
+  },
 ];
 
 /**

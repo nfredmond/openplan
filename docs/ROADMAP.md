@@ -2,7 +2,7 @@
 
 <!-- openplan-active-roadmap
 reviewed_commit: cda7decd0c2be87838c1d9382958c3e1a4a287cf
-current_release: v0.73.1
+current_release: v0.74.0
 review_by: 2027-01-14
 paths:
 - AGENTS.md

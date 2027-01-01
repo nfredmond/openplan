@@ -8,9 +8,11 @@ note under 0.3.0 first.
 
 ## Unreleased
 
+## 0.74.0 (2027-01-01)
+
 ### Planner records
 
-These changes are candidates for 0.74.0. They require the complete
+This upgrade requires a maintenance window and the complete
 478-migration history from 0.73.x. Rehearse the [upgrade](openplan/docs/SELF_HOSTING.md#upgrading-to-0740)
 on a restored copy. Apply the nine files below together and check all
 487 versions before deploying the new app and workers. Do not replay
