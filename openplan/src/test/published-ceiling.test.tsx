@@ -74,7 +74,7 @@ describe("published validation ceiling", () => {
       path.join(process.cwd(), "src", "app", "(public)", "legal", "page.tsx"),
       path.join(process.cwd(), "src", "app", "(public)", "page.tsx"),
       path.join(process.cwd(), "src", "lib", "examples", "published-ceiling.ts"),
-      path.join(process.cwd(), "src", "app", "(public)", "examples", "page.tsx"),
+      path.join(process.cwd(), "src", "app", "(app)", "help", "page.tsx"),
     ];
     for (const page of pages) {
       expect(

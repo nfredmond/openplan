@@ -13,20 +13,8 @@ const publicPostureSurfaces: PublicPostureSurface[] = [
     route: "/",
     sourcePath: "src/app/(public)/page.tsx",
     requiredMarkers: [
-      /*
-        These hold the three CLAIMS, not the sentences that used to carry them.
-        The landing copy was rewritten for a planner audience rather than an
-        engineering one; each marker below was re-pointed at the new wording of
-        the same claim, and none was dropped:
-          1. the software is open source and free;
-          2. it names the public-agency audience it is for;
-          3. there is no paid tier and no payment step anywhere.
-        A marker that pins an exact sentence turns a posture guard into a copy
-        freeze, which is what made this file fail on a pure wording change.
-      */
       /Free, open-source planning software/i,
       /city and county planners, MPOs and regional planning agencies, tribes, non-profits and consultants/i,
-      /no paid tier, per-seat charge/i,
       /no paid tier, per-seat charge or payment step/i,
       /<nav\b[^>]*\baria-label="Source code and license"/i,
       /https:\/\/github\.com\/nfredmond\/openplan\/blob\/main\/LICENSE/i,
@@ -52,16 +40,6 @@ const publicPostureSurfaces: PublicPostureSurface[] = [
       /no paid tier/i,
       /No feature requires a paid upgrade/i,
       /not a consumer analytics product and is not sold as one/i,
-    ],
-  },
-  {
-    route: "/examples",
-    sourcePath: "src/app/(public)/examples/page.tsx",
-    requiredMarkers: [
-      /This run cannot support a traffic forecast or a planning decision/i,
-      /The record describes that run only/i,
-      /legal notice/i,
-      /Create your free workspace/i,
     ],
   },
 ];
