@@ -93,7 +93,7 @@ export function ModuleGuide() {
       ))}
       <p className="guide-note">
         Tools depend on your role and setup. Coverage varies by source and place. Missing data do not mean that no crashes or trips occurred.
-        Screening cannot establish a forecast, an engineering design or an environmental review finding.
+        Use screening to compare options. It cannot establish a forecast, an engineering design or an environmental review finding.
       </p>
     </section>
   );
