@@ -61,10 +61,10 @@ function readSource(relative: string): string {
   return readFileSync(path.join(REPO_ROOT, relative), "utf8");
 }
 
-function parseSource(relative: string): ts.SourceFile {
+function parseSource(relative: string, text = readSource(relative)): ts.SourceFile {
   return ts.createSourceFile(
     relative,
-    readSource(relative),
+    text,
     ts.ScriptTarget.Latest,
     true,
     relative.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
@@ -98,8 +98,9 @@ function collectZodShapes(): ZodShape[] {
   const shapes: ZodShape[] = [];
 
   for (const file of PRODUCT_FILES) {
-    const source = parseSource(file);
-    if (!/\bz\./.test(source.text)) continue;
+    const text = readSource(file);
+    if (!/\bz\./.test(text)) continue;
+    const source = parseSource(file, text);
 
     const visit = (node: ts.Node) => {
       if (
@@ -152,8 +153,9 @@ function collectTierAssignments(): TierAssignment[] {
   const assignments: TierAssignment[] = [];
 
   for (const file of PRODUCT_FILES) {
-    const source = parseSource(file);
-    if (!TIER_FIELD_NAMES.some((name) => source.text.includes(name))) continue;
+    const text = readSource(file);
+    if (!TIER_FIELD_NAMES.some((name) => text.includes(name))) continue;
+    const source = parseSource(file, text);
 
     const visit = (node: ts.Node) => {
       if (
