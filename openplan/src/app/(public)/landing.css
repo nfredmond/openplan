@@ -246,4 +246,13 @@ details[open] .guide-index { display: none; }
   .project-step label span { display: none; }
   .landing .public-actions { justify-content: center; }
   .landing .public-primary-link { width: 100%; }
+  .landing { container-type: inline-size; overflow-wrap: anywhere; }
+
+  /* With enlarged text, stack the choices before their labels collide. */
+  @container (width < 17rem) {
+    .landing-project, .project-step article, .landing-draft { padding-inline: 5%; }
+    .project-stages { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+    .project-step article { grid-row: 6; }
+    .project-step figure { padding-inline-start: 0.5rem; }
+  }
 }

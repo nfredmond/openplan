@@ -47,7 +47,7 @@ const stages = [
 export function ProjectTour() {
   return (
     <section id="project" className="landing-project" aria-labelledby="project-title">
-      <fieldset className="project-stages">
+      <fieldset id="getting-started" className="project-stages">
         <legend className="sr-only">Explore the steps in the school crossing project</legend>
         <div className="project-heading">
           <p className="landing-label">How it works · Example project</p>
