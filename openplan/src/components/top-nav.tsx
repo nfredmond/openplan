@@ -20,8 +20,9 @@ export async function TopNav() {
         label: navLabel(href),
       }))
     : [
-        { href: "/", label: "Home" },
-        { href: "/examples", label: "Evidence catalog" },
+        { href: "/#project", label: "How it works" },
+        { href: "/#modules", label: "Modules" },
+        { href: "/#planner-agent", label: "Planner Agent" },
         { href: "/contact", label: "Contact" },
       ];
 

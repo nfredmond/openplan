@@ -56,7 +56,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "OpenPlan | Free, open-source planning software",
     description:
-      "Inspectable planning software for maps, engagement, project records, and delivery packets. Every number carries its provenance.",
+      "Connect public input, maps, projects, funding and reports in one planning workspace.",
     ...(rootCanonicalUrl ? { url: rootCanonicalUrl } : {}),
     siteName: OPENPLAN_SITE_NAME,
     type: "website",

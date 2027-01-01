@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="OpenPlan">
-  <rect width="64" height="64" rx="14" fill="#111618"/>
-  <circle cx="32" cy="32" r="17" fill="none" stroke="#ff7a58" stroke-width="8"/>
-  <circle cx="32" cy="32" r="5.5" fill="#6dc6b5"/>
+  <path fill="#12675e" d="M3 16 23 5v43L3 59Z"/>
+  <path fill="#28a28b" d="m23 5 18 10v43L23 48Z"/>
+  <path fill="#ec653c" d="M41 15 61 4v43L41 58Z"/>
+  <path fill="#fff6dc" d="m3 39 20-12 18 10 20-12v6L41 43 23 33 3 45Z"/>
 </svg>

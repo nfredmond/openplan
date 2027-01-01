@@ -1,27 +1,7 @@
 /**
- * Nevada County 2026-03-24 screening run — canonical evidence catalog.
- *
- * This module is the single source of truth for the verbatim caveats,
- * validation metrics, screening gate, and facility ranking that both the
- * public `/examples` page and the authed `/county-runs/[id]` surface render.
- * Keeping the strings here prevents the language from drifting between the
- * public transparency view and the operator-facing view.
- *
- * All strings must match the validation artifact at
- * `data/screening-runs/nevada-county-runtime-norenumber-freeze-20260324/
- *  validation/validation_summary.json`.
- *
- * If that artifact is re-validated or superseded, update this module and
- * cross-check both consumers before shipping.
- */
-
-
-/**
- * The run's worst validation figure, as a NUMBER. Every surface that states
- * this figure derives it from here (the gate reason, the metrics table, the
- * /examples rail, /legal's published ceiling) so the copies cannot drift —
- * /legal carried its own hardcoded "237.62" that would have silently gone
- * stale the moment a new example was published (2026-08-03 review).
+ * Archived screening comparison. Keep the original observations and limits
+ * with the run. Legal and Help use the numeric maximum for their warning.
+ * Source: data/screening-runs/nevada-county-runtime-norenumber-freeze-20260324/validation/validation_summary.json
  */
 export const NEVADA_COUNTY_MAX_APE_PERCENT = 237.62;
 
@@ -79,30 +59,4 @@ export const NEVADA_COUNTY_RUN_CONTEXT = {
   engine: "AequilibraE screening runtime",
   createdAt: "2026-03-24T19:42:28Z",
   countsSource: "Caltrans 2023 priority counts (five-station subset)",
-} as const;
-
-/**
- * Four of the five count locations fit this map. Penn Valley is west of the frame.
- * The basemap uses Census 2023 TIGER/Line roads (the pilot's network_links.geojson)
- * over USGS 3DEP shaded relief (1/3 arc-second, n40w122 and n40w121).
- * Faced north, EPSG:32610, 7 m pixels, top left 663008.52 E, 4346597.48 N.
- * Percentages locate the corresponding Caltrans points on the 1600 by 1200 image,
- * from workers/aequilibrae_worker/data/validation/nevada_county_aadt_2023_caltrans_raw.geojson.
- * These are count sites, not inferred locations of assigned model links.
- */
-export const NEVADA_COUNTY_COUNT_MAP = {
-  title: "Grass Valley traffic counts",
-  place: "Grass Valley",
-  region: "Nevada County, California",
-  image: "/grass-valley.webp",
-  stations: [
-    { station: "SR 20 at Brunswick Rd", x: 57.614, y: 22.344 },
-    { station: "SR 20 at Jct Rte 49", x: 33.556, y: 56.86 },
-    { station: "SR 49 at South Grass Valley", x: 40.615, y: 68.942 },
-    { station: "SR 174 at Brunswick Rd", x: 78.046, y: 70.777 },
-  ].map(({ station, x, y }) => {
-    const count = NEVADA_COUNTY_FACILITY_RANKING.find((row) => row.station === station);
-    if (!count) throw new Error(`Missing published count for ${station}`);
-    return { station, x, y, observed: count.observed };
-  }),
 } as const;

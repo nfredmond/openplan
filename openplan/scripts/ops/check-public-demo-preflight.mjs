@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -201,89 +202,88 @@ async function checkHealth(origin) {
   return "GET/HEAD /api/health return the shallow no-store app health contract";
 }
 
-async function assertHtmlRouteMarkers(origin, pathname, routeLabel, requiredMarkers, forbiddenMarkers = []) {
+async function readPage(origin, pathname) {
   const response = await request(pathUrl(origin, pathname), { method: "GET" });
   assertStatus(response, "GET", pathname);
 
   const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.includes("text/html")) {
+  if (!/^text\/html(?:\s*;|$)/i.test(contentType)) {
     fail(`GET ${pathname} must return HTML`, [`content-type=${contentType || "<missing>"}`]);
   }
 
-  const html = await response.text();
-  const missingMarkers = requiredMarkers.filter((marker) => !html.includes(marker));
-
-  if (missingMarkers.length) {
-    fail(`GET ${pathname} returned HTML without expected ${routeLabel} markers`, missingMarkers);
-  }
-
-  const forbiddenMatches = forbiddenMarkers.filter((marker) => html.includes(marker));
-  if (forbiddenMatches.length) {
-    fail(`GET ${pathname} returned HTML with forbidden ${routeLabel} copy`, forbiddenMatches);
-  }
+  // Parse without running JavaScript. Next's hydration data can repeat copy absent from the page.
+  const { JSDOM } = await import("jsdom");
+  const page = JSDOM.fragment(await response.text());
+  page.querySelectorAll("script, style, title, template, noscript, [hidden]").forEach((node) => node.remove());
+  // textContent otherwise joins "end of one paragraph" and "start of another".
+  page.querySelectorAll("p, li, section, div, h1, h2, h3, h4, br").forEach((node) => {
+    node.before(" ");
+    node.after(" ");
+  });
+  return page;
 }
 
-/**
- * What a deployed /examples page must still say about itself.
- *
- * Every marker below is text the CURRENT page renders — its own title, the
- * screening gate the run recorded, the worst validation number, the first
- * verbatim caveat, and the disclaimer that one snapshot is not a live status.
- * Together they are the page's honesty: soften any one of them and the evidence
- * catalog becomes a brochure.
- *
- * THESE MUST TRACK THE REAL PAGE. This list used to demand four strings that
- * had not existed in the product for months, and it looked healthy only because
- * its unit test served it a hand-written fixture containing exactly the strings
- * it asked for — a check that could never notice the page had moved. The test
- * now derives its fixture from the page's own source and asserts every marker
- * here appears there, so this list cannot drift again without failing.
- */
-export const EXAMPLES_REQUIRED_MARKERS = [
-  // The page's own title.
-  "Nevada County traffic screening",
-  // Provenance: one finished run shown as-is, not a live feed and not a montage.
-  "OpenPlan compared one AequilibraE run with five Caltrans",
-  // The screening gate exactly as the run recorded it.
-  "internal prototype only",
-  // The worst number, on the page rather than buried. Digits without the
-  // percent sign: the source now derives the figure from
-  // NEVADA_COUNTY_MAX_APE_PERCENT (a number) and renders `${…}%`, so the
-  // digits are what both the source approximation and the live page contain.
-  "237.62",
-  // …and why that number disqualifies the run from outward modeling claims.
-  "Above the 50% critical-facility threshold",
-  // The first caveat, quoted verbatim from the validation artifact.
-  "screening-grade only",
-  // The page's promise about its own method.
-  "caveats are quoted directly from the validation record",
-  // A snapshot is not a live status.
-  "The record describes that run only",
-];
+function copy(node) {
+  return node.textContent.replace(/\s+/g, " ").trim();
+}
 
-/**
- * Copy that would turn the evidence catalog back into an overclaim. "One live
- * run" is the specific softening this page already corrected (it shows one
- * COMPLETED run); the rest are forecast/production claims a screening-grade
- * artifact cannot support.
- */
-export const EXAMPLES_FORBIDDEN_MARKERS = [
-  "One live run, verbatim",
-  "validated forecast",
-  "production data seeded",
-  "instant customer activation",
-];
+async function checkHomepage(origin) {
+  const page = await readPage(origin, "/");
+  const missing = [];
+  for (const selector of ["section#project", "section#modules", "section#planner-agent"]) {
+    if (!page.querySelector(selector)) missing.push(selector);
+  }
+  const text = copy(page);
+  const description = "Free, open-source planning software";
+  if (!text.includes(description)) missing.push(description);
+  if (!page.querySelector('a[href="/sign-up?source=landing"]')) missing.push("/sign-up?source=landing");
+  if (![...page.querySelectorAll('a[href="/sign-in"]')].some((link) => copy(link) === "Sign in")) {
+    missing.push("Sign in link");
+  }
+  const repo = "https://github.com/nfredmond/openplan";
+  if (!page.querySelector(`a[href="${repo}"]`)) missing.push("source repository");
+  if (!page.querySelector(`a[href="${repo}/blob/main/LICENSE"]`)) missing.push("Apache-2.0 license");
+  if (missing.length) fail("GET / is missing homepage content", missing);
 
-async function checkExamples(origin) {
-  await assertHtmlRouteMarkers(
-    origin,
-    "/examples",
-    "examples evidence-catalog",
-    EXAMPLES_REQUIRED_MARKERS,
-    EXAMPLES_FORBIDDEN_MARKERS,
+  if (page.querySelector('a[href="/examples"]') || /evidence catalog/i.test(text)) {
+    fail("GET / still advertises the retired evidence catalog");
+  }
+  if (/one live run, verbatim|production data seeded|instant customer activation/i.test(text)) {
+    fail("GET / makes an unsupported claim about the demo");
+  }
+  const forecastClaim = /(?<!\bnot (?:a )?)\bvalidated (?:[\w-]+ ){0,3}forecast(?:s|ing)?\b/i;
+  const validationClaim = /\bforecasts? (?:are|is|have been|has been) (?:independently )?validated\b/i;
+  if (forecastClaim.test(text) || validationClaim.test(text)) {
+    fail("GET / makes an unsupported forecast validation claim");
+  }
+  return "GET / shows the project, modules, Planner Agent, account actions, source and license";
+}
+
+async function checkLegal(origin) {
+  const page = await readPage(origin, "/legal");
+  // Read the archived result without copying a number that could drift from the study.
+  const { NEVADA_COUNTY_MAX_APE_PERCENT } = createRequire(import.meta.url)(
+    "../../src/lib/examples/nevada-county-2026-03-24.ts",
   );
+  const error = `${NEVADA_COUNTY_MAX_APE_PERCENT}%`;
+  const warning = [...page.querySelectorAll("li, p")].map(copy).some((line) =>
+    line.includes("Nevada County") && line.includes(` ${error}`) && line.includes("internal prototype only")
+  );
+  if (!warning || !copy(page).includes("has not established nationwide accuracy")) {
+    fail(`GET /legal must retain the ${error} Nevada County prototype warning and nationwide accuracy limit`);
+  }
+  return "GET /legal retains the archived study error and model limitations";
+}
 
-  return "GET /examples returns the evidence catalog with its screening gate, worst-case validation number, and verbatim caveats intact";
+async function checkExamplesRedirect(origin) {
+  const url = pathUrl(origin, "/examples");
+  const response = await request(url, { method: "GET" });
+  const location = response.headers.get("location");
+  const destination = location && URL.canParse(location, url) ? new URL(location, url).href : null;
+  if (response.status !== 308 || destination !== pathUrl(origin, "/#modules")) {
+    fail("GET /examples must return a same-origin 308 redirect to /#modules");
+  }
+  return "GET /examples permanently redirects to /#modules";
 }
 
 async function checkMapboxCsp(origin) {
@@ -444,7 +444,9 @@ export async function runPreflight(argv = process.argv.slice(2)) {
     warnings.push("network checks skipped by --skip-network");
   } else {
     checks.push(await checkHealth(origin));
-    checks.push(await checkExamples(origin));
+    checks.push(await checkHomepage(origin));
+    checks.push(await checkLegal(origin));
+    checks.push(await checkExamplesRedirect(origin));
     checks.push(await checkMapboxCsp(origin));
   }
 

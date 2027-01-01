@@ -31,7 +31,7 @@ export default function PublicLayout({ children }: Readonly<{ children: React.Re
             <div>
               <h2 className="mb-2 font-semibold">Resources</h2>
               <ul>
-                <li><Link href="/examples">Evidence catalog</Link></li>
+                <li><Link href="/#modules">Modules</Link></li>
                 <li><Link href="/contact">Contact</Link></li>
                 <li><Link href="/terms">Terms of use</Link></li>
                 <li><Link href="/privacy">Privacy practices</Link></li>

@@ -1,150 +1,143 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import PublicLandingPage from "@/app/(public)/page";
+import LegalPage from "@/app/(public)/legal/page";
+import { NEVADA_COUNTY_MAX_APE_PERCENT } from "@/lib/examples/nevada-county-2026-03-24";
+import { formatResult, runPreflight as check } from "../../scripts/ops/check-public-demo-preflight.mjs";
+import { mockPublicDemoFetch } from "./fixtures/public-demo-preflight-mock-fetch.mjs";
 
-const scriptPath = path.join(process.cwd(), "scripts/ops/check-public-demo-preflight.mjs");
-const mockFetchPath = path.join(process.cwd(), "src/test/fixtures/public-demo-preflight-mock-fetch.mjs");
+const home = renderToStaticMarkup(createElement(PublicLandingPage));
+const legal = renderToStaticMarkup(createElement(LegalPage));
 const tempFiles: string[] = [];
-const originalFetch = globalThis.fetch;
 
 type PublicDemoPreflightOptions = {
   args?: string[];
   env?: Record<string, string>;
+  home?: string;
+  legal?: string;
+  status?: number;
+  location?: string;
 };
-
-async function readCalls(callsPath: string) {
-  const text = await readFile(callsPath, "utf8").catch(() => "");
-  return text
-    .trim()
-    .split("\n")
-    .filter(Boolean);
-}
-
-/** A minimal HTML document containing exactly the given strings. */
-function htmlPageOf(markers: string[]) {
-  return ["<!doctype html><html><body>", ...markers.map((marker) => `<p>${marker}</p>`), "</body></html>"].join("");
-}
-
-async function makeTempPath(prefix: string) {
-  const file = path.join(tmpdir(), `${prefix}-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`);
-  tempFiles.push(file);
-  return file;
-}
-
-type MockFetchModule = {
-  renderedExamplesPageApproximation: () => string;
-};
-
-async function importMockFetch(): Promise<MockFetchModule> {
-  return (await import(
-    `${pathToFileURL(mockFetchPath).href}?t=${Date.now()}-${Math.random()}`
-  )) as MockFetchModule;
-}
-
-type PreflightModule = {
-  EXAMPLES_REQUIRED_MARKERS: string[];
-  EXAMPLES_FORBIDDEN_MARKERS: string[];
-};
-
-async function importPreflight(): Promise<PreflightModule> {
-  return (await import(pathToFileURL(scriptPath).href)) as unknown as PreflightModule;
-}
 
 async function runPreflight(options: PublicDemoPreflightOptions = {}) {
-  const callsPath = await makeTempPath("openplan-public-demo-preflight-calls");
+  const calls: string[] = [];
   vi.stubEnv("OPENPLAN_PUBLIC_DEMO_ORIGIN", "https://openplan.example");
-  vi.stubEnv("OPENPLAN_PUBLIC_DEMO_MOCK_CALLS_PATH", callsPath);
   vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-public-token");
   vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "");
   for (const [key, value] of Object.entries(options.env ?? {})) {
     vi.stubEnv(key, value);
   }
-
-  await importMockFetch();
-  const importedPreflight = await import(pathToFileURL(scriptPath).href);
-  const runPreflightModule = importedPreflight as {
-    runPreflight: (argv?: string[]) => Promise<{ help?: boolean; text?: string; origin?: string; checks?: string[]; warnings?: string[] }>;
-    formatResult: (result: { help?: boolean; text?: string; origin?: string; checks?: string[]; warnings?: string[] }) => string;
-  };
+  vi.stubGlobal("fetch", mockPublicDemoFetch({ home, legal, ...options, calls }));
 
   try {
-    const result = await runPreflightModule.runPreflight(options.args ?? []);
-    return {
-      stdout: runPreflightModule.formatResult(result),
-      stderr: "",
-      status: 0,
-      calls: await readCalls(callsPath),
-    };
+    const result = await check(options.args ?? []);
+    return { stdout: formatResult(result), stderr: "", status: 0, calls };
   } catch (caught) {
-    const stderr = `OpenPlan public demo preflight failed: ${caught instanceof Error ? caught.message : String(caught)}`;
-    const error = new Error("Command failed: scripts/ops/check-public-demo-preflight.mjs");
-    Object.assign(error, {
-      stdout: "",
-      stderr,
-      status: 1,
-      calls: await readCalls(callsPath),
-    });
-    throw error;
+    const stderr = caught instanceof Error ? caught.message : String(caught);
+    throw Object.assign(new Error(stderr), { stdout: "", stderr, status: 1, calls });
   }
 }
 
 afterEach(async () => {
   vi.unstubAllEnvs();
-  globalThis.fetch = originalFetch;
+  vi.unstubAllGlobals();
   await Promise.all(tempFiles.splice(0).map((file) => rm(file, { force: true })));
 });
 
 describe("public demo preflight script", () => {
-  /**
-   * THE CHECK MUST BE ABLE TO FAIL WHEN THE PAGE MOVES.
-   *
-   * This suite previously proved nothing about /examples: the script demanded
-   * nine markers, four of which had not existed in `src/` for months, and the
-   * mock fixture hand-wrote precisely those nine strings back. Every run was
-   * green; every run against a real deployment would have failed.
-   *
-   * These two assertions are the fix. The fixture now serves the page's own
-   * source, and this test reads the same source directly — so a marker the page
-   * stops rendering, or forbidden copy the page starts rendering, fails here
-   * with the marker named, rather than silently passing forever.
-   */
-  it("demands only markers the real /examples page still renders", async () => {
-    const { EXAMPLES_REQUIRED_MARKERS } = await importPreflight();
-    const { renderedExamplesPageApproximation } = await importMockFetch();
-    const page = renderedExamplesPageApproximation();
-
-    expect(EXAMPLES_REQUIRED_MARKERS.length).toBeGreaterThanOrEqual(6);
-    expect(EXAMPLES_REQUIRED_MARKERS.filter((marker) => !page.includes(marker))).toEqual([]);
-  });
-
-  it("forbids only copy the real /examples page does not render", async () => {
-    const { EXAMPLES_FORBIDDEN_MARKERS } = await importPreflight();
-    const { renderedExamplesPageApproximation } = await importMockFetch();
-    const page = renderedExamplesPageApproximation();
-
-    expect(EXAMPLES_FORBIDDEN_MARKERS.length).toBeGreaterThanOrEqual(3);
-    expect(EXAMPLES_FORBIDDEN_MARKERS.filter((marker) => page.includes(marker))).toEqual([]);
-  });
-
-  it("passes the no-secret public demo checks without printing token values", async () => {
+  it("checks the rendered homepage, archived study warning and redirect without printing token values", async () => {
     const result = await runPreflight();
 
-    expect(result.status).toBe(0);
-    expect(result.stderr).toBe("");
     expect(result.stdout).toContain("OpenPlan public demo preflight passed");
     expect(result.stdout).toContain("GET/HEAD /api/health");
+    expect(result.stdout).toContain("GET / ");
+    expect(result.stdout).toContain("GET /legal");
     expect(result.stdout).toContain("GET /examples");
-    expect(result.stdout).toContain("verbatim caveats intact");
+    expect(result.stdout).toContain("/#modules");
     expect(result.stdout).toContain("CSP includes Mapbox");
     expect(result.stdout).not.toContain("pk.test-public-token");
     expect(result.calls).toEqual([
       "GET /api/health",
       "HEAD /api/health",
+      "GET /",
+      "GET /legal",
       "GET /examples",
       "HEAD /",
     ]);
+  });
+
+  it.each([
+    ['id="project"', "section#project"],
+    ['id="modules"', "section#modules"],
+    ['id="planner-agent"', "section#planner-agent"],
+    ["Free, open-source planning software", "Free, open-source planning software"],
+    ['href="/sign-up?source=landing"', "/sign-up?source=landing"],
+    ['href="/sign-in"', "Sign in"],
+    ["Sign in", "Sign in"],
+    ['href="https://github.com/nfredmond/openplan"', "repository"],
+    ['href="https://github.com/nfredmond/openplan/blob/main/LICENSE"', "license"],
+  ])("rejects a homepage missing %s even if hydration data retains it", async (marker, reason) => {
+    const changed = home.replaceAll(marker, "removed");
+    expect(changed).not.toBe(home);
+    await expect(runPreflight({ home: changed + `<script type="application/json">${JSON.stringify(home)}</script>` }))
+      .rejects.toThrow(reason);
+  });
+
+  it.each([
+    [`${NEVADA_COUNTY_MAX_APE_PERCENT}%`, "23.76%"],
+    ["Nevada County", "another study"],
+    ["internal prototype only", "approved for public use"],
+    ["has not established nationwide accuracy", "has established nationwide accuracy"],
+  ])("rejects a changed study warning on /legal (%s)", async (marker, replacement) => {
+    const changed = legal.replaceAll(marker, replacement);
+    expect(changed).not.toBe(legal);
+    await expect(runPreflight({ legal: changed })).rejects.toThrow("GET /legal");
+  });
+
+  it("rejects a link back to the retired catalog", async () => {
+    const changed = home + '<a href="/examples">Read the study</a>';
+    await expect(runPreflight({ home: changed })).rejects.toThrow("retired evidence catalog");
+  });
+
+  it.each(["One live run, verbatim", "Production data seeded", "Instant customer activation"])(
+    "rejects the unsupported claim %s",
+    async (claim) => {
+      await expect(runPreflight({ home: home + `<p>${claim}</p>` })).rejects.toThrow("unsupported claim");
+    },
+  );
+
+  it.each(["Validated forecasts", "Validated <strong>traffic</strong> forecasts", "Our forecasts are validated", "Validated forecasting"])(
+    "rejects unsupported homepage claims such as %s",
+    async (claim) => {
+      await expect(runPreflight({ home: home + `<p>${claim}</p>` })).rejects.toThrow("forecast");
+    },
+  );
+
+  it.each([
+    [200, ""],
+    [307, "/#modules"],
+    [308, ""],
+    [308, "#modules"],
+    [308, "https://["],
+    [308, "/#project"],
+    [308, "/examples#modules"],
+    [308, "/?old=1#modules"],
+    [308, "https://other.example/#modules"],
+    [308, "//other.example/#modules"],
+    [308, "http://openplan.example/#modules"],
+  ])("rejects GET /examples returning %i with Location %s", async (status, location) => {
+    await expect(runPreflight({ status, location })).rejects.toThrow("GET /examples");
+  });
+
+  it("allows new headline copy, ordinary forecasting caveats and an absolute same-origin redirect", async () => {
+    const edited = home.replace(/(<h1\b[^>]*>)[\s\S]*?<\/h1>/, "$1Check assumptions. This is not a validated forecast.</h1>");
+    expect(edited).not.toBe(home);
+    const result = await runPreflight({ home: edited, location: "https://openplan.example/#modules" });
+    expect(result.status).toBe(0);
   });
 
   it("passes with an explicit warning when no local Mapbox token value is visible", async () => {
@@ -158,60 +151,6 @@ describe("public demo preflight script", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("passed with warnings");
     expect(result.stdout).toContain("No NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN or NEXT_PUBLIC_MAPBOX_TOKEN value was visible locally");
-  });
-
-  it("fails if the examples page loses evidence-catalog caveat markers", async () => {
-    await expect(
-      runPreflight({
-        env: {
-          OPENPLAN_PUBLIC_DEMO_MOCK_EXAMPLES_HTML: "<!doctype html><html><body>Examples</body></html>",
-        },
-      }),
-    ).rejects.toMatchObject({
-      status: 1,
-      stderr: expect.stringContaining("expected examples evidence-catalog markers"),
-      calls: expect.arrayContaining(["GET /examples"]),
-    });
-  });
-
-  it("fails if the examples page drops any single required marker", async () => {
-    // Built FROM the contract rather than restating it, so this stays a real
-    // test of the check instead of a second copy of its expectations.
-    const { EXAMPLES_REQUIRED_MARKERS } = await importPreflight();
-    const dropped = EXAMPLES_REQUIRED_MARKERS[EXAMPLES_REQUIRED_MARKERS.length - 1];
-
-    await expect(
-      runPreflight({
-        env: {
-          OPENPLAN_PUBLIC_DEMO_MOCK_EXAMPLES_HTML: htmlPageOf(
-            EXAMPLES_REQUIRED_MARKERS.filter((marker) => marker !== dropped),
-          ),
-        },
-      }),
-    ).rejects.toMatchObject({
-      status: 1,
-      stderr: expect.stringContaining(dropped),
-      calls: expect.arrayContaining(["GET /examples"]),
-    });
-  });
-
-  it("fails if the examples page regresses to stale live-run or overclaim copy", async () => {
-    const { EXAMPLES_REQUIRED_MARKERS, EXAMPLES_FORBIDDEN_MARKERS } = await importPreflight();
-
-    await expect(
-      runPreflight({
-        env: {
-          OPENPLAN_PUBLIC_DEMO_MOCK_EXAMPLES_HTML: htmlPageOf([
-            ...EXAMPLES_REQUIRED_MARKERS,
-            EXAMPLES_FORBIDDEN_MARKERS[0],
-          ]),
-        },
-      }),
-    ).rejects.toMatchObject({
-      status: 1,
-      stderr: expect.stringContaining("forbidden examples evidence-catalog copy"),
-      calls: expect.arrayContaining(["GET /examples"]),
-    });
   });
 
   it("fails without printing a secret-like public Mapbox token", async () => {
@@ -256,7 +195,8 @@ describe("public demo preflight script", () => {
   });
 
   it("can inspect a selected env file without printing the Mapbox token value", async () => {
-    const envFile = await makeTempPath("openplan-public-demo-preflight-env");
+    const envFile = path.join(tmpdir(), `openplan-public-demo-preflight-env-${process.pid}-${Date.now()}`);
+    tempFiles.push(envFile);
     await writeFile(envFile, "NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN=pk.file-public-token\n", "utf8");
 
     const result = await runPreflight({

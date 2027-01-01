@@ -40,10 +40,12 @@ describe("TopNav public conversion posture", () => {
     expect(screen.getByRole("link", { name: /Create free workspace/i })).toHaveAttribute("href", "/sign-up");
     expect(screen.getByRole("link", { name: /Create free workspace/i })).toHaveClass("top-nav-primary-link");
     expect(screen.getByRole("link", { name: /Sign in/i })).toHaveAttribute("href", "/sign-in");
-    expect(screen.getByRole("link", { name: /Evidence catalog/i })).toHaveAttribute("href", "/examples");
+    for (const [label, id] of [["How it works", "project"], ["Modules", "modules"], ["Planner Agent", "planner-agent"]]) {
+      expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", "/#" + id);
+    }
+    expect(screen.queryByRole("link", { name: /evidence catalog/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "OpenPlan" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "Contact" })).toHaveAttribute("href", "/contact");
-    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByText(/Planning operating system/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/operator shell/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /App Preview/i })).not.toBeInTheDocument();
