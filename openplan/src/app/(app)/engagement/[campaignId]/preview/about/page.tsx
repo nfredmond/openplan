@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadPortalPreviewResult } from "@/lib/engagement/public-portal-data";
 import { PORTAL_LOCALE_QUERY_PARAM } from "@/lib/engagement/portal-i18n/locales";
 import {
+  portalContextSearchParams,
   portalRequestedLocale,
   portalRequestedView,
   portalSearchString,
@@ -86,8 +87,9 @@ export default async function EngagementPortalPreviewAboutPage({
     );
   }
 
-  const search = portalSearchString(resolvedSearch);
-  const mapSearch = portalSearchStringWithoutView(resolvedSearch);
+  const context = portalContextSearchParams(resolvedSearch, result.bundle.portalProps);
+  const search = portalSearchString(context);
+  const mapSearch = portalSearchStringWithoutView(context);
   const mapHref = mapSearch
     ? `/engagement/${campaignId}/preview?${mapSearch}`
     : `/engagement/${campaignId}/preview`;

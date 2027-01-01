@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadPublicPortalBundle = vi.fn();
@@ -21,13 +21,6 @@ vi.mock("@/lib/engagement/public-portal-data", async (importOriginal) => {
     loadPublicPortalBundle: (...args: unknown[]) => loadPublicPortalBundle(...args),
   };
 });
-/**
- * The portal is doubled, but its LANGUAGE CHROME SWITCH is recorded rather than
- * discarded. The picker and the coverage notice this route depends on are built
- * inside that component and rendered only when it is asked, so a double that
- * swallowed the prop would let the exact defect this file now guards go back in
- * while every assertion still passed.
- */
 // The widget renders the real map-first shell; only Mapbox itself is a double.
 vi.mock("mapbox-gl", async () => {
   const { createMapboxGlModuleFake } = await import("@/test/helpers/mapbox-gl-fake");
@@ -164,6 +157,48 @@ describe("EmbedEngagementPage", () => {
     expect(door).toHaveAttribute("rel", "noopener noreferrer");
   });
 
+  it.each([false, true])("carries the current comment into language and details links (outage %s)", async outage => {
+    const data = bundle();
+    data.portalProps.readFailures.comments = outage;
+    const items = ["crossing", "bus"].map(id => ({
+      id, body: id, title: id, categoryId: null, createdAt: "2026-12-20T12:00:00Z",
+      latitude: null, longitude: null, votesCount: 0,
+    }));
+    loadPublicPortalBundle.mockResolvedValue({
+      ...data, portalProps: { ...data.portalProps, approvedItems: outage ? [] : items },
+    });
+    const path = "/embed/share-token-12345";
+    const original = location.href;
+    try {
+      history.replaceState(null, "", path + "?lang=en&item=bus&group=a&group=b");
+      const { container } = await renderEmbed({ lang: "en", item: "bus", group: ["a", "b"] });
+      function checkLinks(item: string | null) {
+        const spanish = container.querySelector<HTMLAnchorElement>('a[hreflang^="es"]')!;
+        const details = screen.getByTestId<HTMLAnchorElement>("portal-details-link");
+        expect(spanish.pathname).toBe(path);
+        expect(details.pathname).toBe("/engage/share-token-12345/about");
+        for (const link of [spanish, details]) {
+          const params = new URL(link.href).searchParams;
+          expect(params.get("lang")).toBe(link === spanish ? "es" : "en");
+          expect(params.getAll("group")).toEqual(["a", "b"]);
+          expect(params.getAll("item")).toEqual(item ? [item] : []);
+        }
+      }
+      checkLinks("bus");
+      if (outage) {
+        fireEvent.click(screen.getByTestId("portal-feed-open"));
+        fireEvent.click(screen.getByRole("button", { name: "Close comments" }));
+      } else {
+        fireEvent.click(screen.getByRole("button", { name: "Previous comment" }));
+        checkLinks("crossing");
+        fireEvent.click(screen.getByRole("button", { name: "All comments" }));
+      }
+      checkLinks(null);
+    } finally {
+      history.replaceState(null, "", original);
+    }
+  });
+
   it("404s when there is no active campaign for the token", async () => {
     loadPublicPortalBundle.mockResolvedValue(null);
     await expect(
@@ -247,15 +282,27 @@ describe("EmbedEngagementPage", () => {
     expect(screen.getAllByText(/no ha publicado este texto en Español/i).length).toBeGreaterThan(0);
   });
 
-  it("gives the widget the language chrome the surrounding route does not have", async () => {
+  it("keeps one language picker inside the widget and labels each language in its own script", async () => {
     loadPublicPortalBundle.mockResolvedValue(bundle("es"));
-    await renderEmbed({ lang: "es" });
+    await renderEmbed({ lang: "es", group: ["a", "b"] });
+    const picker = screen.getByRole("navigation", { name: "Idioma" });
+    const vietnamese = picker.querySelector<HTMLAnchorElement>('a[hreflang^="vi"]')!;
+    expect(vietnamese.textContent).toBe("Tiếng Việt");
+    expect(vietnamese.pathname).toBe("/embed/share-token-12345");
+    expect(new URL(vietnamese.href).searchParams.getAll("group")).toEqual(["a", "b"]);
+    expect(picker.querySelector('a[hreflang^="ar"]')).toHaveAttribute("lang", "ar");
+    expect(picker.querySelector('a[hreflang^="en"]')).toHaveAttribute("href", "/embed/share-token-12345?lang=en&group=a&group=b");
+  });
 
-    // Without this an iframe participant is held in whichever language the
-    // request resolved to, with no picker and no coverage notice anywhere. The
-    // picker's links stay inside the widget.
-    const english = screen.getAllByRole("link").find((link) => link.getAttribute("href")?.includes("lang=en"));
-    expect(english?.getAttribute("href")).toMatch(/^\/embed\/share-token-12345\?/);
+  it("offers a language choice and explains fallback text before the campaign title", async () => {
+    loadPublicPortalBundle.mockResolvedValue(bundle("nv"));
+    await renderEmbed({ lang: "nv" });
+    const notice = screen.getByText(/only partly available in Diné Bizaad/i);
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(notice.closest("[lang]")).toHaveAttribute("lang", "en");
+    for (const element of [screen.getByRole("navigation"), notice]) {
+      expect(element.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
   it("offers the same way out as the full page, not a lesser one", async () => {

@@ -1,38 +1,6 @@
-/**
- * THE PROPS THE MAP-FIRST RESIDENT SURFACE IS BUILT FROM — computed once, for
- * every route that renders it.
- *
- * ===================== WHY THIS IS A MODULE AND NOT A PARAGRAPH IN A ROUTE
- *
- * Two routes render `PublicMapShell`: the public one at `/engage/<token>` and
- * the operator preview at `/engagement/<id>/preview`. The preview's entire
- * reason to exist is that an operator sees what a resident will see, and its own
- * docstring said it rendered "the REAL component rather than a mockup that could
- * drift from it".
- *
- * It drifted anyway — not by rendering a mockup, but by keeping the OLD real
- * component after the public route moved to a new one. For a while the preview
- * showed a page no resident could ever reach. A shared surface that lives inside
- * one of its two callers gets reimplemented, wrongly, by the other; that is this
- * repository's most repeated defect, and this module is the fix for this
- * instance of it: neither route decides what a resident's page is made of.
- *
- * WHAT STAYS WITH THE ROUTE. Three things, because they genuinely differ
- * between the two doors and folding them in here would force one to lie:
- *
- *   - `detailsHref` — where the one way onward points (a public URL with the
- *     resident's language on it; a preview URL that never leaves the console);
- *   - `languageChrome` and `accessibilityNotice` — React nodes, and their links
- *     are route-relative;
- *   - `previewMode`, which only one caller ever sets.
- *
- * ================================================= WHAT IT READS FROM WHERE
- *
- * `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` is inlined at build time, so reading it on
- * the server is reading the same value the browser bundle carries. Deciding
- * `mapAvailable` here rather than in the browser means the client never mounts a
- * stage it cannot fill.
- */
+/** The public map, embedded map and staff preview share the same data.
+ * Routes supply the details and language paths, contact notice and preview mode.
+ * Resolve the engine on the server using the same public configuration as the client. */
 
 import type { PublicPortalBundle } from "@/lib/engagement/public-portal-data";
 import type { PortalMapFraming } from "@/lib/engagement/public-portal-data";

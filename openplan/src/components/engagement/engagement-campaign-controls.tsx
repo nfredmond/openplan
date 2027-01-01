@@ -368,6 +368,7 @@ export function EngagementCampaignControls({
             </label>
             <select
               id="campaign-control-status"
+              aria-describedby="campaign-status-effect"
               className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
               value={status}
               onChange={(event) => setStatus(event.target.value)}
@@ -378,6 +379,10 @@ export function EngagementCampaignControls({
                 </option>
               ))}
             </select>
+            <p id="campaign-status-effect" className="text-xs text-muted-foreground">
+              Closed shows only a notice at an existing public link. Keep the campaign Active and use
+              Close comments to leave approved comments and published responses visible.
+            </p>
           </div>
 
           <div className="space-y-1.5">
@@ -593,14 +598,20 @@ export function EngagementCampaignControls({
         ) : null}
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-sm">Participation opens ({zoneLabel})<input className="block w-full rounded border p-2" type="datetime-local" value={participationStartsAt} onChange={(event) => setParticipationStartsAt(event.target.value)} /></label>
+          <label className="text-sm">Participation opens ({zoneLabel})
+            <input className="block w-full rounded border p-2" type="datetime-local" aria-describedby="campaign-window-scope"
+              value={participationStartsAt} onChange={(event) => setParticipationStartsAt(event.target.value)} />
+          </label>
           <div className="text-sm">
             <label className="block" htmlFor="campaign-control-participation-ends">Participation closes ({zoneLabel})</label>
             <input id="campaign-control-participation-ends" className="block w-full rounded border p-2" type="datetime-local"
-              aria-invalid={Boolean(windowProblem)} aria-describedby={windowProblem ? "campaign-window-error" : undefined}
+              aria-invalid={Boolean(windowProblem)} aria-describedby={windowProblem ? "campaign-window-error campaign-window-scope" : "campaign-window-scope"}
               value={participationEndsAt} onChange={(event) => setParticipationEndsAt(event.target.value)} />
             {windowProblem && <p id="campaign-window-error" role="alert" className="text-sm text-destructive">{windowProblem}</p>}
           </div>
+          <p id="campaign-window-scope" className="text-xs text-muted-foreground sm:col-span-2">
+            These dates apply to comments and survey responses. Support stays available on approved comments while the page is live.
+          </p>
         </div>
         <p role="status" className="text-sm text-foreground empty:hidden">
           {hasEdits ? null : message}

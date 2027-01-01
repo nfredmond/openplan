@@ -146,7 +146,7 @@ describe("the layer picker offers exactly what the campaign published", () => {
   it("says a failed read failed instead of rendering an empty campaign", () => {
     render(
       <PublicMapLayerPicker
-        contextLayers={{ layers: [], readFailure: "permission denied for table" }}
+        contextLayers={JSON.parse('{"layers":[],"readFailure":"permission denied for table"}')}
         visibleLayerIds={[]}
         onVisibleLayerIdsChange={vi.fn()}
       />

@@ -1511,10 +1511,7 @@ export async function resolvePublicPortalShareValue(value: string): Promise<Publ
     .from("engagement_campaigns")
     .select("share_token")
     .eq("public_slug", slug)
-    // A slug must never resolve a non-active campaign. The token path checks
-    // status again, so this filter is belt on top of braces — but this is the
-    // read that decides whether a guessable address answers at all, and it
-    // must not answer for a draft.
+    // Active campaigns take priority over the notice-only lookup below.
     .eq("status", "active")
     .maybeSingle();
 

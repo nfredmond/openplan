@@ -24,7 +24,7 @@ import {
   resolveParticipantCategoryColors,
   UNCATEGORIZED_MAP_COLOR,
 } from "@/lib/engagement/participant-category-colors";
-import { lastFakeMap, resetFakeMaps } from "@/test/helpers/mapbox-gl-fake";
+import { fakeMaps, lastFakeMap, resetFakeMaps } from "@/test/helpers/mapbox-gl-fake";
 import { buildPortalMapShellProps } from "@/lib/engagement/portal-surface-props";
 import type { PublicPortalBundle } from "@/lib/engagement/public-portal-data";
 
@@ -136,11 +136,168 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
   window.localStorage.clear();
   vi.unstubAllEnvs();
   vi.resetModules();
   resetFakeMaps();
+});
+
+describe("support from the feedback map and list", () => {
+  const key = "openplan-engagement-confirmed-support-share-token-12345";
+  it("requires a click to retry an old unconfirmed vote even when others have voted", async () => {
+    const legacy = "openplan-engagement-supported-share-token-12345";
+    localStorage.setItem(legacy, JSON.stringify(["item-none", "item-crossing"]));
+    const send = vi.fn().mockResolvedValueOnce(Response.json({ success: true, votesCount: 1 }))
+      .mockResolvedValueOnce(Response.json({ success: true, alreadyVoted: true, votesCountUnavailable: true }));
+    vi.stubGlobal("fetch", send);
+    await openFeedback();
+    expect(send).not.toHaveBeenCalled();
+    for (const count of [0, 3]) {
+      const button = screen.getByRole("button", { name: new RegExp("Support · " + count) });
+      expect(button).toBeEnabled();
+      await act(async () => { fireEvent.click(button); });
+      expect(button).toBeDisabled();
+      expect(button.textContent).toBe(count === 0 ? "▲ Supported · 1" : "▲ Supported");
+    }
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+  async function openFeedback(previewMode = false, requested = "en") {
+    const { PublicEngagementPortal } = await import("@/components/engagement/public-engagement-portal");
+    const locale = resolvePortalLocale({ requested });
+    const route = { type: "LineString", coordinates: [[-121, 39], [-121.1, 39.1]] };
+    const area = { type: "Polygon", coordinates: [[[-121, 39], [-121.1, 39], [-121, 39.1], [-121, 39]]] };
+    render(<PublicEngagementPortal
+      shareToken="share-token-12345" campaignTitle={text("Downtown listening")} categories={[]}
+      mapFraming={resolvePortalMapFraming({})} engagementType="map_feedback"
+      acceptingSubmissions initialView="feedback" previewMode={previewMode}
+      approvedItems={ITEMS.map((item, i) => ({ ...item, submittedBy: null, geometry: [null, route, area][i] }))}
+      locale={locale} messages={buildPortalMessageBundle(locale)}
+    />);
+    await mapLibraryLoaded();
+    const map = lastFakeMap();
+    act(() => { map.loadStyle(); map.emit("load"); });
+    map.zoom = 16;
+    const marker = map.markers[0];
+    function open(i: number) {
+      act(() => {
+        if (!i) marker.openPopup(map);
+        else map.emitOnLayer("click", i === 1 ? "engagement-shapes-line" : "engagement-shapes-fill",
+          { lngLat: [-121, 39], features: [{ properties: { itemId: ITEMS[i].id } }] });
+      });
+      const popup = map.openPopups.at(-1)!;
+      expect(popup.content?.textContent).toContain(ITEMS[i].body);
+      return popup;
+    }
+    return { map, marker, open };
+  }
+
+  it.each([0, 1, 2])("keeps the same popup, camera and count when supporting item %i", async i => {
+    const pending = Promise.withResolvers<Response>();
+    const send = vi.fn(() => pending.promise);
+    vi.stubGlobal("fetch", send);
+    const { map, marker, open } = await openFeedback();
+    const popup = open(i);
+    const list = within(document.getElementById("comment-" + ITEMS[i].id)!);
+    const button = within(popup.content!).getByRole("button");
+    const other = list.getByRole("button", { name: /Support/ });
+    const frames = map.fitBoundsCalls.length;
+    fireEvent.click(i === 1 ? other : button);
+    await mapLibraryLoaded();
+    expect(fakeMaps()).toHaveLength(1);
+    expect(localStorage.getItem(key)).toBeNull();
+    for (const control of [button, other]) {
+      expect(control).toBeDisabled();
+      expect(control.textContent).toContain("Support · " + ITEMS[i].votesCount);
+      fireEvent.click(control);
+    }
+    expect(send).toHaveBeenCalledOnce();
+    await act(async () => pending.resolve(Response.json({ success: true, votesCount: 8 })));
+    await mapLibraryLoaded();
+    for (const control of [button, other]) {
+      expect(control.textContent).toContain("Supported · 8");
+      expect(control).toBeDisabled();
+    }
+    expect(fakeMaps()).toHaveLength(1);
+    expect(map.removed).toBe(false);
+    expect(map.zoom).toBe(16);
+    expect(map.fitBoundsCalls).toHaveLength(frames);
+    expect(map.markers[0]).toBe(marker);
+    expect(marker.record.removed).toBe(false);
+    expect(popup.removed).toBe(false);
+    act(() => { popup.remove(); });
+    expect(within(open(i).content!).getByRole("button").textContent).toContain("Supported · 8");
+  });
+
+  it.each(["list", "popup"])("keeps other support when a %s request fails, and accepts a retry", async from => {
+    const first = Promise.withResolvers<Response>();
+    const send = vi.fn().mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(Response.json({ success: true, votesCount: 10 }))
+      .mockResolvedValueOnce(Response.json({ success: true, alreadyVoted: true, votesCountUnavailable: true }));
+    vi.stubGlobal("fetch", send);
+    const { open, map } = await openFeedback(false, "es");
+    const popup = open(0);
+    const button = within(popup.content!).getByRole("button");
+    const list = screen.getByRole("button", { name: /Apoyar · 3/ });
+    fireEvent.click(from === "list" ? list : button);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Apoyar · 1/ })); });
+    await act(async () => {
+      if (from === "list") first.reject(new Error("offline"));
+      else first.resolve(Response.json({ error: "internal message" }, { status: 429 }));
+    });
+    await mapLibraryLoaded();
+    expect(lastFakeMap()).toBe(map);
+    for (const control of [button, list]) {
+      expect(control.textContent).toContain("Apoyar · 3");
+      expect(control).toBeEnabled();
+    }
+    expect(popup.content?.textContent).toContain("No se pudo registrar el apoyo");
+    expect(screen.getByRole("button", { name: /Apoyado · 10/ })).toBeDisabled();
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(["item-bus"]);
+    await act(async () => { fireEvent.click(button); });
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(button.textContent).toContain("Apoyado");
+    expect(button.textContent).not.toMatch(/\d/);
+    expect(list.textContent).toBe(button.textContent);
+    expect(list).toBeDisabled();
+    expect(popup.content?.textContent).not.toContain("No se pudo registrar el apoyo");
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(["item-bus", "item-crossing"]);
+  });
+
+  it("offers no vote from a preview point, line or area", async () => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    const { open } = await openFeedback(true);
+    for (const i of [0, 1, 2]) {
+      const popup = open(i);
+      expect(within(popup.content!).queryByRole("button")).toBeNull();
+      act(() => { popup.remove(); });
+    }
+    expect(send).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("does not remember an unconfirmed response or lose confirmation when storage is full", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json({ success: false, votesCount: 18 }))
+      .mockResolvedValueOnce(Response.json({ success: true, votesCount: 4 })));
+    const { open } = await openFeedback();
+    const button = within(open(0).content!).getByRole("button");
+    await act(async () => { fireEvent.click(button); });
+    expect(button.textContent).toContain("Support · 3");
+    expect(button).toBeEnabled();
+    expect(localStorage.getItem(key)).toBeNull();
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full"); });
+    try {
+      await act(async () => { fireEvent.click(button); });
+      expect(write).toHaveBeenCalledWith(key, JSON.stringify(["item-crossing"]));
+      expect(button.textContent).toContain("Supported · 4");
+      expect(button).toBeDisabled();
+    } finally {
+      write.mockRestore();
+    }
+  });
 });
 
 describe("the colour a topic is drawn in", () => {
@@ -285,7 +442,7 @@ describe("support from a shared connection", () => {
   });
 
   it("sends this browser's token with a vote, so neighbours on one Wi-Fi each count", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ votesCount: 4 }), { status: 201 }));
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true, votesCount: 4 }), { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
     await renderShell();
     fireEvent.click(screen.getByTestId("portal-feed-open"));
@@ -296,7 +453,7 @@ describe("support from a shared connection", () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain("/items/item-crossing/vote");
     expect((init.headers as Record<string, string>)["x-openplan-device"]).toMatch(/^[0-9a-f-]{36}$/);
-    vi.unstubAllGlobals();
+    expect(screen.getByRole("button", { name: /Supported · 4/ })).toBeDisabled();
   });
 });
 
@@ -346,6 +503,10 @@ describe("the list and the map show the same comments", () => {
     expect(listTitles()).toHaveLength(1);
     expect(listTitles()[0]).toContain("Later evening bus");
     expect(pointIds(map)).toEqual(["item-bus"]);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search comments" }), { target: { value: "airport" } });
+    expect(screen.getByText("No comments match.")).toBeInTheDocument();
+    expect(pointIds(map)).toEqual([]);
   });
 
   it("steps through comments in list order with previous and next", async () => {
@@ -440,6 +601,34 @@ describe("found in review on 2026-10-10", () => {
 });
 
 describe("a comment has its own address", () => {
+  it.each(["reload", "refresh", "dismiss"])("keeps an unreadable address until recovery or dismissal (%s)", async action => {
+    const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
+    const href = "/engage/share-token-12345?lang=es&item=item-bus&lang=en#here";
+    window.history.replaceState(null, "", href);
+    const failed = shellProps({ items: [], readFailures: { ...shellProps().readFailures, comments: true } });
+    const page = await renderShell(failed);
+    expect(location.href).toBe(location.origin + href);
+    if (action === "dismiss") {
+      fireEvent.click(screen.getByTestId("portal-feed-open"));
+      fireEvent.click(screen.getByRole("button", { name: "Close comments" }));
+      page.rerender(<PublicMapShell {...shellProps()} />);
+      expect(location.search).toBe("?lang=es&lang=en");
+      expect(screen.queryByTestId("portal-feed-panel")).toBeNull();
+      return;
+    }
+    if (action === "reload") {
+      page.unmount();
+      await renderShell();
+    } else {
+      page.rerender(<PublicMapShell {...shellProps()} />);
+      page.rerender(<PublicMapShell {...failed} />);
+      expect(screen.queryByTestId("portal-feed-detail")).toBeNull();
+      expect(location.href).toBe(location.origin + href);
+      page.rerender(<PublicMapShell {...shellProps()} />);
+    }
+    expect(screen.getByTestId("portal-feed-detail")).toHaveTextContent("Shift workers need a later trip.");
+    expect(location.href).toBe(location.origin + href);
+  });
   it("puts the open comment in the address bar, and takes it out again", async () => {
     await renderShell();
     fireEvent.click(screen.getByTestId("portal-feed-open"));
@@ -459,6 +648,9 @@ describe("a comment has its own address", () => {
     expect(selected.features.map((feature) => feature.properties.itemId)).toEqual(["item-bus"]);
     // The link selects before the map has a style; the camera still goes there.
     expect(map.easeToCalls.at(-1)).toMatchObject({ center: [-121.07, 39.22] });
+    fireEvent.click(screen.getByRole("button", { name: EN_MESSAGES.messages["portal.feedBack"] }));
+    expect(screen.getByTestId("portal-feed-list")).toBeVisible();
+    expect(new URL(window.location.href).searchParams.has("item")).toBe(false);
   });
 
   it("moves the camera to a comment chosen while the map's tiles are still loading", async () => {
@@ -485,6 +677,12 @@ describe("a comment has its own address", () => {
 });
 
 describe("a count is a claim", () => {
+  it("only describes published comments when the list is empty and submissions are closed", async () => {
+    await renderShell({ items: [], acceptingSubmissions: false });
+    fireEvent.click(screen.getByTestId("portal-feed-open"));
+    expect(screen.getByText("No published feedback yet.")).toBeInTheDocument();
+  });
+
   it("prints no count when the comments could not be read", async () => {
     await renderShell({
       items: [],
@@ -495,7 +693,7 @@ describe("a count is a claim", () => {
 
     fireEvent.click(button);
     expect(screen.getByText(EN_MESSAGES.messages["portal.feedbackUnavailable"])).toBeInTheDocument();
-    expect(screen.queryByText(EN_MESSAGES.messages["portal.feedEmpty"])).not.toBeInTheDocument();
+    expect(screen.queryByText(EN_MESSAGES.messages["portal.noFeedbackYet"])).not.toBeInTheDocument();
   });
 });
 

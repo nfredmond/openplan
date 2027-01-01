@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { pagingFake } from "@/test/helpers/paging-fake";
@@ -244,6 +245,8 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import PublicEngagementPage from "@/app/(portal)/engage/[shareToken]/about/page";
+import PublicMapPage from "@/app/(portal)/engage/[shareToken]/page";
+import EmbedMapPage from "@/app/(embed)/embed/[shareToken]/page";
 import {
   loadPublicPortalResult,
   PortalReadUnavailableError,
@@ -508,6 +511,77 @@ describe("PublicEngagementPage", () => {
     );
 
   const portalSection = (container: HTMLElement) => container.querySelector("section.public-page");
+
+  const item = { id: "stop", body: "More shelter", category_id: null, created_at: "2026-09-06T12:00:00Z" };
+  const other = { ...item, id: "crossing", body: "Add a crossing" };
+  const params = Promise.resolve({ shareToken: "share-token-12345" });
+  const staticPage = (page: React.ReactElement) => new DOMParser().parseFromString(renderToStaticMarkup(page), "text/html");
+  const href = (doc: Document, selector: string) => new URL(doc.querySelector<HTMLAnchorElement>(selector)!.href);
+
+  for (const [route, Page] of [["engage", PublicMapPage], ["embed", EmbedMapPage]] as const) {
+    it.each(["repeated", "withdrawn"])(`builds script-free /${route} links for a %s selection`, async state => {
+      itemsLimitMock.mockResolvedValue({ data: [item], error: null });
+      const selected = state === "repeated" ? item.id : null;
+      const searchParams = Promise.resolve({
+        lang: "en", group: ["a", "b"], item: selected ? [selected, "removed"] : "removed",
+        view: "feedback", comment: "removed",
+      });
+      const doc = staticPage(await Page({ params, searchParams }));
+      const spanish = href(doc, 'a[lang="es"]');
+      const details = href(doc, '[data-testid="portal-details-link"]');
+      expect(spanish.pathname).toBe(`/${route}/share-token-12345`);
+      expect(details.pathname).toBe("/engage/share-token-12345/about");
+      for (const link of [spanish, details]) {
+        expect(link.searchParams.getAll("item")).toEqual(selected ? [selected] : []);
+        expect(link.searchParams.getAll("group")).toEqual(["a", "b"]);
+      }
+      expect(spanish.searchParams.has("view")).toBe(false);
+      expect(spanish.searchParams.has("comment")).toBe(false);
+      expect(details.searchParams.get("view")).toBe(selected ? "feedback" : null);
+      expect(details.searchParams.get("comment")).toBe(selected);
+      expect(details.hash).toBe(selected ? "#comment-stop" : "");
+    });
+  }
+
+  it("rechecks the map selection when a comment is withdrawn between map and details reads", async () => {
+    itemsLimitMock.mockResolvedValue({ data: [item, other], error: null });
+    const map = staticPage(await PublicMapPage({ params, searchParams: Promise.resolve({ item: item.id }) }));
+    const link = href(map, '[data-testid="portal-details-link"]');
+    expect(link.hash).toBe("#comment-stop");
+    itemsLimitMock.mockResolvedValue({ data: [other], error: null });
+    const searchParams = Promise.resolve(Object.fromEntries(link.searchParams));
+    const details = staticPage(await PublicEngagementPage({ params, searchParams }));
+    expect(details.querySelector("#comment-stop")).toBeNull();
+    for (const selector of ['a[lang="es"]', '[data-testid="portal-back-to-map"]']) {
+      const target = href(details, selector);
+      expect(target.searchParams.has("item")).toBe(false);
+      expect(target.searchParams.has("comment")).toBe(false);
+      expect(target.hash).toBe("");
+    }
+  });
+
+  it.each([
+    { state: "published", pin: "stop", selected: "stop", withheld: false },
+    { state: "failed", pin: "stop", selected: "stop", withheld: false },
+    { state: "withheld", pin: "stop", selected: null, withheld: true },
+    { state: "reply as pin", pin: "reply", selected: null, withheld: false },
+    { state: "other pin", pin: "crossing", selected: "crossing", withheld: true },
+  ])("keeps the right feedback target after a language change ($state)", async ({ state, pin, selected, withheld }) => {
+    const reply = { ...item, id: "reply", parent_item_id: item.id, body: "At the library" };
+    itemsLimitMock.mockResolvedValue(state === "failed" ? { data: null, error: { message: "unavailable" } }
+      : { data: withheld ? [other, reply] : [item, reply], error: null });
+    const { container } = await renderPage({ lang: "en", group: ["a", "b"], view: "feedback", item: pin, comment: [reply.id, "removed"] });
+    expect(itemsSelectMock).toHaveBeenCalledWith(expect.stringMatching(/\bparent_item_id\b/));
+    const link = container.querySelector<HTMLAnchorElement>('a[hreflang^="es"]')!;
+    const query = new URL(link.href).searchParams;
+    expect(query.getAll("group")).toEqual(["a", "b"]);
+    expect(query.get("item")).toBe(selected);
+    expect(query.getAll("comment")).toEqual(withheld ? [] : [reply.id]);
+    expect(link.hash).toBe(withheld ? "" : "#comment-reply");
+    expect(Boolean(container.querySelector("#comment-reply"))).toBe(!withheld && state !== "failed");
+    const back = screen.getByTestId<HTMLAnchorElement>("portal-back-to-map");
+    expect(new URL(back.href).search).toBe(`?lang=en&group=a&group=b${selected ? `&item=${selected}` : ""}`);
+  });
 
   it("opens in the language a shared link names", async () => {
     const { container } = await renderPage({ lang: "es" });
@@ -1062,7 +1136,7 @@ describe("PublicEngagementPage", () => {
     render(await PublicEngagementPage({ params: Promise.resolve({ shareToken: "share-token-12345" }) }));
     openFeedbackTab();
 
-    expect(screen.getByText(/No published feedback yet/i)).toBeInTheDocument();
+    expect(screen.getByText("No published feedback yet.")).toBeInTheDocument();
     expect(screen.queryByText(/Part of this page could not be loaded/i)).toBeNull();
   });
 
@@ -1118,6 +1192,17 @@ describe("PublicEngagementPage", () => {
    * whose disclosure still has nowhere to render (see `readFailures`).
    */
   describe("loadPublicPortalResult", () => {
+    it("passes a failed layer read to the client without the backend diagnostic", async () => {
+      contextLayersOrderCreatedMock.mockResolvedValueOnce({
+        data: null, error: { message: "Fixture backend diagnostic" },
+      });
+      const result = await loadPublicPortalResult("share-token-12345");
+      expect(result.status).toBe("ok");
+      if (result.status !== "ok") return;
+      expect(JSON.stringify(result.bundle)).not.toContain("Fixture backend diagnostic");
+      expect(result.bundle.portalProps.contextLayers).toEqual({ layers: [], readFailure: true });
+    });
+
     it("reports the campaign lookup as unreadable rather than as absent", async () => {
       campaignMaybeSingleMock.mockResolvedValue({
         data: null,
@@ -1217,11 +1302,12 @@ describe("PublicEngagementPage", () => {
       expect(bundle.portalProps.readFailures.project).toBe(false);
     });
   });
-  it("links a published response to the comments it answers, on the map, in the reader's language", async () => {
+  it("links a response to a mapped comment and an approved reply in the reader's language", async () => {
     const CAMPAIGN = "11111111-1111-4111-8111-111111111111";
     itemsLimitMock.mockResolvedValue({
       data: [
         { id: "item-a", body: "The crossing at Main is too long.", title: "Long crossing", parent_item_id: null, category_id: null, created_at: "2026-09-06T12:00:00Z" },
+        { id: "reply-b", body: "Add a refuge.", title: null, parent_item_id: "item-a", category_id: null, created_at: "2026-09-07T12:00:00Z" },
       ],
       error: null,
     });
@@ -1234,7 +1320,7 @@ describe("PublicEngagementPage", () => {
           {
             id: "entry-1", campaign_id: CAMPAIGN, category_id: null, theme_title: "Crossings",
             you_said: "Crossings are long.", we_did: "Added a refuge island to the design.",
-            status: "published", ai_assisted: false, source_item_ids: ["item-a"], sort_order: 0,
+            status: "published", ai_assisted: false, source_item_ids: ["item-a", "reply-b"], sort_order: 0,
             published_at: "2026-09-12T00:00:00Z", created_at: "2026-09-12T00:00:00Z", updated_at: "2026-09-12T00:00:00Z",
           },
         ],
@@ -1244,7 +1330,7 @@ describe("PublicEngagementPage", () => {
 
     const result = await loadPublicPortalResult("share-token-12345");
     const bundle = (result as { status: "ok"; bundle: PublicPortalBundle }).bundle;
-    expect(bundle.portalProps.closeLoopEntries[0].sourceItemIds).toEqual(["item-a"]);
+    expect(bundle.portalProps.closeLoopEntries[0].sourceItemIds).toEqual(["item-a", "reply-b"]);
 
     render(await PublicEngagementPage({
       params: Promise.resolve({ shareToken: "share-token-12345" }),
@@ -1253,6 +1339,9 @@ describe("PublicEngagementPage", () => {
     fireEvent.click(screen.getByText(/Usted dijo \/ Nosotros hicimos/i).closest("button")!);
     const link = within(screen.getByTestId("close-loop-sources")).getByRole("link", { name: "Long crossing" });
     expect(link).toHaveAttribute("href", "/engage/share-token-12345?item=item-a&lang=es");
+    expect(screen.getByRole("link", { name: "Add a refuge." })).toHaveAttribute(
+      "href", "?lang=es&view=feedback&comment=reply-b#comment-reply-b"
+    );
   });
 
   it("says the response section could not be read when its cited comments could not be checked", async () => {

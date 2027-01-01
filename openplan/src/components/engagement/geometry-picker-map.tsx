@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MAP_LOADING_SENTENCE, MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { cn } from "@/lib/utils";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
@@ -36,6 +37,7 @@ export type { EngagementDrawMode } from "@/lib/engagement/draw-state";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import { syncContextLayers } from "@/lib/engagement/context-layer-paint";
 import { ParticipantMapLegend } from "./participant-map-legend";
+import { EN_MAP_LEGEND_WORDS } from "@/lib/engagement/portal-i18n/drawing-map-words";
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 
 /** Mapbox with a public key, else MapLibre with the operator's open style. */
@@ -89,7 +91,7 @@ const KEYBOARD_PAN_STEP_PX = 64;
  *
  * A `{count}` arrives already formatted for the reader's locale.
  */
-export type GeometryPickerWords = {
+export type GeometryPickerWords = typeof EN_MAP_LEGEND_WORDS & {
   modeGroupLabel: string;
   /** What kind of widget this is, for a screen reader. Not a question. */
   roleDescription: string;
@@ -124,6 +126,7 @@ export type GeometryPickerWords = {
 };
 
 export const EN_GEOMETRY_PICKER_WORDS: GeometryPickerWords = {
+  ...EN_MAP_LEGEND_WORDS,
   modeGroupLabel: "What are you marking?",
   roleDescription: "Map you can draw on",
   modePoint: "A spot",
@@ -630,6 +633,7 @@ export function GeometryPickerMap({
         className="w-full rounded-xl border border-dashed border-border bg-secondary text-sm text-foreground p-4 text-center"
       >
         {words.mapUnavailable}
+        {contextLayers?.readFailure ? <p>{words.layersReadFailure}</p> : null}
         {cannotStart ? <MapRetryButton label={words.mapRetry} mapRef={mapContainerRef} onRetry={retry} /> : null}
       </div>
     );
@@ -709,7 +713,7 @@ export function GeometryPickerMap({
         <div hidden={!mapReady} className="absolute bottom-3 left-3 max-w-[55%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
           <span className="text-muted-foreground">{hint ?? statusCaption(draw, words)}</span>
         </div>
-        <ParticipantMapLegend contextLayers={contextLayers} />
+        <ParticipantMapLegend contextLayers={contextLayers} words={words} />
       </div>
 
       {/* Always read to a screen reader; shown on screen only while the map has

@@ -14,7 +14,7 @@ import type { PortalCatalogSources } from "../catalog-sources";
  */
 
 /**
- * The English of all 259 keys as of commit 87d74e7cb (2026-10-10), which added the
+ * The English of the retained keys from commit 87d74e7cb (2026-10-10), which added the
  * nineteen machine-translated catalogs. No existing English string changed after
  * 09f05c295 earlier that day, or after the catalogs landed; the catalogs carry
  * the keys added in between and translate the 09f05c295 rewording. So each of
@@ -55,7 +55,6 @@ const ENGLISH_OF_2026_10_10: PortalCatalogSources = {
   "page.submissionsOpen": "a16202ac",
   "page.submissionsClosed": "61e10c80",
   "page.submissionStatusDetail": "593fa48b",
-  "page.publishedFeedbackDetail": "016ba8b1",
   "page.defaultDescription": "0b9a8318",
   "closed.title": "7ca63001",
   "closed.body": "914fe3b2",
@@ -211,7 +210,6 @@ const ENGLISH_OF_2026_10_10: PortalCatalogSources = {
   "portal.feedClose": "c3e8a9fb",
   "portal.feedSearch": "7f2b2dbd",
   "portal.feedShowing": "f2cc0563",
-  "portal.feedEmpty": "ea48a91c",
   "portal.feedNoMatches": "ccec0acd",
   "portal.feedBack": "4a70198e",
   "portal.feedPrevious": "adea3b8d",
@@ -377,9 +375,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   // Unreviewed machine translations of what the comment form keeps in this browser.
   "recovery.restored": "88be81f4",
   "recovery.sharedComputer": "e819655f",
-  // 2026-12-29: the survey's own name hint and review note; new translations are unreviewed
+  // 2026-12-29: the survey's own name hint; new translations are unreviewed
   "survey.nameHint": "5bcc0a8c",
-  "survey.reviewNotice": "488a24d1",
   // 2026-12-29: reworded when only a photo that never uploaded brings it up; new translations are unreviewed
   "recovery.photoRestored": "ee99b197",
   // 2026-12-29: how to start over when survey answers are not yours, and a discard that failed; unreviewed machine translations
@@ -404,6 +401,14 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "recovery.clearSaved": "9f7aefab",
   // 2026-12-29: the line over a map that is on its way; unreviewed machine translations
   "portal.mapLoading": "c7f93c4a",
+  // 2026-12-30: public page and download disclosures, machine translated in all 20 catalogs without human review.
+  "portal.nameHint": "78187577",
+  "portal.reviewNotice": "0395df0c",
+  "portal.demographicsHint": "088f5f45",
+  "survey.reviewNotice": "fa547931",
+  // 2026-12-31: script-free reading and published feedback only. Machine translations.
+  "portal.requiresScript": "38c4577c",
+  "portal.noFeedbackYet": "7382d9ad",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

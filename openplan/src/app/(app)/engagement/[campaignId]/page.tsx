@@ -886,7 +886,7 @@ export default async function EngagementCampaignDetailPage({
             <div className="mt-5">
               <CampaignAccessibilityEditor
                 campaignId={campaign.id}
-                portalIsLive={Boolean(campaign.share_token) && campaign.allow_public_submissions && !campaign.submissions_closed_at}
+                portalIsLive={portalStateNow.isPubliclyReachable}
                 initial={{
                   contactLabel: campaign.accessibility_contact_label,
                   contactEmail: campaign.accessibility_contact_email,

@@ -422,6 +422,8 @@ export function PortalSubmissionForm({
   */
   const stepCounterId = useId();
   const nameHintId = useId();
+  const reviewNoticeId = useId();
+  const reviewNotice = portalMessageView(translator, "portal.reviewNotice");
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const replyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -691,7 +693,7 @@ export function PortalSubmissionForm({
         <CheckCircle2 className="mx-auto h-9 w-9 text-[color:var(--pine)]" aria-hidden="true" />
         <h2 ref={receivedHeadingRef} tabIndex={-1} className="text-lg font-semibold text-foreground focus:outline-none">{t("recovery.receipt")}</h2>
         <p className="text-sm text-muted-foreground">{t("portal.received")}</p>
-        <p className="text-sm text-muted-foreground">{t("portal.reviewNotice")}</p>
+        <p lang={reviewNotice.lang} dir={reviewNotice.dir} className="text-sm text-muted-foreground">{reviewNotice.sentence}</p>
         {/* The one promise the agency must not let a resident infer wrongly:
             being read is not the same as being written back to. */}
         <p className="text-sm text-muted-foreground">{t("portal.followUpHint")}</p>
@@ -736,14 +738,18 @@ export function PortalSubmissionForm({
 
   if (!acceptingSubmissions || closed) {
     const unsent = commentWords({ title, body, whereWords, submittedBy, zip5, primaryLanguage }, translator);
+    // The map already shows the status. Keep a focus target after clearing
+    // saved words and always show the heading when a send was refused.
+    const statusOnMap = place.source === "stage" && !closed;
     return (
-      <div className={cn("space-y-3 p-5", className)} data-testid="portal-sidebar-closed">
+      <div className={cn("space-y-3 p-5", statusOnMap && "has-[>h2:only-child:not(:focus)]:p-0", className)} data-testid="portal-sidebar-closed">
         {/* A campaign taken offline has no page to fetch, and fetching it would take these words away. */}
         {closed === "comments" ? <CampaignRefresh /> : null}
-        <h2 ref={stepHeadingRef} tabIndex={-1} className="text-lg font-semibold text-foreground focus:outline-none">{t("page.submissionsClosed")}</h2>
+        <h2 ref={stepHeadingRef} tabIndex={-1} className={statusOnMap ? "sr-only focus:not-sr-only" : "text-lg font-semibold text-foreground"}>
+          {t("page.submissionsClosed")}
+        </h2>
         {unsent ? <WordsNotSent heading="portal.notSent" entries={[unsent]} translator={translator} onClear={resetForm} /> : null}
         {previewMode ? null : <UnsentInBrowser shareToken={shareToken} translator={translator} except={draftKey} />}
-        <p className="text-sm text-muted-foreground">{t("page.publishedFeedbackDetail")}</p>
       </div>
     );
   }
@@ -1393,7 +1399,9 @@ export function PortalSubmissionForm({
                 </dl>
               ) : null}
             </div>
-            <p className="text-xs text-muted-foreground">{t("portal.reviewNotice")}</p>
+            <p id={reviewNoticeId} lang={reviewNotice.lang} dir={reviewNotice.dir} className="text-sm text-foreground [overflow-wrap:anywhere]">
+              {reviewNotice.sentence}
+            </p>
           </div>
         ) : null}
       </div>
@@ -1418,6 +1426,7 @@ export function PortalSubmissionForm({
                 type="button"
                 variant="outline"
                 className="h-auto min-h-11 whitespace-normal"
+                aria-describedby={reviewNoticeId}
                 onClick={() => {
                   clearGeometry();
                   // The button that was pressed goes with the mark.
@@ -1462,6 +1471,7 @@ export function PortalSubmissionForm({
         {step === "send" ? (
           <Button
             key="portal-send"
+            aria-describedby={reviewNoticeId}
             type="submit"
             disabled={isSubmitting || previewMode}
             className="h-auto min-h-11 min-w-0 flex-auto justify-center whitespace-normal [overflow-wrap:anywhere]"

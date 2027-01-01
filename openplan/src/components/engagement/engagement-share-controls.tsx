@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { CampaignQrCodeButton } from "@/components/engagement/campaign-qr-code-button";
 import { PublicLinkAddress } from "@/components/engagement/public-link-address";
-import { getPublicPortalState, normalizeShareToken } from "@/lib/engagement/public-portal";
+import { getPublicPortalState, normalizeShareToken, PUBLIC_SUPPORT_NOTICE } from "@/lib/engagement/public-portal";
 import {
   isPublicSlugCandidate,
   normalizePublicSlugInput,
@@ -338,10 +338,9 @@ export function EngagementShareControls({
             <span className="ml-1.5 text-label font-normal text-muted-foreground">optional</span>
           </label>
           <p className="text-xs text-muted-foreground">
-            Give the portal a short name to make a printable address people can read off a flyer,
-            a slide, or a bus-shelter poster, like /engage/jefferson-street-study. Lowercase
-            letters, numbers, and hyphens only. It works alongside the share link above and only
-            answers while the campaign is Active. Save with the button below.
+            Choose a name people can read off a flyer, like /engage/jefferson-street-study.
+            Use lowercase letters, numbers and hyphens. This address needs a share link.
+            Both show only a notice when the campaign is Closed.
           </p>
           <Input
             id="public-slug"
@@ -368,8 +367,8 @@ export function EngagementShareControls({
               </Button>
             </div>
             <p className="mt-1 text-muted-foreground">
-              Paste this iframe into your site. Anyone who can see your page can submit. The same moderation, rate limits,
-              and anti-abuse checks apply as on the hosted portal.
+              Paste this iframe into your site. The embedded page follows the same rules and dates for comments
+              and survey responses as the public portal. The same moderation, rate limits and anti-abuse checks apply.
             </p>
             <pre className="mt-2 overflow-x-auto rounded-lg border border-border/60 bg-background/80 px-3 py-2 font-mono text-xs text-foreground">
               {embedSnippet}
@@ -413,17 +412,23 @@ export function EngagementShareControls({
           />
         </div>
 
-        <div className="flex items-center gap-3">
-          <input
-            id="allow-submissions"
-            type="checkbox"
-            checked={allowSubmissions}
-            onChange={(e) => setAllowSubmissions(e.target.checked)}
-            className="h-4 w-4 rounded border-border"
-          />
-          <label htmlFor="allow-submissions" className="text-sm font-medium">
-            Accept public submissions through the portal
-          </label>
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-3">
+            <input
+              id="allow-submissions"
+              type="checkbox"
+              aria-describedby="submission-limits"
+              checked={allowSubmissions}
+              onChange={(e) => setAllowSubmissions(e.target.checked)}
+              className="h-4 w-4 rounded border-border"
+            />
+            <label htmlFor="allow-submissions" className="text-sm font-medium">
+              Accept public submissions through the portal
+            </label>
+          </div>
+          <p id="submission-limits" className="pl-7 text-xs text-muted-foreground">
+            This setting covers comments and survey responses. Participation dates and any staff closure still apply. {PUBLIC_SUPPORT_NOTICE}
+          </p>
         </div>
 
         <div className="space-y-1.5">

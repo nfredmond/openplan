@@ -123,6 +123,12 @@ describe("support for one comment from one connection", () => {
 
   it("asks for exactly this comment, this connection and the last day", async () => {
     await vote(ITEM, device(1));
+    // The fake returns full rows. Check what the route actually asks for
+    // before it records support or decides whether to check a reply's parent.
+    const selected = (table: string) => db.queriesFor(table)[0]?.projection?.split(",").map((key) => key.trim());
+    expect(selected("engagement_campaigns")).toContain("id");
+    expect(selected("engagement_public_items")).toEqual(expect.arrayContaining(["id", "parent_item_id"]));
+
     const connection = buildPublicSubmissionClientFingerprint(
       new NextRequest("http://localhost/", { headers: { "x-forwarded-for": ROOM_IP } })
     );
@@ -148,7 +154,14 @@ describe("support for one comment from one connection", () => {
 });
 
 describe("one device", () => {
-  it("still supports a comment once, and can take it back", async () => {
+  it.each([
+    ["open", { allow_public_submissions: true }],
+    ["switch off", { allow_public_submissions: false }],
+    ["closed by staff", { submissions_closed_at: "2026-01-01T00:00:00Z" }],
+    ["before opening", { participation_starts_at: "2099-01-01T00:00:00Z" }],
+    ["after closing", { participation_ends_at: "2025-01-01T00:00:00Z" }],
+  ] as const)("can support once and take it back on a live page with submissions %s", async (_, settings) => {
+    Object.assign(db.table("engagement_campaigns")[0], { allow_public_submissions: true }, settings);
     expect((await vote(ITEM, device(7))).status).toBe(201);
     const again = await vote(ITEM, device(7));
     expect(again.status).toBe(200);
@@ -156,6 +169,12 @@ describe("one device", () => {
     expect(votesOn(ITEM)).toHaveLength(1);
 
     expect((await vote(ITEM, device(7), ROOM_IP, "share-token-a", "DELETE")).status).toBe(200);
+    expect(votesOn(ITEM)).toHaveLength(0);
+  });
+
+  it("stops taking support when the campaign itself is closed", async () => {
+    db.table("engagement_campaigns")[0].status = "closed";
+    expect((await vote(ITEM, device(7))).status).toBe(404);
     expect(votesOn(ITEM)).toHaveLength(0);
   });
 });

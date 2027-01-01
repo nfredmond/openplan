@@ -68,6 +68,7 @@ describe("EngagementShareControls — the printable link name", () => {
   it("explains the field in planner language, not database language", () => {
     render(<EngagementShareControls campaign={campaign()} />);
     expect(screen.getByText(/read off a flyer/i)).toBeTruthy();
+    expect(screen.getByText(/needs a share link.*both show only a notice when the campaign is closed/i)).toBeVisible();
     expect(screen.queryByText(/slug/i)).toBeNull();
   });
 

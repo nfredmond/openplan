@@ -105,13 +105,14 @@ describe("CampaignPublishFlow", () => {
       expect(screen.getByTestId("publish-step-public_description")).toHaveAttribute("data-state", "done");
       expect(screen.getByTestId("publish-step-submission_mode")).toHaveAttribute("data-state", "done");
       expect(screen.getByTestId("publish-step-active_status")).toHaveAttribute("data-state", "todo");
-      // A done step offers no action, except the comments step, which stays
-      // so a planner can change it. Closed comments are reopened, not toggled.
+      // Clearing the close time alone cannot enable a disabled submission setting.
       expect(screen.queryByRole("button", { name: /Generate link/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Save description/i })).not.toBeInTheDocument();
       const step = screen.getByTestId("publish-step-submission_mode");
-      expect(within(step).getByText(/Comments are closed, so the page is view only/i)).toBeInTheDocument();
-      expect(within(step).getByRole("button", { name: /Reopen comments/i })).toBeInTheDocument();
+      expect(within(step).getByRole("button", { name: "Clear staff closure" })).toHaveAccessibleDescription(
+        /public submissions stay off.*public access/i
+      );
+      expect(within(step).queryByRole("button", { name: "Reopen comments" })).toBeNull();
       expect(within(step).queryByRole("checkbox")).not.toBeInTheDocument();
     });
 
@@ -300,7 +301,10 @@ describe("CampaignPublishFlow", () => {
       );
 
       expect(screen.queryByRole("button", { name: /Reopen comments/i })).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: /Close comments/i }));
+      const close = screen.getByRole("button", { name: "Close comments" });
+      expect(close).toHaveAccessibleDescription(/stops new comments and survey responses.*approved comments and published responses stay visible/i);
+      expect(close).toHaveAccessibleDescription(/support on approved comments.*totals can change/i);
+      fireEvent.click(close);
 
       await waitFor(() => expect(refreshMock).toHaveBeenCalled());
       expect(calls).toEqual([
@@ -312,7 +316,7 @@ describe("CampaignPublishFlow", () => {
       ]);
     });
 
-    it("shows a closed live page as view only and reopens it through the same PATCH", async () => {
+    it("reopens submissions on a live page through the same PATCH", async () => {
       const calls = stubFetch();
       render(
         <CampaignPublishFlow
@@ -330,7 +334,10 @@ describe("CampaignPublishFlow", () => {
       const flow = screen.getByTestId("campaign-publish-flow");
       expect(within(flow).getByText(/Live · submissions closed/i)).toBeInTheDocument();
       expect(within(flow).queryByRole("button", { name: /Close comments/i })).not.toBeInTheDocument();
-      fireEvent.click(within(flow).getByRole("button", { name: /Reopen comments/i }));
+      const reopen = within(flow).getByRole("button", { name: "Reopen comments" });
+      expect(reopen).toHaveAccessibleDescription(/comments and survey responses.*participation dates/i);
+      expect(reopen).toHaveAccessibleDescription(/support on approved comments.*totals can change/i);
+      fireEvent.click(reopen);
 
       await waitFor(() => expect(refreshMock).toHaveBeenCalled());
       expect(calls).toEqual([
@@ -340,6 +347,28 @@ describe("CampaignPublishFlow", () => {
           body: { submissionsClosed: false },
         },
       ]);
+    });
+
+    it("labels a pending start as a future opening even after clearing a staff closure", () => {
+      const row = campaign({
+        status: "active", share_token: "tok-live-1234567890abcdefgh", allow_public_submissions: true,
+        submissions_closed_at: "2026-04-02T09:30:00Z", participation_starts_at: "2099-06-02T16:00:00Z",
+      });
+      const view = render(<CampaignPublishFlow campaign={row} campaignArea={UNSET_AREA} />);
+      expect(screen.getByRole("button", { name: "Clear staff closure" })).toHaveAccessibleDescription(/participation dates/i);
+      view.rerender(<CampaignPublishFlow campaign={{ ...row, submissions_closed_at: null }} campaignArea={UNSET_AREA} />);
+      expect(screen.getByText(/comments not open yet.*Jun 2, 2099/i)).toBeVisible();
+      expect(screen.getByText(/support on approved comments.*totals can change/i)).toBeVisible();
+    });
+
+    it("clears only the staff closure when the public submission setting is also off", async () => {
+      const calls = stubFetch();
+      render(<CampaignPublishFlow campaign={campaign({
+        status: "active", share_token: "tok-live-1234567890abcdefgh", submissions_closed_at: "2026-04-02T09:30:00Z",
+      })} campaignArea={UNSET_AREA} />);
+      fireEvent.click(screen.getByRole("button", { name: "Clear staff closure" }));
+      await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
+      expect(calls.map(call => call.body)).toEqual([{ submissionsClosed: false }]);
     });
 
     /*
@@ -400,6 +429,7 @@ describe("CampaignPublishFlow", () => {
       const flow = screen.getByTestId("campaign-publish-flow");
       expect(within(flow).getByText(/Live · submissions closed/i)).toBeInTheDocument();
       expect(flow).not.toHaveTextContent(/accepting submissions/i);
+      expect(flow).toHaveTextContent(/support on approved comments.*totals can change/i);
       expect(within(flow).queryByRole("button", { name: /Close comments/i })).not.toBeInTheDocument();
       expect(within(flow).getByRole("link", { name: /Change the end date/i })).toBeInTheDocument();
     });
@@ -424,7 +454,7 @@ describe("CampaignPublishFlow", () => {
       expect(within(step).getByRole("link", { name: /Change the end date/i })).toBeInTheDocument();
     });
 
-    it("offers nothing to close on a view-only page that never took comments", () => {
+    it("explains Support when the page has no comments switch to close", () => {
       render(
         <CampaignPublishFlow
           campaign={campaign({
@@ -436,6 +466,7 @@ describe("CampaignPublishFlow", () => {
         />
       );
 
+      expect(screen.getByText(/support on approved comments.*totals can change/i)).toBeVisible();
       expect(screen.queryByRole("button", { name: /Close comments/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Reopen comments/i })).not.toBeInTheDocument();
     });

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePortalReady } from "./use-portal-ready";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   groupApprovedItems,
   type ApprovedItem,
@@ -10,7 +10,7 @@ import {
 import { usePublicCommentTranslations } from "./use-public-comment-translations";
 import { ClipboardCheck, ClipboardList, Loader2, MapPinned, MessageSquare, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { participantDeviceHeaders } from "@/lib/engagement/participant-device";
+import { CommentSupportButton, supportCount, useCommentSupport } from "./comment-support";
 import { readStoredEngagementGeometry } from "@/lib/engagement/geometry";
 import {
   TRANSLATION_LANGUAGES,
@@ -18,7 +18,7 @@ import {
   type TranslationLanguage,
 } from "@/lib/engagement/translation-languages";
 import {
-  PORTAL_DEFAULT_LOCALE,
+  PORTAL_LOCALE_QUERY_PARAM,
   PORTAL_LOCALE_DIRECTION,
   portalLocaleBcp47,
   type ResolvedPortalLocale,
@@ -41,15 +41,16 @@ import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import type { PortalMapFraming, PublicPortalProps } from "@/lib/engagement/public-portal-data";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import { LocationDisplayMap } from "./location-display-map";
-import { PortalLanguageNotice, PortalLanguagePicker } from "./portal-language-picker";
+import { mapLegendWords } from "@/lib/engagement/portal-i18n/drawing-map-words";
+import { deploymentMapEngine } from "@/lib/maps/map-engine";
 import { PublicSurveyForm, type PortalSurveyQuestion } from "./public-survey-form";
 import { PublicCloseLoop, type PublicCloseLoopEntry } from "./public-close-loop";
 import { countEngagementReview } from "@/lib/engagement/review-counts";
 import { PublicSubscribeForm } from "./public-subscribe-form";
 import { PortalSubmissionForm } from "./portal-submission-form";
 import { UnsentInBrowser, useHasSurveyDraftToken } from "./portal-not-sent";
-import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
-import { PORTAL_SECTIONS_ANCHOR, type PortalContextView } from "@/lib/engagement/portal-search-params";
+import { PortalPendingCopyNotice, PortalScriptNotice } from "./portal-pending-copy-notice";
+import { PORTAL_SECTIONS_ANCHOR, portalHrefForView, type PortalContextView } from "@/lib/engagement/portal-search-params";
 
 /**
  * WHAT IS STILL ENGLISH ON THIS SURFACE — the honest, and now short, list.
@@ -255,6 +256,8 @@ function PortalTabButton({
   );
 }
 
+const mapConfigured = deploymentMapEngine().kind !== "none";
+
 export function PublicEngagementPortal({
   shareToken,
   campaignTitle,
@@ -272,8 +275,8 @@ export function PublicEngagementPortal({
   contextLayers = null,
   locale,
   messages,
-  renderLanguagePicker = false,
   initialView = null,
+  contextSearch = "",
   previewMode = false,
 }: {
   shareToken: string;
@@ -376,37 +379,6 @@ export function PublicEngagementPortal({
    */
   messages: PortalMessageBundle;
   /**
-   * WHETHER THIS COMPONENT PROVIDES THE PAGE'S LANGUAGE CHROME — the way into
-   * another language, AND the disclosure of what this one is missing.
-   *
-   * The two travel together and must never be separated. A picker with no
-   * notice leaves a resident an exit they have no reason to take, because
-   * nothing told them the page they are reading is not really in their language.
-   * A notice with no picker tells them something is wrong and gives them no way
-   * to act on it. Either half alone is worse than the pair.
-   *
-   * Default FALSE because the surface that should own both is the ROUTE: it
-   * knows its own path and its own query string, it can place them above the
-   * campaign title where a resident meets them before reading anything, and it
-   * can render them without JavaScript. The full public page does exactly that
-   * (`/engage/[shareToken]/page.tsx` renders `PortalLanguagePicker` and
-   * `PortalLanguageNotice` in its header), and a second copy of either one
-   * screen below is noise a resident reads as a bug.
-   *
-   * TRUE is for a surface that has neither. The embeddable widget is that
-   * surface: `/embed/[shareToken]/page.tsx` renders this component under a bare
-   * header, so without this an iframe participant is held in whichever language
-   * the request happened to resolve to AND is never told that the English they
-   * are reading is a fallback rather than the agency's choice. Under Title VI
-   * those are not equivalent, which is why the notice is part of this prop's job
-   * and not a separate switch a caller could forget half of.
-   *
-   * WIRING IT INTO THE EMBED ROUTE IS A ONE-LINE CHANGE IN A FILE THIS WORK DOES
-   * NOT OWN, and it is reported rather than claimed: until `/embed` passes this,
-   * the capability below has no caller outside the tests.
-   */
-  renderLanguagePicker?: boolean;
-  /**
    * OPERATOR PREVIEW: render exactly what a resident would see, and send
    * NOTHING. Set only by the member-gated preview page
    * (`/engagement/[campaignId]/preview`), never by a resident-facing route.
@@ -429,6 +401,7 @@ export function PublicEngagementPortal({
    * campaign has no such part.
    */
   initialView?: PortalContextView | null;
+  contextSearch?: string;
 }) {
   /*
     A tab survives a failed read, and that is the whole point of the flag. An
@@ -447,13 +420,13 @@ export function PublicEngagementPortal({
       ? "survey"
       : initialView === "closeloop" && hasCloseLoop
         ? "closeloop"
-        : acceptingSubmissions
+        : acceptingSubmissions && initialView !== "feedback"
           ? "submit"
           : "feedback"
   );
   const [sortOrder, setSortOrder] = useState<"newest" | "most_supported">("newest");
-  const [supportedItemIds, setSupportedItemIds] = useState<Set<string>>(new Set());
-  const [voteCounts, setVoteCounts] = useState<Record<string, number>>({});
+  const support = useCommentSupport(shareToken, previewMode);
+  const { votes } = support;
   // E6 — the top-level comment the participant is replying to (null = a new
   // top-level submission). Set from a "Reply" button in the feed.
   const [replyTarget, setReplyTarget] = useState<{ id: string; label: string } | null>(null);
@@ -466,51 +439,65 @@ export function PublicEngagementPortal({
   const translator = useMemo(() => createPortalTranslator(messages), [messages]);
   const { t, bcp47 } = translator;
 
-  const supportedStorageKey = `openplan-engagement-supported-${shareToken}`;
-
-  // localStorage memory of supported items is a soft client hint only — the
-  // server-side unique constraint is the real idempotency guard.
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(supportedStorageKey);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as unknown;
-      if (Array.isArray(parsed)) {
-        setSupportedItemIds(new Set(parsed.filter((value): value is string => typeof value === "string")));
-      }
-    } catch {
-      // Ignore unreadable local storage.
-    }
-  }, [supportedStorageKey]);
-
-  // The operator's own words for each topic, in the participant's language and
-  // carrying their provenance — not the source label, which is what the feed
-  // used to show a Spanish reader.
-  const categoryMap = useMemo(() => {
-    const map = new Map<string, PortalText>();
-    for (const category of categories) {
-      map.set(category.id, category.labelText);
-    }
-    return map;
-  }, [categories]);
-
-  // The label each topic has now, as the agency wrote it. A comment's
-  // received-under definition is worth printing only when it differs.
-  const categorySourceLabelMap = useMemo(() => new Map(categories.map((category) => [category.id, category.label])), [categories]);
-
-  const categoryColorMap = useMemo(() => {
-    const map = new Map<string, string | null>();
-    for (const category of categories) {
-      map.set(category.id, category.color ?? null);
-    }
-    return map;
-  }, [categories]);
-
-  const displayedVotes = (item: ApprovedItem): number => voteCounts[item.id] ?? item.votesCount ?? 0;
+  const categoryById = useMemo(() => new Map(categories.map(category => [category.id, category])), [categories]);
 
   // E6 — the feed is threaded: top-level comments with their approved replies
   // nested underneath. Sorting and the map operate on top-level items.
   const { topLevel, repliesByParent } = useMemo(() => groupApprovedItems(approvedItems), [approvedItems]);
+  // A new items array rebuilds the map and resets the reader's zoom, even on a list sort.
+  const mapItems = useMemo(() => activeTab !== "feedback" ? [] : topLevel.map(item => ({
+    id: item.id,
+    latitude: item.latitude,
+    longitude: item.longitude,
+    title: item.title,
+    body: item.body,
+    geometry: item.geometry,
+    votesCount: item.votesCount,
+    color: item.categoryId ? categoryById.get(item.categoryId)?.color ?? null : null,
+  })), [activeTab, topLevel, categoryById]);
+  // A tab switch unmounts the comment. A second link to the same document
+  // (even the same fragment) must put it back before the browser can focus it.
+  const pendingComment = useRef<string | null>(null);
+  useEffect(() => {
+    if (activeTab !== "feedback" || !pendingComment.current) return;
+    const target = document.getElementById(pendingComment.current);
+    pendingComment.current = null;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: "center" });
+  }, [activeTab]);
+
+  const linkToMap = usePortalReady() && mapConfigured;
+  const sourceLink = useMemo(() => {
+    if (previewMode || readFailures.comments || activeTab !== "closeloop") return null;
+    const items = new Map(topLevel.map(item => [item.id, item]));
+    for (const replies of repliesByParent.values()) {
+      for (const reply of replies) items.set(reply.id, reply);
+    }
+    const language = new URLSearchParams(contextSearch).get(PORTAL_LOCALE_QUERY_PARAM) ?? locale.locale;
+    return (itemId: string) => {
+      const item = items.get(itemId);
+      if (!item) return null;
+      const headline = item.title?.trim() || item.body.trim().split("\n", 1)[0];
+      if (!headline) return null;
+      if (linkToMap && !item.parentItemId) {
+        return { headline, href: `/engage/${shareToken}?item=${encodeURIComponent(itemId)}&lang=${encodeURIComponent(language)}` };
+      }
+      const anchor = `comment-${itemId}`;
+      return {
+        headline,
+        href: portalHrefForView(`?${contextSearch}`, "feedback", itemId),
+        onClick(event: MouseEvent<HTMLAnchorElement>) {
+          if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          const link = event.currentTarget;
+          if (link.search !== window.location.search) return;
+          event.preventDefault();
+          pendingComment.current = anchor;
+          window.location.hash = link.hash;
+          setActiveTab("feedback");
+        },
+      };
+    };
+  }, [previewMode, readFailures.comments, activeTab, topLevel, repliesByParent, contextSearch, locale, linkToMap, shareToken]);
   /*
     The tab counts come from the function the review PDF, workbook and ZIP
     manifest count with, so a reader holding the public copy and this page sees
@@ -536,76 +523,34 @@ export function PublicEngagementPortal({
   const sortedItems = useMemo(() => {
     if (sortOrder === "newest") return topLevel;
     return [...topLevel].sort((left, right) => {
-      const voteDelta =
-        (voteCounts[right.id] ?? right.votesCount ?? 0) - (voteCounts[left.id] ?? left.votesCount ?? 0);
+      const voteDelta = (supportCount(right, votes) ?? -1) - (supportCount(left, votes) ?? -1);
       if (voteDelta !== 0) return voteDelta;
       return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
     });
-  }, [topLevel, sortOrder, voteCounts]);
-
-  function persistSupported(next: Set<string>) {
-    setSupportedItemIds(next);
-    try {
-      window.localStorage.setItem(supportedStorageKey, JSON.stringify([...next]));
-    } catch {
-      // Ignore unwritable local storage.
-    }
-  }
-
-  async function supportItem(itemId: string): Promise<number | null> {
-    // A preview vote would be an operator's thumb on their own public record.
-    if (previewMode) return null;
-    if (supportedItemIds.has(itemId)) return null;
-
-    const baseCount = voteCounts[itemId] ?? approvedItems.find((item) => item.id === itemId)?.votesCount ?? 0;
-
-    // Optimistic update; the server response (including alreadyVoted replays)
-    // settles the final count.
-    persistSupported(new Set([...supportedItemIds, itemId]));
-    setVoteCounts((previous) => ({ ...previous, [itemId]: baseCount + 1 }));
-
-    try {
-      const response = await fetch(`/api/engage/${shareToken}/items/${itemId}/vote`, {
-          method: "POST",
-          headers: participantDeviceHeaders(),
-        });
-      const payload = (await response.json()) as { error?: string; votesCount?: number };
-      if (!response.ok) {
-        throw new Error(payload.error || t("portal.supportFailed"));
-      }
-      const confirmed = typeof payload.votesCount === "number" ? payload.votesCount : baseCount + 1;
-      setVoteCounts((previous) => ({ ...previous, [itemId]: confirmed }));
-      return confirmed;
-    } catch {
-      setVoteCounts((previous) => ({ ...previous, [itemId]: baseCount }));
-      const reverted = new Set(supportedItemIds);
-      reverted.delete(itemId);
-      persistSupported(reverted);
-      return null;
-    }
-  }
+  }, [topLevel, sortOrder, votes]);
 
   function renderComment(item: ApprovedItem, options: { isReply: boolean }) {
-    const categoryText = item.categoryId ? categoryMap.get(item.categoryId) ?? null : null;
-    const supported = supportedItemIds.has(item.id);
+    const category = item.categoryId ? categoryById.get(item.categoryId) : undefined;
+    const categoryText = category?.labelText;
     const replies = options.isReply ? [] : repliesByParent.get(item.id) ?? [];
     const translation = translations[item.id];
 
     return (
       <article
         key={item.id}
+        id={`comment-${item.id}`}
+        tabIndex={-1}
         className={`public-ledger-row public-ledger-row--feedback${options.isReply ? " public-ledger-row--reply" : ""}`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="public-ledger-body">
             <div className="public-ledger-meta-row text-xs text-muted-foreground">
-              {options.isReply ? <span className="public-inline-label">{t("portal.reply")}</span> : null}
               {categoryText ? (
                 <span className="public-inline-label">
                   <OperatorText as="span" value={categoryText} translator={translator} compact />
                 </span>
               ) : null}
-              {item.historicalCategoryLabel && item.historicalCategoryLabel !== (item.categoryId ? categorySourceLabelMap.get(item.categoryId) : undefined) ? <span lang="en" className="public-inline-label">Category definition in original form: <span dir="auto">{item.historicalCategoryLabel}</span></span> : null}
+              {item.historicalCategoryLabel && item.historicalCategoryLabel !== category?.label ? <span lang="en" className="public-inline-label">Category definition in original form: <span dir="auto">{item.historicalCategoryLabel}</span></span> : null}
               {itemIsLocated(item) ? (
                 <span className="inline-flex items-center gap-1">
                   <MapPinned className="h-3 w-3" aria-hidden="true" />
@@ -712,22 +657,16 @@ export function PublicEngagementPortal({
               </button>
             ) : null}
           </div>
-          <button
-            type="button"
-            onClick={() => void supportItem(item.id)}
-            disabled={supported || previewMode}
-            aria-pressed={supported}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground transition hover:border-[color:var(--pine)] hover:text-[color:var(--pine)] disabled:cursor-default disabled:opacity-70"
-          >
-            ▲ {supported ? t("portal.supported") : t("portal.support")} ·{" "}
-            {formatPortalNumber(displayedVotes(item), bcp47)}
-          </button>
+          <CommentSupportButton item={item} support={support} translator={translator} disabled={previewMode} />
         </div>
         {replies.length > 0 ? (
           // `border-s`/`ps` rather than `border-l`/`pl`: a reply thread has to
           // indent from the side the language starts on, or an Arabic thread
           // indents away from its own parent.
           <div className="mt-3 space-y-2 border-s-2 border-border/50 ps-4">
+            <h4 className="text-xs font-semibold text-muted-foreground">
+              {t("portal.feedReplies", { count: formatPortalNumber(replies.length, bcp47) })}
+            </h4>
             {replies.map((reply) => renderComment(reply, { isReply: true }))}
           </div>
         ) : null}
@@ -736,31 +675,8 @@ export function PublicEngagementPortal({
   }
 
   return (
-    // `dir` sits on the portal's OWN wrapper, not on the app shell: this is a
-    // public surface and the shell is shared with the operator console, which is
-    // not translated and must not flip. The full public page also sets `dir` on
-    // its own section — same value, so nesting is a no-op — while the embed sets
-    // nothing above this component, which is exactly why it belongs here.
-    <div className="flex flex-col gap-4" dir={translator.direction} lang={bcp47}>
-      {/*
-        THE LANGUAGE CHROME, FIRST — before a resident reads a paragraph of
-        unexpected English, not after it. Rendered only where the surrounding
-        route provides none of its own; see `renderLanguagePicker`.
-
-        POSITION IS THE POINT. A coverage notice below the comment feed is a
-        disclosure a resident meets after the page has already misled them, and a
-        picker below it is an exit found only by someone who kept scrolling
-        through a language they cannot read. Both belong at the top of the
-        surface, which on the embeddable widget is directly under its bare
-        header.
-      */}
-      {/*
-        A page-level disclosure for reads that failed, above everything they
-        affect. It carries no database message on purpose — the reader here is a
-        member of the public, and "which part failed" is what they need, not
-        why. It renders on BOTH surfaces (portal route and embed), because the
-        embed is the copy most likely to be read without the agency nearby.
-      */}
+    <div className="portal-reader flex flex-col gap-4" dir={translator.direction} lang={bcp47}>
+      {/* Describe incomplete reads without exposing database diagnostics. */}
       {Object.values(readFailures).some(Boolean) ? (
         <div
           role="status"
@@ -770,42 +686,8 @@ export function PublicEngagementPortal({
         </div>
       ) : null}
 
-      {renderLanguagePicker ? (
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-3">
-          <PortalLanguageNotice locale={locale} messages={messages} />
-          <PortalLanguagePicker
-            locale={locale}
-            messages={messages}
-            /*
-              EMPTY ON PURPOSE, and it is what makes this correct on any route.
-              `portalLocaleHref("", …, "es")` yields `?lang=es` — a query-only
-              relative reference, which resolves against whatever path the
-              document is served at. Two surfaces render this component,
-              `/engage/<token>` and `/embed/<token>`, and naming either would
-              send an iframe to the other. `usePathname` was the alternative and
-              was worse: it couples every test that mocks `next/navigation` to
-              this component, and buys only an absolute href a browser does not
-              need.
-
-              The cost is that any OTHER query parameter is dropped from these
-              links. Preserving them would mean `useSearchParams`, whose
-              static-render bailout is not worth taking on a public participant
-              surface; a route that has the whole query string should render the
-              chrome itself, which is what the full public page does.
-            */
-            pathname=""
-          />
-        </div>
-      ) : null}
-
-      {/*
-        Said BEFORE the English, and before any tab of it — the map-framing
-        sentence on the submit tab and the sort control on the feedback tab are
-        both English on every locale, so a notice attached to one region of the
-        form left the other undisclosed. Silent on an English portal and silent
-        whenever the route's own `PortalLanguageNotice` is already saying it.
-      */}
       <PortalPendingCopyNotice translator={translator} />
+      <PortalScriptNotice translator={translator} />
 
       {/* One column unless there is something to put beside it. */}
       <div
@@ -816,6 +698,18 @@ export function PublicEngagementPortal({
         }
       >
         <div className="public-surface scroll-mt-4" id={PORTAL_SECTIONS_ANCHOR}>
+          <noscript>
+            <div className="flex flex-wrap gap-x-5 text-sm font-semibold underline">
+              <a className="inline-flex min-h-11 items-center" href={portalHrefForView(`?${contextSearch}`, "feedback")}>
+                {t("portal.tab.feedback")}
+              </a>
+              {hasCloseLoop ? (
+                <a className="inline-flex min-h-11 items-center" href={portalHrefForView(`?${contextSearch}`, "closeloop")}>
+                  {t("portal.tab.closeLoop")}
+                </a>
+              ) : null}
+            </div>
+          </noscript>
           <div className="public-tab-strip">
             {/* Comments can close under a form that is open. It stays, to give the words back. */}
             {acceptingSubmissions || activeTab === "submit" ? (
@@ -935,21 +829,7 @@ export function PublicEngagementPortal({
                   <PublicCloseLoop
                     entries={closeLoopEntries}
                     translator={translator}
-                    sourceLink={
-                      previewMode
-                        ? null
-                        : {
-                            // Opens the comment on the map, in the same language.
-                            href: (itemId) =>
-                              `/engage/${shareToken}?item=${encodeURIComponent(itemId)}${
-                                locale.locale === PORTAL_DEFAULT_LOCALE ? "" : `&lang=${locale.locale}`
-                              }`,
-                            headline: (itemId) => {
-                              const item = topLevel.find((entry) => entry.id === itemId);
-                              return item ? item.title?.trim() || item.body.trim().split("\n")[0] : null;
-                            },
-                          }
-                    }
+                    sourceLink={sourceLink}
                   />
                 )}
               </>
@@ -958,22 +838,19 @@ export function PublicEngagementPortal({
             {activeTab === "feedback" ? (
               <>
                 <h2 className="public-section-title">{t("portal.feedOpen")}</h2>
-                <LocationDisplayMap
-                  items={topLevel.map((item) => ({
-                    id: item.id,
-                    latitude: item.latitude,
-                    longitude: item.longitude,
-                    title: item.title,
-                    body: item.body,
-                    geometry: item.geometry,
-                    votesCount: displayedVotes(item),
-                    color: item.categoryId ? categoryColorMap.get(item.categoryId) ?? null : null,
-                  }))}
-                  onSupport={supportItem}
-                  hasVoted={(itemId) => supportedItemIds.has(itemId)}
-                  contextLayers={contextLayers}
-                  residentNotice={{ title: t("portal.mapMissingTitle"), message: t("portal.mapMissingBody"), retry: t("portal.mapRetry"), loading: t("portal.mapLoading") }}
-                />
+                <div className="portal-interactive">
+                  <LocationDisplayMap
+                    items={mapItems}
+                    renderSupport={previewMode ? undefined : item => (
+                      <CommentSupportButton item={item} support={support} translator={translator} popup />
+                    )}
+                    contextLayers={contextLayers}
+                    residentNotice={{
+                      ...mapLegendWords(translator),
+                      title: t("portal.mapMissingTitle"), message: "", retry: t("portal.mapRetry"), loading: t("portal.mapLoading"),
+                    }}
+                  />
+                </div>
 
                 {topLevel.length === 0 ? (
                   <div className="public-success-state text-sm text-muted-foreground">
@@ -1012,7 +889,7 @@ export function PublicEngagementPortal({
 
         <div className="space-y-5">
           {emailUpdatesAvailable ? (
-            <article className="public-surface">
+            <article className="portal-interactive public-surface">
               <PublicSubscribeForm
                 shareToken={shareToken}
                 translator={translator}

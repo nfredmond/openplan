@@ -1698,6 +1698,8 @@ export function PublicSurveyForm({
   /** Somebody's unsent answers came back, perhaps not this resident's. */
   const [broughtBack, setBroughtBack] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const reviewNoticeId = useId();
+  const reviewNoticeRef = useRef<HTMLParagraphElement>(null);
   const [focusTitle, setFocusTitle] = useState(false);
   useEffect(() => {
     if (!focusTitle) return;
@@ -2642,7 +2644,20 @@ export function PublicSurveyForm({
   }
 
   return (
-    <form className="public-form-shell" aria-busy={!ready && !localProblem} onSubmit={handleSubmit} {...rootLanguage}>
+    <form
+      className="public-form-shell"
+      aria-busy={!ready && !localProblem}
+      onSubmit={handleSubmit}
+      onKeyDown={(event) => {
+        // Enter can submit from a field while the disclosure is still off screen.
+        // Leave text composition, multiline answers and file selection alone.
+        if (event.key !== "Enter" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        if (!(event.target instanceof HTMLInputElement) || event.target.type === "file") return;
+        event.preventDefault();
+        reviewNoticeRef.current?.focus();
+      }}
+      {...rootLanguage}
+    >
       <h2 ref={titleRef} tabIndex={-1} className="public-section-title mb-4 focus:outline-none"><Copy of={portalMessageView(translator, "survey.title")} /></h2>
       {unreadableCopy}
       {hasUntranslatedCopy ? (
@@ -2818,10 +2833,16 @@ export function PublicSurveyForm({
       </div>
 
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs text-muted-foreground">
+        <p
+          id={reviewNoticeId}
+          ref={reviewNoticeRef}
+          tabIndex={-1}
+          className="min-w-0 text-sm text-foreground [overflow-wrap:anywhere]"
+        >
           <Copy of={portalMessageView(translator, "survey.reviewNotice")} />
         </p>
         <Button
+          aria-describedby={reviewNoticeId}
           type="submit"
           disabled={draftBusy}
           className="whitespace-normal h-auto min-h-11 justify-center sm:min-w-[13rem]"

@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { participantDeviceHeaders } from "@/lib/engagement/participant-device";
+import { useCommentSupport } from "./comment-support";
+import { PortalLanguageNotice, PortalLanguagePicker } from "./portal-language-picker";
+import type { ResolvedPortalLocale } from "@/lib/engagement/portal-i18n/locales";
 import type { MapViewState } from "@/lib/maps/map-engine";
 import type { EngagementGeometry } from "@/lib/engagement/geometry";
 import type { EngagementDrawMode } from "@/lib/engagement/draw-state";
@@ -16,57 +18,20 @@ import {
   type PortalMessageBundle,
 } from "@/lib/engagement/portal-i18n/translator";
 import { portalMapFramingSentence } from "@/lib/engagement/portal-i18n/map-framing-words";
-import { portalHrefForView, type PortalContextView } from "@/lib/engagement/portal-search-params";
+import { PORTAL_VIEW_QUERY_PARAM, portalHrefForView, portalMapItemId, type PortalContextView } from "@/lib/engagement/portal-search-params";
 import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { PortalOperatorText } from "./portal-operator-text";
-import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
+import { PortalPendingCopyNotice, PortalScriptNotice } from "./portal-pending-copy-notice";
+import { usePortalReady } from "./use-portal-ready";
 import { PARTICIPANT_MAP_CAN_DRAW, PublicMapStage, type ParticipantMapItem } from "./public-map-stage";
 import { PublicMapSidebar, type SidebarCategory } from "./public-map-sidebar";
 import { NO_TOPIC_FILTER_ID, PublicMapFeedButton, PublicMapFeedPanel } from "./public-map-feed";
 
 export type PublicMapShellItem = ParticipantMapItem & { parentItemId?: string | null };
 
-/**
- * THE MAP-FIRST PARTICIPANT SURFACE — a map that fills the screen, a rail that
- * walks one person through one thing at a time, and exactly one way onward.
- *
- * WHAT THIS REPLACED AND WHY. The portal used to be a marketing-shaped page: an
- * 88rem centred column under a sign-up nav bar, with a hero, three fact tiles, a
- * posture rail, four tabs, and — two thirds of the way down, inside the Submit
- * tab, inside a form section — a 700x260 pixel rectangle that was the map. The
- * two maps were on DIFFERENT TABS, so a resident could never see their
- * neighbours' pins while placing their own. For a person who arrived from a
- * mailed postcard, the map is not a field in a form; it is the question.
- *
- * NOTHING WAS DELETED. The survey, the comment feed with its per-comment
- * translation and support votes, the close-the-loop record, the topic
- * descriptions, the email subscription, the accessibility contact and the full
- * classic submission form all live on the context page, one real `<a>` away.
- *
- * THE ONE BUTTON IS A REAL LINK, not a router push and not a nav bar. It works
- * before hydration, on a bad connection, from a phone, which is the same reason
- * the language picker beside it is a set of `<a href="?lang=xx">`s rather than a
- * `<select>`.
- *
- * ============================== THE NO-MAP RULE ==============================
- * `mapAvailable` is decided SERVER-SIDE by the route, from the same token
- * resolver the map itself uses. When it is false there is no map stage at all —
- * not an empty one, not a dashed placeholder filling the viewport — the rail
- * becomes the whole surface, it says plainly that the map cannot be shown, and
- * the "where" step becomes a plain question in words. A resident on a
- * deployment with no map key gives input exactly as completely as one with it.
- *
- * The two sentences that describe the MAP's camera and the map's submission rule
- * are suppressed in that state, because both name a map that is not there.
- * =============================================================================
- *
- * WHAT NO TEST OF THIS FILE CAN PROVE. jsdom applies no stylesheet, has no box
- * model, and does not run Mapbox GL at all. Every assertion available here is
- * structural — which elements exist and where they link. That the map actually
- * fills the viewport, that the sheet peeks above the fold, and that the rail
- * scrolls independently are browser facts and were checked by hand, not by a
- * test.
- */
+/** The public map, embed and staff preview share selection, filters and a
+ * form that stays mounted if the map cannot start. Keep navigation usable
+ * before hydration and independent of the map engine. */
 export function PublicMapShell({
   shareToken,
   configurationVersionId,
@@ -89,7 +54,7 @@ export function PublicMapShell({
   placeSearchAvailable = false,
   basemapChoices = [],
   defaultBasemapId = null,
-  languageChrome = null,
+  languagePicker,
   accessibilityNotice = null,
   railFooter = null,
   previewMode = false,
@@ -138,8 +103,8 @@ export function PublicMapShell({
    */
   basemapChoices?: readonly PublicBasemapChoice[];
   defaultBasemapId?: PublicBasemapId | null;
-  /** The language picker and its coverage notice, server-rendered so they work with no JS. */
-  languageChrome?: ReactNode;
+  /** Each route supplies its own language destination, including the embed. */
+  languagePicker?: { locale: ResolvedPortalLocale; pathname: string };
   /**
    * HOW A RESIDENT WHO CANNOT USE THIS PAGE REACHES A PERSON.
    *
@@ -157,6 +122,8 @@ export function PublicMapShell({
 }) {
   const translator = useMemo(() => createPortalTranslator(messages), [messages]);
   const { t } = translator;
+  const ready = usePortalReady();
+  const formReady = ready && acceptingSubmissions;
 
   /*
     BOTH ANSWERS HAVE TO AGREE. `mapAvailable` is the route's server-side
@@ -172,77 +139,7 @@ export function PublicMapShell({
   const canFrame = canShowMap && mapView !== "failed" && mapView !== "switchFailed";
   const canDraw = canShowMap && mapView === "loaded";
 
-  /*
-    SUPPORTING A COMMENT FROM THE MAP POPUP. Owned here rather than passed in
-    because the route above is a server component and cannot hand a function
-    across the boundary — and because this is the ONLY vote control on the
-    map-first surface, so a shell that forgot it would silently drop a
-    capability the feed has had for months.
-
-    `localStorage` is a soft client hint that keeps the button honest on a
-    reload; the server's unique constraint is the real idempotency guard.
-  */
-  const supportedStorageKey = `openplan-engagement-supported-${shareToken}`;
-  const [supportedItemIds, setSupportedItemIds] = useState<Set<string>>(new Set());
-  const [voteCounts, setVoteCounts] = useState<Record<string, number>>({});
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(supportedStorageKey);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as unknown;
-      if (Array.isArray(parsed)) {
-        setSupportedItemIds(new Set(parsed.filter((value): value is string => typeof value === "string")));
-      }
-    } catch {
-      // Unreadable local storage is not a reason to break the page.
-    }
-  }, [supportedStorageKey]);
-
-  const hasVoted = useCallback((itemId: string) => supportedItemIds.has(itemId), [supportedItemIds]);
-
-  const onSupport = useCallback(
-    async (itemId: string): Promise<number | null> => {
-      // A preview vote would be an operator's thumb on their own public record.
-      if (previewMode) return null;
-      if (supportedItemIds.has(itemId)) return null;
-
-      const baseCount = voteCounts[itemId] ?? items.find((item) => item.id === itemId)?.votesCount ?? 0;
-      const optimistic = new Set([...supportedItemIds, itemId]);
-      setSupportedItemIds(optimistic);
-      setVoteCounts((previous) => ({ ...previous, [itemId]: baseCount + 1 }));
-      try {
-        window.localStorage.setItem(supportedStorageKey, JSON.stringify([...optimistic]));
-      } catch {
-        // Unwritable local storage only costs the memory of the vote.
-      }
-
-      try {
-        const response = await fetch(`/api/engage/${shareToken}/items/${itemId}/vote`, {
-          method: "POST",
-          headers: participantDeviceHeaders(),
-        });
-        const payload = (await response.json()) as { votesCount?: number };
-        if (!response.ok) throw new Error("vote failed");
-        const confirmed = typeof payload.votesCount === "number" ? payload.votesCount : baseCount + 1;
-        setVoteCounts((previous) => ({ ...previous, [itemId]: confirmed }));
-        return confirmed;
-      } catch {
-        setVoteCounts((previous) => ({ ...previous, [itemId]: baseCount }));
-        const reverted = new Set(supportedItemIds);
-        reverted.delete(itemId);
-        setSupportedItemIds(reverted);
-        return null;
-      }
-    },
-    [items, previewMode, shareToken, supportedItemIds, supportedStorageKey, voteCounts]
-  );
-
-  /** The counts the map shows: an optimistic local count wins over the loaded one. */
-  const mapItems = useMemo(
-    () => items.map((item) => ({ ...item, votesCount: voteCounts[item.id] ?? item.votesCount ?? 0 })),
-    [items, voteCounts]
-  );
+  const support = useCommentSupport(shareToken, previewMode);
 
   /*
     THE COMMENT LIST AND THE MAP SHARE ONE SELECTION AND ONE FILTER, so what the
@@ -260,46 +157,50 @@ export function PublicMapShell({
     setFeedOpen(true);
     if (sheetToggleRef.current) sheetToggleRef.current.checked = false;
   }, []);
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string | null>();
   const [feedQuery, setFeedQuery] = useState("");
   const [hiddenCategoryIds, setHiddenCategoryIds] = useState<string[]>([]);
 
   const topicsInUse = useMemo(
-    () => [...new Set(mapItems.map((item) => item.categoryId ?? NO_TOPIC_FILTER_ID))],
-    [mapItems]
+    () => [...new Set(items.map((item) => item.categoryId ?? NO_TOPIC_FILTER_ID))],
+    [items]
   );
 
   const visibleItems = useMemo(() => {
     const needle = feedQuery.trim().toLocaleLowerCase();
     const hidden = new Set(hiddenCategoryIds);
-    return mapItems.filter((item) => {
+    return items.filter((item) => {
       if (hidden.has(item.categoryId ?? NO_TOPIC_FILTER_ID)) return false;
       if (!needle) return true;
       return `${item.title ?? ""} ${item.body}`.toLocaleLowerCase().includes(needle);
     });
-  }, [mapItems, feedQuery, hiddenCategoryIds]);
+  }, [items, feedQuery, hiddenCategoryIds]);
 
-  /*
-    A COMMENT HAS ITS OWN ADDRESS: `?item=<id>` opens it, and opening one puts
-    it in the address bar, so a resident can send a neighbour the exact comment.
-    Read after hydration because the route above is shared with the preview.
-  */
-  useEffect(() => {
+  // Read the link once after hydration. Back returns to the open comment list.
+  if (ready && selection === undefined && !readFailures.comments) {
     const requested = new URLSearchParams(window.location.search).get("item");
-    if (requested && items.some((item) => item.id === requested)) {
-      setSelectedItemId(requested);
-      setFeedOpen(true);
-    }
-  }, [items]);
+    const initial = portalMapItemId(requested, items);
+    setSelection(initial);
+    if (initial) setFeedOpen(true);
+  }
+  // A failed read provides no evidence that a linked comment disappeared.
+  const selectedItemId = readFailures.comments ? null : selection ?? null;
+  if (selectedItemId && !visibleItems.some(item => item.id === selectedItemId)) setSelection(null);
 
   const selectItem = useCallback((itemId: string | null) => {
-    setSelectedItemId(itemId);
+    setSelection(itemId);
     if (itemId) openFeed();
+  }, [openFeed]);
+
+  useEffect(() => {
+    if (selection === undefined) return;
     const url = new URL(window.location.href);
-    if (itemId) url.searchParams.set("item", itemId);
+    const linked = url.searchParams.getAll("item");
+    if (selection ? linked.length === 1 && linked[0] === selection : linked.length === 0) return;
+    if (selection) url.searchParams.set("item", selection);
     else url.searchParams.delete("item");
     window.history.replaceState(window.history.state, "", url);
-  }, [openFeed]);
+  }, [selection]);
 
   /*
     CLOSING THE LIST CLEARS WHAT IT WAS FILTERING. A search or topic filter
@@ -321,12 +222,6 @@ export function PublicMapShell({
       previous.includes(categoryId) ? previous.filter((id) => id !== categoryId) : [...previous, categoryId]
     );
   }, []);
-
-  // A filter that hides the open comment closes it rather than leaving the
-  // panel showing a comment the map no longer draws.
-  useEffect(() => {
-    if (selectedItemId && !visibleItems.some((item) => item.id === selectedItemId)) selectItem(null);
-  }, [visibleItems, selectedItemId, selectItem]);
 
   const [basemapId, setBasemapId] = useState<PublicBasemapId | null>(defaultBasemapId);
   const selectedBasemapId = basemapId ?? defaultBasemapId ?? basemapChoices[0]?.id ?? "streets";
@@ -380,26 +275,47 @@ export function PublicMapShell({
 
   const anyReadFailed = Object.values(readFailures).some(Boolean);
 
-  /*
-    THE LABEL ON THE ONE DOOR, chosen from what this campaign actually has.
-    Comments are on the map now, so the door names what is only behind it: the
-    survey first, then the team's published response, then everything else.
-  */
-  const detailsView: PortalContextView | null = acceptingSubmissions && detailsContents.survey
-    ? "survey"
-    : detailsContents.closeLoop
-      ? "closeloop"
-      : null;
-  const detailsLabel = t(
-    detailsView === "survey"
-      ? "portal.openDetailsSurvey"
-      : detailsView === "closeloop"
-        ? "portal.openDetailsHint"
-        : "portal.openDetails"
-  );
-  // The link opens what its label names. One decision feeds both, so a link
-  // that says "Take the survey" cannot open the comment form.
-  const detailsLinkHref = portalHrefForView(detailsHref, detailsView);
+  // Keep both sets of native links on the same comment. Only a complete
+  // read can tell us a shared comment is no longer public.
+  const { detailsLinkHref, detailsLabel, languageChrome } = useMemo(() => {
+    const queryAt = detailsHref.indexOf("?");
+    const path = queryAt < 0 ? detailsHref : detailsHref.slice(0, queryAt);
+    const params = new URLSearchParams(queryAt < 0 ? "" : detailsHref.slice(queryAt + 1));
+    params.delete(PORTAL_VIEW_QUERY_PARAM);
+    params.delete("comment");
+    if (selection) params.set("item", selection);
+    else if (selection === null) params.delete("item");
+    else if (!readFailures.comments && params.has("item")) {
+      const incoming = portalMapItemId(params.get("item"), items);
+      if (incoming) params.set("item", incoming);
+      else params.delete("item");
+    }
+    // Without an interactive feed, open the shared article in the reading view.
+    const commentId = ready && canShowMap ? null : params.get("item");
+    let view: PortalContextView | null = null;
+    let label = t("portal.openDetails");
+    if (commentId) {
+      view = "feedback";
+      label = t("portal.tab.feedback");
+    } else if (formReady && detailsContents.survey) {
+      view = "survey";
+      label = t("portal.openDetailsSurvey");
+    } else if (detailsContents.closeLoop) {
+      view = "closeloop";
+      label = t("portal.openDetailsHint");
+    }
+    const search = params.toString();
+    return {
+      detailsLinkHref: portalHrefForView(search ? `${path}?${search}` : path, view, commentId),
+      detailsLabel: label,
+      languageChrome: languagePicker && (
+        <div className="flex flex-col gap-2">
+          <PortalLanguagePicker {...languagePicker} messages={messages} search={search} />
+          <PortalLanguageNotice locale={languagePicker.locale} messages={messages} />
+        </div>
+      ),
+    };
+  }, [detailsHref, detailsContents, languagePicker, messages, selection, ready, canShowMap, readFailures.comments, items, formReady, t]);
 
   // Keep the language picker first. The campaign title stays above both the map
   // and the form in reading order, including when the phone sheet is closed.
@@ -421,6 +337,7 @@ export function PublicMapShell({
           value={campaignTitle}
           translator={translator}
         />
+        <PortalScriptNotice translator={translator} />
       </div>
     </header>
   );
@@ -464,6 +381,7 @@ export function PublicMapShell({
           <p
             className={cn(
               "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold",
+              canShowMap && !acceptingSubmissions && "max-lg:hidden",
               acceptingSubmissions
                 ? "bg-[color:var(--pine)]/15 text-foreground"
                 : "bg-secondary text-muted-foreground"
@@ -479,7 +397,7 @@ export function PublicMapShell({
           <MapUnavailableNotice
             id="engagement-map-unavailable"
             testId="engagement-map-unavailable"
-            className="mx-5 mt-4"
+            className="portal-interactive mx-5 mt-4"
             title={t("portal.mapMissingTitle")}
             residentMessage={acceptingSubmissions ? t("portal.mapMissingBody") : ""}
           />
@@ -493,7 +411,7 @@ export function PublicMapShell({
         */}
         {canFrame && (mapFraming.origin === "none" || mapFraming.submissionRule) ? (
           <div className="space-y-1 px-5 pt-3 text-xs text-muted-foreground" data-testid="portal-map-framing">
-            {mapFraming.origin === "none" ? <p>{portalMapFramingSentence(mapFraming, translator)}</p> : null}
+            {mapFraming.origin === "none" ? <p className="portal-interactive">{portalMapFramingSentence(mapFraming, translator)}</p> : null}
             {mapFraming.submissionRule ? <p lang="en">{mapFraming.submissionRule}</p> : null}
           </div>
         ) : null}
@@ -568,7 +486,7 @@ export function PublicMapShell({
       nothing in one of the columns is a layout announcing its own failure.
     */
     return (
-      <div className="mx-auto flex min-h-dvh w-full max-w-[46rem] flex-col bg-background" data-testid="portal-shell-no-map">
+      <div className="portal-reader mx-auto flex min-h-dvh w-full max-w-[46rem] flex-col bg-background" data-testid="portal-shell-no-map">
         <div className="flex h-full min-h-0 flex-col">
           {campaignHeader}
           {railBody("min-h-0 flex-1 overflow-y-auto")}
@@ -585,12 +503,12 @@ export function PublicMapShell({
       sheet's own controls below the bottom of the screen.
     */
     <div
-      className="portal-map-layout grid h-dvh grid-rows-[auto_minmax(16rem,1fr)_minmax(0,auto)] overflow-hidden bg-background lg:grid-cols-[minmax(0,1fr)_28rem] lg:grid-rows-[auto_minmax(0,1fr)]"
+      className="portal-reader portal-map-layout grid h-dvh grid-rows-[auto_minmax(16rem,1fr)_minmax(0,auto)] overflow-hidden bg-background lg:grid-cols-[minmax(0,1fr)_28rem] lg:grid-rows-[auto_minmax(0,1fr)]"
       data-testid="portal-shell-map-first"
     >
       {campaignHeader}
       {/* `relative`, and the map inside it is `h-full w-full` — see the stage. */}
-      <div className="relative min-h-0 lg:col-start-1 lg:row-span-2 lg:row-start-1" inert={sending}>
+      <div className="portal-interactive relative min-h-0 lg:col-start-1 lg:row-span-2 lg:row-start-1" inert={sending}>
         <PublicMapStage
           key={`stage-${clearToken}`}
           items={visibleItems}
@@ -623,8 +541,7 @@ export function PublicMapShell({
                 onQueryChange={setFeedQuery}
                 selectedItemId={selectedItemId}
                 onSelect={selectItem}
-                onSupport={(itemId) => void onSupport(itemId)}
-                hasVoted={hasVoted}
+                support={support}
                 previewMode={previewMode}
                 timeZone={timeZone}
                 translator={translator}
@@ -647,28 +564,11 @@ export function PublicMapShell({
         />
       </div>
 
-      {/*
-        THE BOTTOM SHEET, AND IT OPENS WITHOUT JAVASCRIPT.
-
-        A checkbox and its `peer` classes rather than React state, for the same
-        reason the language picker is a list of links: this is the main path for
-        public comment, residents reach it on phones over bad connections, and a
-        sheet that needs hydration to open is a sheet that is shut when it
-        matters. On `lg` the classes are overridden and it is simply the rail —
-        the checkbox has no effect there and the handle is hidden.
-
-        A collapsed sheet shows only the handle and the link to project
-        details. The campaign heading and language picker remain visible.
-
-        HOW THE COLLAPSED STATE REACHES THE BODY WITHOUT JAVASCRIPT. The toggle
-        checkbox moved INSIDE the section, so the handle, the body and the door
-        are all following siblings of it and `peer-checked:` reaches them. The
-        section's own height then keys off `has-[:checked]` instead, because a
-        parent cannot be its child's peer. No JS anywhere in the path: the sheet
-        still opens on a phone that never runs the bundle.
-      */}
+      {/* Keep the native toggle before its siblings so the phone sheet opens
+          without JavaScript. The section reads :checked for its height and
+          the body uses peer-checked for visibility. Desktop stays open. */}
       <section
-        aria-label={t("portal.stepsHeading")}
+        aria-label={t(formReady ? "portal.stepsHeading" : "portal.openDetails")}
         data-testid="portal-input-sheet"
         className={cn(
           "z-20 flex max-h-[9.5rem] min-h-0 flex-col overflow-hidden rounded-t-2xl border-t border-border/70 bg-background shadow-[0_-8px_30px_-12px_rgba(0,0,0,0.35)] transition-[max-height] duration-200",
@@ -683,22 +583,9 @@ export function PublicMapShell({
           onChange={(event) => {
             if (event.currentTarget.checked) setFeedOpen(false);
           }}
-          aria-label={t("portal.addYourInput")}
           className="peer sr-only lg:hidden"
           defaultChecked={false}
         />
-        {/*
-          The handle. Deliberately a `<label>` for the checkbox above and NOT a
-          button: a button needs JavaScript to do anything.
-
-          The wording does not change between states, and that is a limitation
-          rather than a choice — the label is the checkbox's sibling now, but
-          Tailwind's `peer-*` variants cannot restyle it based on a state whose
-          own element it labels without also making the collapsed and expanded
-          captions two different strings in the catalog. The checkbox is
-          `sr-only` rather than hidden, so a screen reader announces the real
-          state ("Add your input, checkbox, checked") regardless.
-        */}
         <label
           htmlFor="portal-sheet-toggle"
           className="flex min-h-11 shrink-0 cursor-pointer select-none flex-col items-center justify-center gap-1 border-b border-border/50 py-2 text-sm font-semibold text-foreground lg:hidden"
@@ -706,15 +593,9 @@ export function PublicMapShell({
           <span aria-hidden="true" className="h-1 w-10 rounded-full bg-border" />
           <span className="flex items-center gap-1.5">
             <ChevronUp className="h-4 w-4" aria-hidden="true" />
-            {t("portal.addYourInput")}
+            {t(!acceptingSubmissions ? "page.submissionsClosed" : formReady ? "portal.addYourInput" : "portal.openDetails")}
           </span>
         </label>
-        {/*
-          `hidden` until the sheet is open, so nothing is half-shown and no
-          scrollbar appears in a 50px slot. `lg:block` because on a wide screen
-          this is not a sheet at all — it is the rail, always open, and the
-          checkbox there has no effect.
-        */}
         {railBody("hidden min-h-0 flex-1 overflow-y-auto peer-checked:block lg:block")}
         {railDoor}
       </section>

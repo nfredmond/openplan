@@ -1137,7 +1137,7 @@ export function PublicMapStage({
     <MapUnavailableNotice
       className="m-auto max-w-md bg-background"
       title={t("portal.mapMissingTitle")}
-      residentMessage={t("portal.mapMissingBody")}
+      residentMessage={drawEnabled ? t("portal.mapMissingBody") : ""}
     >
       {selectedStyleUrl ? <MapRetryButton label={t("portal.mapRetry")} mapRef={mapContainerRef} onRetry={retryMap} /> : null}
     </MapUnavailableNotice>

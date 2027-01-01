@@ -137,7 +137,6 @@ export const EN_PORTAL_MESSAGES = {
   "page.submissionsClosed": "Closed for comments",
   "page.submissionStatusDetail":
     "The project team reviews comments before they are shown here or used in reports.",
-  "page.publishedFeedbackDetail": "Approved community items currently visible on this campaign page.",
   "page.defaultDescription":
     "Share your input on this project. Comments are reviewed before they appear publicly.",
 
@@ -161,7 +160,7 @@ export const EN_PORTAL_MESSAGES = {
   "portal.optionalFields": "Only if you want to",
   "portal.aboutYou": "About you (only if you want to)",
   "portal.nameLabel": "Your name, or any name you want to use",
-  "portal.nameHint": "Shown publicly with your comment. You can leave it blank.",
+  "portal.nameHint": "This name may appear with your comment. You can leave it blank.",
   "portal.followUp": "Public display name",
   "portal.followUpHint": "The team may not reply to you personally.",
   "portal.photoHint": "Attach one JPEG, PNG, or WebP photo. Your browser will resize it to fit {limit}.",
@@ -185,7 +184,7 @@ export const EN_PORTAL_MESSAGES = {
   "portal.receivedDetail": "What you wrote has gone to the project team.",
   "portal.whatHappensNext": "What happens next",
   "portal.reviewNotice":
-    "The project team reads every comment before it appears here.",
+    "After approval, your comment may appear here and in public downloads with your display name, photo and the exact location you mark or describe. Details you type can identify you.",
   "portal.submissionsClosedNotice": "This project is not taking comments right now",
   "portal.sortNewest": "Newest",
   "portal.sortMostSupported": "Most supported",
@@ -195,7 +194,7 @@ export const EN_PORTAL_MESSAGES = {
   "portal.reply": "Reply",
   "portal.replyingTo": "Replying to:",
   "portal.located": "Located",
-  "portal.noFeedbackYet": "No published feedback yet. Be the first to share something.",
+  "portal.noFeedbackYet": "No published feedback yet.",
   // Shown INSTEAD of noFeedbackYet when the comment read failed. "No feedback
   // yet" is a claim about this campaign; a query that failed cannot make it, and
   // on a public portal it tells residents nobody took part.
@@ -218,7 +217,7 @@ export const EN_PORTAL_MESSAGES = {
     "This comment could not be translated right now. The original is shown.",
   "portal.demographics": "Optional personal details",
   "portal.demographicsHint":
-    "Never shown publicly. It helps the team see who it is hearing from.",
+    "These details are excluded from public comments and downloads. They help the team see who responds.",
   /*
     THE FIVE DEMOGRAPHIC QUESTION LABELS. They were typed as English literals in
     two components — the classic form's `PENDING_PORTAL_TEXT` and, a second time,
@@ -326,6 +325,7 @@ export const EN_PORTAL_MESSAGES = {
   "portal.mapMissingTitle": "Map unavailable",
   "portal.mapRetry": "Try again",
   "portal.mapLoading": "Loading the map…",
+  "portal.requiresScript": "Maps and forms require JavaScript.",
   "portal.mapMissingBody":
     "You can still tell us what you think. Answer the questions below, and describe the place in your own words.",
 
@@ -455,7 +455,6 @@ export const EN_PORTAL_MESSAGES = {
   "portal.feedClose": "Close comments",
   "portal.feedSearch": "Search comments",
   "portal.feedShowing": "{shown} of {total}",
-  "portal.feedEmpty": "No comments yet.",
   "portal.feedNoMatches": "No comments match.",
   "portal.feedBack": "All comments",
   "portal.feedPrevious": "Previous comment",
@@ -578,7 +577,7 @@ export const EN_PORTAL_MESSAGES = {
   "survey.sharedComputer":
     "Your answers are still saved in this browser. On a shared computer, use the button below to clear them.",
   "survey.nameHint": "Your name goes to the project team with your answers. You can leave it blank.",
-  "survey.reviewNotice": "The project team reviews each response. Your answers are not posted on this page.",
+  "survey.reviewNotice": "This page does not publish your answers. If approved, your answers may appear in public downloads, including exact locations, photos, filenames and identifying details you type. These files omit the separate name field.",
   "survey.draftSaved": "Saved. You can come back to this page on this device until {date}.",
   "survey.draftRestored": "We brought back the answers you saved on {date}.",
   "survey.questionChanged": "This question may have changed since you answered it. Check it, then keep or change your answer.",
@@ -683,8 +682,6 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "page.submissionsClosed": "Período de comentarios cerrado",
   "page.submissionStatusDetail":
     "El equipo del proyecto revisa los comentarios antes de mostrarlos aquí o usarlos en informes.",
-  "page.publishedFeedbackDetail":
-    "Aportes de la comunidad aprobados y visibles actualmente en esta página.",
   "page.defaultDescription":
     "Comparta su opinión sobre este proyecto. Los comentarios se revisan antes de publicarse.",
 
@@ -705,7 +702,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.optionalFields": "Solo si usted quiere",
   "portal.aboutYou": "Sobre usted (solo si usted quiere)",
   "portal.nameLabel": "Su nombre, o el nombre que quiera usar",
-  "portal.nameHint": "Se muestra públicamente con su comentario. Puede dejarlo en blanco.",
+  "portal.nameHint": "Este nombre puede aparecer con su comentario. Puede dejar el campo en blanco.",
   "portal.followUp": "Nombre visible al público",
   "portal.followUpHint": "Es posible que el equipo no le responda personalmente.",
   "portal.photoHint": "Adjunte una foto JPEG, PNG o WebP. Su navegador ajustará el tamaño al límite de {limit}.",
@@ -729,7 +726,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.receivedDetail": "Lo que escribió ha llegado al equipo del proyecto.",
   "portal.whatHappensNext": "Qué ocurre después",
   "portal.reviewNotice":
-    "El equipo del proyecto lee cada comentario antes de que aparezca aquí.",
+    "Si se aprueba, su comentario puede aparecer aquí y en archivos de descarga pública con el nombre que elija, su foto y la ubicación exacta que marque o describa. Los datos que escriba pueden identificarle.",
   "portal.submissionsClosedNotice": "Este proyecto no está recibiendo comentarios en este momento",
   "portal.sortNewest": "Más recientes",
   "portal.sortMostSupported": "Con más apoyos",
@@ -739,7 +736,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.reply": "Responder",
   "portal.replyingTo": "Respondiendo a:",
   "portal.located": "Ubicado",
-  "portal.noFeedbackYet": "Todavía no hay comentarios publicados. Sea la primera persona en compartir algo.",
+  "portal.noFeedbackYet": "Todavía no hay comentarios publicados.",
   "portal.feedbackUnavailable":
     "No se pudieron cargar los comentarios publicados, por lo que no se muestran. Esto no significa que nadie haya comentado.",
   "portal.partOfPageUnavailable":
@@ -759,7 +756,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
     "No se pudo traducir este comentario en este momento. Se muestra el original.",
   "portal.demographics": "Datos personales opcionales",
   "portal.demographicsHint":
-    "Nunca se muestra públicamente. Ayuda al equipo a saber de quién recibe comentarios.",
+    "Estos datos se excluyen de los comentarios y archivos de descarga pública. Ayudan al equipo a saber quién responde.",
   "portal.demographicsAge": "Su rango de edad",
   "portal.demographicsZip": "Su código postal",
   "portal.demographicsPrimaryLanguage": "Su idioma principal",
@@ -851,7 +848,6 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.feedClose": "Cerrar comentarios",
   "portal.feedSearch": "Buscar comentarios",
   "portal.feedShowing": "{shown} de {total}",
-  "portal.feedEmpty": "Todavía no hay comentarios.",
   "portal.feedNoMatches": "Ningún comentario coincide.",
   "portal.feedBack": "Todos los comentarios",
   "portal.feedPrevious": "Comentario anterior",
@@ -926,6 +922,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.mapMissingTitle": "Mapa no disponible",
   "portal.mapRetry": "Volver a intentarlo",
   "portal.mapLoading": "Cargando el mapa…",
+  "portal.requiresScript": "Los mapas y los formularios requieren JavaScript.",
   "portal.mapMissingBody":
     "Aun así puede contarnos qué opina. Responda las preguntas de abajo y describa el lugar con sus propias palabras.",
 
@@ -988,7 +985,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.sharedComputer":
     "Sus respuestas siguen guardadas en este navegador. En una computadora compartida, use el botón de abajo para borrarlas.",
   "survey.nameHint": "Su nombre llega al equipo del proyecto junto con sus respuestas. Puede dejarlo en blanco.",
-  "survey.reviewNotice": "El equipo del proyecto revisa cada respuesta. Sus respuestas no se publican en esta página.",
+  "survey.reviewNotice": "Esta página no publica sus respuestas. Si se aprueban, pueden aparecer en archivos de descarga pública con ubicaciones exactas, fotos y nombres de archivo. Lo que escriba puede identificarle. Estos archivos omiten el campo de nombre.",
   "survey.draftSaved": "Guardado. Puede volver a esta página desde este dispositivo hasta el {date}.",
   "survey.draftRestored": "Hemos recuperado las respuestas que guardó el {date}.",
   "survey.questionChanged": "Es posible que esta pregunta haya cambiado desde que la respondió. Revísela y luego conserve o cambie su respuesta.",
@@ -1051,7 +1048,7 @@ export const PORTAL_MESSAGE_CATALOGS: Partial<Record<PortalLocale, PortalMessage
 /**
  * All translated catalogs contain unreviewed machine translations. The original
  * Spanish catalog has mixed provenance. Its notice identifies the headings
- * and status labels translated in December 2026. Diné Bizaad has no machine
+ * and notices translated in December 2026. Diné Bizaad has no machine
  * catalog and is never added here.
  */
 export const PORTAL_MACHINE_TRANSLATED_LOCALES: ReadonlySet<PortalLocale> = new Set(

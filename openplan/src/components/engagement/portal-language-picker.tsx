@@ -1,5 +1,6 @@
 import { ChevronDown, Languages } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { portalCommentHash } from "@/lib/engagement/portal-search-params";
 import { TRANSLATION_LANGUAGE_NATIVE_LABELS } from "@/lib/engagement/translation-languages";
 import {
   PORTAL_LOCALES,
@@ -14,37 +15,14 @@ import {
   type PortalDisclosureView,
 } from "@/lib/engagement/portal-i18n/provenance";
 
-/**
- * THE LANGUAGE CHOOSER a member of the public uses.
- *
- * THREE DESIGN CONSTRAINTS, each of which rules something out:
- *
- * 1. IT MUST BE LEGIBLE TO SOMEONE WHO DOES NOT READ ENGLISH. That is the whole
- *    population it exists for. So every option is rendered in its OWN script —
- *    «Español», «한국어», «العربية» — never "Spanish", "Korean", "Arabic". A
- *    picker labelled in English is a locked door with the key inside.
- *
- * 2. THE CHOICE MUST BE SHAREABLE. The real use case is a flyer with a QR code
- *    that opens the Spanish portal, and an organiser forwarding a link that
- *    arrives in the language they sent. That means the language belongs in the
- *    URL. Every option here is a real `<a href>` carrying `?lang=`, so it can be
- *    copied, bookmarked, printed as a QR code, and read by a crawler.
- *
- * 3. IT MUST WORK WITHOUT JAVASCRIPT. Plain links, no hooks, no state, no
- *    client-side routing. This is the surface most likely to be opened on an old
- *    phone over a bad connection, and a `<select>` that only works once React
- *    has hydrated would strand exactly the residents this feature is for.
- *
- * Consequence of (3): no `useSearchParams`, so the component needs no Suspense
- * boundary and can be rendered from a server page or from inside the client
- * portal without changing shape. `pathname` and `search` arrive as props
- * because the page knows both and a hook would cost the no-JS guarantee.
- */
+/** Native links work before hydration. Each option uses its own script,
+ * and keeps the current route, including inside an embedded map. */
 export function PortalLanguagePicker({
   locale,
   messages,
   pathname,
   search,
+  commentId,
   className,
 }: {
   locale: ResolvedPortalLocale;
@@ -53,22 +31,14 @@ export function PortalLanguagePicker({
   pathname: string;
   /** The current query string, so switching language keeps everything else. */
   search?: string | null;
+  commentId?: string | null;
   className?: string;
 }) {
   const translator = createPortalTranslator(messages);
 
   const currentName = TRANSLATION_LANGUAGE_NATIVE_LABELS[locale.locale];
+  const hash = commentId ? portalCommentHash(commentId) : "";
 
-  /*
-    ONE ROW CLOSED, EVERY LANGUAGE OPEN.
-
-    All of the options used to sit open as chips above the campaign title: three
-    rows of small pills before a resident learned what the page was about. A
-    native `<details>` keeps all three constraints above. It needs no
-    JavaScript, every option is still a real link in its own script, and the
-    closed row names the current language in that language. Rows are 44px tall
-    so they can be tapped on a phone.
-  */
   return (
     <nav aria-label={translator.t("language.pickerLabel")} className={cn("text-sm", className)}>
       <details className="group">
@@ -108,7 +78,7 @@ export function PortalLanguagePicker({
             return (
               <li key={candidate}>
                 <a
-                  href={portalLocaleHref(pathname, search, candidate)}
+                  href={portalLocaleHref(pathname, search, candidate) + hash}
                   // The language of the LINK TEXT, not of the page — a screen
                   // reader told the page is English will otherwise pronounce
                   // «한국어» as English, which is the one word in the list that
@@ -142,32 +112,8 @@ export function PortalLanguagePicker({
   );
 }
 
-/**
- * WHAT THIS PAGE IS NOT SAYING IN THE PARTICIPANT'S LANGUAGE.
- *
- * A partly translated page that does not say so is worse than an English one:
- * English text sitting unlabelled inside an otherwise Spanish page reads as
- * something the agency chose to write in English, and an agency can be held to
- * what it appears to have published. This renders the two disclosures the
- * resolved locale makes possible, and renders nothing when there is nothing to
- * disclose.
- *
- * KNOWN LIMIT, stated because it will be visible: for a language with no
- * catalog yet, this notice itself falls back to English — it is one of the keys
- * that is missing. That is why `messages.ts` tells a translator to do
- * `language.partialNotice` FIRST, and why the notice is rendered next to the
- * picker, whose options are always in their own script.
- *
- * And because that limit is REAL rather than hypothetical for every language
- * except Spanish, each sentence carries its own `lang` and `dir` from
- * `portalMessageView` instead of inheriting the page's. The alternative is the
- * sentence that exists to admit the page is not in the participant's language
- * being itself labelled as if it were — announced to a screen reader with the
- * wrong phonology, and laid out from the wrong edge inside an RTL page. Two
- * elements rather than one joined string for the same reason: a partial catalog
- * can carry one of these keys and not the other, and then a single `lang` would
- * be wrong for one of them.
- */
+/** Each disclosure carries the language and direction of its actual text.
+ * The fallback notice itself may be in English. */
 export function PortalLanguageNotice({
   locale,
   messages,

@@ -54,6 +54,7 @@ const PAGES_ANSWER_THEMSELVES: Record<string, string> = {
   "(app)/models/[modelId]": "The page reads the model and calls notFound() for no row.",
   "(app)/scenarios/[scenarioSetId]": "The page reads the scenario set and calls notFound() for no row.",
   "(embed)/embed/[shareToken]": "The page reads the embeddable bundle for the token and calls notFound() for no bundle.",
+  "(portal)/engage/[shareToken]": "Both the map and project details call notFound() for an absent campaign.",
   "(published)/measure/[shareToken]": "The page refuses a short token and reads the published fund, calling notFound() for either.",
   "(published)/plan/[shareToken]": "The plan and document pages refuse a short token and read the shared cycle, calling notFound() for no row.",
   "(published)/published-plans/[planId]": "The page refuses a malformed id and calls notFound() when the published packet read says not_found.",
@@ -138,6 +139,11 @@ function recordRouteProblems(dir: string): string[] {
   }
 
   const loadingDirs = allDirsUnder(dir).filter((d) => existsSync(path.join(d, "loading.tsx")));
+  if (name === "(portal)/engage/[shareToken]" || name === "(embed)/embed/[shareToken]") {
+    // A streamed fallback hides the completed HTML until JavaScript runs,
+    // including the language links and the agency's accessibility contact.
+    for (const d of loadingDirs) problems.push(`${routeName(d)}/loading.tsx blocks the script-free portal`);
+  }
   if (loadingDirs.length > 0) {
     for (const loadingDir of loadingDirs) {
       // A layout counts when it sits between the record folder and this boundary, inclusive.

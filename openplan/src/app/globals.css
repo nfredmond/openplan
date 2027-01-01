@@ -3082,11 +3082,13 @@
 }
 
 
+.public-ledger-row--feedback:is(:focus, :target),
 :focus-visible {
   outline: 3px solid var(--focus-ring-light);
   outline-offset: 3px;
 }
 
+.dark .public-ledger-row--feedback:is(:focus, :target),
 .dark :focus-visible {
   outline-color: var(--focus-ring-dark);
 }
@@ -3443,6 +3445,29 @@
 
 .public-ledger-row--feedback {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* The close button must stay above the zoom controls and outside long comments. */
+.engagement-comment-popup {
+  /* Even the brief reduced-motion transition would measure the old position. */
+  transition-property: none;
+  z-index: 15;
+}
+
+.engagement-comment-popup .engagement-popup-body {
+  max-height: 220px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  padding: 4px 32px 4px 4px;
+  color: #111;
+}
+
+.engagement-comment-popup :is(.maplibregl-popup-close-button, .mapboxgl-popup-close-button) {
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+  color: #111;
 }
 
 /* E6 — a threaded reply sits inside its parent row's bordered indent, so it

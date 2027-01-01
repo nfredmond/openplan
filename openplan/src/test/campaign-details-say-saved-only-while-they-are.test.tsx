@@ -48,6 +48,14 @@ it("stops saying Saved. when the title changes, and says it again after the next
   expect(title()).toHaveValue("B");
 });
 
+it("explains the effect of Closed before staff save the status", async () => {
+  await saveTitle("A");
+  const status = screen.getByLabelText("Status");
+  type(status, "closed");
+  expect(screen.queryByText("Saved.")).toBeNull();
+  expect(status).toHaveAccessibleDescription(/closed.*notice.*active.*close comments.*approved comments and published responses/i);
+});
+
 it("stops saying Saved. when another project is covered", async () => {
   await saveTitle("A");
   fireEvent.click(screen.getByRole("checkbox", { name: /River trail/ }));

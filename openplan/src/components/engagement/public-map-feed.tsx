@@ -8,6 +8,7 @@ import { formatPortalDate, formatPortalNumber } from "@/lib/engagement/portal-i1
 import { portalTextDisclosureView, portalTextLang } from "@/lib/engagement/portal-i18n/provenance";
 import { UNCATEGORIZED_MAP_COLOR } from "@/lib/engagement/participant-category-colors";
 import { participantItemGeometry, type ParticipantMapItem } from "./public-map-stage";
+import { CommentSupportButton, supportCount, type CommentSupport } from "./comment-support";
 import { OperatorLine } from "./public-close-loop";
 import type { SidebarCategory } from "./public-map-sidebar";
 
@@ -79,8 +80,7 @@ export function PublicMapFeedPanel({
   onQueryChange,
   selectedItemId,
   onSelect,
-  onSupport,
-  hasVoted,
+  support,
   previewMode,
   timeZone,
   translator,
@@ -104,8 +104,7 @@ export function PublicMapFeedPanel({
   onQueryChange: (next: string) => void;
   selectedItemId: string | null;
   onSelect: (itemId: string | null) => void;
-  onSupport: (itemId: string) => void;
-  hasVoted: (itemId: string) => boolean;
+  support: CommentSupport;
   previewMode: boolean;
   /** The agency's calendar zone, for dates. */
   timeZone: string;
@@ -270,19 +269,7 @@ export function PublicMapFeedPanel({
               </p>
             )}
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              {previewMode ? null : (
-                <button
-                  type="button"
-                  onClick={() => onSupport(selected.id)}
-                  disabled={hasVoted(selected.id)}
-                  aria-pressed={hasVoted(selected.id)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted disabled:cursor-default disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span aria-hidden="true">▲</span>
-                  {hasVoted(selected.id) ? t("portal.supported") : t("portal.support")}
-                  <span className="tabular-nums">· {formatPortalNumber(selected.votesCount ?? 0, bcp47)}</span>
-                </button>
-              )}
+              {previewMode ? null : <CommentSupportButton item={selected} support={support} translator={translator} />}
             </div>
 
             {/*
@@ -418,12 +405,13 @@ export function PublicMapFeedPanel({
               <p className="px-4 py-4 text-sm text-muted-foreground">{t("portal.feedbackUnavailable")}</p>
             ) : items.length === 0 ? (
               <p className="px-4 py-4 text-sm text-muted-foreground">
-                {totalCount === 0 ? t("portal.feedEmpty") : t("portal.feedNoMatches")}
+                {totalCount === 0 ? t("portal.noFeedbackYet") : t("portal.feedNoMatches")}
               </p>
             ) : (
               <ul role="list" className="divide-y divide-border/60" data-testid="portal-feed-list">
-                {items.map((item) => (
-                  <li key={item.id}>
+                {items.map((item) => {
+                  const count = supportCount(item, support.votes);
+                  return <li key={item.id}>
                     <button
                       type="button"
                       id={`portal-feed-item-${item.id}`}
@@ -440,8 +428,8 @@ export function PublicMapFeedPanel({
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                           {topicName(item)}
                           {item.createdAt ? <span>{formatPortalDate(item.createdAt, bcp47, timeZone)}</span> : null}
-                          {item.votesCount ? (
-                            <span className="tabular-nums">▲ {formatPortalNumber(item.votesCount, bcp47)}</span>
+                          {count ? (
+                            <span className="tabular-nums">▲ {formatPortalNumber(count, bcp47)}</span>
                           ) : null}
                           {participantItemGeometry(item) ? null : (
                             <span className="inline-flex items-center gap-1">
@@ -452,8 +440,8 @@ export function PublicMapFeedPanel({
                         </span>
                       </span>
                     </button>
-                  </li>
-                ))}
+                  </li>;
+                })}
               </ul>
             )}
           </div>

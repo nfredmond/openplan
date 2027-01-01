@@ -2680,6 +2680,22 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
   }
 }
 
+/* Leave the project, response and contact links readable without hydration.
+   The language picker and the native phone disclosure still work. */
+@media (scripting: none) {
+  .portal-map-layout {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+  .portal-map-layout > header {
+    max-height: none;
+  }
+  .portal-reader :is(.portal-interactive, form, button, .public-tab-strip, label:has(select)) {
+    display: none;
+  }
+}
+
 /* A printed sheet that is its page's own content (every report page). On
    screen the surface is fixed and scrolls inside itself, so paper got the first
    screenful and nothing after it. In print the sheet goes back into the normal

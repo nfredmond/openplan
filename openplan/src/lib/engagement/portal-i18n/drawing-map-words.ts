@@ -23,9 +23,19 @@
 import type { GeometryPickerWords } from "@/components/engagement/geometry-picker-map";
 import type { PortalTranslator } from "./translator";
 
+export const EN_MAP_LEGEND_WORDS = {
+  layersHeading: "What's on the map",
+  layersReadFailure: "The project's map information could not be loaded, so none of it is drawn. That does not mean there is none.",
+};
+
+export function mapLegendWords({ t }: PortalTranslator) {
+  return { layersHeading: t("portal.layersHeading"), layersReadFailure: t("portal.layersReadFailure") };
+}
+
 export function buildGeometryPickerWords(translator: PortalTranslator): GeometryPickerWords {
   const { t } = translator;
   return {
+    ...mapLegendWords(translator),
     modeGroupLabel: t("portal.drawModeLabel"),
     roleDescription: t("portal.mapRoleDescription"),
     modePoint: t("portal.drawModePoint"),
