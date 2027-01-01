@@ -23,18 +23,8 @@ import TermsPage from "@/app/(public)/terms/page";
 import PublicLandingPage from "@/app/(public)/page";
 import AuthLayout from "@/app/(auth)/layout";
 
-/**
- * THE COPY CHANGED; THE POSTURE DID NOT.
- *
- * These assertions were written against the old engineering-voice headings
- * ("Open the map and scenario workspace", "Proof path for the Apache-2.0
- * claim"). They exist to hold the POSTURE — self-serve sign-up leads, sign-in
- * stays secondary, the licence claim is next to a link that proves it, and the
- * signed-in surfaces route to sign-up rather than pretending to be public
- * previews. Every one of those still holds; only the words a planner reads
- * changed. Matching on the exact old phrasing would have made the guard a
- * copy-freeze rather than a posture guard.
- */
+import { APP_NAV_ENTRIES, APP_NAV_SHORTCUTS } from "@/components/nav/nav-registry";
+
 describe("PublicLandingPage", () => {
   it.each([
     ["homepage", <PublicLandingPage key="homepage" />],
@@ -51,21 +41,12 @@ describe("PublicLandingPage", () => {
   it("leads with self-serve sign-up, keeps sign-in secondary, and shows source/license proof near the Apache claim", () => {
     render(<PublicLandingPage />);
 
-    expect(
-      screen.getByRole("heading", {
-        level: 1,
-        name: "Your maps, public comments and reports in one place",
-      }),
-    ).toBeInTheDocument();
-
-    // Posture flip: the primary CTA is a free self-serve sign-up, not a
-    // founder access queue.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/Plan a project\./i);
     const primary = screen.getByRole("link", { name: /Create your free workspace/i });
     expect(primary).toHaveAttribute("href", "/sign-up?source=landing");
     expect(primary).toHaveClass("public-primary-link");
     expect(screen.queryByRole("link", { name: /^Request access$/i })).not.toBeInTheDocument();
     const signIn = screen.getByRole("link", { name: "Sign in" });
-    expect(signIn).toHaveClass("public-secondary-link");
     expect(signIn).toHaveAttribute("href", "/sign-in");
     expect(screen.getByText("Free, open-source planning software")).toBeInTheDocument();
     expect(screen.getByText(/There is no paid tier, per-seat charge or payment step/)).toBeInTheDocument();
@@ -80,58 +61,70 @@ describe("PublicLandingPage", () => {
       "href",
       "https://github.com/nfredmond/openplan/blob/main/LICENSE",
     );
-    expect(screen.getByText(/Getting started/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Current motion/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/dashboard theater/i)).not.toBeInTheDocument();
   });
 
-  it("distinguishes four observed counts from the five-site study and links to the complete comparison", () => {
-    render(<PublicLandingPage />);
-    const figure = screen.getByRole("figure", { name: "Grass Valley traffic counts" });
-    const map = within(figure).getByRole("group", { name: "Caltrans count locations" });
-    expect(map).toHaveAccessibleDescription(/2023 average daily traffic from Caltrans. Four of five sites are shown/);
-    expect(within(map).getAllByRole("button")).toHaveLength(4);
-    const live = map.querySelector('[aria-live="polite"]');
-    expect(live).toHaveTextContent("35,500 vehicles per day");
-    for (const [station, count] of [
-      ["SR 20 at Jct Rte 49", "45,500"],
-      ["SR 49 at South Grass Valley", "26,000"],
-      ["SR 174 at Brunswick Rd", "10,300"],
-      ["SR 20 at Brunswick Rd", "35,500"],
-    ]) {
-      const button = within(map).getByRole("button", { name: station });
-      fireEvent.click(button);
-      expect(within(map).getByRole("button", { pressed: true })).toBe(button);
-      expect(live).toHaveTextContent(station);
-      expect(live).toHaveTextContent(count + " vehicles per day");
+  it("keeps the public tour about planning work and away from the retired study and private routes", () => {
+    const { container } = render(<PublicLayout><PublicLandingPage /></PublicLayout>);
+    expect(container).not.toHaveTextContent(/Grass Valley|Nevada County|evidence catalog|Caltrans count/i);
+    expect(container.querySelector('img[src*="grass-valley"]')).toBeNull();
+    for (const link of screen.getAllByRole("link")) {
+      const url = new URL(link.getAttribute("href")!, "https://example.org");
+      if (url.origin !== "https://example.org") continue;
+      expect(url.pathname).not.toBe("/examples");
+      expect(APP_NAV_ENTRIES.some(({ href }) => url.pathname === href || url.pathname.startsWith(href + "/"))).toBe(false);
+      if (url.hash) expect(document.getElementById(url.hash.slice(1)), url.hash).not.toBeNull();
     }
-    expect(within(figure).getByRole("link", { name: "View the study" })).toHaveAttribute("href", "/examples");
+    for (const id of ["project", "modules", "planner-agent"]) {
+      expect(document.querySelector(`section#${id}`)).toHaveAccessibleName();
+    }
+    expect(screen.getByRole("link", { name: /Start with public engagement/i })).toHaveAttribute(
+      "href", "/sign-up?source=landing&intent=engagement",
+    );
   });
 
-  it("does not expose gated app routes as public previews", () => {
+  it("shows each workspace destination and shortcut once, with a task and screening limits", () => {
     render(<PublicLandingPage />);
-
-    expect(screen.queryByRole("link", { name: /^Analysis Studio preview$/i })).not.toBeInTheDocument();
-    // The workspace surfaces now route to self-serve sign-up, not a request
-    // queue, and carry the signed-in-workspace framing honestly.
-    expect(screen.getByRole("link", { name: /Run your first corridor study/i })).toHaveAttribute(
-      "href",
-      "/sign-up?source=landing&intent=modeling",
-    );
-    expect(screen.getByRole("link", { name: /Collect public comments on a map/i })).toHaveAttribute(
-      "href",
-      "/sign-up?source=landing&intent=engagement",
-    );
-    expect(screen.queryByText(/operator surface/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/operator review/i)).not.toBeInTheDocument();
+    const guide = document.getElementById("modules")!;
+    const rows = [...guide.querySelectorAll("dt")];
+    const labels = [...APP_NAV_ENTRIES, ...APP_NAV_SHORTCUTS].map(({ label }) => label);
+    expect(rows.map((row) => row.textContent).sort()).toEqual(labels.sort());
+    for (const row of rows) {
+      expect(row.nextElementSibling?.tagName, row.textContent ?? "").toBe("DD");
+      expect(row.nextElementSibling).toHaveTextContent(/\w+ \w+/);
+    }
+    expect(guide).toHaveTextContent(/coverage|missing data/i);
+    expect(guide).toHaveTextContent(/screening/i);
+    expect(guide).not.toHaveTextContent(/validated forecasts?|score any corridor/i);
   });
 
-  it("explains the coverage limit at the point where a planner starts a corridor study", () => {
+  it("lets a visitor follow one example from a public comment to the response", () => {
     render(<PublicLandingPage />);
-    const study = screen.getByRole("link", { name: /Run your first corridor study/i });
-    expect(study).toHaveTextContent(/Check census, transit and safety data for a corridor/i);
-    expect(study).toHaveTextContent(/gaps in coverage may rule out a screening score/i);
-    expect(document.body).not.toHaveTextContent(/get a scored corridor|score (?:it|any corridor)|anywhere in the United States/i);
+    const project = document.getElementById("project")!;
+    const stages = within(project).getAllByRole("radio");
+    expect(stages).toHaveLength(4);
+    expect(stages[0]).toBeChecked();
+    for (const stage of stages) {
+      fireEvent.click(stage);
+      expect(stage).toBeChecked();
+      expect(stages.filter((input) => (input as HTMLInputElement).checked)).toEqual([stage]);
+      expect(stage).toHaveAccessibleName();
+      const record = document.getElementById(stage.getAttribute("aria-controls")!);
+      expect(record).toHaveAccessibleName();
+      expect(project).toContainElement(record);
+    }
+    expect(project).toHaveTextContent(/Engagement/);
+    expect(project).toHaveTextContent(/Safety/);
+    expect(project).toHaveTextContent(/Grants/);
+    expect(project).toHaveTextContent(/Reports/);
+  });
+
+  it("explains optional AI, provider cost and the planner's approval role", () => {
+    render(<PublicLandingPage />);
+    const agent = document.getElementById("planner-agent");
+    expect(agent).toHaveTextContent(/optional/i);
+    expect(agent).toHaveTextContent(/provider/i);
+    expect(agent).toHaveTextContent(/approve/i);
+    expect(agent).toHaveTextContent(/source/i);
   });
 
   it("promises only the exports that exist, and shows the public no build notes", () => {

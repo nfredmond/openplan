@@ -92,13 +92,13 @@ describe("OpenPlan public metadata", () => {
   it("generates absolute canonical and social URLs from the configured public application URL", () => {
     process.env.NEXT_PUBLIC_SITE_URL = "https://plan.nevadacountyca.gov";
     const metadata = buildOpenPlanPublicMetadata({
-      title: "OpenPlan Examples",
-      description: "Inspectable planning workflows and proof packets.",
-      path: "/examples",
+      title: "Contact OpenPlan",
+      description: "Where to send questions about OpenPlan.",
+      path: "/contact",
     });
 
-    expect(metadata.alternates?.canonical).toBe("https://plan.nevadacountyca.gov/examples");
-    expect(metadata.openGraph?.url).toBe("https://plan.nevadacountyca.gov/examples");
+    expect(metadata.alternates?.canonical).toBe("https://plan.nevadacountyca.gov/contact");
+    expect(metadata.openGraph?.url).toBe("https://plan.nevadacountyca.gov/contact");
     expect(metadata.openGraph?.siteName).toBe(OPENPLAN_SITE_NAME);
     expect(metadata.openGraph?.images).toEqual([
       expect.objectContaining({ url: `https://plan.nevadacountyca.gov${OPENPLAN_OG_IMAGE_PATH}` }),
@@ -111,9 +111,9 @@ describe("OpenPlan public metadata", () => {
     delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
     delete process.env.VERCEL_URL;
     const metadata = buildOpenPlanPublicMetadata({
-      title: "OpenPlan Examples",
-      description: "Inspectable planning workflows and proof packets.",
-      path: "/examples",
+      title: "Contact OpenPlan",
+      description: "Where to send questions about OpenPlan.",
+      path: "/contact",
     });
 
     expect(metadata.alternates).toBeUndefined();

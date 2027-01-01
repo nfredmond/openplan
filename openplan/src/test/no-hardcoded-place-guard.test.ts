@@ -44,19 +44,10 @@ const BANNED_PLACE_PATTERNS: readonly { label: string; pattern: RegExp }[] = [
   { label: "the pilot county FIPS (06057)", pattern: /\b06057\b/ },
 ];
 
-/**
- * The public evidence catalog is a dated record of one real validated run, kept
- * deliberately: it is honest proof that a screening run happened and was
- * checked against observed counts. It is evidence ABOUT a place, not the
- * product being fitted TO one — and it is the only place allowed to say so.
- */
+// The archived screening record and its error warning are specific to one study.
 const ALLOWLIST: readonly string[] = [
   path.join("src", "lib", "examples", "nevada-county-2026-03-24.ts"),
-  // The published-ceiling module is part of the same evidence catalog: it
-  // computes /legal's worst-published-figure from the dated records above,
-  // naming each record's source run (2026-08-04, decision #7).
   path.join("src", "lib", "examples", "published-ceiling.ts"),
-  path.join("src", "app", "(public)", "examples", "page.tsx"),
 ];
 
 function walk(dir: string): string[] {
@@ -164,7 +155,7 @@ describe("no hardcoded place in shipped product code", () => {
     expect(fipsBranchesIn('if (tract === "06057000100") return T;')).toEqual([]);
   });
 
-  it("names no pilot county or agency outside the public evidence catalog", () => {
+  it("names no pilot county or agency outside the archived study and its warning", () => {
     const offenders: string[] = [];
 
     for (const file of shippedSourceFiles()) {

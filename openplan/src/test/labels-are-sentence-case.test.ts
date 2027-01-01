@@ -79,7 +79,7 @@ const SENTENCE_CASE_FILES = [
   "src/app/(auth)/reset-password/page.tsx",
   "src/app/(auth)/sign-in/page.tsx",
   "src/app/(auth)/sign-up/page.tsx",
-  "src/app/(public)/examples/page.tsx",
+  "src/app/(public)/page.tsx",
   "src/app/(public)/layout.tsx",
   "src/app/(published)/measure/[shareToken]/page.tsx",
   "src/app/(published)/plan/[shareToken]/document/page.tsx",
