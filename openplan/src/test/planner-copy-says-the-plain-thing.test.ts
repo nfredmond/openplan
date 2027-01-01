@@ -244,7 +244,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 167,
+  record: 162,
   // The plan list and Reports stopped calling themselves a registry, and Reports stopped naming the scenario spine.
   registry: 1,
   resolve: 2,
@@ -259,7 +259,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three
   // times: where work waits, what is active, and what the caller can switch.
-  workspace: 89,
+  workspace: 88,
 };
 
 describe("planner copy says the plain thing", () => {
