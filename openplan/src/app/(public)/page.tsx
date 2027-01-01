@@ -21,7 +21,7 @@ export default function PublicLandingPage() {
           <p className="landing-label">Free, open-source planning software</p>
           <h1>Plan a project.<br /><span>See it through.</span></h1>
           <p className="landing-lead">
-            Bring public input, maps, funding and reports together in OpenPlan.
+            Bring public comments, maps, funding and reports together in OpenPlan.
             Work on your own or share a project with your team, from the first
             comment to the next council meeting.
           </p>
@@ -77,7 +77,8 @@ export default function PublicLandingPage() {
           <h2 id="access-title">Access and licensing</h2>
           <p>
             OpenPlan is free for city and county planners, MPOs and regional planning agencies,
-            tribes, non-profits and consultants. Sign up and confirm your email or host your own copy.
+            tribes, non-profits and consultants. Sign up and confirm your email. There’s no waiting list.
+            You can also host your own copy.
             There is no paid tier, per-seat charge or payment step.
           </p>
           <nav aria-label="Source code and license">
