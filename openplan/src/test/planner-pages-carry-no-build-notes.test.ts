@@ -169,9 +169,6 @@ const OPERATOR_VOCABULARY_ALLOWED: ReadonlyArray<{ file: string; rule: string; w
   },
 ];
 
-/** Public marketing copy that legitimately describes the product's roadmap. */
-const ALLOWED_FILES = new Set(["src/app/(public)/examples/page.tsx"]);
-
 const STRING_SOURCE = String.raw`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|` + "`(?:[^`\\\\]|\\\\.)*`";
 const STRING_LITERAL = new RegExp(STRING_SOURCE, "g");
 const JSX_TEXT = new RegExp(">([^<>{}]{3,})<", "gs");
@@ -240,7 +237,7 @@ function operatorVocabularyIn(source: string): Array<{ rule: string; text: strin
 const relative = (file: string) => posixRelative(process.cwd(), file);
 
 const files = [...ROOTS.flatMap(sourceFiles), ...RENDERED_LIB_FILES].filter(
-  (file) => !ALLOWED_FILES.has(relative(file)) && !file.includes(`${path.sep}test${path.sep}`)
+  (file) => !file.includes(`${path.sep}test${path.sep}`)
 );
 
 const plannerFiles = files.filter((file) => !relative(file).startsWith("src/app/api/"));

@@ -1,0 +1,249 @@
+/* The canvas uses the same ink, type and corners as the planner's workspace. */
+.landing {
+  --gap: clamp(2.75rem, 6vw, 5.5rem);
+  --radius: calc(1.375rem * var(--corner-scale));
+  display: grid;
+  gap: var(--gap);
+  color: var(--ink-2);
+  font-size: clamp(1rem, 1.24vw, 1.125rem);
+  text-wrap: pretty;
+}
+
+.landing > * { min-width: 0; scroll-margin-top: 1.5rem; }
+.landing :is(h1, h2, h3) { color: var(--foreground); font-weight: 650; line-height: 1.08; }
+.landing h2 { font-size: clamp(2rem, 3.4vw, 3.125rem); letter-spacing: -0.055em; }
+.landing h3 { font-size: clamp(1.5rem, 2.35vw, 2rem); letter-spacing: -0.04em; }
+
+.landing-label, .project-tools, .landing-draft figcaption, .landing-draft-label {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--pine);
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+}
+
+.landing-label { margin-bottom: 1rem; }
+.landing .public-actions, .landing-access nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem 1.5rem;
+}
+
+.landing .public-text-link { min-height: 2.75rem; }
+.landing .public-primary-link { min-height: 3.25rem; font-size: 1rem; padding-inline: 1.3rem; }
+
+.landing-intro, .landing-agent, .landing-access, .guide-heading {
+  display: grid;
+  align-items: center;
+  gap: clamp(1.5rem, 3.5vw, 4rem);
+}
+
+.landing-intro {
+  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  gap: 1rem;
+  padding-top: clamp(0.75rem, 2vw, 2rem);
+}
+
+.landing-intro .landing-label { color: var(--copper); }
+.landing h1 {
+  font-size: clamp(3rem, 5.58vw, 5rem);
+  letter-spacing: -0.07em;
+  line-height: 1.025;
+}
+
+.landing h1 span { color: var(--pine); }
+.landing-lead {
+  margin-block: 1.4rem 1.75rem;
+  max-width: 45ch;
+  font-size: clamp(1.0625rem, 1.42vw, 1.25rem);
+  line-height: 1.53;
+}
+
+.landing-scene {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  isolation: isolate;
+  border-radius: var(--radius);
+}
+
+.landing-scene::before {
+  content: "";
+  position: absolute;
+  inset: -5% -3% 0;
+  z-index: -1;
+  --grid: color-mix(in srgb, var(--pine) 17%, transparent) 1px, transparent 1px 38px;
+  background: repeating-linear-gradient(25deg, var(--grid)), repeating-linear-gradient(155deg, var(--grid));
+  mask-image: radial-gradient(ellipse, black 32%, transparent 70%);
+}
+
+.landing-scene img {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 1.25rem 1.2rem rgb(24 57 53 / 0.11));
+}
+
+.landing-scene span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  margin-top: 0.4rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--pine);
+}
+
+.landing-project {
+  padding: clamp(1.25rem, 4.4vw, 4.375rem);
+  border-radius: var(--radius);
+  background-color: color-mix(in srgb, var(--pine-deep) 94%, var(--foreground));
+  color: var(--pine-ink);
+}
+.project-heading { grid-column: 1; margin-bottom: 1.625rem; }
+.project-heading h2, .landing-project .landing-label, .landing-project .public-text-link { color: inherit; }
+.project-heading .landing-label { opacity: 0.86; }
+
+.project-stages {
+  /* Native radios work before hydration. The selected record shares the second column. */
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  grid-template-rows: auto repeat(4, auto) auto;
+  column-gap: clamp(1.5rem, 5.5vw, 6rem);
+  min-width: 0;
+}
+.project-step { display: contents; }
+.project-step label {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  grid-column: 1;
+  min-height: 3.4rem;
+  padding-block: 0.625rem;
+  font-weight: 550;
+  color: inherit;
+  cursor: pointer;
+  border-block-end: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+}
+.project-step label span { font-family: var(--font-mono-sys); font-size: 0.875rem; }
+.project-step label svg { margin-inline-start: auto; visibility: hidden; }
+.project-step label:hover, .project-step label:has(:checked) {
+  font-weight: 700;
+  border-color: currentColor;
+}
+.project-step label:is(:hover, :has(:checked)) svg { visibility: visible; }
+.project-step label:has(:focus-visible) { outline: 3px solid currentColor; outline-offset: 0.25rem; }
+.project-step article {
+  display: none;
+  grid-column: 2;
+  grid-row: 1 / -1;
+  align-content: center;
+  gap: 1.125rem;
+  padding: clamp(1.25rem, 3.1vw, 3rem);
+  border-radius: calc(var(--radius) * 0.68);
+  background: var(--background);
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.project-step label:has(:checked) + article { display: grid; }
+.project-step figure { padding-inline-start: 1rem; border-inline-start: 3px solid var(--copper); }
+.project-step blockquote { font-size: 1rem; font-weight: 550; color: var(--foreground); }
+.project-step figcaption, .landing-draft-source, .guide-note { font-size: 0.875rem; }
+.project-step figcaption { margin-top: 0.375rem; }
+.project-stages > a { grid-column: 1; justify-self: start; margin-top: 1.25rem; }
+
+.guide-heading { grid-template-columns: 1fr 0.85fr; margin-bottom: 2.5rem; }
+.landing-modules details { border-block-start: 1px solid var(--border); }
+.landing-modules details:last-of-type { border-block-end: 1px solid var(--border); }
+.landing-modules summary {
+  display: grid;
+  grid-template-columns: minmax(16rem, 0.64fr) 1fr auto;
+  align-items: center;
+  gap: 1.5rem;
+  list-style: none;
+  padding-block: 1.5rem;
+  cursor: pointer;
+}
+.landing-modules summary::-webkit-details-marker { display: none; }
+.guide-title {
+  display: inline-flex;
+  gap: 0.875rem;
+  align-items: center;
+  font: 650 clamp(1.1875rem, 1.55vw, 1.375rem)/1.24 var(--font-display);
+  color: var(--foreground);
+  letter-spacing: -0.03em;
+}
+.guide-title svg, summary:is(:hover, :focus-visible) .guide-title { color: var(--pine); }
+.guide-index { font-size: 0.9375rem; }
+.guide-toggle { margin-inline-start: auto; grid-column: -2; }
+details[open] .guide-toggle { transform: rotate(180deg); }
+details[open] .guide-index { display: none; }
+.landing-modules dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.375rem 3rem;
+  padding: 0 2.375rem 2.25rem;
+  font-size: 1rem;
+}
+.landing-modules dt { font-weight: 700; color: var(--pine); }
+.guide-note { margin-top: 1.25rem; max-width: 96ch; }
+
+.landing-agent { grid-template-columns: 0.85fr 1fr; column-gap: var(--gap); }
+.landing-agent h2 ~ p, .landing-access h2 + p { margin-top: 1.125rem; }
+.landing-draft {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  padding: clamp(1.375rem, 3.5vw, 3rem);
+  border-radius: var(--radius);
+}
+.landing-draft blockquote {
+  margin-block: 0.5rem 1.375rem;
+  font: 600 clamp(1.375rem, 2vw, 1.875rem)/1.2 var(--font-display);
+  letter-spacing: -0.035em;
+  color: var(--foreground);
+}
+.landing-draft-label { border-block-start: 1px solid var(--border); padding-block: 1.375rem 0.5rem; }
+.landing-draft-source { margin-top: 1rem; }
+.landing-access { grid-template-columns: 1fr auto; padding-top: var(--gap); border-top: 1px solid var(--border); }
+.landing-access h2 { font-size: 2rem; }
+.landing-access p { max-width: 70ch; font-size: 1rem; }
+.landing-access nav { margin-top: 0.5rem; }
+
+@media (max-width: 56rem) {
+  .landing-intro, .guide-heading, .landing-agent, .landing-access {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto auto auto;
+    column-gap: 1rem;
+  }
+  .project-heading, .project-stages > a { grid-column: 1 / -1; }
+  .project-heading { margin-bottom: 1rem; }
+  .project-step label { grid-column: auto; font-size: 0.9375rem; gap: 0.5rem; }
+  .project-step label svg { display: none; }
+  .project-step label:has(:checked) { box-shadow: inset 0 -2px currentColor; }
+  .project-step article { grid-column: 1 / -1; grid-row: 4; margin-top: 1.5rem; }
+  .landing-intro { gap: 1.5rem; padding-top: 0; }
+  .landing-copy, .landing-scene { width: min(100%, 39rem); justify-self: center; }
+  .landing h1 { font-size: clamp(2.625rem, 11.5vw, 4.75rem); }
+  .landing-lead { max-width: 56ch; margin-block: 1.125rem 1.25rem; }
+  .landing .public-actions { gap: 0.375rem 1.125rem; }
+  .landing .public-actions > a { width: auto; }
+  .landing-label { font-size: 0.75rem; }
+  .landing-modules summary { grid-template-columns: 1fr auto; gap: 0.625rem; padding-block: 1.25rem; }
+  .guide-index { grid-row: 2; grid-column: 1 / -1; }
+  .guide-heading { gap: 1rem; margin-bottom: 1.5rem; }
+  .landing-modules dl { padding-inline: 0; }
+}
+
+@media (max-width: 40rem) {
+  .landing-modules dl { grid-template-columns: 1fr; gap: 1.125rem; }
+  .project-step label span { display: none; }
+  .landing .public-actions { justify-content: center; }
+  .landing .public-primary-link { width: 100%; }
+}

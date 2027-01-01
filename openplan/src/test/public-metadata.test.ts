@@ -3,7 +3,6 @@ import path from "node:path";
 import type { Metadata } from "next";
 import { describe, expect, it } from "vitest";
 
-import { metadata as examplesMetadata } from "@/app/(public)/examples/page";
 import { metadata as landingMetadata } from "@/app/(public)/page";
 import { OPENPLAN_OG_IMAGE_PATH } from "@/lib/public-page-metadata";
 
@@ -17,12 +16,7 @@ const publicMetadataCases: PublicMetadataCase[] = [
   {
     route: "/",
     metadata: landingMetadata,
-    required: [/Apache-2\.0/i, /free/i, /open-source/i, /no paid tier/i],
-  },
-  {
-    route: "/examples",
-    metadata: examplesMetadata,
-    required: [/Nevada County/i, /validation metrics/i, /caveats/i, /prototype-only/i],
+    required: [/Apache-2\.0/i, /free/i, /open-source/i, /no paid tier/i, /planning/i, /public input/i, /grants/i],
   },
 ];
 
@@ -31,6 +25,7 @@ const forbiddenBuyerUnsafeClaims = [
   // modeling is screening-grade, not validated forecasting.
   /self-serve\s+SaaS/i,
   /autonomous municipal/i,
+  /Nevada County|Grass Valley|evidence catalog/i,
   /validated forecasting platform/i,
   /subscription-first/i,
   /black-box license/i,
