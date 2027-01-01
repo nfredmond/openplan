@@ -195,7 +195,8 @@ export function PublicMapShell({
   useEffect(() => {
     if (selection === undefined) return;
     const url = new URL(window.location.href);
-    if (url.searchParams.get("item") === selection) return;
+    const linked = url.searchParams.getAll("item");
+    if (selection ? linked.length === 1 && linked[0] === selection : linked.length === 0) return;
     if (selection) url.searchParams.set("item", selection);
     else url.searchParams.delete("item");
     window.history.replaceState(window.history.state, "", url);
