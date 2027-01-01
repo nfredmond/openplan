@@ -102,6 +102,7 @@
   .public-header-inner > a img { width: 1.875rem; height: 1.875rem; }
   .public-account-links { column-gap: 0.75rem; }
   .public-account-links .top-nav-primary-link { padding-inline: 0.625rem; }
+  .public-header-nav { column-gap: 0.3125rem; }
   .public-header-nav a { font-size: 0.8125rem; }
 }
 
