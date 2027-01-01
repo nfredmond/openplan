@@ -949,7 +949,8 @@ const DOCUMENT_STYLES = `
   .invoices table.lines td:first-child:not([colspan]):not(.long-number) { white-space: nowrap; }
   .invoices table.lines td:nth-child(2) { min-width: 7em; white-space: nowrap; }
   .invoices table.lines .row-note { white-space: normal; overflow-wrap: anywhere; }
-  .invoices table.lines th:nth-child(n+3):nth-child(-n+5) { width: 12%; }
+  /* Leave a column gap even when adjacent dates both read "Not recorded" in Georgia. */
+  .invoices table.lines th:nth-child(n+3):nth-child(-n+5) { width: 13.5%; }
   table.lines th.num { text-align: right; }
   table.lines tr.ceiling-explanation { break-inside: avoid; page-break-inside: avoid; }
   table.lines tr.ceiling-explanation td { white-space: pre-wrap; overflow-wrap: anywhere; }
