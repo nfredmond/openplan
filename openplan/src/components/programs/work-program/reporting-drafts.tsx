@@ -78,8 +78,8 @@ function RateBackup({ owner, draft, update, visible }: BackupProps) {
 
 // Validate commands separately from editable fields. Parsing the command
 // itself would normalize amounts, trim evidence and change field order.
-function rawCommand<T>(schema: z.ZodType<T>) {
-  return z.custom<T>(raw => schema.safeParse(raw).success).optional().catch(undefined);
+function rawCommand<T>(validator: z.ZodType<T>) {
+  return z.custom<T>(raw => validator.safeParse(raw).success).optional().catch(undefined);
 }
 // A refused staff entry can have unfinished fields. Check its shape and
 // exclude all management fields without requiring it to pass save validation.

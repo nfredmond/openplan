@@ -215,6 +215,10 @@ const DEDICATED_LIVE_RLS_PROBES = new Set([
   "program_schedule_editions",
   // measure-retention-rls: viewer and outsider reads, finance role, append-only custody.
   "measure_retention_payments",
+  // measure-observations-rls: a viewer sees the saved value but cannot write; a stranger sees neither the row nor the results.
+  "measure_observations",
+  // report-deliveries-rls: member reads and corrections; viewer, outsider and removed member cannot read or record a delivery.
+  "report_deliveries",
   // grant-deadline-changes-rls: transactional capture, tenant/member reads and direct-write refusal.
   "funding_opportunity_deadline_changes",
   // ss4a-safety-seed-rls: owner/viewer reads, outsider/anon isolation, direct-write refusal and service custody.
@@ -1891,6 +1895,8 @@ describe("workspace RLS isolation inventory", () => {
       "award_contributions",
       "program_schedule_editions",
       "measure_retention_payments",
+      "measure_observations",
+      "report_deliveries",
       "funding_opportunity_deadline_changes",
       "funding_opportunity_safety_seeds",
       "report_safety_snapshot_persistence",
