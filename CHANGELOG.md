@@ -65,12 +65,17 @@ and retention releases stay read-only until a separate upgrade.
 - Release costs from a rejected request and keep its original list and reason.
 - Each drawdown worksheet separates the costs listed on a request from all spending recorded during the period.
 
-## 0.73.1 (2026-12-31)
+## 0.73.1 (2027-01-01)
 
 **No database changes from 0.73.0.** Both versions use the same 478
 migrations. For an earlier installation, follow the
 [0.73.0 upgrade procedure](openplan/docs/SELF_HOSTING.md#upgrading-to-0730) first.
 
+- The homepage follows a school crossing project from public input to a
+  staff response. The module guide replaces the old study catalog. Old
+  catalog bookmarks open the guide.
+- If a link contains several comment IDs, the map and language links use
+  the first one and drop the duplicates.
 - Residents can follow a link to a specific comment or reply, switch
   languages and return from project details without losing their place.
   A failed read keeps the link available for another try.
