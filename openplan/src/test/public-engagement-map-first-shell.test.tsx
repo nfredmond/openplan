@@ -250,8 +250,9 @@ describe("the map-first participant surface, with a map key", () => {
     expect(link.getAttribute("href")).toBe(`${detailsHref}&view=feedback&comment=item-1#comment-item-1`);
     const original = location.href;
     try {
-      history.replaceState(null, "", "/engage/share-token-12345?lang=es&item=item-1&group=a&group=b");
+      history.replaceState(null, "", "/engage/share-token-12345?lang=es&item=item-1&item=removed&group=a&group=b");
       render(shell);
+      expect(new URL(location.href).searchParams.getAll("item")).toEqual(["item-1"]);
       expect(screen.getByTestId("portal-details-link")).toHaveAttribute("href", mapAvailable
         ? `${detailsHref}&view=survey#portal-sections` : link.getAttribute("href"));
     } finally {

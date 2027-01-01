@@ -570,13 +570,13 @@ describe("PublicEngagementPage", () => {
     const reply = { ...item, id: "reply", parent_item_id: item.id, body: "At the library" };
     itemsLimitMock.mockResolvedValue(state === "failed" ? { data: null, error: { message: "unavailable" } }
       : { data: withheld ? [other, reply] : [item, reply], error: null });
-    const { container } = await renderPage({ lang: "en", group: ["a", "b"], view: "feedback", item: pin, comment: reply.id });
+    const { container } = await renderPage({ lang: "en", group: ["a", "b"], view: "feedback", item: pin, comment: [reply.id, "removed"] });
     expect(itemsSelectMock).toHaveBeenCalledWith(expect.stringMatching(/\bparent_item_id\b/));
     const link = container.querySelector<HTMLAnchorElement>('a[hreflang^="es"]')!;
     const query = new URL(link.href).searchParams;
     expect(query.getAll("group")).toEqual(["a", "b"]);
     expect(query.get("item")).toBe(selected);
-    expect(query.get("comment")).toBe(withheld ? null : reply.id);
+    expect(query.getAll("comment")).toEqual(withheld ? [] : [reply.id]);
     expect(link.hash).toBe(withheld ? "" : "#comment-reply");
     expect(Boolean(container.querySelector("#comment-reply"))).toBe(!withheld && state !== "failed");
     const back = screen.getByTestId<HTMLAnchorElement>("portal-back-to-map");

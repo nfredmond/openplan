@@ -3082,14 +3082,14 @@
 }
 
 
-:focus-visible,
-.public-ledger-row--feedback:is(:focus, :target) {
+.public-ledger-row--feedback:is(:focus, :target),
+:focus-visible {
   outline: 3px solid var(--focus-ring-light);
   outline-offset: 3px;
 }
 
-.dark :focus-visible,
-.dark .public-ledger-row--feedback:is(:focus, :target) {
+.dark .public-ledger-row--feedback:is(:focus, :target),
+.dark :focus-visible {
   outline-color: var(--focus-ring-dark);
 }
 

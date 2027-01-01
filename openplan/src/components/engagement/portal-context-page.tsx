@@ -41,7 +41,8 @@ export function PortalContextPage({
   const commentId = requested && (
     portalProps.readFailures.comments || portalProps.approvedItems.some(item => item.id === requested)
   ) ? requested : null;
-  if (!commentId) search.delete("comment");
+  if (commentId) search.set("comment", commentId);
+  else search.delete("comment");
 
   return (
     // `dir` is the whole reason the right-to-left languages are usable here
