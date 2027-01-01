@@ -81,7 +81,7 @@ async function verifyAwardOpportunities(
       inBatch: (row, batch) => batch.has(row.id) && row.workspace_id === workspaceId && row.project_id === null,
     }
   );
-  return links.data?.length === ids.size;
+  return links.error === null && links.data?.length === ids.size;
 }
 
 export async function fundingReadIssues(

@@ -134,6 +134,17 @@ describe("project and plan batches", () => {
     }
   });
 
+  it("withholds awards when the unassigned opportunity lookup fails", async () => {
+    const client = clientFor(false, { ...award, funding_opportunity_id: "unassigned" }, [], () =>
+      Response.json({ message: "Opportunity lookup failed" }, { status: 403 })
+    );
+    const funding = await readPlanFunding(client, ids, "workspace");
+    expect(funding.awards.data).toBeNull();
+    expect(funding.awards.error).toBeTruthy();
+    expect(funding.opportunities.error).toBeNull();
+    expect(funding.opportunities.data?.map(row => row.id)).toEqual(["call"]);
+  });
+
   it("refuses an award linked to another project in the same plan", async () => {
     const other = { ...award, project_id: ids[0], funding_opportunity_id: "call" };
     const funding = await readPlanFunding(clientFor(false, other), [ids[0], project_id], "workspace");

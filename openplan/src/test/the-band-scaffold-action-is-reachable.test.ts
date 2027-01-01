@@ -91,7 +91,7 @@ function createRtpCycleSupabaseStub(overrides: StubOverrides = {}) {
     },
   });
 
-  const paged = (data: unknown[]) => pagingFake(() => ({ data, error: null }), { serverCap: 1000 }).chain;
+  const paged = (data: unknown[]) => pagingFake(() => ({ data, error: null }), { serverCap: 1000, exactCount: true }).chain;
   const packetReports = paged([
     {
       id: "report-1",
@@ -138,7 +138,11 @@ function createRtpCycleSupabaseStub(overrides: StubOverrides = {}) {
       }
 
       if (table === "project_rtp_cycle_links") {
-        return paged([{ id: "link-1" }]);
+        return paged([{
+          id: "link-1", project_id: "project-1", portfolio_role: "illustrative",
+          horizon_band_id: null, estimated_cost: null, cost_basis_year: null,
+          projects: { id: "project-1", name: "Example trail" },
+        }]);
       }
 
       if (table === "engagement_campaigns") {
@@ -267,6 +271,7 @@ describe("the band-scaffold offer", () => {
       ],
     });
 
+    expect(context.fiscal?.summary).not.toBeNull();
     expect(context.fiscal?.summary?.blockers.map((blocker) => blocker.code) ?? []).not.toContain(
       "no_horizon_bands"
     );
