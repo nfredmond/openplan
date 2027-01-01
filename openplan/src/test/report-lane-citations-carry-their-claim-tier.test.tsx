@@ -66,6 +66,7 @@ vi.mock("@/lib/reports/guided-comparison-server", () => ({
 // to exercise the failure path a planner actually hits.
 // ---------------------------------------------------------------------------
 
+const report_delivery_identity = { digest: "a".repeat(64) };
 const selectCalls: Record<string, string[]> = {};
 let tableData: Record<string, unknown>;
 let tableErrors: Record<string, { message: string; code?: string }>;
@@ -331,7 +332,7 @@ describe("report-lane run citations carry their claim tier", () => {
     });
 
     it("keeps retained audits and artifact links when live citation links fail", async () => {
-      tableData.report_artifacts = [{ id: "saved-artifact", artifact_kind: "html", generated_at: "2026-05-01T12:00:00Z", storage_path: null,
+      tableData.report_artifacts = [{ report_delivery_identity, id: "saved-artifact", artifact_kind: "html", generated_at: "2026-05-01T12:00:00Z", storage_path: null,
         metadata_json: { runAudit: [{ runId: "retained-run", gate: { decision: "PASS", missingArtifacts: [] } }], sourceContext: { linkedRunCount: 3 } } }];
       tableErrors.report_runs = { message: "PRIVATE retained citation diagnostic" };
       await renderReportPage("evidence");
@@ -351,7 +352,7 @@ describe("report-lane run citations carry their claim tier", () => {
         const sourceContext = kind === "legacy zero" ? { linkedRunCount: 0 }
           : kind === "summary zero" ? { evidenceChainSummary: { linkedRunCount: 0 } }
           : kind === "summary count" ? { evidenceChainSummary: { linkedRunCount: 4 } } : {};
-        tableData.report_artifacts = [{ id: "count-artifact", artifact_kind: "html", generated_at: "2026-05-01T12:00:00Z", metadata_json: { sourceContext } }];
+        tableData.report_artifacts = [{ report_delivery_identity, id: "count-artifact", artifact_kind: "html", generated_at: "2026-05-01T12:00:00Z", metadata_json: { sourceContext } }];
         tableErrors.report_runs = { message: "PRIVATE count read diagnostic" };
         await renderReportPage("history");
         const expected = kind === "missing" ? "Unavailable" : kind === "summary count" ? "4" : "0";
@@ -416,7 +417,7 @@ describe("report-lane run citations carry their claim tier", () => {
     });
 
     it("counts typed links in the live evidence summary when the file has no stored count", async () => {
-      tableData.report_artifacts = [{ id: "saved-artifact", artifact_kind: "html", generated_at: "2026-05-01T12:00:00Z",
+      tableData.report_artifacts = [{ report_delivery_identity, id: "saved-artifact", artifact_kind: "html", generated_at: "2026-05-01T12:00:00Z",
         storage_path: null, metadata_json: { sourceContext: { reportOrigin: "manual" } } }];
       await renderReportPage("history");
       expect(screen.getByText(/1 run,/)).toBeInTheDocument();
@@ -428,7 +429,7 @@ describe("report-lane run citations carry their claim tier", () => {
     });
 
     it("distinguishes a retained nonempty run count from a newly empty report", async () => {
-      seedPage({ report_runs: [], report_artifacts: [{ id: "retained-artifact", artifact_kind: "html",
+      seedPage({ report_runs: [], report_artifacts: [{ report_delivery_identity, id: "retained-artifact", artifact_kind: "html",
         generated_at: "2026-05-01T12:00:00Z", storage_path: null,
         metadata_json: { sourceContext: { evidenceChainSummary: { linkedRunCount: 3 } } } }] });
       await renderReportPage("history");

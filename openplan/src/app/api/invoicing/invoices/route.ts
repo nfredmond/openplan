@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { CURRENT_TERMS_SELECT, exactInvoiceAmounts, requestOnAwardRefusal, storageMoney } from "@/lib/grants/award-handoff";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { NextRequest, NextResponse } from "next/server";
@@ -42,7 +43,7 @@ const createBillingInvoiceSchema = z.object({
 });
 
 const INVOICE_SELECT_LEGACY =
-  "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at";
+  `id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, updated_at, ${REQUEST_RECEIPT_COLUMNS}`;
 
 // caltrans_posture stays selected as the legacy read fallback for rows that
 // predate the profile backfill.

@@ -6,7 +6,9 @@ import { notFound, redirect } from "next/navigation";
 import { BasisValueEditor } from "@/components/measures/basis-value-editor";
 import { ClaimActivity, ClaimListNote } from "@/components/measures/claim-activity";
 import { ClaimComposer } from "@/components/measures/claim-composer";
+import { moneyCents, subtractMoney } from "@/lib/money/optional-amount";
 import { ClaimDecisionControls } from "@/components/measures/claim-decision-controls";
+import { RetentionEntries } from "@/components/measures/retention-payments";
 import { MeasureFundPanel, type MeasurePanelPeriod } from "@/components/measures/measure-fund-panel";
 import { MeasureFundSetup } from "@/components/measures/measure-fund-setup";
 import { MeasurePublicShareControl } from "@/components/measures/measure-public-share-control";
@@ -38,7 +40,7 @@ import {
   type MeasureRecipientBasisValueRecord,
 } from "@/lib/measures/fund";
 import { categoriesForPeriod, manualCategoriesByPeriod, readPeriodRule } from "@/lib/measures/claim-period";
-import { readFundAllocations, readFundRecipients, readFundRules, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
+import { readRetentionPayments, readFundAllocations, readFundRecipients, readFundRules, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { buildMeasureReceiptLedger, toMeasureFundPeriodRead } from "@/lib/measures/receipts";
 import { measurePurposeResolver } from "@/lib/measures/statement-purposes";
 import { undistributedMoney } from "@/lib/measures/undistributed";
@@ -132,6 +134,9 @@ export default async function MeasureFundPage({ params }: PageProps) {
     );
   }
 
+  // A failed read may hide the entire list, including the fund ID. Keep only this
+  // operator's pending entries across those responses, never the old ledger.
+  const paymentScope = JSON.stringify([user.id, program.workspace_id, program.id, canDecide]);
   const fundResult = await supabase
     .from("measure_funds")
     .select(MEASURE_FUND_COLUMNS)
@@ -153,14 +158,14 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
   if (fundUnreadable) {
     return (
-      <div className="space-y-6 p-6">
+      <RetentionEntries key={paymentScope} unavailable>
         <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{program.title}</h1>
         <StateBlock
           tone="danger"
           title="Measure fund unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
-      </div>
+      </RetentionEntries>
     );
   }
 
@@ -230,15 +235,15 @@ export default async function MeasureFundPage({ params }: PageProps) {
   // result could show available funds or invite a second entry for a saved claim.
   if (reads.any) {
     return (
-      <div className="space-y-6 p-6">
+      <RetentionEntries key={paymentScope} unavailable>
         <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{program.title}</h1>
         <Link href={`/programs/${programId}`}>Back to {program.title}</Link>
         <StateBlock
           tone="danger"
           title="Fund records unavailable"
-          description={`${reads.describe()} Refresh the page before filing a claim, reviewing balances or changing the ordinance.`}
+          description={`${reads.describe()} Refresh records before filing a claim, reviewing balances or changing the ordinance.`}
         />
-      </div>
+      </RetentionEntries>
     );
   }
 
@@ -247,7 +252,8 @@ export default async function MeasureFundPage({ params }: PageProps) {
   const claimsById = new Map((claimsResult.data ?? []).map((claim) => [claim.id, claim]));
   const claimIds = [...claimsById.keys()];
   const periodsById = new Map(periods.map((period) => [period.id, period]));
-  const [basisValuesResult, claimDocumentsResult, attachableDocumentsResult] = await Promise.all([
+  const [payments, basisValuesResult, claimDocumentsResult, attachableDocumentsResult] = await Promise.all([
+    readRetentionPayments(supabase, claimsResult.data ?? [], "workspace"),
     readMeasureLinks<MeasureRecipientBasisValueRecord>(supabase, "measure_recipient_basis_values", MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
       recipients.map((recipient) => recipient.id)),
     readMeasureLinks(supabase, "measure_claim_documents", MEASURE_CLAIM_DOCUMENT_COLUMNS, claimIds),
@@ -258,6 +264,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
+  reads.check("retention payments", payments);
   reads.check("the apportionment figures", basisValuesResult);
   reads.check("the claims' backup documents", claimDocumentsResult);
   reads.check("the workspace's documents", attachableDocumentsResult);
@@ -266,9 +273,19 @@ export default async function MeasureFundPage({ params }: PageProps) {
   const allocationRows = allocationsResult.data ?? [];
   const claimLedgerResult = buildMeasureClaimLedger({
     claimRead: toMeasureClaimRead(claimsResult),
+    payments: payments.data,
+    paymentPeriods: periodsResult.data,
     allocations: allocationRows,
     periods,
   });
+  const references = new Map<string, bigint>();
+  if (claimLedgerResult.ok) {
+    for (const line of claimLedgerResult.ledger.lines) {
+      for (const p of line.payments ?? []) {
+        if (p.current && p.reference) references.set(p.reference, (references.get(p.reference) ?? BigInt(0)) + moneyCents(p.amount));
+      }
+    }
+  }
   const moeSummary = buildMeasureMoeSummary({ records: moeResult.data ?? [] });
 
   const ruleRows = rulesResult.data ?? [];
@@ -371,10 +388,10 @@ export default async function MeasureFundPage({ params }: PageProps) {
   // The claim ledger is what a recipient is paid against and what an auditor
   // reconciles, so it is written to the cent, in the measure's declared
   // currency — never the browser's locale.
-  const money = (value: number) => formatMoney(value, { precision: "cents", currency: currencyCode });
+  const money = (value: number | string) => formatMoney(value, { precision: "cents", currency: currencyCode });
 
   return (
-    <div className="space-y-6 p-6">
+    <RetentionEntries key={paymentScope} unavailable={!claimLedgerResult.ok}>
       <Link href={`/programs/${programId}`} className="inline-flex items-center gap-2 text-sm text-muted-foreground">
         <ArrowLeft className="h-4 w-4" />
         Back to {program.title}
@@ -519,8 +536,15 @@ export default async function MeasureFundPage({ params }: PageProps) {
               </div>
               <div>
                 <div className="text-label text-muted-foreground">Paid out</div>
-                <div className="text-lg font-semibold tabular-nums">{money(claimLedgerResult.ledger.paidNetTotal)}</div>
-                <div className="text-xs text-muted-foreground">{claimLedgerResult.ledger.paidCount} paid</div>
+                <div className="text-lg font-semibold tabular-nums">
+                  {claimLedgerResult.ledger.paidOutTotal === null ? "Total unavailable" : money(claimLedgerResult.ledger.paidOutTotal)}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {claimLedgerResult.ledger.paidCount} paid
+                  {claimLedgerResult.ledger.retentionPaid === null
+                    ? ". Later payments could not be loaded."
+                    : claimLedgerResult.ledger.retentionPaid !== 0 && `, including ${money(claimLedgerResult.ledger.retentionPaid)} paid later`}
+                </div>
               </div>
               <div>
                 <div className="text-label text-muted-foreground">Waiting on us</div>
@@ -583,7 +607,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
                   {claimLedgerResult.ledger.overClaimedBuckets.map((bucket) => (
                     <li key={`${bucket.recipientId}-${bucket.categoryId}-${bucket.fiscalYearLabel}`}>
                       {recipientNameById.get(bucket.recipientId) ?? bucket.recipientId} · {bucket.categoryId} ·{" "}
-                      {bucket.fiscalYearLabel}: over by {money(Math.abs(bucket.remainingAllocated ?? 0))}
+                      {bucket.fiscalYearLabel}: over by {money(subtractMoney(0, bucket.remainingAllocated ?? 0))}
                     </li>
                   ))}
                 </ul>
@@ -598,6 +622,8 @@ export default async function MeasureFundPage({ params }: PageProps) {
                 return (
                   <ClaimDecisionControls
                     key={line.claimId}
+                    retention={line.isPaid && line.retentionWithheld > 0
+                      ? { payments: line.payments, references, userId: user.id, workspaceId: program.workspace_id, canPay: canDecide } : undefined}
                     measureId={fund.id}
                     currencyCode={currencyCode}
                     canDecide={canDecide && !claimDocumentsResult.error && !attachableDocumentsResult.error}
@@ -702,6 +728,6 @@ export default async function MeasureFundPage({ params }: PageProps) {
           filedCategoryReferences={filedCategoryReferences}
         />
       ) : null}
-    </div>
+    </RetentionEntries>
   );
 }

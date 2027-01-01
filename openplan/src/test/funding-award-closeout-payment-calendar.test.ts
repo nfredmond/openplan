@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 vi.mock("server-only", () => ({}));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -25,9 +26,13 @@ const AWARD = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const PROJECT = "44444444-4444-4444-8444-444444444444";
 const WORKSPACE = "33333333-3333-4333-8333-333333333333";
 const USER = "22222222-2222-4222-8222-222222222222";
-const INVOICE_COLUMNS = "status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date";
+const INVOICE_COLUMNS = `status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`;
 const context = () => ({ params: Promise.resolve({ awardId: AWARD }) });
-type Invoice = { status: string; amount: number; paid_date: string | null; invoice_date: string | null };
+type Invoice = { status: string; amount: number; paid_date: string | null; invoice_date: string | null; request_receipts?: unknown };
+const deposit = {
+  id: USER, day: "2026-12-14", kind: "payment", amount: "1000.00", disallowed: "0.00", withdrawn: false,
+  corrects: null, note: "Funder review", recorded_at: "2026-12-14T12:00:00Z", line: 1,
+};
 let award: CloseableFundingAward;
 let rows: Invoice[];
 let workspace: { time_zone: string | null; home_country_code: string | null } | null;
@@ -53,7 +58,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-15T06:36:00Z"));
   award = { id: AWARD, workspace_id: WORKSPACE, project_id: PROJECT, title: "Synthetic award",
     awarded_amount: 1000, spending_status: "active", latest_handoff_revision_id: null };
-  rows = [{ status: "paid", amount: 1000, paid_date: "2026-12-14", invoice_date: "2026-12-01" }];
+  rows = [{ status: "paid", amount: 1000, paid_date: "2026-12-14", invoice_date: "2026-12-01", request_receipts: [] }];
   workspace = { time_zone: "America/Los_Angeles", home_country_code: "US" };
   calendarError = null;
   throwCalendar = false;
@@ -103,9 +108,12 @@ function homeCountryZones() {
 
 const lanes = ["PATCH earned", "POST earned", "POST reconciled"] as const;
 describe.each(lanes)("ordinary close-out payment calendar: %s", (lane) => {
+  beforeEach(() => {
+    if (lane === "POST reconciled") award.awarded_amount = 2000;
+  });
+
   function send(extra: Record<string, unknown> = {}) {
     const patch = lane === "PATCH earned";
-    if (lane === "POST reconciled") award.awarded_amount = 2000;
     const body = patch ? { spendingStatus: "fully_spent" } : {
       basis: lane === "POST reconciled" ? "reconciled_with_balance" : "earned_coverage", notes: "Synthetic final reconciliation",
     };
@@ -123,6 +131,71 @@ describe.each(lanes)("ordinary close-out payment calendar: %s", (lane) => {
     expect(calendarSelect).toHaveBeenCalledExactlyOnceWith("time_zone, home_country_code");
     expect(calendarWorkspace).toHaveBeenCalledWith("id", WORKSPACE);
   }
+
+  it("requires the administrator to confirm the actual deposit and ceiling on this award and basis", async () => {
+    const reconciled = lane === "POST reconciled";
+    const basis = reconciled ? "reconciled_with_balance" : "earned_coverage";
+    award.awarded_amount = 1000;
+    rows[0].amount = reconciled ? 900 : 1050;
+    rows[0].request_receipts = [{ ...deposit, amount: reconciled ? "850.00" : "1000.00", disallowed: "50.00" }];
+    const review = { awardId: AWARD, basis, paid: reconciled ? "850.00" : "1000.00", ceiling: "1000.00" };
+    const old = await send(reconciled ? { notes: "Release the remaining $100." } : {});
+    expect(old.status).toBe(409);
+    expect(await old.json()).toMatchObject({ code: "closeout_review_required", closeoutReview: review });
+    for (const wrong of [
+      { awardId: PROJECT }, { basis: reconciled ? "earned_coverage" : "reconciled_with_balance" },
+      { paid: "900.00" }, { ceiling: "999.99" },
+    ]) {
+      const conflict = await send({ closeoutReview: { ...review, ...wrong } });
+      expect(conflict.status).toBe(409);
+      expect(await conflict.json()).toMatchObject({ code: "closeout_review_required", closeoutReview: review });
+    }
+    expect((await send({ closeoutReview: { ...review, paid: 1000 } })).status).toBe(400);
+    expect(mocks.command).not.toHaveBeenCalled();
+    expect(mocks.posture).not.toHaveBeenCalled();
+    const confirmed = await send({ closeoutReview: review });
+    expect(confirmed.status).toBe(200);
+    expect(mocks.command).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      awardId: AWARD, event: basis, reviewed: { paid: review.paid, ceiling: review.ceiling },
+    }));
+  });
+
+  it("requires fresh confirmation after a one-cent correction, even when the same basis still applies", async () => {
+    const reconciled = lane === "POST reconciled";
+    rows[0].amount = 1001;
+    award.awarded_amount = reconciled ? 2000 : 1000;
+    rows[0].request_receipts = [{ ...deposit, disallowed: "1.00" }];
+    const initial = await send({ closeoutNote: "Amended amount" });
+    expect(initial.status).toBe(409);
+    const { closeoutReview } = await initial.json();
+    expect(closeoutReview.paid).toBe("1000.00");
+    rows[0].request_receipts = [{ ...deposit, amount: "1000.01", disallowed: "0.99" }];
+    const conflict = await send({ closeoutReview, closeoutNote: "Amended amount" });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ closeoutReview: { paid: "1000.01" } });
+    rows[0].request_receipts = [];
+    expect((await send({ closeoutReview })).status).toBe(409);
+    expect(mocks.command).not.toHaveBeenCalled();
+    expect(mocks.posture).not.toHaveBeenCalled();
+  });
+
+  it("does not treat withdrawn deposits as absent history", async () => {
+    rows.push({ ...rows[0], status: "rejected", request_receipts: [
+      deposit, { ...deposit, id: PROJECT, corrects: USER, withdrawn: true, reason: "Wrong request" },
+    ] });
+    expect((await send()).status).toBe(409);
+    expect(mocks.command).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, null, {}, [null], [{}]].map(history => ({ history })))("fails closed on an unreadable receipt projection %j", async ({ history }) => {
+    rows[0].request_receipts = history;
+    const result = await send();
+    expect(result.status).toBe(500);
+    expect(await result.json()).toEqual({ error: "Failed to load linked invoices" });
+    expect(mocks.audit.error).toHaveBeenCalledWith("funding_award_invoice_load_failed",
+      expect.objectContaining({ code: "incomplete_invoice_read" }));
+    expect(mocks.command).not.toHaveBeenCalled();
+  });
 
   it("refuses UTC tomorrow while LA is still on the prior day", async () => {
     rows[0].paid_date = "2026-12-15";
@@ -212,7 +285,7 @@ describe.each(lanes)("ordinary close-out payment calendar: %s", (lane) => {
   });
 
   it("ignores rejected request dates while keeping the paid set valid", async () => {
-    rows.push({ status: "rejected", amount: 100, paid_date: "infinity", invoice_date: "2026-12-20" });
+    rows.push({ status: "rejected", amount: 100, paid_date: "infinity", invoice_date: "2026-12-20", request_receipts: [] });
     expect((await send()).status).toBe(200);
     expect(mocks.command).toHaveBeenCalledTimes(1);
   });

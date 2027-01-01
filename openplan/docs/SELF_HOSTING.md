@@ -83,8 +83,9 @@ container's environment file is read when the container is created; changing
 the file and restarting only the app leaves that worker with old values.
 
 For a fresh local evaluation or a verified, in-order update, use the
-commands below. For an existing installation, first follow
-[Upgrading to 0.73.0](#upgrading-to-0730). The automatic demo updater and
+commands below. For an existing installation, follow each upgrade in order,
+including [0.73.0](#upgrading-to-0730) and [0.74.0](#upgrading-to-0740).
+The automatic demo updater and
 `predev` cannot fill a gap below the last installed version.
 
 ```bash
@@ -433,6 +434,121 @@ populated data. Coordinate migrations and app/worker rollout rather than racing
 an automatic deployment. Forward migrations are not an automatic rollback path;
 old-code compatibility must be established for the particular release. Keep the
 previous instance and recovery point until the new one is accepted.
+
+### Upgrading to 0.74.0
+
+**Start at the complete 478-migration history from 0.73.x.** An older
+installation must first finish the [0.73.0 upgrade](#upgrading-to-0730)
+using that release's files. Check all versions, names, source files and
+schema against the installed release. Stop if any differ. The nine new
+files run together from `20261230000100` through `20261230000900`.
+Do not replay an earlier group or use `--include-all` for this step.
+
+Use the [reviewed migration and postcheck hashes](../../docs/ops/hosted-install-windows/20261231-planner-records/README.md#release-identity).
+The generator requires the 487-file digest
+`230c62f7e1d74d903e9cf9bb8fb8a32b71ac95672a5f1b267e74975999d3b825`.
+The nine files contain 133 statements, including a separate revocation
+on the request cost sequence. Discard the 132-statement plan and the old
+133-statement plan that opened receipt entry. Rehearse the corrected files.
+
+Use this procedure only for an independent PostgreSQL 17 installation
+with the Supabase schema, `postgres` database and role, permission to read
+`pg_control_system()`, a direct connection and Python 3.11 or later.
+The hosted OpenPlan service requires its own [reviewed installation
+packet](../../docs/ops/hosted-install-windows/20261231-planner-records/README.md).
+
+1. Schedule a maintenance window. Stop old instances, workers, scheduled
+   jobs and direct API clients. Keep writes paused through readback.
+   Capture the database and private Storage. Keep integration keys, local
+   files and worker state separately. Verify a logical restore in a new
+   isolated cluster with a different system identifier. Keep outbound
+   integrations disabled. Check file contents, records and permissions.
+2. Configure direct libpq services `op073_source` and `op074_rehearsal`
+   with verified endpoints and transport settings. Keep credentials out of
+   commands and logs. Set `source_id` and `rehearsal_id` from the separate
+   provisioning records. From the 0.74.0 repository root in Bash, compare
+   identities and histories before generating the rehearsal file.
+
+```bash
+set -euo pipefail
+umask 077
+work=$(mktemp -d)
+packet=docs/ops/hosted-install-windows/20261231-planner-records
+history='SELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version'
+identity='SELECT current_database(), current_user, system_identifier FROM pg_catalog.pg_control_system()'
+read_openplan_database() { psql -X -w -v ON_ERROR_STOP=1 -At -d "service=${1:?}" -c "${2:?}"; }
+check_openplan_identity() {
+  local actual
+  actual=$(read_openplan_database "${1:?}" "$identity") || return
+  test "$actual" = "postgres|postgres|${2:?}"
+}
+test "${source_id:?}" != "${rehearsal_id:?}"
+check_openplan_identity op073_source "$source_id"
+check_openplan_identity op074_rehearsal "$rehearsal_id"
+read_openplan_database op073_source "$history" > "$work/original"
+test "$(wc -l < "$work/original")" -eq 478
+service=op074_rehearsal
+expected_id=$rehearsal_id
+```
+
+3. Start here for each target in the same Bash session. Run the precheck
+   in a read-only transaction. It must succeed with no rows. The offline
+   generator then writes a file for that cluster. Review it before use.
+   When run, the file checks the database, role and cluster, locks the
+   ledger and verifies the complete history before and after the upgrade.
+   It runs the pinned postcheck after all nine history inserts and before
+   schema notification and commit. A failed check aborts the transaction.
+
+```bash
+check_openplan_identity "$service" "$expected_id"
+read_openplan_database "$service" "$history" > "$work/before"
+cmp "$work/original" "$work/before"
+psql -X -w -v ON_ERROR_STOP=1 -qAt -d "service=${service:?}" \
+  -c 'BEGIN READ ONLY' -f "$packet/prechecks/10-predecessors.sql" \
+  -c 'COMMIT' > "$work/$service-precheck"
+test ! -s "$work/$service-precheck"
+out="$work/$service"
+python3 scripts/ops/hosted-install/prepare_local_074.py \
+  --system-id "$expected_id" --output "$out"
+```
+
+4. After review, run this block once. The second connection repeats the
+   postcheck after commit. It expects empty new tables. Only `postgres`
+   may hold rights on the request cost identity sequence. The application
+   roles must have no effective read, update or usage rights on it.
+
+```bash
+psql -X -w -v ON_ERROR_STOP=1 -d "service=${service:?}" -f "${out:?}/478-to-487.sql"
+psql -X -w -v ON_ERROR_STOP=1 -d "service=$service" \
+  -c 'BEGIN READ ONLY' -f "$packet/postchecks.sql" -c 'COMMIT'
+read_openplan_database "$service" "$history" > "$work/$service-after"
+test "$(wc -l < "$work/$service-after")" -eq 487
+head -n 478 "$work/$service-after" > "$work/previous"
+cmp "$work/original" "$work/previous"
+```
+
+5. Verify the nine new names against the [changelog](../../CHANGELOG.md).
+   Check submittals, reports, claims, plan targets, close-out, contributions
+   and schedules on the isolated copy. Verify that authenticated cost
+   edits preserve their order, direct receipt calls fail and one-step
+   payment still works. Confirm the source still matches
+   the captured history. After a successful rehearsal, verify the source
+   backup is current and writes are still paused. Set `service=op073_source`
+   and `expected_id=$source_id`. Repeat steps 3 and 4 with a newly generated
+   file. Deploy the matching app and workers. Check the serving commit,
+   health, full history and affected workflows before restoring traffic.
+
+**If any step fails or the connection drops, stop.** A readback failure
+can follow a successful commit. Reconnect and verify the actual history
+and records before deciding how to recover. Never replay a committed
+transaction. Preserve new records. A recovery build must show the targets
+and citations saved at adoption, even after later monitoring edits.
+
+**Keep individual deposits and retention releases read-only.** One-step
+payment remains available. Older readers can count a disallowed amount as
+cash received. Do not grant entry manually. Follow the [separate activation
+checks](../../docs/ops/hosted-install-windows/20261231-planner-records/README.md#separate-window-for-deposit-entry)
+before enabling entry in a later release.
 
 ### Upgrading to 0.73.0
 

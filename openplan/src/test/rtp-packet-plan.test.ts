@@ -1,3 +1,5 @@
+import { openAward } from "./helpers/funding-rows";
+import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -50,22 +52,41 @@ function planDb() {
   for (const table of ["project_funding_profiles", "funding_awards", "funding_opportunities", "billing_invoice_records"]) db[table] = [];
 }
 
+const legacyInvoice = { currency_code: null, award_handoff_revision_id: null, handoff_applicable_revision_id: null, request_receipt_history: [] };
+const openCall = { closes_at: null, created_at: EARLIER, updated_at: EARLIER, has_source_backed_issuance: false,
+  decision_state: "pursue", opportunity_status: "open" };
+
 /** One award, invoiced and paid to its full amount. */
 function paidAward() {
-  db.funding_awards = [{ id: "award-1", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0, risk_flag: "none", spending_status: "active", updated_at: EARLIER, created_at: EARLIER }];
-  db.billing_invoice_records = [{ id: "invoice-1", project_id: FRESH_P1, funding_award_id: "award-1", status: "paid", amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, due_date: null, invoice_date: "2026-04-02", created_at: EARLIER }];
+  db.funding_awards = [{ ...openAward, id: "award-1", project_id: FRESH_P1, awarded_amount: 100, match_posture: "not_required", match_amount: 0, risk_flag: "none", spending_status: "active", updated_at: EARLIER, created_at: EARLIER }];
+  db.billing_invoice_records = [{ ...legacyInvoice, id: "invoice-1", project_id: FRESH_P1, funding_award_id: "award-1", status: "paid", amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, due_date: null, invoice_date: "2026-04-02", created_at: EARLIER }];
 }
 const CLOSED = { spending_status: "fully_spent", closure_basis: "earned_coverage", closure_released_amount: 0, closed_at: LATER, updated_at: LATER };
 
-async function renderPacket(sectionKeys: string[], index = 0) {
+async function renderPacket(sectionKeys: string[], index = 0, client: unknown = createFakeSupabase(db).client) {
   const built = await buildRtpCycleExportInput({
-    supabase: createFakeSupabase(db).client as never, audit: { warn: vi.fn() }, cycle: db.rtp_cycles[index] as never,
+    supabase: client as never, audit: { warn: vi.fn() }, cycle: db.rtp_cycles[index] as never,
     reportId: REPORT, modelingCountyRunId: db.reports[0].modeling_county_run_id as string | undefined,
     packetRecords: { examined: true, generatedCount: 1, recordCount: 1 },
     presentation: { documentTitle: String(db.reports[0].title), composition: { kind: "report_sections", sectionKeys } },
   });
   if (!built.ok) throw new Error(JSON.stringify(built.refusal));
-  return { html: renderRtpExportDocumentHtml(built.document, EARLIER), record: packetPlanRecord(built.document, false) };
+  return { html: renderRtpExportDocumentHtml(built.document, EARLIER), record: packetPlanRecord(built.document, false),
+    money: built.context.portfolioFundingSnapshot, scans: built.context.fundingProfileScans };
+}
+
+function withTransport(table: string, reply: (request: Request) => Response) {
+  const { client } = createFakeSupabase(db);
+  const transport = createClient("https://fixture.invalid", "fixture", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: async (input, init) => reply(new Request(input, init)) },
+  });
+  return {
+    from(name: string): unknown {
+      if (name === table) return transport.from(name);
+      return client.from(name);
+    },
+  };
 }
 
 let html: string;
@@ -109,11 +130,64 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(false);
   });
 
+  it("checks yearly results against the file and ignores a private note", async () => {
+    db.rtp_measure_results = [{
+      ...ofPlan, id: "first", workspace_id: FRESH_WS, measure_id: "m", label: "Time", in_document: true, own_plan: true,
+      yr: 2022, value: "0", unit: "minutes", source: "Annual count", target_value: "1", difference: "-1",
+    }];
+    await compareHtml(true);
+    await makePacket(["financial_element"]);
+    db.rtp_measure_results[0].note = "Private";
+    await compareHtml(false);
+    db.rtp_measure_results.push({ ...db.rtp_measure_results[0], id: "second", corrects: "first", value: "0.0001", difference: "-0.9999" });
+    await compareHtml(true);
+    const unread = await judge({ rtp_measure_results: "unavailable" });
+    expect(unread.failures).toContain("the performance results of this RTP cycle");
+    expect(unread.detail).toContain("Could not check: Financial lines, totals and performance results");
+  });
+
+  it("refuses export and marks comparison incomplete when a measure moves between pages", async () => {
+    db.rtp_measure_results = Array.from({ length: 501 }, (_, i) => ({
+      ...ofPlan, id: String(i), measure_id: "m-" + i, sort_order: i, workspace_id: FRESH_WS,
+      in_document: true, yr: 2022, label: "Measure " + i, source: "Count", value: "1",
+      own_plan: true, target_value: null, difference: null,
+    }));
+    const pages: number[] = [];
+    const moving = () => {
+      const rows = [...db.rtp_measure_results];
+      const fake = createFakeSupabase(db, {}, (result, query) => {
+        if (query.table !== "rtp_measure_results" || !query.range) return result;
+        // Simulate the server sorting by the unselected sort_order column.
+        const { from, to } = query.range;
+        pages.push(from);
+        const data = rows.slice(from, to + 1);
+        if (from === 0) rows.unshift(rows.pop()!);
+        return { ...result, data };
+      });
+      return fake.client;
+    };
+    const built = await buildRtpCycleExportInput({
+      supabase: moving() as never, audit: { warn: vi.fn() }, cycle: db.rtp_cycles[0] as never,
+      packetRecords: { examined: true, generatedCount: 1, recordCount: 1 },
+      presentation: { documentTitle: "Plan", composition: { kind: "report_sections", sectionKeys: ["financial_element"] } },
+    });
+    expect.soft(built.ok).toBe(false);
+    const unread = await judge({}, loadReportPacketFreshness, moving());
+    expect(pages).toEqual([0, 500, 0, 500]);
+    expect(unread.failures).toContain("the performance results of this RTP cycle");
+    expect(unread.detail).toContain("Could not check: Financial lines, totals and performance results");
+  });
+
+  it("stays current on a site without the results view, where nobody can have entered a result", async () => {
+    const packet = await judge({ rtp_measure_results: "Could not find the table 'public.rtp_measure_results' in the schema cache" });
+    expect(packet).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, failures: [], changes: [] });
+  });
+
   it("names the chapter and the removed line, reading text just for the changed revision", async () => {
     Object.assign(db.rtp_cycle_chapters[1], { content_markdown: "A new resolution.", updated_at: LATER });
     db.rtp_financial_assumptions.pop();
     const packet = await compareHtml(true);
-    expect(packet.drift.labels).toEqual(["Chapters", "Financial lines and totals"]);
+    expect(packet.drift.labels).toEqual(["Chapters", "Financial lines, totals and performance results"]);
     expect(packet.queries.filter((q) => q.table === "rtp_cycle_chapters").at(-1)?.ops).toContainEqual({ verb: "in", args: ["id", ["ch-7"]] });
     const { entries } = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
     expect(entries[0].evaluation.planComparison?.items).toEqual(expect.arrayContaining([
@@ -162,8 +236,8 @@ describe("the packet and the rendered facts agree", () => {
   });
 
   it("compares unpriced pursuits with identical dollar totals", async () => {
-    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
-    const pursuit = { project_id: FRESH_P1, expected_award_amount: null, decision_state: "pursue", opportunity_status: "open" };
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER }];
+    const pursuit = { project_id: FRESH_P1, expected_award_amount: null, ...openCall };
     db.funding_opportunities = [{ id: "one", ...pursuit }];
     await makePacket(["portfolio_posture"]);
     db.funding_opportunities.push({ id: "two", ...pursuit });
@@ -340,6 +414,262 @@ describe("the packet and the rendered facts agree", () => {
     expect(fake.selects.engagement_items).not.toContain("body");
   });
 
+  it("requires a counted link array for both a current packet and generation", async () => {
+    const keys = ["portfolio_posture"];
+    const links = db.project_rtp_cycle_links;
+    db.project_rtp_cycle_links = [];
+    await makePacket(keys);
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    db.project_rtp_cycle_links = links;
+    db.project_funding_profiles = [{ project_id: FRESH_P1, local_match_need_amount: 80000, funding_need_amount: null, updated_at: EARLIER }];
+    db.funding_awards = [{ ...openAward, id: "a", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 50000, match_posture: "secured" }];
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
+    for (const status of [200, 204, 404]) {
+      const requests: Request[] = [];
+      const client = withTransport("project_rtp_cycle_links", request => {
+        requests.push(request);
+        return new Response(null, { status });
+      });
+      expect(await judge({}, undefined, client)).toMatchObject({ label: "Source evidence unassessed",
+        failures: ["the projects linked to this RTP cycle"] });
+      await expect(renderPacket(keys, 0, client)).rejects.toThrow("Failed to load RTP packet source records");
+      expect(requests.map(request => request.headers.get("Prefer"))).toEqual(["count=exact", "count=exact"]);
+    }
+    const unassigned = withTransport("project_rtp_cycle_links", () =>
+      Response.json([{ id: "link", project_id: FRESH_P1 }], { headers: { "Content-Range": "0-0/1" } }));
+    expect((await judge({}, undefined, unassigned)).label).toBe("Source evidence unassessed");
+  });
+
+  it("refuses to count the same project twice under different links on one plan", async () => {
+    db.project_rtp_cycle_links.push({ ...db.project_rtp_cycle_links[0], id: "another-link" });
+    await expect(renderPacket(["portfolio_posture"])).rejects.toThrow("Failed to load RTP packet source records");
+  });
+
+  it("requires one matching project per embedded link before totaling funding", async () => {
+    const keys = ["portfolio_posture"];
+    paidAward();
+    await makePacket(keys);
+    const project = { ...db.projects.find(row => row.id === FRESH_P1), project_funding_profiles: null };
+    const linked = (projects: unknown, rtp_cycle_id = CYCLE) => withTransport("project_rtp_cycle_links", () =>
+      Response.json([{ ...db.project_rtp_cycle_links[0], rtp_cycle_id, projects }], { headers: { "Content-Range": "0-0/1" } }));
+    for (const value of [project, [project]]) {
+      expect((await renderPacket(keys, 0, linked(value))).scans).toHaveLength(1);
+      expect((await judge({}, undefined, linked(value))).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    }
+    await expect(renderPacket(keys, 0, linked(project, "other"))).rejects.toThrow("Failed to load RTP packet source records");
+    for (const value of [null, [], [project, project], { ...project, id: "other" }]) {
+      await expect(renderPacket(keys, 0, linked(value))).rejects.toThrow("Failed to load RTP packet source records");
+      expect((await judge({}, undefined, linked(value))).failures).toEqual(["the projects linked to this RTP cycle"]);
+    }
+  });
+
+  it.each(["billing_invoice_records", "funding_opportunities"])("requires complete, distinct %s for a portfolio", async table => {
+    const keys = ["portfolio_posture"];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: null, updated_at: EARLIER }];
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    const row = { id: "one", project_id: FRESH_P1, created_at: LATER, ...(table === "billing_invoice_records"
+      ? { status: "paid", funding_award_id: null, amount: 175000, net_amount: 175000, retention_percent: 0,
+          retention_amount: 0, due_date: null, invoice_date: null, currency_code: null, award_handoff_revision_id: null,
+          handoff_applicable_revision_id: null, request_receipts: [] }
+      : { expected_award_amount: 99000, decision_state: "pursue", opportunity_status: "open", closes_at: null,
+          updated_at: LATER, has_source_backed_issuance: false }) };
+    db[table] = [table === "billing_invoice_records" ? { ...row, request_receipt_history: [] } : row];
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
+    const invalid = table === "billing_invoice_records"
+      ? [{ status: "pending" }, { amount: "1oo" }, { net_amount: null }, { retention_percent: 101 },
+          { retention_amount: -1 }, { funding_award_id: "unknown" }, { request_receipts: [{}] }]
+      : [{ decision_state: null }, { opportunity_status: "unknown" }, { expected_award_amount: "99000oops" },
+          { expected_award_amount: -1 }, { has_source_backed_issuance: "false" }];
+    const missing = Object.keys(row).map(key => [{ ...row, [key]: undefined }]);
+    const saved = structuredClone(source);
+    for (const fault of [200, 204, 404, [row, row], [{ ...row, project_id: "other" }],
+      ...missing, ...invalid.map(change => [{ ...row, ...change }])]) {
+      const requests: Request[] = [];
+      const read = withTransport(table, request => {
+        requests.push(request);
+        return typeof fault === "number" ? new Response(null, { status: fault }) :
+          Response.json(fault, { headers: { "Content-Range": `0-${fault.length - 1}/${fault.length}` } });
+      });
+      expect((await judge({}, undefined, read)).label).toBe("Source evidence unassessed");
+      await expect(renderPacket(keys, 0, read)).rejects.toThrow("Failed to load RTP packet funding records");
+      expect(requests).toHaveLength(2);
+      for (const request of requests) {
+        const params = new URL(request.url).searchParams;
+        expect(request.headers.get("Prefer")).toBe("count=exact");
+        expect(params.get("select")?.split(",").map(field => field.split(":")[0])).toEqual(expect.arrayContaining(Object.keys(row)));
+        expect(params.get("project_id")).toBe("in.(" + FRESH_P1 + ")");
+      }
+    }
+    expect(source).toEqual(saved);
+  });
+
+  it("refuses repeated award pages before totaling match", async () => {
+    const awards = [
+      { ...openAward, id: "a", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 50000, match_posture: "secured" },
+      { ...openAward, id: "b", project_id: FRESH_P1, awarded_amount: 9000, match_amount: 7000, match_posture: "secured" },
+    ];
+    const offsets: number[] = [];
+    const pages = (repeat: boolean) => withTransport("funding_awards", request => {
+      const params = new URL(request.url).searchParams;
+      expect(params.get("order")).toBe("id.asc");
+      expect(params.get("select")).toContain("project_id,id,awarded_amount,match_amount,match_posture");
+      const offset = Number(params.get("offset"));
+      offsets.push(offset);
+      return Response.json([awards[repeat ? 0 : offset]], {
+        status: 206, headers: { "Content-Range": `${offset}-${offset}/2` },
+      });
+    });
+    const keys = ["portfolio_posture"];
+    const packet = await renderPacket(keys, 0, pages(false));
+    expect(packet.html).toContain("$209,000");
+    expect(packet.scans[0].match?.recordedMatchRequirement).toBe(57000);
+    await expect(renderPacket(keys, 0, pages(true))).rejects.toThrow("Failed to load RTP packet funding records");
+    expect(await judge({}, undefined, pages(true))).toMatchObject({
+      label: "Source evidence unassessed", failures: ["the funding awards on the projects in this RTP cycle"],
+    });
+    expect(offsets).toEqual([0, 1, 0, 1, 0, 1]);
+  });
+
+  it("keeps a packet current for a verified unassigned opportunity and refuses lost evidence", async () => {
+    const keys = ["portfolio_posture"];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 300000, local_match_need_amount: null, updated_at: EARLIER }];
+    db.funding_awards = [{ ...openAward, id: "award", project_id: FRESH_P1, workspace_id: FRESH_WS,
+      awarded_amount: 200000, match_posture: "not_required", match_amount: 0 }];
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    const saved = structuredClone(source);
+    db.funding_awards[0].funding_opportunity_id = "call";
+    db.funding_opportunities = [{ ...openCall, id: "call", workspace_id: FRESH_WS, project_id: null, expected_award_amount: 100000 }];
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    expect((await renderPacket(keys)).money).toMatchObject({
+      committedFundingAmount: 200000, likelyFundingAmount: 0, unfundedAfterLikelyAmount: 100000,
+    });
+    db.funding_opportunities[0].project_id = "other";
+    expect((await judge()).label).toBe("Source evidence unassessed");
+    await expect(renderPacket(keys)).rejects.toThrow("Failed to load RTP packet funding records");
+    expect(source).toEqual(saved);
+  });
+
+  it("keeps missing profile fields and opportunity links distinct from selected nulls", async () => {
+    const keys = ["portfolio_posture"];
+    paidAward();
+    const profile = { project_id: FRESH_P1, local_match_need_amount: null, funding_need_amount: 300000, updated_at: EARLIER };
+    db.project_funding_profiles = [profile];
+    db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 100000, ...openCall }];
+    Object.assign(db.funding_awards[0], { awarded_amount: 200000, match_amount: 50000, match_posture: "secured" });
+    db.billing_invoice_records[0].invoice_date = "2026-10-24";
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    const saved = structuredClone(source);
+    const control = await judge();
+    expect(control.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    expect(control.selects.project_rtp_cycle_links).toContain("project_funding_profiles(project_id, funding_need_amount, local_match_need_amount, updated_at)");
+    expect(control.selects.funding_awards).toContain("funding_opportunity_id");
+    const response = (row: object) => Response.json([row], { headers: { "Content-Range": "0-0/1" } });
+    const joined = (value: unknown) => withTransport("project_rtp_cycle_links", () => response({
+      ...db.project_rtp_cycle_links[0], projects: { ...db.projects.find(p => p.id === FRESH_P1), project_funding_profiles: value },
+    }));
+    for (const change of [{ local_match_need_amount: undefined }, { funding_need_amount: undefined },
+      { updated_at: undefined }, { local_match_need_amount: "85oops" }, { funding_need_amount: -1 }, { updated_at: "bad" }]) {
+      const row = { ...profile, ...change };
+      expect.soft((await judge({}, undefined, joined(row))).label).toBe("Source evidence unassessed");
+      await expect.soft(renderPacket(keys, 0, withTransport("project_funding_profiles", () => response(row))))
+        .rejects.toThrow("Failed to load RTP packet funding records");
+    }
+    expect((await judge({}, undefined, joined([null]))).label).toBe("Source evidence unassessed");
+    db.funding_awards[0].funding_opportunity_id = "call";
+    expect((await judge()).changes).toContain("Project priorities and funding");
+    const missing = withTransport("funding_awards", () => response({ ...db.funding_awards[0], funding_opportunity_id: undefined }));
+    expect((await judge({}, undefined, missing)).label).toBe("Source evidence unassessed");
+    await expect(renderPacket(keys, 0, missing)).rejects.toThrow("Failed to load RTP packet funding records");
+    expect(source).toEqual(saved);
+  });
+
+  it("refuses conflicting profiles both in a portfolio join and on a separate read", async () => {
+    const keys = ["portfolio_posture"];
+    const profile = { project_id: FRESH_P1, local_match_need_amount: 60000, funding_need_amount: null, updated_at: EARLIER };
+    db.project_funding_profiles = [profile];
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    db.project_funding_profiles.unshift({ ...profile, local_match_need_amount: 90000 });
+    expect(await judge()).toMatchObject({ label: "Source evidence unassessed",
+      failures: ["the funding records of the linked projects"] });
+    await expect(renderPacket(keys)).rejects.toThrow("Failed to load RTP packet funding records");
+  });
+
+  it.each([50000, 0])("compares a verified blank target with a new $%i target and its date", async target => {
+    const keys = ["portfolio_posture"];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: null, updated_at: EARLIER }];
+    await makePacket(keys);
+    const scans = (await renderPacket(keys)).scans;
+    source.rtpFundingProfileScans = JSON.parse(JSON.stringify(scans));
+    expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
+    Object.assign(db.project_funding_profiles[0], { local_match_need_amount: target, updated_at: LATER });
+    const result = await judge();
+    expect(result.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
+    expect(result.changes).toEqual(["Funding records", "Match requirements"]);
+    expect(scans[0].match).toMatchObject({ localMatchNeedAmount: null, awardMatches: [], committedMatchAmount: 0 });
+    // A scan from before blank targets were retained can only establish the later source date.
+    source.rtpFundingProfileScans = [{ projectId: FRESH_P1, latestFundingSourceUpdatedAt: EARLIER }];
+    const old = await judge();
+    expect(old.changes).toEqual(["Funding records"]);
+    expect(old.detail).toContain("Match requirements");
+    db.project_funding_profiles[0].updated_at = EARLIER;
+    expect(await judge()).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+  });
+
+  it("keeps the frozen award minimum and an unavailable contribution baseline separate", async () => {
+    const keys = ["portfolio_posture"];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 50000, updated_at: EARLIER }];
+    db.funding_awards = [50000, 0].map((match_amount, i) => ({ ...openAward, id: "award-" + i, project_id: FRESH_P1,
+      match_amount, match_posture: "unfunded", awarded_amount: 100000, updated_at: EARLIER }));
+    await makePacket(keys);
+    const [scan] = (await renderPacket(keys)).scans;
+    expect(scan.scan.lanes.find(row => row.id === "local_match")).toMatchObject({
+      status: "blocked", amount: 50000, amountLimit: "At least",
+    });
+    source.rtpFundingProfileScans = [scan];
+    expect((await judge()).changes).toEqual([]);
+    source.rtpFundingProfileScans = [{ ...scan, match: { ...scan.match, committedMatchAmount: null,
+      awardMatches: scan.match!.awardMatches!.map(row => ({ ...row, confirmed: null })) } }];
+    expect(await judge()).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+    db.funding_awards[1].match_posture = "not_required";
+    const changed = await judge();
+    expect(changed.changes).toEqual(["Match requirements"]);
+    expect(changed.detail).toContain("Could not check: Match contributions");
+  });
+
+  it("compares project targets and awards through the live reader when the ledger fails", async () => {
+    const keys = ["portfolio_posture"];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER }];
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    db.project_funding_profiles[0].local_match_need_amount = null;
+    expect((await judge()).changes).toContain("Match requirements");
+
+    db.funding_awards = [{ ...openAward, id: "award-1", project_id: FRESH_P1, match_posture: "secured", match_amount: 50000,
+      awarded_amount: 200000, updated_at: EARLIER }];
+    await makePacket(keys);
+    source.rtpFundingProfileScans = (await renderPacket(keys)).scans;
+    const denied = { award_contributions: "denied" };
+    const control = await judge(denied);
+    expect(control.changes).not.toContain("Match requirements");
+    expect(control.selects.funding_awards).toContain("match_amount, match_posture");
+    expect(control.selects.award_contributions).toContain("amount::text, received_amount::text");
+    expect(control.selects.project_rtp_cycle_links).toContain("local_match_need_amount");
+    Object.assign(db.funding_awards[0], { match_amount: 80000, updated_at: LATER });
+    const changed = await judge(denied);
+    expect(changed.changes).toEqual(expect.arrayContaining(["Match requirements", "Funding records"]));
+    expect(changed.changes).not.toContain("Match contributions");
+    expect(changed.detail).toContain("Could not check: Match contributions");
+    db.funding_awards[0].currency_code = "CAD";
+    const incomparable = await judge();
+    expect(incomparable.changes).not.toContain("Match requirements");
+    expect(incomparable.detail).toContain("Match requirements");
+  });
+
   it("does not turn a failed response or funding read into a change", async () => {
     for (const table of ["engagement_closeloop_entries", "engagement_items", "funding_awards", "rtp_extraction_candidates"]) {
       expect(await judge({ [table]: "offline" })).toMatchObject({ label: "Source evidence unassessed", changes: [] });
@@ -379,15 +709,18 @@ describe("the packet and the rendered facts agree", () => {
 
   it("reports an award invoiced and paid since, though nothing is outstanding on either date", async () => {
     const profile = { project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER };
-    const award = { id: "award-1", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
+    const award = { ...openAward, id: "award-1", project_id: FRESH_P1, awarded_amount: 200000, match_posture: "not_required", match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
     db.project_funding_profiles = [{ id: "profile-1", ...profile }];
     db.funding_awards = [award];
     await makePacket(["portfolio_posture"]);
     await compareHtml(false);
 
-    db.billing_invoice_records = [{ id: "invoice-1", project_id: FRESH_P1, funding_award_id: "award-1", status: "paid", amount: 200000, retention_percent: 0, retention_amount: 0, net_amount: 200000, due_date: null, invoice_date: "2026-04-02", created_at: LATER }];
+    db.billing_invoice_records = [{ ...legacyInvoice, id: "invoice-1", project_id: FRESH_P1, funding_award_id: "award-1", status: "paid", amount: 200000, retention_percent: 0, retention_amount: 0, net_amount: 200000, due_date: null, invoice_date: "2026-04-02", created_at: LATER }];
     expect((await compareHtml(true)).changes).toContain("Project priorities and funding");
-    Object.assign(db.billing_invoice_records[0], { amount: 100, net_amount: 100 });
+    delete db.billing_invoice_records[0].status;
+    expect((await judge()).label).toBe("Source evidence unassessed");
+    await expect(renderPacket(["portfolio_posture"])).rejects.toThrow("Failed to load RTP packet funding records");
+    Object.assign(db.billing_invoice_records[0], { status: "paid", amount: 100, net_amount: 100 });
     await makePacket(["portfolio_posture"]);
     Object.assign(db.billing_invoice_records[0], { amount: 101, net_amount: 101 });
     await compareHtml(false);
@@ -520,7 +853,7 @@ describe("a packet made before plan records were kept", () => {
     expect(remainder).not.toBe(105849);
     expect(sumAssessedFunding(parts)).toBe(105849);
 
-    const award = { id: "award-1", project_id: FRESH_P1, awarded_amount: 105849, match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
+    const award = { ...openAward, id: "award-1", project_id: FRESH_P1, awarded_amount: 105849, match_posture: "not_required", match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
     db.funding_awards = [award];
     const saved = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [award], opportunities: [], invoices: [] }], capturedAt: EARLIER });
     source.rtpFundingSnapshot = { ...saved, committedFundingAmount: remainder };
@@ -558,8 +891,8 @@ describe("a packet made before plan records were kept", () => {
   });
 
   it("does not call a file changed because a pursued call has no amount", async () => {
-    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
-    db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: null, decision_state: "pursue", opportunity_status: "open" }];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER }];
+    db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: null, ...openCall }];
     source.rtpFundingSnapshot = savedBefore(200000);
     expect((await judge()).changes).toEqual([]);
     source.rtpFundingSnapshot = { ...savedBefore(200000), gapProjectCount: undefined };
@@ -575,16 +908,16 @@ describe("a packet made before plan records were kept", () => {
     source.rtpFundingSnapshot = savedBefore(0, 0);
     Object.assign(source.rtpFundingSnapshot as object, { likelyCoveredProjectCount: 0, label: "Funding needs not set" });
     expect((await judge()).changes).toEqual([]);
-    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER }];
     const [entry] = (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries;
     expect(entry.evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail)
       .toContain("Uncovered, not counting local match: not known to $200,000.");
   });
 
   it("does not call a file changed because a pursued call is no longer counted beside its award", async () => {
-    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
-    db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 100000, decision_state: "pursue", opportunity_status: "open" }];
-    db.funding_awards = [{ id: "award", project_id: FRESH_P1, funding_opportunity_id: "call", awarded_amount: 100000, match_amount: 0 }];
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER }];
+    db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 100000, ...openCall }];
+    db.funding_awards = [{ ...openAward, id: "award", project_id: FRESH_P1, funding_opportunity_id: "call", awarded_amount: 100000, match_posture: "not_required", match_amount: 0 }];
     source.rtpFundingSnapshot = savedBefore(0, 0, 100000);
     expect((await judge()).changes).toEqual([]);
     db.project_funding_profiles[0].funding_need_amount = 250000;
@@ -592,7 +925,7 @@ describe("a packet made before plan records were kept", () => {
   });
 
   it("calls the change in a legacy plan commitment a commitment after release", async () => {
-    const award = { id: "award", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0 };
+    const award = { ...openAward, id: "award", project_id: FRESH_P1, awarded_amount: 100, match_posture: "not_required", match_amount: 0 };
     source.rtpFundingSnapshot = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [award] }] });
     db.funding_awards = [{ ...award, ...CLOSED, closure_basis: "reconciled_with_balance", closure_released_amount: 50 }];
     const { entries } = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
@@ -604,9 +937,9 @@ describe("a packet made before plan records were kept", () => {
     const revision = "20000000-0000-4000-8000-000000000001";
     db.funding_award_handoff_revisions = [{ id: revision, terms: { issuanceDisposition: { state: "issued" } } }];
     db.funding_awards = [
-      { id: "10000000-0000-4000-8000-000000000001", project_id: FRESH_P1, awarded_amount: 200, match_amount: 0,
+      { ...openAward, id: "10000000-0000-4000-8000-000000000001", project_id: FRESH_P1, awarded_amount: 200, match_posture: "not_required", match_amount: 0,
         currency_code: "USD", latest_handoff_revision_id: revision, current_handoff_revision_id: revision },
-      { id: "award", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0, spending_status: "active" },
+      { ...openAward, id: "award", project_id: FRESH_P1, awarded_amount: 100, match_posture: "not_required", match_amount: 0, spending_status: "active" },
     ];
     const load = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0];
     source.rtpFundingSnapshot = (await load()).livePlan!.funding!;
@@ -690,16 +1023,17 @@ describe("a packet made before plan records were kept", () => {
   });
 });
 
-it("checks thirty packets on six plans in at most twelve added requests without rereading text", async () => {
+it("checks thirty packets on six plans with one batched results read and twelve other requests without rereading text", async () => {
   planDb();
   db.rtp_cycle_chapters = Array.from({ length: 12 }, (_, i) => ({ ...db.rtp_cycle_chapters[0], id: "ch-" + i, sort_order: i }));
   db.engagement_items = Array.from({ length: 500 }, (_, i) => ({
     id: "item-" + i, campaign_id: "campaign-1", status: "pending", created_at: EARLIER, updated_at: EARLIER,
   }));
-  db.project_funding_profiles = [{ id: "profile", project_id: FRESH_P1, funding_need_amount: 200000 }];
-  db.funding_awards = [{ id: "award", project_id: FRESH_P1, awarded_amount: 200000 }];
-  db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 1000 }];
-  db.billing_invoice_records = [{ id: "invoice", project_id: FRESH_P1, funding_award_id: "award", amount: 100, status: "paid" }];
+  db.project_funding_profiles = [{ id: "profile", project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: null, updated_at: EARLIER }];
+  db.funding_awards = [{ ...openAward, id: "award", project_id: FRESH_P1, awarded_amount: 200000, match_posture: "not_required", match_amount: 0 }];
+  db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 1000, ...openCall }];
+  db.billing_invoice_records = [{ ...legacyInvoice, id: "invoice", project_id: FRESH_P1, funding_award_id: "award", amount: 100, status: "paid",
+    net_amount: 100, retention_amount: 0, retention_percent: 0, invoice_date: null, due_date: null, created_at: EARLIER }];
   await makePacket();
   const plans = Array.from({ length: 6 }, (_, i) => CYCLE + i);
   const report = db.reports[0];
@@ -709,6 +1043,11 @@ it("checks thirty packets on six plans in at most twelve added requests without 
     ...section, id: section.id + "-" + i, report_id: row.id,
   })));
   db.rtp_cycles = plans.map((id) => ({ ...db.rtp_cycles[0], id }));
+  // One historical result can legitimately appear once per plan in a batch.
+  db.rtp_measure_results = plans.map((id) => ({
+    rtp_cycle_id: id, id: "carried", measure_id: "m-" + id, workspace_id: FRESH_WS, in_document: true,
+    yr: 2022, label: "Time", plan_title: "Earlier plan", source: "Count", value: "1", target_value: null, difference: null,
+  }));
   for (const table of ["rtp_cycle_chapters", "project_rtp_cycle_links", "engagement_campaigns", "rtp_horizon_bands", "rtp_financial_assumptions"]) {
     db[table] = plans.flatMap((id, i) => db[table].map((row) => ({
       ...row, id: row.id + "-" + i, rtp_cycle_id: id, horizon_band_id: "band-1-" + i,
@@ -726,7 +1065,9 @@ it("checks thirty packets on six plans in at most twelve added requests without 
   expect(result.entries).toHaveLength(30);
   expect(result.failures).toEqual([]);
   const extra = fake.queries.filter((q) => q.table !== "reports");
-  expect(extra.length).toBe(12);
+  expect(extra.filter((q) => q.table === "rtp_measure_results")).toHaveLength(1);
+  expect(fake.selects.rtp_measure_results.split(/, */)).toEqual(expect.arrayContaining(["rtp_cycle_id", "id"]));
+  expect(extra.filter((q) => q.table !== "rtp_measure_results")).toHaveLength(12);
   expect([...new Set(result.entries.map((entry) => entry.freshness.label))]).toEqual(["Packet current"]);
   expect(fake.selects.engagement_items).not.toContain("body");
   expect(fake.selects.engagement_items).not.toMatch(/, metadata_json(,|$)/);

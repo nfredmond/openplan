@@ -114,7 +114,7 @@ function fakeQuery(tableName: string, columns: string, record: RecordedRead) {
     },
     order: () => q,
     limit: () => q,
-    range: pagingFake(() => resolveResult(), { serverCap: 1000 }).range,
+    range: pagingFake(() => resolveResult(), { serverCap: 1000, exactCount: true }).range,
     maybeSingle: async () => resolveResult(),
     then: (resolve) => Promise.resolve(resolveResult()).then(resolve),
   };
@@ -225,7 +225,7 @@ function seed() {
     ],
     project_rtp_cycle_links: [
       {
-        id: "link-1",
+        id: "link-1", project_id: "p1",
         portfolio_role: "constrained",
         priority_rationale: "Closes the worst gap in the bike network.",
         horizon_band_id: "band-1",
@@ -234,7 +234,7 @@ function seed() {
         projects: { id: "p1", workspace_id: WORKSPACE_ID, name: "Main Street complete street", summary: null },
       },
       {
-        id: "link-2",
+        id: "link-2", project_id: "p2",
         portfolio_role: "illustrative",
         priority_rationale: null,
         horizon_band_id: "band-1",
@@ -335,7 +335,7 @@ describe("public RTP document page: a plan with more projects than one database 
     const [first] = tableData.project_rtp_cycle_links as Array<Record<string, unknown>>;
     tableData.project_rtp_cycle_links = Array.from({ length: 1001 }, (_, index) => ({
       ...first,
-      id: `link-${index + 1}`,
+      id: `link-${index + 1}`, project_id: `p${index + 1}`,
       estimated_cost: index === 1000 ? "7654321" : "0",
       projects: { id: `p${index + 1}`, workspace_id: WORKSPACE_ID, name: `Project ${index + 1}`, summary: null },
     }));
@@ -1579,6 +1579,7 @@ it.each(["adopted", "archived"])("withholds editable targets on an older %s plan
   await check();
   expect(readsOf("rtp_cycles")[0].columns).toContain("performance_snapshot::text");
   expect(readsOf("rtp_performance_measures")).toHaveLength(0);
+  expect(readsOf("rtp_measure_results")).toHaveLength(0);
 });
 
 it("withholds historical targets without the migration and still shows draft measures", async () => {
@@ -1612,8 +1613,11 @@ it("uses the adoption copy even after the measure and target have been deleted",
     { id: "historic", label: "Original", unit: "days", targetValue: "99999999999999.9999" },
   ] });
   tableData.rtp_performance_measures = [];
+  tableData.rtp_measure_results = [{ id: "first", measure_id: "historic", own_plan: true, yr: 2020, value: "99999999999999.9998",
+    unit: "days", source: "Original survey", target_value: "99999999999999.9999", difference: "-0.0001" }];
   const { container } = await renderPage();
   expect(container.textContent).toContain("Target: 99,999,999,999,999.9999 days");
+  expect(screen.getByRole("region", { name: "Performance results" })).toHaveTextContent("-0.0001");
   expect(readsOf("rtp_cycles")[0].columns).toContain("performance_snapshot");
 });
 
@@ -1623,4 +1627,27 @@ it("reads both measure values as exact text and keeps the last target digit", as
   expect(container.textContent).toContain("Target: 90,000,000,000,000.0001");
   expect(RTP_PERFORMANCE_MEASURE_COLUMNS).toContain("target_value::text");
   expect(RTP_PERFORMANCE_MEASURE_COLUMNS).toContain("baseline_value::text");
+});
+
+it("publishes results only for this plan and a displayed target, with no private fields", async () => {
+  (tableData.rtp_performance_measures as Array<{ target_value: string | null }>)[1].target_value = null;
+  (tableData.rtp_performance_measures as Array<{ target_value: string | null }>)[0].target_value = "0.0125";
+  const row = { id: "a", measure_id: "measure-1", own_plan: true, yr: 2020, value: "0", unit: "hours", source: "Survey result",
+    target_value: null, target_year: null, difference: null, note: "Secret note", reason: "Secret correction", recorded_by: "Secret actor" };
+  tableData.rtp_measure_results = [row, { ...row, id: "b", measure_id: "measure-2", source: "Secret target" },
+    { ...row, id: "c", own_plan: false, source: "Secret area" }, { ...row, id: "d", yr: 2021, source: "Secret withdrawal", withdrawn: true }];
+  const { container } = await renderPage();
+  expect(container.textContent).toContain("Survey result");
+  expect(container.textContent).not.toContain("Secret");
+  expect(screen.getByRole("region", { name: "Performance results" })).toHaveTextContent("2021Withdrawn");
+  // The measure line above the table keeps every stored digit, like the table does.
+  expect(container.textContent).toContain("Target: 0.0125");
+  // The measure has a target now. The result was entered before it did.
+  expect(container.textContent).toContain("0 hoursNoneNot compared");
+  const read = readsOf("rtp_measure_results")[0];
+  expect(read.columns).not.toMatch(/note|reason|recorded_by/);
+  expect(read.filters).toEqual(expect.arrayContaining([
+    { column: "workspace_id", value: WORKSPACE_ID }, { column: "rtp_cycle_id", value: [PLAN_ID] },
+    { column: "in_document", value: true }, { column: "own_plan", value: true },
+  ]));
 });

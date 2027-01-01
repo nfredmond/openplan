@@ -459,52 +459,30 @@ export function ChartRowBars({ series }: { series: InsightSeries }) {
   );
 }
 
-/**
- * A part inside its whole, one row per thing — the form for "how much of what
- * we were allowed have we used".
- *
- * NOT TWO BARS. Drawn and authorised are not two series: one is inside the
- * other, and side-by-side bars invite comparing one award's authorised figure
- * against another's draw, which means nothing. The track is the whole, the fill
- * is the part, and the percentage is written out in words next to it — so the
- * reading never depends on judging a length.
- *
- * OVER 100% IS SHOWN AS OVER 100%. The fill stops at the end of the track (it
- * cannot escape the row) but the number beside it says the real figure and the
- * row is marked, because an over-drawn award is a finding a planner has to see
- * rather than a rendering bug to smooth over.
- */
+/** Clamp the fill to its track, but warn on the actual amounts before rounding. */
 export function ChartMeterRows({ series }: { series: InsightSeries }) {
   return (
     <ul className="space-y-3">
       {series.points.map((point, index) => {
         const whole = point.reference ?? 0;
         const percent = whole > 0 ? Math.round((point.value / whole) * 100) : 0;
-        const over = percent > 100;
+        const over = whole > 0 && point.value > whole;
+        const label = over && percent === 100 ? "Over 100%" : `${percent}%`;
         return (
-          /*
-            `data-over-award` is not decoration. Until 2026-08-13 the whole
-            over-award warning — the colour, the icon and the words — hung on
-            `percent > 100` with NOTHING asserting it: mutating that to
-            `percent > 1000` left all 84 dashboard tests green while a meter
-            showing money drawn beyond what the funder authorised lost every
-            marking that said so. The attribute gives the guard a stable hook
-            that does not depend on a stylesheet jsdom has never had.
-          */
           <li key={`${point.label}-${index}`} data-over-award={over ? "true" : "false"}>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
               <span className="min-w-0 truncate text-xs font-medium text-foreground" title={point.label}>
                 {point.label}
               </span>
               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                <span className="font-semibold text-foreground">{percent}%</span> drawn
+                <span className="font-semibold text-foreground">{label}</span> drawn
               </span>
             </div>
             <div
               className="mt-1 h-3 overflow-hidden rounded-full bg-secondary"
               title={point.detail}
               role="img"
-              aria-label={point.detail ?? `${point.label}: ${percent}% drawn`}
+              aria-label={point.detail ?? `${point.label}: ${label} drawn`}
             >
               <div
                 className="h-full rounded-full"

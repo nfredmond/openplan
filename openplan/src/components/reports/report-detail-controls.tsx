@@ -809,6 +809,11 @@ export function ReportDetailControls({
               </span>
             )}
           </Button>
+          {report.hasGeneratedArtifact && (
+            <a href="#artifact-files" className="self-center text-sm font-medium underline underline-offset-2">
+              View files and deliveries
+            </a>
+          )}
           </> : null}
         </div>
         </fieldset>

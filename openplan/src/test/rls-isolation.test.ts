@@ -205,6 +205,20 @@ const SERVICE_ONLY_TABLES = new Set(["billing_webhook_receipts"]);
 // the same member-visible / outsider-hidden boundary plus their stricter write
 // rules. Keep this list exact so a filename alone cannot silently count.
 const DEDICATED_LIVE_RLS_PROBES = new Set([
+  // request-costs-rls: invoice-scoped reads, direct-write denial and finance-only claims.
+  "request_cost_links",
+  // request-receipts-rls: read through the parent, finance-only deposits and corrections.
+  "request_receipts",
+  // award-contributions-rls: award access, append-only custody and finance roles.
+  "award_contributions",
+  // program-schedule-rls: viewer reads, outsider isolation, append-only and role checks.
+  "program_schedule_editions",
+  // measure-retention-rls: viewer and outsider reads, finance role, append-only custody.
+  "measure_retention_payments",
+  // measure-observations-rls: a viewer sees the saved value but cannot write; a stranger sees neither the row nor the results.
+  "measure_observations",
+  // report-deliveries-rls: member reads and corrections; viewer, outsider and removed member cannot read or record a delivery.
+  "report_deliveries",
   // grant-deadline-changes-rls: transactional capture, tenant/member reads and direct-write refusal.
   "funding_opportunity_deadline_changes",
   // ss4a-safety-seed-rls: owner/viewer reads, outsider/anon isolation, direct-write refusal and service custody.
@@ -1876,6 +1890,13 @@ describe("workspace RLS isolation inventory", () => {
     ]);
     expect([...SERVICE_ONLY_TABLES]).toEqual(["billing_webhook_receipts"]);
     expect([...DEDICATED_LIVE_RLS_PROBES]).toEqual([
+      "request_cost_links",
+      "request_receipts",
+      "award_contributions",
+      "program_schedule_editions",
+      "measure_retention_payments",
+      "measure_observations",
+      "report_deliveries",
       "funding_opportunity_deadline_changes",
       "funding_opportunity_safety_seeds",
       "report_safety_snapshot_persistence",

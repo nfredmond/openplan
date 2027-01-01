@@ -1,3 +1,6 @@
+import { deposit } from "./helpers/request-receipt-rows";
+import { openAward } from "./helpers/funding-rows";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { createAiUsageMeterFake, reserveThroughFakeMeter } from "./helpers/ai-usage-meter-fake";
 import { exactCountResult } from "./helpers/exact-count-result";
@@ -125,6 +128,7 @@ function chainable(fixture: ReadFixture, onSelect?: (columns: string, options?: 
 function installClient(overrides?: {
   report?: Record<string, unknown> | null;
   membership?: Record<string, unknown> | null;
+  profile?: ReadFixture;
   financialReads?: Partial<Record<FinancialTable, ReadFixture>>;
 }) {
   const financialSelects: FinancialSelect[] = [];
@@ -168,8 +172,8 @@ function installClient(overrides?: {
         });
       }
       if (table === "project_funding_profiles") {
-        return chainable({
-          data: { id: "profile-1", funding_need_amount: 500000, local_match_need_amount: 0, updated_at: null },
+        return chainable(overrides?.profile ?? {
+          data: [{ id: "profile-1", project_id: PROJECT_ID, funding_need_amount: 500000, local_match_need_amount: 0, updated_at: openAward.updated_at }],
           error: null,
         });
       }
@@ -180,9 +184,9 @@ function installClient(overrides?: {
 }
 
 const FINANCIAL_PROJECTIONS: Record<FinancialTable, string> = {
-  funding_awards: CURRENT_TERMS_SELECT + ", id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",
+  funding_awards: CURRENT_TERMS_SELECT + ", id, awarded_amount, match_amount, match_posture, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",
   funding_opportunities: "id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance",
-  billing_invoice_records: "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
+  billing_invoice_records: `id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`,
 };
 const FINANCIAL_TABLES = Object.keys(FINANCIAL_PROJECTIONS) as FinancialTable[];
 const FINANCIAL_COMPLETENESS_ERROR = "Complete funding currency/version source sets are unavailable. No partial financial snapshot is accepted.";
@@ -191,9 +195,9 @@ const FINANCIAL_COMPLETENESS_ERROR = "Complete funding currency/version source s
 function financialReads(): Record<FinancialTable, ReadFixture> {
   const awardId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   return {
-    funding_awards: { data: [{ id: awardId, awarded_amount: "100.01", match_amount: "0.00", risk_flag: "none", obligation_due_at: null, updated_at: null, created_at: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }], count: 1, error: null },
-    funding_opportunities: { data: [{ id: "ffffffff-ffff-4fff-8fff-ffffffffffff", expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: null, created_at: null, has_source_backed_issuance: false }], count: 1, error: null },
-    billing_invoice_records: { data: [{ id: "11111111-1111-4111-8111-111111111111", funding_award_id: awardId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: null, award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], count: 1, error: null },
+    funding_awards: { data: [{ ...openAward, id: awardId, awarded_amount: "100.01", match_amount: "0.00", match_posture: "not_required" }], count: 1, error: null },
+    funding_opportunities: { data: [{ id: "ffffffff-ffff-4fff-8fff-ffffffffffff", expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: openAward.updated_at, created_at: openAward.created_at, has_source_backed_issuance: false }], count: 1, error: null },
+    billing_invoice_records: { data: [{ id: "11111111-1111-4111-8111-111111111111", funding_award_id: awardId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: openAward.created_at, request_receipts: [], award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], count: 1, error: null },
   };
 }
 
@@ -469,6 +473,37 @@ describe("/api/reports/[reportId]/narrative-draft", () => {
       expect(draftInsertMock).not.toHaveBeenCalled();
     }
   );
+
+  it("refuses a short settlement before drafting a report", async () => {
+    const reads = financialReads();
+    const [first] = reads.billing_invoice_records.data as object[];
+    reads.billing_invoice_records = { data: [first, { ...first, id: "later", amount: 1000, net_amount: 1000,
+      request_receipts: [{ ...deposit, amount: "979.99" }] }], count: 2, error: null };
+    const selects = installClient({ financialReads: reads });
+    const response = await postNarrativeDraft(jsonRequest(), routeContext());
+    expectFinancialSelects(selects);
+    expect(response.status).toBe(500);
+    expect(generateTextMock).not.toHaveBeenCalled();
+    expect(draftInsertMock).not.toHaveBeenCalled();
+  });
+
+  it.each(FINANCIAL_TABLES)("refuses to draft from repeated %s", async table => {
+    const reads = financialReads();
+    reads[table] = { data: [{ id: "a" }, { id: "a" }], count: 2, error: null };
+    installClient({ financialReads: reads });
+    const response = await postNarrativeDraft(jsonRequest(), routeContext());
+    expect(response.status).toBe(500);
+    expect(generateTextMock).not.toHaveBeenCalled();
+    expect(draftInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses to draft from a missing profile response", async () => {
+    installClient({ profile: { data: null, count: null, error: null } });
+    const response = await postNarrativeDraft(jsonRequest(), routeContext());
+    expect(await response.json()).toEqual({ error: "Failed to load report source records" });
+    expect(generateTextMock).not.toHaveBeenCalled();
+    expect(draftInsertMock).not.toHaveBeenCalled();
+  });
 
   it("report financial completeness keeps a failed read in its named source-error branch", async () => {
     const reads = financialReads();

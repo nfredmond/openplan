@@ -98,6 +98,7 @@ export function samplePackets(): RtpExportHtmlInput[] {
     return {
       cycle, chapters, linkedProjects, campaigns, priorityCriteria: resolveRtpPriorityCriteria(any(null, ...rtpPriorityFrameworkRegistry.descriptors)),
       options: {
+        performanceResults: [],
         documentTitle: any("Plan", "Packet"), sectionKeys: [], calendar, horizonBands, financialLines, fundingSnapshot, modelingEvidence,
         publicReviewSummary: any({ label: "", detail: "", tone: "info", actionItems: [], waitingCommentCount: 1, readyCommentCount: 2, heldCommentCount: comments.filter(c => c.sourceType === "internal").length } as const, null) as never,
         fiscalConstraint: any(true, true, true, false) ? buildRtpFiscalConstraint({
@@ -138,4 +139,14 @@ function pricedAfterSpending(): RtpExportHtmlInput {
       }),
     },
   };
+}
+
+/** One plan with yearly results. Kept out of the plans above, so files made before results existed keep their full comparison. */
+export function sampleResultsPacket(): RtpExportHtmlInput {
+  const [plan] = samplePackets();
+  return { ...plan, options: { ...plan.options!, fiscalConstraint: null, performanceResults: [2021, 2023, 2024, 2025].map((yr) => ({
+    id: String(yr), yr, rtp_cycle_id: "plan", measure_id: "measure", label: "Travel", plan_title: "Earlier plan",
+    own_plan: yr !== 2021, value: "1234.5", source: "Survey", unit: "minutes", target_value: yr === 2024 ? null : "1247",
+    target_year: 2030, unit_differs: yr === 2021, difference: yr === 2023 ? "-12.5" : null, corrects: null, withdrawn: yr === 2025,
+  })) } };
 }

@@ -1,4 +1,8 @@
-import { CURRENT_TERMS_SELECT, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
+import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
+import { loadMatchEvidence } from "@/lib/projects/match-coverage";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
+import { assertProjectFundingReads } from "@/lib/projects/funding-read-fields";
+import { FUNDING_AWARD_COLUMNS } from "@/lib/grants/award-handoff";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { generateText } from "ai";
@@ -257,20 +261,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
               .order("sort_order", { ascending: true }),
           [] as Array<Record<string, unknown>>
         ),
-        safeOptionalQuery(
-          () =>
-            supabase
-              .from("project_funding_profiles")
-              .select("id, funding_need_amount, local_match_need_amount, updated_at")
-              .eq("project_id", report.project_id)
-              .maybeSingle(),
-          null
-        ),
+        readProjectFundingProfile(supabase, report.project_id),
         safeOptionalQuery(
           () =>
             supabase
               .from("funding_awards")
-              .select(`id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`,{count:"exact"})
+              .select(FUNDING_AWARD_COLUMNS,{count:"exact"})
               .eq("project_id", report.project_id),
           [] as Array<Record<string, unknown>>
         ),
@@ -286,7 +282,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           () =>
             supabase
               .from("billing_invoice_records")
-              .select("id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",{count:"exact"})
+              .select(`id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`,{count:"exact"})
               .eq("project_id", report.project_id),
           [] as Array<Record<string, unknown>>
         ),
@@ -322,7 +318,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: "Failed to load report source records" }, { status: 500 });
       }
 
-      assertCompleteFundingRead(fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult);
+      await assertProjectFundingReads(supabase, report.workspace_id, fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult);
       const reportRunLinkRows = (reportRunLinksResult.data ?? []) as Array<{
         run_id?: string | null;
         model_run_id?: string | null;
@@ -389,6 +385,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         citedModelRuns: (citedModelRunsResult.data ?? []) as ReportCitedModelRun[],
         citedCountyRuns: (citedCountyRunsResult.data ?? []) as ReportCitedCountyRun[],
         projectFundingSnapshot: buildProjectFundingSnapshot({
+          contributions: sectionKey === "status_snapshot" || sectionKey === "executive_summary"
+            ? await loadMatchEvidence(supabase, report.workspace_id, new Map([[report.project_id, (fundingAwardsResult.data ?? []) as FundingAwardLike[]]]))
+            : undefined,
           profile: fundingProfileResult.data as ProjectFundingProfileLike | null,
           awards: (fundingAwardsResult.data ?? []) as FundingAwardLike[],
           opportunities: (fundingOpportunitiesResult.data ?? []) as FundingOpportunityLike[],

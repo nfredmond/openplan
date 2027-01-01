@@ -22,7 +22,10 @@ including narrow layouts where applicable. Native Control is a desktop app;
 test supported desktop sizes and scaling, not a fictitious 390px phone window.
 
 Every release records what changed, what was exercised, and material limitations.
-New user-visible capability normally increments the minor version before v1.
+Before v1, give each verified feature release a new minor version. Use a
+patch version for a fixes-only release. Group related changes in one release
+and update the package, lockfile, product records, changelog and migration
+ledger together. Check the deployed commit before tagging the merge on main.
 Versions describe shipped development progress, not the percentage of v1 done.
 An ordinary local demo update may install current main without a release tag;
 show its version and commit and retain the previous working build for recovery.

@@ -248,7 +248,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   const latestPacketReportIds = [...latestPacketReportByCycleId.values()].map((report) => report.id);
   // Packet sections can load before funding returns. The comparison uses this
   // read and the plan rows above, so both parts of the page see the same records.
-  const fundingRead = readPlanFunding(supabase, linkedProjectIds);
+  const fundingRead = readPlanFunding(supabase, linkedProjectIds, membership.workspace_id);
   const [funding, comparisons, packetLoad] = await Promise.all([
     fundingRead,
     readLinkedReports(true),

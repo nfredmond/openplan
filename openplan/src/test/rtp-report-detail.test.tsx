@@ -1,3 +1,4 @@
+import * as deliveryControls from "@/components/reports/report-deliveries";
 import { render, screen, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -22,6 +23,7 @@ vi.mock("@/components/reports/rtp-report-section-controls", () => ({
 
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { summarizeRtpFundingProfileScanReadiness } from "@/lib/rtp/export-input";
 import { compareRtpPacketWithPlan, type RtpLivePlan } from "@/lib/reports/rtp-packet-plan";
 import { buildRtpPublicReviewSummary, planReviewNow } from "@/lib/rtp/catalog";
 
@@ -65,6 +67,57 @@ function buildFundingSnapshot(overrides: Partial<NonNullable<Parameters<typeof R
 }
 
 describe("RtpReportDetail", () => {
+  it("does not describe unassessed project coverage as ready", () => {
+    expect(summarizeRtpFundingProfileScanReadiness([{ scan: { status: "unknown", label: "", nextAction: "" } }],
+      { modelingEvidenceCount: 1, engagementReadyForHandoffCount: 1, enabledSectionCount: 1 }))
+      .toMatchObject({ status: "attention", readyProjectScanCount: 0, attentionProjectScanCount: 1 });
+  });
+
+  it("checks known requirements, targets and record times even with unavailable contributions", () => {
+    const match = { recordedMatchRequirement: 50000, localMatchNeedAmount: 50000, committedMatchAmount: 30000,
+      remainingMatchGap: 20000, latestFundingRecordAt: "2026-01-01" };
+    const compare = (change: Partial<typeof match>) => compareRtpPacketWithPlan({
+      metadata: { sourceContext: { enabledSectionKeys: ["portfolio_posture"], rtpFundingProfileScans: [{ projectId: "p", match }] } },
+      generatedAt: null, live: livePlan({ matchByProject: new Map([["p", { ...match, ...change,
+        committedMatchAmount: null, remainingMatchGap: null }]]) }),
+    });
+    expect(compare({}).changedLabels).not.toContain("Match requirements");
+    for (const change of [{ recordedMatchRequirement: 80000 }, { localMatchNeedAmount: 0 }, { latestFundingRecordAt: "2026-02-01" }]) {
+      const result = compare(change);
+      expect(result.unchecked).toContain("Match contributions");
+      expect(result.changedLabels).toContain(change.latestFundingRecordAt ? "Funding records" : "Match requirements");
+      expect(result.changedLabels).not.toContain("Match contributions");
+    }
+  });
+
+  it("only infers a change beyond a previous combined timestamp and preserves its ambiguous zero", () => {
+    const match = { recordedMatchRequirement: 1000, committedMatchAmount: 1000, remainingMatchGap: 0, localMatchNeedAmount: 0 };
+    const compare = (latestFundingRecordAt: string) => compareRtpPacketWithPlan({
+      metadata: { sourceContext: { enabledSectionKeys: ["portfolio_posture"], rtpFundingProfileScans: [
+        { projectId: "p", latestFundingSourceUpdatedAt: "2026-02-01", match },
+      ] } },
+      generatedAt: null, live: livePlan({ matchByProject: new Map([["p", { ...match, latestFundingRecordAt,
+        awardMatches: [{ id: "a", required: 1000, confirmed: 1000, posture: "secured" }],
+        remainingMatchGap: null, localMatchNeedAmount: null }]]) }),
+    }).changedLabels;
+    for (const label of ["Funding records", "Match requirements", "Match contributions"]) {
+      expect(compare("2026-01-01")).not.toContain(label);
+    }
+    expect(compare("2026-03-01")).toContain("Funding records");
+  });
+
+  it("compares retained match inputs without reinterpreting earlier packet scans", () => {
+    const match = { recordedMatchRequirement: 50000, localMatchNeedAmount: 50000, committedMatchAmount: 30000, remainingMatchGap: 20000 };
+    const compare = (saved?: typeof match, available = true) => compareRtpPacketWithPlan({
+      metadata: { sourceContext: { enabledSectionKeys: ["portfolio_posture"], rtpFundingProfileScans: [{ projectId: "p", match: saved }] } },
+      generatedAt: null, live: livePlan({ matchByProject: available ? new Map([["p", match]]) : undefined }),
+    });
+    expect(compare().changedLabels).not.toContain("Match contributions");
+    expect(compare(match).changedLabels).not.toContain("Match contributions");
+    expect(compare({ ...match, remainingMatchGap: 0, committedMatchAmount: 50000 }).changedLabels).toContain("Match contributions");
+    expect(compare(match, false).unchecked).toContain("Match contributions");
+  });
+
   it.each([
     ["public_review", "2026-04-01", true, "Set the campaign to Active when review opens"],
     ["draft", "2026-04-01", false, "Link a campaign to this plan"],
@@ -143,7 +196,10 @@ describe("RtpReportDetail", () => {
   });
 
   it.each([{}, { canWrite: false }, { canWrite: true }, { canWrite: false, permissionsUnavailable: true }])(
-    "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions %j", (permissions) => {
+    "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions %j", async (permissions) => {
+    const editor = vi.spyOn(deliveryControls, "FileDeliveries");
+    const history = vi.spyOn(deliveryControls, "DeliveryHistory");
+    const deliveries = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ userId: "editor", workspaceId: "workspace-1", rows: [] }));
     const html = "<style>.grid { grid-template-columns: repeat(2, 1fr); }</style><p>Synthetic packet preview</p><script>window.packetScriptRan = true</script>";
     render(
       <RtpReportDetail
@@ -187,11 +243,11 @@ describe("RtpReportDetail", () => {
         ]}
         artifacts={[
           {
-            id: "artifact-1",
+            id: "artifact-1", deliveryDigest: "a".repeat(64), metadata_json: { htmlContent: html },
             artifact_kind: "html",
             generated_at: "2026-03-28T18:00:00.000Z",
           },
-          { id: "artifact-old", artifact_kind: "pdf", generated_at: "2026-03-27T18:00:00.000Z" },
+          { id: "artifact-old", deliveryDigest: "b".repeat(64), artifact_kind: "pdf", generated_at: "2026-03-27T18:00:00.000Z" },
         ]}
         comparisonDigest={null}
         latestHtml={html}
@@ -236,20 +292,31 @@ describe("RtpReportDetail", () => {
       />
     );
     if ("canWrite" in permissions && permissions.canWrite) {
+      expect(await screen.findAllByText("Record delivery")).toHaveLength(2);
+      expect(editor.mock.calls[0][0]).toEqual({ artifactId: "artifact-1" });
+      expect(history.mock.calls[0][0].files[0]).toEqual({
+        id: "artifact-1", artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z", deliveryDigest: "a".repeat(64),
+      });
+      expect(deliveries).toHaveBeenCalledWith("/api/reports/report-1/deliveries", { cache: "no-store", headers: {} });
       // A regional plan packet keeps no project evidence chain to regenerate.
       expect(screen.getByTestId("report-detail-controls")).toHaveAttribute("data-evidence-chain-applies", "false");
       expect(screen.getByTestId("rtp-report-section-controls")).toBeInTheDocument();
       expect(screen.queryByLabelText("Read-only report details")).not.toBeInTheDocument();
     } else {
+      expect(deliveries).not.toHaveBeenCalled();
       expect(screen.queryByTestId("report-detail-controls")).not.toBeInTheDocument();
       expect(screen.queryByTestId("rtp-report-section-controls")).not.toBeInTheDocument();
       expect(screen.getByLabelText("Read-only report details")).toBeInTheDocument();
       expect(document.getElementById("detail-title")).toHaveTextContent("Nevada County RTP Packet");
-      expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent(/Included$/);
+      expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent(/^Project pipeline · Included$/);
       // A standard section takes the name the document prints, whatever an older report saved.
-      expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent(/Excluded$/);
+      expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent(/^Appendix · Excluded$/);
       expect(screen.queryByText("Saved appendix")).toBeNull();
     }
+    editor.mockRestore();
+    history.mockRestore();
+    deliveries.mockRestore();
+    expect(screen.getByText("2027–2050")).toBeInTheDocument();
     const frame = screen.getByTitle("Latest report preview");
     expect(frame).toHaveAttribute("srcdoc", html);
     expect(frame).toHaveAttribute("sandbox", "allow-same-origin");
@@ -267,6 +334,7 @@ describe("RtpReportDetail", () => {
     expect(screen.queryByText("No packet")).not.toBeInTheDocument();
     expect(screen.getAllByText(/Packet generated/i).length).toBeGreaterThan(0);
     expect(screen.getByText("Latest")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Generation history" })).toHaveAttribute("id", "artifact-files");
     expect(document.body.textContent).not.toMatch(/artifact-1|project_pipeline/);
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-1/download");
     expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-old/download");

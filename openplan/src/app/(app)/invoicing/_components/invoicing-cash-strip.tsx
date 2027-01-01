@@ -1,3 +1,5 @@
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import {
   filterBillingInvoiceRecordsByOverdueStatus,
   summarizeBillingInvoiceRecords,
@@ -26,7 +28,7 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
   const [reimbursementRead, calendar] = await Promise.all([
     supabase
       .from("billing_invoice_records")
-      .select("id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)", { count: "exact" })
+      .select(`id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id), ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
       .eq("workspace_id", workspaceId),
     loadWorkspaceCalendar(supabase, workspaceId),
   ]);
@@ -34,7 +36,8 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
   const reimbursementPending = Boolean(reimbursementRead.error) && looksLikePendingSchema(reimbursementRead.error?.message);
   const reimbursementUnavailable =
     Boolean(reimbursementRead.error) || !Array.isArray(reimbursementRead.data) ||
-    reimbursementRead.count !== reimbursementRead.data.length;
+    reimbursementRead.count !== reimbursementRead.data.length ||
+    !hasValidReceiptHistories(reimbursementRead.data);
   const reimbursementRecords = reimbursementUnavailable
     ? []
     : ((reimbursementRead.data ?? []) as Array<BillingInvoiceRecordLike & { funding_awards?: RequestAward | RequestAward[] }>);
@@ -74,6 +77,8 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
                 : " · none overdue"}
               .
             </p>
+            {reimbursementRecords.some(row => row.status === "approved_for_payment" && row.request_receipts?.length) &&
+              <p className="text-sm">Received so far {registerFigures(reimbursementRecords, "received", awards).join(" and ")} · Still due {registerFigures(reimbursementRecords, "due", awards).join(" and ")}</p>}
             {registerFigureNotes(reimbursementRecords, awards).map((note) => (
               <p key={note} className="mt-1 text-sm text-muted-foreground">{note}</p>
             ))}

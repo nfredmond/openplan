@@ -1,18 +1,20 @@
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { ID_FILTER_BATCH_SIZE } from "@/lib/supabase/paged-read";
 import { ReimbursementLane } from "@/app/(app)/invoicing/_components/reimbursement-lane";
+import * as availability from "@/lib/invoicing/receipt-entry";
+import { deposit } from "./helpers/request-receipt-rows";
 
 const caller = vi.hoisted(() => ({
-  composer: vi.fn(), linker: vi.fn(), projection: vi.fn(),
+  refresh: vi.fn(), composer: vi.fn(), linker: vi.fn(), projection: vi.fn(),
   awardRead: "complete" as "complete" | "capped" | "failed" | "uncounted" | "pending",
 }));
 const sources=vi.hoisted(()=>({rows:[] as Array<Record<string,unknown>>,awards:[] as Array<Record<string,unknown>>,calendarRow:{} as Record<string,unknown>|null,calendarError:null as {message:string}|null,composerCalendars:[] as unknown[],selects:[] as Array<{table:string;columns:string}>,evidence:{} as Record<string,Array<Record<string,unknown>>>,cutOff:null as string|null}));
 type ReadResult={data:Array<Record<string,unknown>>;error:{message:string}|null;count:number|null};
 type ReadQuery={select:(columns:string,options?:unknown)=>ReadQuery;eq:()=>ReadQuery;in:(column:string,values:string[])=>ReadQuery;order:()=>ReadQuery;range:(from:number,to:number)=>Promise<ReadResult>;maybeSingle:()=>Promise<{data:Record<string,unknown>|null;error:{message:string}|null}>;then:Promise<ReadResult>["then"]};
 vi.mock("server-only",()=>({}));
-vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
+vi.mock("next/navigation",()=>({useRouter:()=>({refresh:caller.refresh})}));
 vi.mock("@/components/invoicing/invoice-record-composer",()=>({InvoiceRecordComposer:(props:{workspaceCalendar:unknown})=>{caller.composer(props);sources.composerCalendars.push(props.workspaceCalendar);return null;}}));
 vi.mock("@/components/invoicing/invoice-funding-award-linker",()=>({InvoiceFundingAwardLinker:(props: unknown)=>{caller.linker(props);return null;}}));
 vi.mock("@/components/invoicing/invoice-triage-link-copy",()=>({InvoiceTriageLinkCopy:()=>null}));
@@ -39,7 +41,7 @@ vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({from:(table:string
 }})}));
 
 function invoice(overrides:Record<string,unknown>={}) {
-  return {id:"i1",project_id:"p1",funding_award_id:"a1",invoice_number:"Synthetic invoice",consultant_name:null,billing_basis:"lump_sum",status:"paid",invoice_date:null,due_date:null,amount:"100.01",retention_amount:"0.00",retention_percent:"0",net_amount:"100.01",award_handoff_revision_id:"r1",handoff_applicable_revision_id:"r2",currency_code:"EUR",supporting_docs_status:"complete",submitted_to:null,caltrans_posture:"lapm_conformed",notes:null,created_at:null,funding_awards:{id:"a1",title:"Synthetic award"},...overrides};
+  return {request_receipts:[],id:"i1",project_id:"p1",funding_award_id:"a1",invoice_number:"Synthetic invoice",consultant_name:null,billing_basis:"lump_sum",status:"paid",invoice_date:null,due_date:null,amount:"100.01",retention_amount:"0.00",retention_percent:"0",net_amount:"100.01",award_handoff_revision_id:"r1",handoff_applicable_revision_id:"r2",currency_code:"EUR",supporting_docs_status:"complete",submitted_to:null,caltrans_posture:"lapm_conformed",notes:null,created_at:null,funding_awards:{id:"a1",title:"Synthetic award"},...overrides};
 }
 async function row(overrides:Record<string,unknown>={}) {
   sources.rows=[invoice(overrides)];
@@ -47,7 +49,7 @@ async function row(overrides:Record<string,unknown>={}) {
   const node=document.getElementById("invoice-record-i1");expect(node).not.toBeNull();
   return within(node!);
 }
-afterEach(()=>{cleanup();vi.useRealTimers();});
+afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();});
 beforeEach(()=>{vi.clearAllMocks();caller.awardRead="complete";sources.calendarRow={};sources.calendarError=null;sources.composerCalendars=[];sources.rows=[];sources.selects=[];sources.evidence={};sources.cutOff=null;sources.awards=[{id:"a1",project_id:"p1",title:"Synthetic award",current_handoff_revision_id:"r2",latest_handoff_revision_id:"r2",currency_code:"EUR"}];});
 
 describe("reviewing award suggestions in the reimbursement register", () => {
@@ -74,6 +76,33 @@ describe("reviewing award suggestions in the reimbursement register", () => {
     expect(document.body).toHaveTextContent("Review a possible award link");
     expect(document.body).toHaveTextContent("This invoice has no saved award link.");
     expect(document.body).not.toHaveTextContent(/only eligible|only safe|exact relink|exact match ready|link saved for/i);
+  });
+
+  it("keeps a historical short payment visible after the award gains conditions", async () => {
+    const item = await row({ ...draft, status: "paid", currency_code: "USD", funding_award_id: "a1",
+      amount: "1000", net_amount: "1000", paid_date: deposit.day, request_receipts: [deposit] });
+    expect(caller.projection).toHaveBeenCalledWith("billing_invoice_records",
+      expect.stringContaining("request_receipts:request_receipt_history"), { count: "exact" });
+    expect(item.getByText(/Received so far \$980.00/)).toBeInTheDocument();
+    expect(item.getAllByText(/Not paid by the funder \$20.00/).length).toBeGreaterThan(0);
+    expect(item.getByText("Amounts need award terms and a currency.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["complete", { line: 2 }], ["missing timestamp", { recorded_at: undefined }],
+    ["invalid timestamp", { recorded_at: "not a date" }], ["missing line", { line: undefined }], ["invalid line", { line: 0 }],
+  ] as const)("checks the order of same-day deposits before displaying history (%s)", async (kind, change) => {
+    sources.awards = [];
+    sources.rows = [invoice({ ...draft, status: "paid", amount: "1000", net_amount: "1000", paid_date: deposit.day,
+      request_receipts: [{ ...deposit, id: "first", amount: "400", disallowed: "0" }, { ...deposit, amount: "580", line: 2, ...change }],
+    })];
+    render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: false, resolvedParams: {} }));
+    if (kind === "complete") {
+      expect(document.body).toHaveTextContent("Received so far $980.00");
+    } else {
+      expect(document.body).toHaveTextContent("Reimbursement records partly unavailable");
+      expect(document.body).not.toHaveTextContent("Received so far");
+    }
   });
 
   it("returns to the focused invoice in Grants without a workspace recommendation", async () => {
@@ -126,6 +155,122 @@ describe("reviewing award suggestions in the reimbursement register", () => {
     expect(document.body).toHaveTextContent("Project name unavailable");
     expect(document.body).not.toHaveTextContent(/in the queue below|Project p2/);
   });
+});
+
+it.each([false, true])("keeps a filtered correction through a held settlement and refresh (other overdue row %s)", async other => {
+  vi.spyOn(availability, "RECEIPT_ENTRY_NOTICE", "get").mockReturnValue(null);
+  const seen = "2026-04-20T08:04:10.123456+00:00";
+  const updatedAt = "2026-04-21T00:00:00Z";
+  const deposit = { corrects: null, withdrawn: false, id: crypto.randomUUID(), day: "2025-01-02", amount: "400", disallowed: "0",
+    kind: "payment", recorded_at: seen, line: 1, reference: "First" };
+  const entry = { kind: "payment", day: "2025-01-03", amount: "600" };
+  const held = { requestId: crypto.randomUUID(), seen, entry: { rows: [entry] } };
+  const key = "request-deposits:owner:i1";
+  const lane = async (paid: boolean) => {
+    const request = invoice({ amount: "1000", net_amount: "1000", due_date: "2025-01-05", currency_code: "USD",
+      award_handoff_revision_id: null, handoff_applicable_revision_id: null, funding_award_id: null, funding_awards: null,
+      updated_at: paid ? updatedAt : seen, paid_date: paid ? entry.day : null, status: paid ? "paid" : "approved_for_payment",
+      request_receipts: paid ? [deposit, { ...deposit, ...entry, id: "final", reference: "Final" }] : [deposit] });
+    sources.rows = [request, ...(other ? [invoice({ id: "i2", status: "submitted", due_date: "2025-01-03" })] : [])];
+    return ReimbursementLane({ workspaceId: "w1", owner: "owner", canWriteInvoices: true, resolvedParams: { overdue: "overdue" } });
+  };
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ updatedAt }));
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    const view = render(await lane(false));
+    const item = within(document.getElementById("invoice-record-i1")!);
+    fireEvent.click(item.getByText(/Deposits ·/));
+    fireEvent.click(item.getByText("Correct"));
+    fireEvent.change(item.getByLabelText("Reference"), { target: { value: "Corrected reference" } });
+    fireEvent.change(item.getByLabelText("Reason for change"), { target: { value: "Bank statement" } });
+    localStorage.setItem(key, JSON.stringify(held));
+    fireEvent.click(item.getByText("Save entries"));
+    fireEvent.click(await view.findByText("Save changes"));
+    fireEvent.click(await view.findByText("Retry save"));
+    await view.findByText(/entries are still unsaved/);
+    expect(caller.refresh).toHaveBeenCalledOnce();
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(held);
+    expect(view.getByText("Save entries")).toBeDisabled();
+    view.rerender(await lane(true));
+    expect(view.getByText(/This request is no longer overdue/)).toBeVisible();
+    expect(view.getByLabelText("Reference")).toHaveValue("Corrected reference");
+    expect(view.getByLabelText("Reason for change")).toHaveValue("Bank statement");
+    expect(view.getByText(/Deposits · Received so far/)).toHaveTextContent("$1,000.00");
+    expect(view.getByText("Save entries")).toBeDisabled();
+    expect(Boolean(document.getElementById("invoice-record-i2"))).toBe(other);
+    expect(document.body).not.toHaveTextContent("$1,000.00 net overdue");
+    fireEvent.click(view.getByText("Review complete"));
+    expect(fetcher).toHaveBeenCalledOnce();
+    if (other) {
+      fireEvent.click(view.getByText("Cancel entry"));
+    } else {
+      fetcher.mockResolvedValueOnce(Response.json({ updatedAt: "2026-04-22T00:00:00Z" }));
+      fireEvent.click(view.getByText("Save entries"));
+      fireEvent.click(await view.findByText("Save changes"));
+      await view.findByText("No requests match these filters.");
+      await waitFor(() => expect(view.queryByLabelText("Reference")).toBeNull());
+      expect(JSON.parse(fetcher.mock.calls[1][1].body)).toMatchObject({ seen: updatedAt, entry: { rows: [{
+        corrects: deposit.id, reference: "Corrected reference", reason: "Bank statement",
+      }] } });
+    }
+    expect(view.queryByText(/Deposits · Received so far/)).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(other ? 1 : 2);
+  } finally {
+    localStorage.removeItem(key);
+    vi.unstubAllGlobals();
+  }
+});
+
+it("checks the register owner's unresolved cost save without opening the picker", async () => {
+  const id = crypto.randomUUID();
+  const key = `request-costs:owner:${id}`;
+  sources.rows = [invoice({ id, status: "internal_review", updated_at: "2026-05-01T10:00:00Z" })];
+  localStorage.setItem(key, JSON.stringify({ requestId: crypto.randomUUID(), entry: { lines: [] } }));
+  try {
+    const view = render(await ReimbursementLane({ owner: "owner", workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));
+    expect(view.getByRole("button", { name: "Mark submitted" })).toBeDisabled();
+  } finally {
+    localStorage.removeItem(key);
+  }
+});
+
+it("waits for the register to catch up with a newer cost list without fetching it twice", async () => {
+  const id = crypto.randomUUID();
+  const seen = "2026-05-01T10:00:00.123456+00:00";
+  const lane = async (updated_at: string) => {
+    sources.rows = [invoice({ id, status: "internal_review", updated_at })];
+    return ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} });
+  };
+  const read = vi.fn().mockResolvedValueOnce(Response.json({ owner: "owner", record: {
+    id, seen, status: "internal_review", gross: "100.01", canEdit: false, canRelease: false,
+    readOnly: "terms", costs: [], history: [],
+  } }));
+  vi.stubGlobal("fetch", read);
+  try {
+    const view = render(await lane("2026-05-01T10:00:00.123455+00:00"));
+    const submit = () => view.getByRole("button", { name: "Mark submitted" });
+    expect(submit()).toBeEnabled();
+    expect(read).not.toHaveBeenCalled();
+    fireEvent.click(view.getByText("Costs in this request"));
+    await view.findByText("No costs listed");
+    expect(submit()).toBeDisabled();
+    view.rerender(await lane(seen));
+    expect(submit()).toBeEnabled();
+    expect(read).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the costs panel in place when a save gives the request a new version", async () => {
+  const lane = async (updated_at: string) => {
+    sources.rows = [invoice({ updated_at })];
+    return ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: { focusInvoiceId: "i1" } });
+  };
+  const view = render(await lane("2026-05-01T09:00:00Z"));
+  const panel = view.getByText("Costs in this request");
+  view.rerender(await lane("2026-05-01T10:00:00Z"));
+  expect(view.getByText("Costs in this request")).toBe(panel);
 });
 
 describe("the evidence behind an award's badge", () => {
@@ -215,6 +360,22 @@ describe("the totals above requests bound to award terms", () => {
     expect(tile("Outstanding")).toHaveTextContent(/^Outstanding€0\.00$/);
     expect(item.getByText(/^Net €100\.01$/)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Not recorded\b(?! by)|Version-bound/);
+  });
+
+  it.each([true, false])("keeps historical deposits outside managed totals with controls only for writers (%s)", async canWriteInvoices => {
+    vi.spyOn(availability, "RECEIPT_ENTRY_NOTICE", "get").mockReturnValue(null);
+    sources.rows = [invoice({
+      status: "approved_for_payment", award_handoff_revision_id: null, handoff_applicable_revision_id: null,
+      currency_code: "USD", updated_at: "2026-12-29T01:00:00Z", request_receipts: [{
+        corrects: null, withdrawn: false, id: "deposit", day: "2025-01-02", amount: "40", kind: "payment", disallowed: "0", recorded_at: "2026-12-29T01:00:00Z", line: 1,
+      }],
+    })];
+    render(await ReimbursementLane({ workspaceId: "w1", owner: "owner", canWriteInvoices, resolvedParams: {} }));
+    expect(tile("Net requested")).toHaveTextContent("Unassessed");
+    expect(document.body).toHaveTextContent("Deposit history");
+    for (const label of ["Record deposit", "Correct", "Withdraw"]) {
+      expect(Boolean(within(document.body).queryByText(label))).toBe(canWriteInvoices);
+    }
   });
 
   it("leaves out a request recorded before its award's terms, as its row does", async () => {
@@ -335,7 +496,7 @@ describe("actual reimbursement register row",()=>{
   });
   it.each([null, undefined, ""])("keeps an unrecorded reimbursement process unknown: %s", async (posture) => {
     const item = await row({ reimbursement_profile_id: "us_ca_lapm_reimbursement_v1", reimbursement_posture: posture, caltrans_posture: null });
-    expect(item.getByText("Reimbursement process not recorded.")).toBeInTheDocument();
+    expect(item.getByText("No reimbursement process specified.")).toBeInTheDocument();
     expect(item.queryByText("Reimbursement process")).toBeNull();
   });
   it.each(["us_ca_lapm_reimbursement_v1", "retired_process_v1"])("shows staff notes and keeps the process explanation closed for %s", async (profileId) => {
@@ -361,6 +522,18 @@ describe("actual reimbursement register row",()=>{
     expect(sources.composerCalendars).toEqual([{timeZone:timeZone??"UTC",source}]);
     expect(sources.selects).toContainEqual({table:"workspaces",columns:"time_zone, home_country_code"});
   });
+  it("submits the exact version read in the register", async () => {
+    const reviewedAt = "2026-12-20T18:00:00.123456+00:00";
+    sources.rows = [invoice({ status: "internal_review", updated_at: reviewedAt })];
+    const send = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ error: "Reload the request." }, { status: 409 }));
+    vi.stubGlobal("fetch", send);
+    render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));
+    const item = within(document.getElementById("invoice-record-i1")!);
+    fireEvent.click(item.getByRole("button", { name: "Mark submitted" }));
+    await item.findByText("Reload the request.");
+    expect(JSON.parse(String(send.mock.calls[0][1].body))).toEqual({ workspaceId: "w1", status: "submitted", reviewedAt });
+  });
+
   it("lets a writer correct a draft and update its documents from the row, with the version it read", async () => {
     sources.rows = [invoice({ status: "draft", updated_at: "2026-12-20T18:00:00+00:00", period_start: "2026-10-01", period_end: null })];
     render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));

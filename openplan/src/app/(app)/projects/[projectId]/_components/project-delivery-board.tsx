@@ -670,19 +670,22 @@ export function ProjectDeliveryBoard({
                     {submittal.funding_award_id ? (
                       <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">Award {submittalAwardTitle(submittal)}</p>
                     ) : null}
-                    {canWrite && !submittal.withdrawn ? (
-                      <div className="mt-3">
-                        <RecordStatusAdvanceButton
-                          projectId={project.id}
-                          recordId={submittal.id}
-                          recordType="submittal"
-                          currentStatus={submittal.status}
-                          reviewCycle={submittal.review_cycle}
-                          sentOn={calendarDayOf(submittal.submitted_at, timeZone)}
-                          today={today}
-                        />
-                      </div>
-                    ) : null}
+                    <div className="mt-3">
+                      <RecordStatusAdvanceButton
+                        projectId={project.id}
+                        recordId={submittal.id}
+                        recordType="submittal"
+                        currentStatus={submittal.status}
+                        canWrite={canWrite && !submittal.withdrawn}
+                        reviewCycle={submittal.review_cycle}
+                        seen={submittal.updated_at}
+                        agency={submittal.agency_label}
+                        reference={submittal.reference_number}
+                        timeZone={timeZone}
+                        sentOn={calendarDayOf(submittal.submitted_at, timeZone)}
+                        today={today}
+                      />
+                    </div>
                     {/* Who owes the packet can change; the chip above only READS. */}
                     <RecordAssigneeControl
                       projectId={project.id}
@@ -696,6 +699,7 @@ export function ProjectDeliveryBoard({
                       projectId={project.id}
                       recordId={submittal.id}
                       recordType="submittal"
+                      seen={submittal.updated_at}
                       values={{
                         title: submittal.title,
                         dueDate: submittal.due_date,

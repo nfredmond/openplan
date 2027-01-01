@@ -16,7 +16,9 @@
  * their portfolio is empty.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import type { PerformanceResult, ResultEntry } from "./performance-results";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
+import { isMissingPublicTable } from "@/lib/supabase/pending-schema";
 import type {
   RtpFinancialLineInput,
   RtpFiscalEntryKind,
@@ -37,11 +39,12 @@ export const RTP_FINANCIAL_ASSUMPTION_COLUMNS =
 
 /** The projection every surface must select before rendering a measure. */
 export const RTP_PERFORMANCE_MEASURE_COLUMNS =
-  "id, measure_key, label, unit, baseline_value::text, baseline_year, target_value::text, target_year, data_source, notes, sort_order";
+  "id, measure_key, label, unit, baseline_value::text, baseline_year, target_value::text, target_year, data_source, notes, sort_order, updated_at";
 
 export interface RtpPerformanceMeasureView {
   id: string;
   measureKey: string;
+  updatedAt: string;
   label: string;
   unit: string | null;
   /** Kept as returned. A baseline of 0 is a real measurement, not an absence. */
@@ -94,6 +97,7 @@ export type RtpFinancialAssumptionRow = {
 type MeasureRow = {
   id: string;
   measure_key: string;
+  updated_at: string;
   label: string;
   unit: string | null;
   baseline_value: number | string | null;
@@ -180,6 +184,7 @@ export async function loadRtpFinancialElement(
   const measures = snapshot ?? (measuresResult.data ?? []).map((measure) => ({
     id: measure.id,
     measureKey: measure.measure_key,
+    updatedAt: measure.updated_at,
     label: measure.label,
     unit: measure.unit,
     baselineValue: measure.baseline_value,
@@ -255,4 +260,44 @@ export async function loadRtpHorizonBandsByCycle(
   }
 
   return { byCycleId, result };
+}
+
+/** Without the view nobody can have entered a result, so a document made without it leaves nothing out. */
+export function resultsNotInstalled(error: { message: string; code?: string | null } | null) {
+  return isMissingPublicTable(error, "rtp_measure_results");
+}
+
+/** The view applies workspace, place and series matching. A public link covers only its own plan. */
+export function readPerformanceResults<Mode extends "editor" | "document" | "public">(
+  client: RtpFinancialElementSupabaseLike, workspaceId: string, cycles: string[], mode: Mode
+) {
+  const columns = "id, rtp_cycle_id, measure_id, label, plan_title, own_plan, yr, value, unit, source, target_value, target_year, unit_differs, difference, corrects, withdrawn";
+  const failure = "Performance results could not be loaded.";
+  // Batches run concurrently. A pre-installation answer is credible only if
+  // every batch failed on its first page with that exact missing relation.
+  let onlyMissing = true;
+  return readEveryPageByIds<Mode extends "editor" ? ResultEntry : PerformanceResult>(
+    cycles, async (ids, from, to) => {
+      let query = client.from("rtp_measure_results")
+        .select(mode === "editor" ? columns + ", measure_key, measure_label, note, reason, recorded_at" : columns, { count: "exact" })
+        .eq("workspace_id", workspaceId).in("rtp_cycle_id", ids);
+      query = query.eq(mode === "editor" ? "in_editor" : "in_document", true);
+      if (mode === "public") query = query.eq("own_plan", true);
+      const page = await query.order("rtp_cycle_id").order("sort_order").order("measure_id").order("yr").order("id").range(from, to);
+      if (from || page?.data != null || !resultsNotInstalled(page?.error)) onlyMissing = false;
+      return page?.error || Array.isArray(page?.data) ? page : { error: { message: failure }, data: null };
+    }, failure, { exactCount: true }
+  ).then((read) => {
+    const incomplete = { data: null, error: { message: failure } };
+    if (!onlyMissing && resultsNotInstalled(read.error)) return incomplete;
+    // Reordering measures between pages can repeat a result without changing
+    // the total. A carried result may legitimately appear in another plan.
+    const seen = new Set<string>();
+    for (const row of read.data ?? []) {
+      const key = row.rtp_cycle_id + ":" + row.id;
+      if (seen.has(key)) return incomplete;
+      seen.add(key);
+    }
+    return read;
+  }).catch(() => ({ data: null, error: { message: failure } }));
 }

@@ -168,19 +168,19 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
     renderPanel({ need: null, matchAmount: "0.00", matchPosture: "partial" });
     expect(awardLine()).toContain("Match $0.00 or not entered");
     expect(awardLine()).not.toContain("not recorded");
-    expect(cardValue("Match tracked")).toBe("Unassessed");
+    expect(cardValue("Required match")).toBe("Unassessed");
     expect(screen.getByText("1 award left out of match: zero or not entered.")).toBeInTheDocument();
   });
 
   it("says not required when the posture records that no match is needed", () => {
     renderPanel({ need: null, matchAmount: "0.00", matchPosture: "not_required" });
     expect(awardLine()).toContain("Match not required");
-    expect(cardValue("Match tracked")).toBe("$0.00");
+    expect(cardValue("Required match")).toBe("$0.00");
   });
 
   it("prints a recorded match as its amount", () => {
     renderPanel({ need: null, matchAmount: "50000.00", matchPosture: "partial" });
-    expect(awardLine()).toContain("Match $50,000.00");
+    expect(awardLine()).toContain("Match $50,000.00 required");
   });
 
   it("gives no likely total when the awards that could already cover those calls did not load", () => {

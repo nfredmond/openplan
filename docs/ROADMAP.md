@@ -2,7 +2,7 @@
 
 <!-- openplan-active-roadmap
 reviewed_commit: cda7decd0c2be87838c1d9382958c3e1a4a287cf
-current_release: v0.73.1
+current_release: v0.74.0
 review_by: 2027-01-14
 paths:
 - AGENTS.md
@@ -247,6 +247,15 @@ and require a trusted, recoverable opening. Reproduce a separate decision
 for AequilibraE and ActivitySim. Extend to each declared use and required
 place. Keep failed and inconclusive results visible. Runtime never sets the
 accuracy target.
+
+**December 31 engineering decision.** Use existing studies and synthetic
+fixtures to check how trips cross the study boundary. Compare the requested
+trips, modeled demand and assigned trips in each direction. Record missing
+roads, unmatched trips, source dates, units, study area, run settings and
+random seed. Keep fitting observations separate from independent checks.
+These checks can uncover dropped trips without live nationwide feeds. They
+cannot validate a forecast or replace comparable observations. Keep regional
+experiments separate from both national engines and leave holdouts sealed.
 
 **On each checkpoint**, test roles, interruption, accessible participation,
 calendar boundaries, a changed source, public and confidential derivatives,

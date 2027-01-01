@@ -35,6 +35,7 @@
  *     "midpoint assumed" caveat survives.
  */
 
+import { measureDecimal } from "@/lib/rtp/performance-results";
 import { readTypedAmount, readTypedNumber } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -222,7 +223,8 @@ function buildAcceptRequest(
       if (!parsed.ok) return { error: parsed.message };
       payload[field.key] = parsed.value;
     } else if (field.numeric) {
-      const parsed = readTypedNumber(raw);
+      const measure = targetKind === "performance_measure" && (field.key === "baselineValue" || field.key === "targetValue");
+      const parsed = measure ? measureDecimal(raw) : readTypedNumber(raw);
       if (parsed === null) {
         return { error: `${field.label} must be a number.` };
       }

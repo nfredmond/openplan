@@ -213,7 +213,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   cadence: 0,
   campaign: 46,
   "claim tier": 1,
-  compose: 1,
+  compose: 0,
   deterministic: 0,
   downstream: 2,
   durable: 0,
@@ -259,7 +259,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three
   // times: where work waits, what is active, and what the caller can switch.
-  workspace: 88,
+  workspace: 87,
 };
 
 describe("planner copy says the plain thing", () => {

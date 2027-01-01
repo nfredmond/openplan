@@ -1,12 +1,18 @@
+import { DepositRegisterRow } from "@/components/invoicing/request-deposits";
+import { costMoney } from "@/lib/invoicing/request-costs";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
+import { REQUEST_RECEIPT_COLUMNS, isOrdinaryUsdRequest, currentReceipts, depositReferenceTotals } from "@/lib/invoicing/invoice-records";
+import { requestCurrency } from "@/lib/grants/award-currency";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { MILESTONE_AWARD_SELECT, withAwardObligation } from "@/lib/projects/award-obligation";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
-import { isInvoiceOverdue } from "@/lib/work/deadlines";
+import { isDeadlinePast, isInvoiceOverdue } from "@/lib/work/deadlines";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
 import Link from "next/link";
 import { InvoiceTriageLinkCopy } from "@/components/invoicing/invoice-triage-link-copy";
 import { InvoiceFundingAwardLinker } from "@/components/invoicing/invoice-funding-award-linker";
 import { InvoiceRecordComposer } from "@/components/invoicing/invoice-record-composer";
+import { RequestCosts } from "@/components/invoicing/request-costs";
 import { InvoiceRequestEditor } from "@/components/invoicing/invoice-request-editor";
 import { InvoiceStatusAdvanceButton } from "@/components/invoicing/invoice-status-advance-button";
 import { RegisterWithNotice } from "@/components/invoicing/register-with-notice";
@@ -78,10 +84,12 @@ import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
  * behavior is unchanged from the pre-split register body.
  */
 export async function ReimbursementLane({
+  owner,
   workspaceId,
   canWriteInvoices,
   resolvedParams,
 }: {
+  owner?: string;
   workspaceId: string;
   canWriteInvoices: boolean;
   resolvedParams: Record<string, string | string[] | undefined>;
@@ -97,7 +105,7 @@ export async function ReimbursementLane({
   // caltrans_posture stays selected as the legacy read fallback for rows that
   // predate the reimbursement-profile backfill (20260727000009).
   const invoiceRegisterSelectLegacy =
-    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, original_terms:funding_award_handoff_revisions!award_handoff_revision_id(sequence), applicable_terms:funding_award_handoff_revisions!handoff_applicable_revision_id(sequence), supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, updated_at, funding_awards(id, title)";
+    `id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, original_terms:funding_award_handoff_revisions!award_handoff_revision_id(sequence), applicable_terms:funding_award_handoff_revisions!handoff_applicable_revision_id(sequence), supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, updated_at, funding_awards(id, title), ${REQUEST_RECEIPT_COLUMNS}`;
   const invoiceRegisterSelect = invoiceRegisterSelectLegacy.replace(
     "caltrans_posture,",
     "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, paid_date, rejection_reason, resubmits_invoice_id,"
@@ -108,20 +116,21 @@ export async function ReimbursementLane({
   // deliberately (clients are untyped by convention).
   type InvoiceRegisterQueryResult = { count:number|null; data: unknown[] | null; error: { message?: string } | null };
 
-  const readInvoiceRegister = async (): Promise<InvoiceRegisterQueryResult> => {
+  const readInvoiceRegister = async () => {
     const read = (await supabase
       .from("billing_invoice_records")
       .select(invoiceRegisterSelect,{count:"exact"})
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false })) as InvoiceRegisterQueryResult;
-    if (!read.error || !looksLikePendingSchema(read.error.message)) return read;
+    if (!read.error || !looksLikePendingSchema(read.error.message)) return { ...read, paidDateSelected: true };
     // A database that has the register but not the profile columns yet still
     // gets its register; rows from this path simply carry no profile fields.
-    return (await supabase
+    const legacy = (await supabase
       .from("billing_invoice_records")
       .select(invoiceRegisterSelectLegacy,{count:"exact"})
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false })) as InvoiceRegisterQueryResult;
+    return { ...legacy, paidDateSelected: false };
   };
 
   // None of these needs another's answer, so the page waits for the slowest
@@ -180,8 +189,13 @@ export async function ReimbursementLane({
 
   reads.check("this workspace's projects", workspaceProjectsResult);
 
-  if(!invoiceRecordsResult.error && invoiceRecordsResult.count!==invoiceRecordsResult.data?.length) invoiceRecordsResult.error={message:"Complete invoice register unavailable; no partial totals are presented."};
-  const invoiceRegisterPending = looksLikePendingSchema(invoiceRecordsResult.error?.message);
+  const registerRows = invoiceRecordsResult.data;
+  const registerError = invoiceRecordsResult.error ??
+    (!Array.isArray(registerRows) || invoiceRecordsResult.count !== registerRows.length ||
+      !hasValidReceiptHistories(registerRows, { paidDateSelected: invoiceRecordsResult.paidDateSelected })
+      ? { message: "Complete invoice register unavailable. No partial totals are presented." }
+      : null);
+  const invoiceRegisterPending = looksLikePendingSchema(registerError?.message);
   const fundingAwardsPending = looksLikePendingSchema(fundingAwardsResult.error?.message);
   // One returned row cannot establish a unique match if the server capped the list.
   const awardReadError = fundingAwardsResult.error ??
@@ -194,7 +208,7 @@ export async function ReimbursementLane({
   // register is the one whose emptiness would be read as money.
   const invoiceRegisterUnreadable =
     !invoiceRegisterPending &&
-    reads.check("this workspace's reimbursement invoice register", invoiceRecordsResult);
+    reads.check("this workspace's reimbursement invoice register", { error: registerError });
   if (!fundingAwardsPending) {
     reads.check("this workspace's funding awards", { error: awardReadError });
   }
@@ -209,10 +223,11 @@ export async function ReimbursementLane({
   const fundingAwardOptions = workspaceFundingAwards.map(invoiceAwardOption);
   const invoiceRecords = invoiceRegisterUnavailable
     ? []
-    : ((invoiceRecordsResult.data ?? []) as InvoiceRegisterRow[]).map((invoice) => ({
+    : ((registerRows ?? []) as InvoiceRegisterRow[]).map((invoice) => ({
         ...invoice,
         fundingAward: normalizeJoin(invoice.funding_awards),
       }));
+  const referenceTotals = depositReferenceTotals(invoiceRecords);
   const substantiationAwardIds = workspaceFundingAwards.map((award) => award.id);
   const substantiationAwardProjectIds = Array.from(
     new Set(
@@ -314,6 +329,12 @@ export async function ReimbursementLane({
   const registerScopedLinkageSummary = summarizeBillingInvoiceLinkage(registerScopedInvoiceRecords, now, calendar);
   const linkageFilteredInvoiceRecords = filterBillingInvoiceRecordsByLinkage(registerScopedInvoiceRecords, linkageFilter);
   const filteredInvoiceRecords = filterBillingInvoiceRecordsByOverdueStatus(linkageFilteredInvoiceRecords, overdueFilter, calendar, now);
+  // Only paid requests with deposits can leave this filter through settlement.
+  // Give the keyed editor the new history without counting that row as overdue.
+  const settledForReview = overdueFilter === "overdue" && canWriteInvoices && owner
+    ? linkageFilteredInvoiceRecords.filter(invoice => invoice.status === "paid" && invoice.request_receipts?.length
+      && isDeadlinePast(invoice.due_date, now, calendar))
+    : [];
   const linkageScopedInvoiceSummary = summarizeBillingInvoiceRecords(linkageFilteredInvoiceRecords, now, calendar);
   const invoicePriorityQueue = buildBillingInvoicePriorityQueue(registerScopedInvoiceRecords, {
     calendar,
@@ -450,6 +471,8 @@ export async function ReimbursementLane({
                 ))}
               </div>
             ))}
+            {invoiceRecords.some(invoice => invoice.status === "approved_for_payment" && invoice.request_receipts?.length) &&
+              <p className="text-sm sm:col-span-3">On open requests · Received so far {registerFigures(invoiceRecords, "received", workspaceFundingAwards).join(" and ")} · Still due {registerFigures(invoiceRecords, "due", workspaceFundingAwards).join(" and ")}</p>}
             {/* In the same block as the figures: the award journey reads all four from it. */}
             <p className="text-sm text-muted-foreground sm:col-span-3">
               {requestCount(invoiceSummary.totalCount)}. Not counted: {invoiceSummary.draftCount} draft and {invoiceSummary.rejectedCount} rejected
@@ -645,7 +668,7 @@ export async function ReimbursementLane({
 
         {invoiceRegisterPending ? (
           <p className="text-sm">
-            Invoices need a database update on this installation. Ask whoever runs OpenPlan here to apply it.
+            Requests and deposits could not be loaded. Invoices need a database update on this installation. Ask whoever runs OpenPlan here to apply it.
           </p>
         ) : invoiceRegisterUnreadable ? (
           // NOT "no invoice records recorded yet". The register read failed, so
@@ -669,9 +692,33 @@ export async function ReimbursementLane({
               </>
             ) : null}
           </p>
-        ) : (
-          <ul className="mt-4 space-y-3">
-            {filteredInvoiceRecords.map((invoice) => {
+        ) : null}
+        {!invoiceRegisterUnavailable && (filteredInvoiceRecords.length > 0 || settledForReview.length > 0) && (
+          <ul className="mt-4 space-y-3 empty:hidden">
+            {[...filteredInvoiceRecords, ...settledForReview].map((invoice, index) => {
+              const receipts = currentReceipts(invoice.request_receipts ?? []);
+              const rowAward = invoice.funding_award_id
+                ? workspaceFundingAwards.find((award) => award.id === invoice.funding_award_id)
+                : undefined;
+              const historicalDeposits = Boolean(invoice.request_receipts?.length &&
+                (rowAward?.latest_handoff_revision_id || rowAward?.current_handoff_revision_id));
+              const acceptsDeposits = isOrdinaryUsdRequest(invoice) &&
+                (historicalDeposits || requestCurrency(invoice, rowAward) === "USD");
+              const deposits = invoice.request_receipts?.length || (acceptsDeposits && (invoice.status === "approved_for_payment" || invoice.status === "paid"))
+                ? {
+                    calendar: workspaceCalendar, invoice,
+                    owner: canWriteInvoices && acceptsDeposits && invoice.status !== "rejected" ? owner : undefined,
+                    totals: Object.fromEntries(receipts.flatMap(row => row.reference
+                      ? [[row.id, costMoney(referenceTotals.get(row.reference.toLowerCase())!)]] : [])),
+                  } : undefined;
+              const rowKey = `${owner}:${invoice.id}`;
+              if (index >= filteredInvoiceRecords.length) {
+                return deposits?.owner ? (
+                  <DepositRegisterRow key={rowKey} id={`invoice-record-${invoice.id}`} className="border px-4 py-4" outsideFilter deposits={deposits}
+                    before={<p className="font-medium">{invoice.invoice_number} · Paid. This request is no longer overdue.</p>}
+                  />
+                ) : null;
+              }
               const riskState = billingRowRiskState(invoice, calendar);
               const isFocusedRow = activeFocusedInvoiceId === invoice.id;
               const isJustRelinkedRow = activeRelinkedInvoiceId === invoice.id;
@@ -679,9 +726,6 @@ export async function ReimbursementLane({
               const awardSubstantiationSummary = invoice.funding_award_id
                 ? awardSubstantiation.get(invoice.funding_award_id) ?? null
                 : null;
-              const rowAward = invoice.funding_award_id
-                ? workspaceFundingAwards.find((award) => award.id === invoice.funding_award_id)
-                : undefined;
               const substantiationProjectId = invoice.project_id ?? rowAward?.project_id ?? null;
               // Checked on every read, not only when the request is logged: the
               // obligated date is often entered after the first requests exist.
@@ -723,12 +767,8 @@ export async function ReimbursementLane({
               const rowProcess = rowPostureDescription
                 ?? (rowPostureId?.trim() ? `${rowPostureLabel}. Process details are unavailable for this record.` : null);
 
-              return (
-                <li
-                  id={`invoice-record-${invoice.id}`}
-                  key={invoice.id}
-                  className={`scroll-mt-24 border px-4 py-4 ${riskState.rowClassName} ${isFocusedRow ? "ring-2 ring-sky-400/80 ring-offset-2 ring-offset-background shadow-[0_0_0_1px_rgba(56,189,248,0.15)]" : ""}`}
-                >
+              const requestDetails = (
+                <>
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{sentenceCase(invoice.status)}</StatusBadge>
                     <StatusBadge tone="info">{sentenceCase(invoice.billing_basis)}</StatusBadge>
@@ -792,7 +832,7 @@ export async function ReimbursementLane({
                       <p className="mt-1">{rowProcess}</p>
                     </details>
                   ) : (
-                    <p className="mt-3 text-xs text-muted-foreground">Reimbursement process not recorded.</p>
+                    <p className="mt-3 text-xs text-muted-foreground">No reimbursement process specified.</p>
                   )}
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/50 pt-3 text-xs text-muted-foreground">
                     {invoice.period_start || invoice.period_end ? (
@@ -830,30 +870,51 @@ export async function ReimbursementLane({
                     </div>
                   ) : null}
 
-                  {invoice.over_ceiling_note ? (
-                    <p className="mt-3 whitespace-pre-wrap break-words text-xs text-muted-foreground"><strong>Over-ceiling explanation:</strong> {invoice.over_ceiling_note}</p>
-                  ) : null}
-                  {invoice.status === "rejected" && invoice.rejection_reason ? (
-                    <p className="mt-3 text-xs text-muted-foreground">Rejected: {invoice.rejection_reason}</p>
-                  ) : null}
+                  {historicalDeposits && <p>These deposits predate the award conditions and do not count toward managed coverage.</p>}
+                </>
+              );
+              return (
+                <DepositRegisterRow
+                  id={`invoice-record-${invoice.id}`}
+                  key={rowKey}
+                  deposits={deposits}
+                  className={`scroll-mt-24 border px-4 py-4 ${riskState.rowClassName} ${isFocusedRow ? "ring-2 ring-sky-400/80 ring-offset-2 ring-offset-background shadow-[0_0_0_1px_rgba(56,189,248,0.15)]" : ""}`}
+                  before={requestDetails}
+                >
+                  <RequestCosts
+                    viewerId={owner}
+                    calendar={workspaceCalendar}
+                    updatedAt={invoice.updated_at}
+                    invoiceId={invoice.id}
+                    projectId={invoice.project_id}
+                    canWrite={canWriteInvoices}
+                  >
+                    {invoice.over_ceiling_note ? (
+                      <p className="mt-3 whitespace-pre-wrap break-words text-xs text-muted-foreground"><strong>Over-ceiling explanation:</strong> {invoice.over_ceiling_note}</p>
+                    ) : null}
+                    {invoice.status === "rejected" && invoice.rejection_reason ? (
+                      <p className="mt-3 text-xs text-muted-foreground">Rejected: {invoice.rejection_reason}</p>
+                    ) : null}
 
-                  {/*
-                    Every row, including rows bound to award conditions
-                    (KI-2026-11-16-141): the handoff guard keeps their terms
-                    fixed but allows a manual status move, as Grants' queue
-                    already offers.
-                  */}
-                  <div className="mt-3 flex flex-wrap items-start gap-2">
-                    <InvoiceStatusAdvanceButton
-                      invoiceId={invoice.id}
-                      workspaceId={workspaceId}
-                      workspaceCalendar={workspaceCalendar}
-                      currentStatus={invoice.status}
-                      canWrite={canWriteInvoices}
-                      canResubmit={canResubmit(invoice)}
-                    />
-                    <InvoiceRequestEditor workspaceId={workspaceId} request={invoice} canWrite={canWriteInvoices} />
-                  </div>
+                    {/*
+                      Every row, including rows bound to award conditions
+                      (KI-2026-11-16-141): the handoff guard keeps their terms
+                      fixed but allows a manual status move, as Grants' queue
+                      already offers.
+                    */}
+                    <div className="mt-3 flex flex-wrap items-start gap-2">
+                      <InvoiceStatusAdvanceButton
+                        updatedAt={invoice.updated_at}
+                        invoiceId={invoice.id}
+                        workspaceId={workspaceId}
+                        workspaceCalendar={workspaceCalendar}
+                        currentStatus={invoice.status}
+                        canWrite={canWriteInvoices && !receipts.length}
+                        canResubmit={canResubmit(invoice)}
+                      />
+                      <InvoiceRequestEditor workspaceId={workspaceId} request={invoice} canWrite={canWriteInvoices} />
+                    </div>
+                  </RequestCosts>
 
                   <InvoiceFundingAwardLinker
                     invoiceId={invoice.id}
@@ -868,7 +929,7 @@ export async function ReimbursementLane({
                     fundingAwards={fundingAwardOptions}
                     canWrite={canWriteInvoices && !fundingAwardsUnavailable}
                   />
-                </li>
+                </DepositRegisterRow>
               );
             })}
           </ul>

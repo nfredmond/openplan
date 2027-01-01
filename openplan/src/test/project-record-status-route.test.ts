@@ -14,7 +14,9 @@ const projectMilestonesUpdateMock = vi.fn(() => ({ eq: projectMilestonesEqIdMock
 
 const projectSubmittalsMaybeSingleMock = vi.fn();
 const projectSubmittalsSelectMock = vi.fn(() => ({ maybeSingle: projectSubmittalsMaybeSingleMock }));
-const projectSubmittalsEqProjectMock = vi.fn(() => ({ select: projectSubmittalsSelectMock }));
+const seen = "2026-01-02T12:00:00.123456+00:00";
+const projectSubmittalsMatchMock = vi.fn(() => ({ select: projectSubmittalsSelectMock }));
+const projectSubmittalsEqProjectMock = vi.fn(() => ({ match: projectSubmittalsMatchMock }));
 const projectSubmittalsEqIdMock = vi.fn(() => ({ eq: projectSubmittalsEqProjectMock }));
 const projectSubmittalsUpdateMock = vi.fn(() => ({ eq: projectSubmittalsEqIdMock }));
 
@@ -234,10 +236,39 @@ describe("PATCH /api/projects/[projectId]/records/[recordId]", () => {
     });
   });
 
+  it.each([{ status: "internal_review" }, { submittedAt: null }, { submittedOn: "2025-01-10" }, { reviewCycle: 2 }, { note: "Filed copy" }, { note: "" }])(
+    "requires the original version and refuses a stale submittal outcome %o", async (fields) => {
+      const save = (version?: string) => patchRecord(
+        jsonRequest(SUBMITTAL_ID, { recordType: "submittal", ...fields, seen: version }), routeContext(SUBMITTAL_ID)
+      );
+      expect((await save()).status).toBe(409);
+      expect((await save("invalid")).status).toBe(400);
+      expect(projectSubmittalsUpdateMock).not.toHaveBeenCalled();
+      projectSubmittalsMaybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
+      const conflict = await save(seen);
+      expect(projectSubmittalsMatchMock).toHaveBeenCalledWith({ updated_at: seen });
+      expect(conflict.status).toBe(409);
+      expect((await conflict.json()).error).toMatch(/reload/i);
+    }
+  );
+
+  it("checks the planner and exact version even when only evidence changes", async () => {
+    const request = () => jsonRequest(SUBMITTAL_ID, { recordType: "submittal", note: "My receipt", seen });
+    const wrongOwner = request();
+    wrongOwner.headers.set("x-openplan-expected-user", "another-planner");
+    expect((await patchRecord(wrongOwner, routeContext(SUBMITTAL_ID))).status).toBe(409);
+    expect(projectSubmittalsUpdateMock).not.toHaveBeenCalled();
+    const original = request();
+    original.headers.set("x-openplan-expected-user", "22222222-2222-4222-8222-222222222222");
+    expect((await patchRecord(original, routeContext(SUBMITTAL_ID))).status).toBe(200);
+    expect(projectSubmittalsUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ notes: "My receipt" }));
+    expect(projectSubmittalsMatchMock).toHaveBeenCalledWith({ updated_at: seen });
+  });
+
   it("updates a submittal status with a note", async () => {
     const response = await patchRecord(
       jsonRequest(SUBMITTAL_ID, {
-        recordType: "submittal",
+        recordType: "submittal", seen,
         status: "accepted",
         note: "Accepted by Caltrans D3 on second review cycle.",
       }),
@@ -254,6 +285,7 @@ describe("PATCH /api/projects/[projectId]/records/[recordId]", () => {
     );
     expect(projectSubmittalsEqIdMock).toHaveBeenCalledWith("id", SUBMITTAL_ID);
     expect(projectSubmittalsEqProjectMock).toHaveBeenCalledWith("project_id", PROJECT_ID);
+    expect(projectSubmittalsMatchMock).toHaveBeenCalledWith({ updated_at: seen });
 
     expect(await response.json()).toMatchObject({
       recordType: "submittal",
@@ -354,10 +386,11 @@ describe("PATCH /api/projects/[projectId]/records/[recordId]", () => {
 
     projectSubmittalsMaybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
     const submittal = await patchRecord(
-      jsonRequest(SUBMITTAL_ID, { recordType: "submittal", status: "accepted" }),
+      jsonRequest(SUBMITTAL_ID, { recordType: "submittal", referenceNumber: "Receipt" }),
       routeContext(SUBMITTAL_ID)
     );
 
+    expect(projectSubmittalsMatchMock).toHaveBeenCalledWith({});
     expect(submittal.status).toBe(404);
     expect(await submittal.json()).toMatchObject({ error: "No such submittal" });
   });
@@ -429,21 +462,21 @@ describe("PATCH /api/projects/[projectId]/records/[recordId]", () => {
     }
   });
   it('refuses an agent status change', async () => {
-    const request = jsonRequest(SUBMITTAL_ID, { recordType: 'submittal', status: 'submitted' });
+    const request = jsonRequest(SUBMITTAL_ID, { recordType: 'submittal', seen, status: 'submitted' });
     request.headers.set('x-openplan-assistant-execution-source', 'planner_agent_quick_link');
     expect((await patchRecord(request, routeContext(SUBMITTAL_ID))).status).toBe(403);
     expect(projectSubmittalsUpdateMock).not.toHaveBeenCalled();
   });
 
   it('answers a saved submittal with the columns its lane shows', async () => {
-    const request = jsonRequest(SUBMITTAL_ID, { recordType: 'submittal', status: 'submitted' });
+    const request = jsonRequest(SUBMITTAL_ID, { recordType: 'submittal', seen, status: 'submitted' });
     expect((await patchRecord(request, routeContext(SUBMITTAL_ID))).status).toBe(200);
     expect(projectSubmittalsSelectMock).toHaveBeenCalledWith('id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, funding_award_id, due_date, submitted_at, review_cycle, notes, created_at, updated_at');
   });
 
   it('allows manual managed fulfillment and refuses an agent before outcome mutation',async()=>{
     managedOrigin='11111111-2222-4333-8444-555555555555';
-    const body={recordType:'submittal',status:'accepted',submittedAt:'2026-10-18T12:00:00Z',note:'Synthetic actual receipt'};
+    const body={recordType:'submittal',seen,status:'accepted',submittedAt:'2026-10-18T12:00:00Z',note:'Synthetic actual receipt'};
     const manual=await patchRecord(jsonRequest(SUBMITTAL_ID,body),routeContext(SUBMITTAL_ID));
     expect(manual.status).toBe(200);
     expect(originSelect).toHaveBeenCalledWith('id, project_id, funding_award_id, handoff_origin_revision_id');

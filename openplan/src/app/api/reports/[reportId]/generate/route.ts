@@ -1,5 +1,9 @@
+import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
+import { loadMatchEvidence } from "@/lib/projects/match-coverage";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
-import { CURRENT_TERMS_SELECT, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
+import { assertProjectFundingReads } from "@/lib/projects/funding-read-fields";
+import { FUNDING_AWARD_COLUMNS } from "@/lib/grants/award-handoff";
 import { persistSafetyPlanGeneration } from "@/lib/reports/safety-plan-persistence";
 import { buildSafetyPlanSnapshot, readSafetyPlanEvidenceFence, type SafetyPlanFenceClient, type SafetyPlanSnapshot } from "@/lib/reports/safety-plan-snapshot";
 import {
@@ -70,7 +74,6 @@ import {
 import {
   buildProjectFundingProfileScan,
   buildProjectFundingSnapshot,
-  buildProjectFundingStackSummary,
 } from "@/lib/projects/funding";
 import { summarizeBillingInvoiceRecords, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import {
@@ -528,7 +531,7 @@ function buildFundingSourceContextReadiness(input: {
     label = "Funding source context has review blockers";
     detail =
       "Generation captured the funding scan, but unresolved funding setup or governance holds must be reviewed before relying on the packet outside OpenPlan.";
-  } else if (sourceEvidenceCount === 0 || input.fundingScanStatus === "attention") {
+  } else if (sourceEvidenceCount === 0 || input.fundingScanStatus === "attention" || input.fundingScanStatus === "unknown") {
     status = "attention";
     label = "Funding source context needs operator review";
     detail =
@@ -1590,14 +1593,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
       // `looksLikePendingSchema` was consolidated, so the set of failures that
       // silently zeroed this project's funding had quietly GROWN. Refuse
       // instead; a pending migration still gets its own 503 below.
-      supabase
-        .from("project_funding_profiles")
-        .select("id, funding_need_amount, local_match_need_amount, updated_at")
-        .eq("project_id", report.project_id)
-        .maybeSingle(),
+      readProjectFundingProfile(supabase, report.project_id),
       supabase
         .from("funding_awards")
-        .select(`id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`,{count:"exact"})
+        .select(FUNDING_AWARD_COLUMNS,{count:"exact"})
         .eq("project_id", report.project_id)
         .order("updated_at", { ascending: false }),
       supabase
@@ -1607,7 +1606,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .order("updated_at", { ascending: false }),
       supabase
         .from("billing_invoice_records")
-        .select("id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",{count:"exact"})
+        .select(`id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`,{count:"exact"})
         .eq("project_id", report.project_id)
         .order("created_at", { ascending: false }),
     ]);
@@ -1751,7 +1750,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(fundingReadFailure.body, { status: fundingReadFailure.status });
     }
 
-    assertCompleteFundingRead(fundingAwardsResult,fundingOpportunitiesResult,billingInvoicesResult);
+    await assertProjectFundingReads(supabase, report.workspace_id, fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult);
 
     const workspaceMatches = (workspaceResult.data as { id?: unknown } | null)?.id === report.workspace_id;
     if (loadErrors.length > 0 || !projectResultForPacket.data || !workspaceMatches || !stageGateDecisionsResult.data) {
@@ -2174,6 +2173,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       meetings: { data: meetings, count: meetingsResult.count },
     });
     const projectFundingSnapshot = buildProjectFundingSnapshot({
+      contributions: await loadMatchEvidence(supabase, report.workspace_id, new Map([[report.project_id, fundingAwardsResult.data ?? []]])),
       profile: fundingProfileResult.data,
       awards: fundingAwardsResult.data ?? [],
       opportunities: fundingOpportunitiesResult.data ?? [],
@@ -2181,18 +2181,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       capturedAt: new Date().toISOString(),
       projectUpdatedAt: projectRow.updated_at,
     });
-    const projectFundingStackSummary = buildProjectFundingStackSummary(
-      fundingProfileResult.data,
-      fundingAwardsResult.data ?? [],
-      fundingOpportunitiesResult.data ?? [],
-      billingInvoicesResult.data ?? []
-    );
     const unlinkedFundingInvoices = ((billingInvoicesResult.data ?? []) as BillingInvoiceRecordLike[]).filter((invoice) => !invoice.funding_award_id);
     const hasComparisonEvidence = hasReadyScenarioComparisonEvidence(scenarioSetLinks);
     const projectTimeZone = resolveWorkspaceTimeZone(workspaceResult.data as { time_zone?: unknown; home_country_code?: unknown } | null).timeZone;
     const projectFundingProfileScan = buildProjectFundingProfileScan({
       timeZone: projectTimeZone,
-      summary: projectFundingStackSummary,
+      summary: projectFundingSnapshot,
       hasComparisonEvidence,
       unlinkedInvoiceCount: unlinkedFundingInvoices.length,
       // The same total the project page gives its scan.

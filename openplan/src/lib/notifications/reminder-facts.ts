@@ -113,7 +113,7 @@ export async function loadRecordReminderFacts(
   const [awards, milestones, deliverables, submittals, invoices] = await Promise.all([
     awardIds.length
       ? readRows(() =>
-          db.from("funding_awards").select("id, workspace_id, project_id, title, obligated_on, obligation_due_at, expenditure_deadline_at, spending_status, closure_basis, closed_at, current_handoff_revision_id, project_milestones(milestone_type, status, actual_date)").in("id", awardIds)
+          db.from("funding_awards").select("id, workspace_id, project_id, title, obligated_on, obligation_due_at, expenditure_deadline_at, spending_status, closure_basis, closed_at, awarded_amount, match_amount, match_posture, currency_code, latest_handoff_revision_id, current_handoff_revision_id, project_milestones(milestone_type, status, actual_date)").in("id", awardIds)
         )
       : [],
     completeRows(milestoneIds, () => db.from("active_project_milestones")

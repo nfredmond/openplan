@@ -1,3 +1,4 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { AssistantQuickLinkExecuteAction } from "@/lib/assistant/catalog";
@@ -38,7 +39,7 @@ function fixture(action: AssistantQuickLinkExecuteAction, existingProfile = fals
   const selects: { table: string; columns: string }[] = [];
   const filters: [string, string, string, unknown][] = [];
   const invoiceRow: Record<string, unknown> = {
-    id: invoiceId, workspace_id: workspaceId, project_id: projectId, funding_award_id: null,
+    request_receipts: [], id: invoiceId, workspace_id: workspaceId, project_id: projectId, funding_award_id: null,
     status: "draft", amount: "400.00", invoice_date: null, award_handoff_revision_id: managed === "invoice" ? approvalId : null,
   };
   const awardRow: Record<string, unknown> = {
@@ -118,7 +119,7 @@ describe("financial routes bind the complete agent write to the registered actio
         ["billing_invoice_records", "workspace_id", "eq", workspaceId], ["billing_invoice_records", "amount", "eq", "400.00"],
         ["billing_invoice_records", "invoice_date", "is", null],
       ]);
-      expect(f.selects).toContainEqual({ table: "billing_invoice_records", columns: "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at" });
+      expect(f.selects).toContainEqual({ table: "billing_invoice_records", columns: `id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, retention_amount, period_start, period_end, invoice_date, due_date, updated_at, ${REQUEST_RECEIPT_COLUMNS}` });
       expect(f.selects).toContainEqual({ table: "funding_awards", columns: `id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status, ${CURRENT_TERMS_SELECT}` });
     }
     if (lane === "decision") expect(Object.keys(f.writes[0].value).sort()).toEqual(["decided_at", "decision_state"]);

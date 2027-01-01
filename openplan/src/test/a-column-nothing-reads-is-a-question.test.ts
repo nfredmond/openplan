@@ -72,8 +72,19 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   category: Category;
   reason: string;
 }> = [
+  { column: "submittal_steps.from_status", category: "READ_IN_SQL", reason: "Withdrawing the latest step restores the status that preceded it when the outcome still applies." },
+  { column: "submittal_steps.request_hash", category: "READ_IN_SQL", reason: "The save compares the original request digest to refuse changed retries of the same review." },
+  { column: "submittal_steps.saved_at", category: "READ_IN_SQL", reason: "An exact retry returns the original parent version even after a later review is recorded." },
+  { column: "program_schedule_editions.request_hash", category: "READ_IN_SQL", reason: "save_program_schedule checks that a retried request has the same content and expected revision." },
+  { column: "report_deliveries.request_hash", category: "READ_IN_SQL", reason: "record_report_delivery compares the saved fingerprint on retry to refuse changed content. The report page never needs the hash." },
+  { column: "request_cost_links.spend_day", category: "READ_IN_SQL", reason: "read_request_costs returns the original cost date as day for the request and printed worksheet, even after the project changes." },
+  { column: "request_cost_links.spend_amount", category: "READ_IN_SQL", reason: "read_request_costs returns the recorded amount as cost so listedCosts can flag a later correction to the source." },
+  { column: "request_receipts.request_hash", category: "READ_IN_SQL", reason: "record_request_receipts uses the original hash to refuse a retry with different deposits." },
+  { column: "request_cost_links.request_hash", category: "READ_IN_SQL", reason: "set_request_costs compares the saved digest when a caller retries the same request identifier with a different list or reason." },
   { column: "safety_road_cells.looked_up_at", category: "WRITE_ONLY", reason: "The database records when a map cell was answered, so someone checking a cell can compare it with the Census service. A finished cell does not expire, so no reader depends on it." },
   { column: "safety_road_context_features.source_feature_id", category: "WRITE_ONLY", reason: "Part of the unique key of the road lines kept for reports frozen before road names moved to safety_road_cells. Nothing writes these rows any more, and redrawing a frozen map matches lines by shape, not by this number." },
+  { column: "award_contributions.request_hash", category: "READ_IN_SQL", reason: "record_award_contribution refuses a retry with changed content by comparing its saved fingerprint." },
+  { column: "measure_retention_payments.request_hash", category: "READ_IN_SQL", reason: "record_measure_retention_payment compares this fingerprint on retry to refuse a different payment under the same request ID." },
   { column: "billing_invoice_records.over_ceiling_history", category: "READ_IN_SQL", reason: "guard_reimbursement_request_terms compares each prior event list against attempted edits and appends the reviewed claim to that list. Staff see the explanation for the current award. The application does not display prior awards’ explanations." },
   { column: "funding_award_handoff_sources.export_id", category: "READ_IN_SQL", reason: "The source-family CHECK binds an application_pdf reference to its export row. The current state RPC explicitly refuses application exports without immutable upload checksums; this column does not establish export-retention support." },
   { column: "funding_award_handoff_sources.object_name", category: "READ_IN_SQL", reason: "guard_handoff_source_object matches the retained bucket and object name before allowing a storage replacement or deletion. TypeScript verifies newly reconstructed authorized source receipts instead of selecting this ledger field." },
@@ -406,6 +417,8 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   { column: "assistant_chat_turns.reported_output_tokens", category: "READ_IN_SQL", reason: "20261021215752_assistant_chat_turns.sql: session finish_step checks the cumulative 12000-token ceiling before incrementing it. Read returns reportedOutputTokens without claiming an actual bill." },
   { column: "assistant_chat_turns.response_bytes", category: "READ_IN_SQL", reason: "20261021215752_assistant_chat_turns.sql: session finish_step checks cumulative raw response bytes against 3072000 before update. Read exposes responseBytes; no stream-size gate is bypassed." },
   { column: "assistant_chat_turns.tool_bytes", category: "READ_IN_SQL", reason: "20261021215752_assistant_chat_turns.sql: session finish_tool checks retained tool bytes plus this result against 768000 before update. This is cumulative custody accounting, not a software entitlement." },
+  { column: "measure_observations.request_hash", category: "READ_IN_SQL", reason: "record_measure_observation compares the request and actor before returning a previous save." },
+  { column: "rtp_cycles.performance_closed_at", category: "READ_IN_SQL", reason: "rtp_measure_results uses the adoption or archive time to exclude later monitoring from the document." },
   { column: "assistant_chat_turns.usage_unknown", category: "READ_IN_SQL", reason: "20261021215752_assistant_chat_turns.sql: session finish_step latches missing input/output usage with the existing flag. Read returns usageUnknown so absent usage never becomes zero or a verified bill." },
 ];
 

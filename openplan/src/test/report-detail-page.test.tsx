@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { Children, isValidElement, type ComponentProps } from "react";
 import { ReportStandardDetail } from "@/app/(app)/reports/[reportId]/_components/report-standard-detail";
 import type { ProjectStageGateDecisionRow } from "@/lib/stage-gates/decision-queries";
@@ -7,14 +8,14 @@ import { pagingFake } from "./helpers/paging-fake";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { PROJECT_JURISDICTION_COLUMNS } from "@/lib/projects/project-jurisdiction";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
 vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn(), readPageWorkspaceId: async () => null }));
 import { guidedReportSelectionFixture, reportId } from "@/test/fixtures/guided-report-evidence";
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
 import { readAgreementCorridorSelections } from "@/lib/reports/dual-demand-agreement";
-import { summarizeScenarioSources } from "@/app/(app)/reports/[reportId]/_components/_helpers";
+import { loadReportArtifacts, summarizeScenarioSources } from "@/app/(app)/reports/[reportId]/_components/_helpers";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 vi.mock("server-only", () => ({}));
 const guidedPageMocks = vi.hoisted(() => ({ verify: vi.fn(), bytes: vi.fn(), controls: vi.fn(), realControls: false }));
@@ -41,6 +42,7 @@ const redirectMock = vi.fn((..._args: unknown[]) => {
   throw new Error("redirect");
 });
 const routerRefreshMock = vi.fn();
+const routerPushMock = vi.fn();
 
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
 const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
@@ -78,13 +80,16 @@ const reportRunsOrderMock = vi.fn();
 const reportRunsEqMock = vi.fn(() => ({ order: reportRunsOrderMock }));
 const reportRunsSelectMock = vi.fn(() => ({ eq: reportRunsEqMock }));
 
+const report_delivery_identity = { digest: "a".repeat(64) };
 const artifactsOrderMock = vi.fn();
 // The newest file's contents, read by the id the list gave. By default they are the ones the list row was seeded with.
 const artifactContentsMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
   data: (await artifactsOrderMock.mock.results.at(-1)?.value)?.data?.[0] ?? null, error: null,
 }));
-const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: () => ({ order: artifactsOrderMock }), maybeSingle: artifactContentsMock }));
-const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
+const artifactsPaging = pagingFake(() => artifactsOrderMock(), { serverCap: 7 });
+const previewId = vi.fn((..._filter: unknown[]) => ({ maybeSingle: artifactContentsMock }));
+const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ ...artifactsPaging.chain, eq: previewId }));
+const artifactsSelectMock = vi.fn((..._args: unknown[]) => ({ eq: artifactsEqMock }));
 
 const runsInMock = vi.fn();
 const runsSelectMock = vi.fn(() => ({ in: runsInMock }));
@@ -135,10 +140,14 @@ const scenarioIndicatorSnapshotsSelectMock = vi.fn(() => ({ in: scenarioIndicato
 const scenarioComparisonSnapshotsInMock = vi.fn();
 const scenarioComparisonSnapshotsSelectMock = vi.fn(() => ({ in: scenarioComparisonSnapshotsInMock }));
 
-const projectFundingProfileMaybeSingleMock = vi.fn();
-const projectFundingProfileEqMock = vi.fn(() => ({ maybeSingle: projectFundingProfileMaybeSingleMock }));
+const projectFundingProfileLimitMock = vi.fn();
+const projectFundingProfileEqMock = vi.fn(() => ({ limit: projectFundingProfileLimitMock }));
 const projectFundingProfileSelectMock = vi.fn(() => ({ eq: projectFundingProfileEqMock, in: vi.fn(async () => ({ data: [], count: 0, error: null })) }));
 
+const contributionQuery = {
+  select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+  range: vi.fn().mockResolvedValue({ data: [], count: 0, error: null }),
+};
 const fundingAwardsOrderMock = vi.fn();
 const fundingAwardsEqMock = vi.fn(() => ({ order: (...args: unknown[]) => fundingAwardsOrderMock(...args).then(exactCountResult) }));
 const fundingAwardsSelectMock = vi.fn((_columns: string) => ({ eq: fundingAwardsEqMock, in: vi.fn(async () => ({ data: [], count: 0, error: null })) }));
@@ -297,6 +306,7 @@ const fromMock = vi.fn((table: string) => {
   if (table === "project_funding_profiles") {
     return { select: projectFundingProfileSelectMock };
   }
+  if (table === "award_contributions") return contributionQuery;
   if (table === "funding_awards") {
     return { select: fundingAwardsSelectMock };
   }
@@ -362,6 +372,7 @@ vi.mock("next/navigation", () => ({
   notFound: () => notFoundMock(),
   redirect: (...args: unknown[]) => redirectMock(...args),
   useRouter: () => ({
+    push: routerPushMock,
     refresh: routerRefreshMock,
   }),
 }));
@@ -415,12 +426,24 @@ import ReportDetailPage from "@/app/(app)/reports/[reportId]/page";
 type ReportTabKey = "packet" | "evidence" | "history";
 
 async function renderReport(tab: ReportTabKey) {
-  render(
-    await ReportDetailPage({
-      params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }),
-      searchParams: Promise.resolve({ tab }),
-    })
-  );
+  const page = await ReportDetailPage({
+    params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }),
+    searchParams: Promise.resolve({ tab }),
+  });
+  if (tab !== "evidence") {
+    render(page);
+    return;
+  }
+  const fetchPage = globalThis.fetch;
+  const deliveries = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) =>
+    url === "/api/reports/72000000-0000-4000-8000-000000000001/deliveries"
+      ? Response.json({ userId: "user-1", rows: [] })
+      : fetchPage(url, init));
+  try {
+    await act(async () => { render(page); });
+  } finally {
+    deliveries.mockRestore();
+  }
 }
 
 /** Rebind only synthetic report scope; no live files or custody are consulted. */
@@ -441,7 +464,7 @@ function selectGuidedPageFixture(fault?: string, sourceContext: Record<string, u
     metadata_json: { guidedComparisonSelectionV1: saved } }, error: null });
   const frozen = structuredClone(saved);
   if (fault === "stale artifact") frozen.bindingSha256 = "e".repeat(64);
-  artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", artifact_kind: "html", storage_path: null,
+  artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", storage_path: null,
     generated_at: "2026-03-28T18:00:00Z", metadata_json: { guidedComparisonSelectionV1: frozen,
       sourceContext: { jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload({ id: "project-1", jurisdiction_context: null }, jurisdictionReadinessRegistrySha256()), ...sourceContext, guidedComparisonSelectionV1: frozen } } }], error: null });
   return saved;
@@ -480,7 +503,7 @@ function selectReadinessSeamFixture(state: string) {
     title: "Synthetic source review packet", report_type: "project_status", status: "generated", summary: null,
     engagement_campaign_id: null, rtp_cycle_id: null, metadata_json: {}, latest_artifact_kind: "html", generated_at: at,
     updated_at: updatedAt, created_at: at }, error: null });
-  artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", artifact_kind: "html", generated_at: at,
+  artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", generated_at: at,
     metadata_json: { ...(state.includes("writeback") ? { generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: state === "complete-writeback" ? updatedAt : sourceAt } } : {}),
       sourceContext: { evidenceChainSummary: { linkedRunCount: 1 },
         ...(state.includes("untracked") ? {} : { jurisdictionReadiness: state.includes("unavailable") ? { ...jurisdiction, payloadSha256: "f".repeat(64) } : jurisdiction }),
@@ -553,7 +576,12 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // the NEXT test's first read instead. Proven by the pair of tests at the
     // end of this file.
     vi.resetAllMocks();
+    contributionQuery.select.mockReturnThis();
+    contributionQuery.eq.mockReturnThis();
+    contributionQuery.order.mockReturnThis();
+    contributionQuery.range.mockResolvedValue({ data: [], count: 0, error: null });
     engagementItemsPaging.reset();
+    artifactsPaging.reset();
     vi.mocked(readActiveWorkspaceId).mockResolvedValue("workspace-a");
     guidedPageMocks.realControls = false;
     narrativeOrderMock.mockResolvedValue({ data: [], count: 0, error: null });
@@ -684,6 +712,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     artifactsOrderMock.mockResolvedValue({
       data: [
         {
+          report_delivery_identity,
           id: "artifact-1",
           artifact_kind: "html",
           generated_at: "2026-03-28T18:00:00.000Z",
@@ -929,27 +958,21 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     scenarioDataPackagesInMock.mockResolvedValue({ data: [], error: null });
     scenarioIndicatorSnapshotsInMock.mockResolvedValue({ data: [], error: null });
     scenarioComparisonSnapshotsInMock.mockResolvedValue({ data: [], error: null });
-    projectFundingProfileMaybeSingleMock.mockResolvedValue({
-      data: {
-        id: "profile-1",
+    projectFundingProfileLimitMock.mockResolvedValue({
+      data: [{
+        id: "profile-1", project_id: "project-1",
         funding_need_amount: 1000000,
         local_match_need_amount: 100000,
         notes: null,
         updated_at: "2026-03-28T15:00:00.000Z",
-      },
-      error: null,
+      }],
+      count: 1, error: null,
     });
     fundingAwardsOrderMock.mockResolvedValue({
       data: [
         {
-          id: "award-1",
-          latest_handoff_revision_id: null,
-        current_handoff_revision_id: null,
-        currency_code: null,
-        has_source_backed_issuance: false,
-        awarded_amount: 700000,
-          match_amount: 100000,
-          risk_flag: null,
+          ...openAward, id: "award-1", match_posture: "secured",
+          awarded_amount: 700000, match_amount: 100000,
           obligation_due_at: "2026-06-30T00:00:00.000Z",
           updated_at: "2026-03-28T15:15:00.000Z",
           created_at: "2026-03-28T15:00:00.000Z",
@@ -960,7 +983,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     fundingOpportunitiesOrderMock.mockResolvedValue({
       data: [
         {
-          id: "opportunity-1",
+          id: "opportunity-1", has_source_backed_issuance: false,
           expected_award_amount: 350000,
           decision_state: "pursue",
           opportunity_status: "open",
@@ -1196,6 +1219,20 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.queryByText("This report is read-only for your account.")).not.toBeInTheDocument();
   });
 
+  it.each(["packet", "history"] as const)("opens generated files in Evidence from %s without losing the return link", async tab => {
+    guidedPageMocks.realControls = true;
+    const previous = window.location.href;
+    const path = "/reports/72000000-0000-4000-8000-000000000001?backTo=%2Fprojects&tab=";
+    try {
+      window.history.replaceState(null, "", path + tab);
+      await renderReport(tab);
+      fireEvent.click(screen.getByRole("link", { name: "View files and deliveries" }));
+      expect(routerPushMock).toHaveBeenCalledExactlyOnceWith(path + "evidence#artifact-files");
+    } finally {
+      window.history.replaceState(null, "", previous);
+    }
+  });
+
   it.each(["packet", "evidence", "history"] as const)("keeps standard report records read-only for a viewer on %s", async (tab) => {
     selectNarrativeAccessFixture();
     membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
@@ -1322,7 +1359,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     await renderReport("evidence");
     expect(screen.getByText("Packet sections").parentElement).toHaveTextContent("Section count unavailable");
     expect(screen.queryByText("0/0 enabled")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Generated files" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Generated files" })).toHaveAttribute("id", "artifact-files");
     expect(document.body).not.toHaveTextContent("private section diagnostic");
   });
 
@@ -1759,7 +1796,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         title: "Synthetic jurisdiction packet", report_type: "project_status", status: "generated", summary: null,
         latest_artifact_kind: "html", generated_at: at, updated_at: at, created_at: at }, error: null });
       artifactsOrderMock.mockResolvedValueOnce(state === "unreadable" ? { data: null, error: { message: "Artifact read unavailable" } }
-        : { data: [{ id: "artifact-1", artifact_kind: "html", generated_at: at,
+        : { data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", generated_at: at,
           metadata_json: { ...(state === "writeback" ? { generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: "2026-10-17T00:00:00Z" } } : {}),
             sourceContext: { evidenceChainSummary: { linkedRunCount: 1 },
               ...(state === "untracked" ? {} : { jurisdictionReadiness: retained }) } } }], error: null });
@@ -1767,7 +1804,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       await renderReport(tab);
       expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
       // A file list that could not be read names no newest file to open.
-      if (state !== "unreadable") expect(artifactsSelectMock).toHaveBeenCalledWith("metadata_json");
+      if (state !== "unreadable") expect(artifactsSelectMock).toHaveBeenCalledWith("metadata_json, id, artifact_kind, generated_at, storage_path, report_delivery_identity");
       const controls = document.getElementById("report-controls")!;
       if (state === "current") {
         expect(within(controls).getByText("Current / ready")).toBeInTheDocument();
@@ -1881,7 +1918,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         title: "What we heard", report_type: "analysis_summary", status: "generated", summary: null,
         engagement_campaign_id: "campaign-1", rtp_cycle_id: null, metadata_json: {}, latest_artifact_kind: "html", generated_at: at,
         updated_at: at, created_at: at }, error: null });
-      artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", artifact_kind: "html", generated_at: at,
+      artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", generated_at: at,
         metadata_json: { generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: at },
           sourceContext: { reportOrigin: "report_builder", engagementCampaignId: "campaign-1",
             ...(state === "older packet" ? {} : { engagementCampaignTitle: campaign.title, engagementCampaignStatus: campaign.status,
@@ -1928,7 +1965,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     const oldProject = { id: "project-1", jurisdiction_context: null, place_country_code: "US" };
     const snapshot = buildProjectJurisdictionReadinessExportPayload(oldProject, jurisdictionReadinessRegistrySha256());
     projectMaybeSingleMock.mockResolvedValueOnce({ data: { ...oldProject, workspace_id: "workspace-1", name: "Downtown Mobility Plan", status: "active", plan_type: "corridor", delivery_phase: "analysis", updated_at: "2026-03-28T18:01:00.000Z", place_country_code: "CA" }, error: null });
-    artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", artifact_kind: "html", generated_at: "2026-10-18T00:00:00Z", metadata_json: { sourceContext: { jurisdictionReadiness: snapshot } } }], error: null });
+    artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", generated_at: "2026-10-18T00:00:00Z", metadata_json: { sourceContext: { jurisdictionReadiness: snapshot } } }], error: null });
     render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
     expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
@@ -2068,7 +2105,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     const stageFailedCrashReadArtifact = () =>
       artifactsOrderMock.mockResolvedValueOnce({
         data: [{
-          id: "artifact-safety-failed",
+          id: "artifact-safety-failed", report_delivery_identity,
           artifact_kind: "html",
           generated_at: "2026-03-29T12:00:00.000Z",
           storage_path: "packet.html",
@@ -2603,6 +2640,65 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(stageGateSelectMock).not.toHaveBeenCalled();
   });
 
+  it("discards a preview replaced between the header and content reads", async () => {
+    const original = (await artifactsOrderMock()).data[0];
+    artifactsOrderMock.mockResolvedValueOnce({ data: [original], error: null });
+    artifactContentsMock.mockResolvedValueOnce({
+      data: { ...original, report_delivery_identity: { digest: "b".repeat(64) }, metadata_json: { htmlContent: "Replacement" } }, error: null,
+    });
+    const result = await loadReportArtifacts(await createClientMock(), "report-1");
+    expect(result.data).toBeNull();
+    expect(result.error).toBeTruthy();
+    expect(artifactsEqMock).toHaveBeenLastCalledWith("report_id", "report-1");
+    expect(previewId).toHaveBeenCalledExactlyOnceWith("id", original.id);
+  });
+
+  it("refuses a missing file revision unless the installation lacks the computed field", async () => {
+    artifactsOrderMock.mockResolvedValueOnce({ data: [{ ...(await artifactsOrderMock()).data[0], report_delivery_identity: null }], error: null });
+    const result = await loadReportArtifacts(await createClientMock(), "report-1");
+    expect(result.data).toBeNull();
+    expect(result.error).toBeTruthy();
+  });
+
+  it("keeps files and preview readable before the delivery migration", async () => {
+    artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", artifact_kind: "html", generated_at: "2025-01-01T00:00:00Z",
+      storage_path: null, metadata_json: { htmlContent: "<p>Prior file</p>" } }], error: null });
+    artifactsPaging.failPage(1, { message: "column report_artifacts.report_delivery_identity does not exist" });
+    const result = await loadReportArtifacts(await createClientMock(), "report-1");
+    expect(result.error).toBeNull();
+    expect(result.data?.[0].metadata_json).toBeTruthy();
+    expect(result.data?.[0].deliveryDigest).toBeUndefined();
+    expect(artifactsSelectMock.mock.calls[1]).toEqual(["id, artifact_kind, generated_at, storage_path", { count: "exact" }]);
+    expect(artifactsEqMock).toHaveBeenLastCalledWith("report_id", "report-1");
+    expect(previewId).toHaveBeenCalledExactlyOnceWith("id", "artifact-1");
+  });
+
+  it.each([false, true])("pages 1,001 file headers before reading one preview (later failure: %s)", async fail => {
+    const data = Array.from({ length: 1001 }, (_, index) => ({
+      report_delivery_identity, id: String(1001 - index), artifact_kind: "html", generated_at: "2026-03-01T12:00:00Z", storage_path: null,
+    }));
+    artifactsOrderMock.mockResolvedValueOnce({ data, error: null });
+    const metadata_json = { htmlContent: "<p>Newest only</p>" };
+    if (fail) artifactsPaging.failPage(2, { message: "Page failed" });
+    else artifactContentsMock.mockResolvedValueOnce({ data: { ...data[0], metadata_json }, error: null });
+    const result = await loadReportArtifacts(await createClientMock(), "report-1");
+    if (fail) {
+      expect(result).toEqual({ data: null, error: { message: "Page failed" } });
+      expect(artifactContentsMock).not.toHaveBeenCalled();
+      return;
+    }
+    expect(result.data).toHaveLength(1001);
+    const { report_delivery_identity: identity, ...first } = data[0];
+    const header = { ...first, deliveryDigest: identity.digest };
+    expect(result.data?.at(-1)).toEqual({ ...header, id: "1", metadata_json: null });
+    expect(result.data?.[0]).toEqual({ ...header, metadata_json });
+    expect(artifactsPaging.calls).toContainEqual(["range", 7, 506]);
+    expect(artifactsSelectMock.mock.calls.slice(0, -1).every(([columns]) => columns === "id, artifact_kind, generated_at, storage_path, report_delivery_identity")).toBe(true);
+    expect(artifactsEqMock).toHaveBeenLastCalledWith("report_id", "report-1");
+    expect(previewId).toHaveBeenCalledExactlyOnceWith("id", "1001");
+    expect(artifactContentsMock).toHaveBeenCalledTimes(1);
+  });
+
   /**
    * A READ THAT FAILED MAY NOT BE RENDERED AS AN ANSWER.
    *
@@ -2724,7 +2820,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
     it("does not call project records unchanged when one list could not be read and the rest match", async () => {
       artifactsOrderMock.mockResolvedValueOnce({
-        data: [{ id: "artifact-1", artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z", metadata_json: { sourceContext: {
+        data: [{ id: "artifact-1", report_delivery_identity, artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z", metadata_json: { sourceContext: {
           projectRecordsSnapshot: { deliverables: { count: 2, latestTitle: null, latestAt: null }, risks: { count: 0, latestTitle: null, latestAt: null } } } } }],
         error: null,
       });
@@ -2771,6 +2867,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
      * to make at all.
      */
     const FUNDING_ARTIFACT = {
+      report_delivery_identity,
       id: "artifact-1",
       artifact_kind: "html",
       generated_at: "2026-03-28T18:00:00.000Z",
@@ -2791,6 +2888,36 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         },
       },
     };
+
+    it("keeps unavailable saved contributions alongside verified award changes after access returns", async () => {
+      const artifact = structuredClone(FUNDING_ARTIFACT);
+      Object.assign(artifact.metadata_json.sourceContext.projectFundingSnapshot, {
+        recordedMatchRequirement: 100000, localMatchNeedAmount: 100000, committedMatchAmount: null, remainingMatchGap: null,
+      });
+      artifactsOrderMock.mockResolvedValueOnce({ data: [artifact], error: null });
+      await renderReport("history");
+      expect(guidedPageMocks.controls).toHaveBeenLastCalledWith(expect.objectContaining({
+        driftSummary: expect.objectContaining({
+          labels: expect.arrayContaining(["Funding posture"]),
+          unassessedLabels: expect.arrayContaining(["Saved match contributions unavailable"]),
+        }),
+      }));
+      expect(document.body).toHaveTextContent("Saved match contributions unavailable");
+      expect(document.body).toHaveTextContent("Current match. Project match target $100,000.");
+      expect(document.body).toHaveTextContent("Still needed $100,000.");
+      expect(document.body).toHaveTextContent("Committed awards: $8,000,000 -> $700,000");
+    });
+
+    it("finds a changed contribution even when the project and award dates did not change", async () => {
+      const artifact = structuredClone(FUNDING_ARTIFACT);
+      Object.assign(artifact.metadata_json.sourceContext.projectFundingSnapshot, {
+        recordedMatchRequirement: 100000, localMatchNeedAmount: 100000, committedMatchAmount: 100000, remainingMatchGap: 0,
+      });
+      artifactsOrderMock.mockResolvedValueOnce({ data: [artifact], error: null });
+      await renderReport("history");
+      expect(screen.getAllByText(/Saved match.*Confirmed contributions \$100,000.*Current match.*Confirmed contributions \$0/).length).toBeGreaterThan(0);
+      expect(contributionQuery.select).toHaveBeenCalledWith(expect.stringContaining("amount::text, received_amount::text"), { count: "exact" });
+    });
 
     it("publishes the funding-posture drift row when the live funding reads SUCCEED", async () => {
       artifactsOrderMock.mockResolvedValueOnce({ data: [FUNDING_ARTIFACT], error: null });
@@ -2826,6 +2953,13 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(screen.getAllByText("$800,000 awarded, $100,000 match. The funding gap has not been assessed.").length).toBeGreaterThan(0);
       expect(document.body).not.toHaveTextContent(revisionId);
       expect(document.body).not.toHaveTextContent("800000 USD");
+    });
+
+    it("withholds the funding comparison on a missing profile response", async () => {
+      artifactsOrderMock.mockResolvedValueOnce({ data: [FUNDING_ARTIFACT], error: null });
+      projectFundingProfileLimitMock.mockResolvedValueOnce({ data: null, count: null, error: null });
+      await renderReport("history");
+      expect(document.body).toHaveTextContent(/this project's live funding awards, opportunities and invoices/i);
     });
 
     it("withholds the funding-posture drift row when the live funding reads FAILED", async () => {
@@ -2903,14 +3037,21 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(screen.queryByText(/Report loading error/i)).not.toBeInTheDocument();
     });
   });
-  it("refuses an incomplete successful funding read while retaining the version projections", async () => {
-    fundingAwardsOrderMock.mockResolvedValueOnce({ data: [], count: 1, error: null });
-    await expect(ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }), searchParams: Promise.resolve({}) })).rejects.toThrow("No partial financial snapshot is accepted");
-    for (const select of [fundingAwardsSelectMock, fundingOpportunitiesSelectMock, billingInvoicesSelectMock]) expect(select).toHaveBeenCalledWith(expect.any(String), { count: "exact" });
-    const columns = fundingAwardsSelectMock.mock.calls[0][0];
-    for (const field of ["currency_code", "current_handoff_revision_id", "latest_handoff_revision_id"]) expect(columns).toContain(field);
-    expect(billingInvoicesSelectMock.mock.calls[0][0]).toContain("handoff_applicable_revision_id");
-  });
+  it.each([
+    ["incomplete awards", fundingAwardsOrderMock, []],
+    ["repeated awards", fundingAwardsOrderMock, [{ id: "a" }, { id: "a" }]],
+    ["repeated opportunities", fundingOpportunitiesOrderMock, [{ id: "a" }, { id: "a" }]],
+    ["repeated invoices", billingInvoicesOrderMock, [{ id: "a" }, { id: "a" }]],
+  ] as const)(
+    "refuses %s while retaining the version projections", async (_, read, data) => {
+      read.mockResolvedValueOnce({ data, count: data.length || 1, error: null });
+      await expect(ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }), searchParams: Promise.resolve({}) })).rejects.toThrow("No partial financial snapshot is accepted");
+      for (const select of [fundingAwardsSelectMock, fundingOpportunitiesSelectMock, billingInvoicesSelectMock]) expect(select).toHaveBeenCalledWith(expect.any(String), { count: "exact" });
+      const columns = fundingAwardsSelectMock.mock.calls[0][0];
+      for (const field of ["currency_code", "current_handoff_revision_id", "latest_handoff_revision_id"]) expect(columns).toContain(field);
+      expect(billingInvoicesSelectMock.mock.calls[0][0]).toContain("handoff_applicable_revision_id");
+    }
+  );
 it.each(["legacy", "explicit"] as const)("renders unassessed grant support for a retained %s comparison with no known drift", async (summary) => {
   selectRetainedScenarioFixture(summary);
   await renderReport("packet");

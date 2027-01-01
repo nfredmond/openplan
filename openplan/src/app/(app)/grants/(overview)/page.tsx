@@ -1,3 +1,7 @@
+import Link from "next/link";
+import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { loadReportPacketFreshness, packetEvidenceUnavailable } from "@/lib/reports/packet-freshness-loader";
 import { formatMoney } from "@/lib/money/format";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -33,6 +37,7 @@ import {
   invoiceAwardOption,
   resolveExactBillingInvoiceAwardMatch,
   awardBalancesByAward,
+  isOrdinaryUsdRequest,
 } from "@/lib/invoicing/invoice-records";
 import { resolveReimbursementProfile } from "@/lib/invoicing/reimbursement-profile-binding";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
@@ -72,7 +77,7 @@ import {
   describeProjectGrantModelingReadiness,
 } from "@/lib/grants/modeling-evidence";
 import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
-import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { hasUniqueKeys, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type { createClient } from "@/lib/supabase/server";
 
 import {
@@ -112,14 +117,15 @@ import { countFundingDecisions, fundingAwardEndsWork, isAwardedFundingOpportunit
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
-import { CURRENT_TERMS_SELECT, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
+import { loadMatchEvidence, matchDescription, projectMatch } from "@/lib/projects/match-coverage";
+import { CURRENT_TERMS_SELECT, isOrdinaryUsdAward, matchLeftOutText } from "@/lib/grants/award-handoff";
 
 export const metadata = moduleMetadata("Grants");
 
 /**
  * What PostgREST says back when a select names a column the deployed schema does
  * not carry yet. Two column-tolerance fallbacks below depend on recognising it,
- * and a second hand-written test would drift from this one — which would show up
+ * and a second hand-written test would drift from this one â€” which would show up
  * as a lane that silently renders empty on a database that is merely behind.
  */
 function looksLikePendingColumn(message: string | null | undefined): boolean {
@@ -134,7 +140,7 @@ function looksLikePendingColumn(message: string | null | undefined): boolean {
  * only in obligation and closure details, and a hand-maintained second literal
  * drifts. `closure_basis`, `closed_at`, `closure_note`, `closure_released_amount` and `reopened_at` are
  * what let the close-out panel tell an earned close-out from one asserted on
- * import — without them in the select the panel truthfully says it does not
+ * import â€” without them in the select the panel truthfully says it does not
  * know, which is honest but useless to the planner, since it would say that
  * about every closed award forever.
  */
@@ -148,8 +154,8 @@ const FUNDING_AWARD_SELECT = FUNDING_AWARD_SELECT_LEGACY.replace(
 /**
  * Crash-evidence prefill for the BCA screen: the latest READY project-linked
  * crash acquisition per project, plus the observed severity mix of its stored
- * (geocoded) crash points. Any read failure — including a pending safety
- * schema — simply offers no suggestion; nothing here invents a count.
+ * (geocoded) crash points. Any read failure â€” including a pending safety
+ * schema â€” simply offers no suggestion; nothing here invents a count.
  *
  * THIS USED TO BE AN N+1. Four `count(*)` HEAD requests PER PROJECT, so a
  * twenty-project workspace opened this page with eighty round-trips whose only
@@ -159,7 +165,7 @@ const FUNDING_AWARD_SELECT = FUNDING_AWARD_SELECT_LEGACY.replace(
  * scopes every counted row.
  *
  * It also used to count only four bands, which silently dropped the `unknown`
- * band the same release introduced — the collisions a source reported no
+ * band the same release introduced â€” the collisions a source reported no
  * casualty count for. Those are now counted and disclosed by the shared
  * evidence shape rather than vanishing between the total and its parts.
  */
@@ -274,20 +280,20 @@ export default async function GrantsPage({
       .order("updated_at", { ascending: false }),
     supabase
       .from("billing_invoice_records")
-      .select("id, project_id, funding_award_id, invoice_number, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, over_ceiling_note", {count:"exact"})
+      .select(`id, project_id, funding_award_id, invoice_number, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, over_ceiling_note, updated_at, ${REQUEST_RECEIPT_COLUMNS}`, {count:"exact"})
       .eq("workspace_id", membership.workspace_id)
       .order("due_date", { ascending: true }),
     readEveryPageAsResult<ProjectFundingProfileRow>(
       (from, to) =>
         supabase
           .from("project_funding_profiles")
-          .select("project_id, funding_need_amount, local_match_need_amount, notes")
+          .select("project_id, funding_need_amount, local_match_need_amount, notes", { count: "exact" })
           .eq("workspace_id", membership.workspace_id)
           .order("project_id", { ascending: true })
           .range(from, to),
-      "this workspace has more funding profiles than could be read"
+      "The project funding profiles could not be read in full.", { exactCount: "required", uniqueBy: "project_id" }
     ),
-    // Latest screening per project via the DISTINCT ON view — bounded by
+    // Latest screening per project via the DISTINCT ON view â€” bounded by
     // project count, so no workspace-wide row cap can drop an older project's
     // newest save (which would falsely flip its bca-support cue to "none").
     supabase
@@ -306,7 +312,7 @@ export default async function GrantsPage({
       .neq("status", "archived")
       .order("updated_at", { ascending: false }),
     // The workspace's home geography drives which reimbursement profile the
-    // /grants composer offers — same resolution as the /invoicing page, so
+    // /grants composer offers â€” same resolution as the /invoicing page, so
     // the posture select renders identically on both surfaces.
     supabase
       .from("workspaces")
@@ -329,7 +335,7 @@ export default async function GrantsPage({
 
   // Pursuit-column tolerance: a deployment that predates migration
   // 20260727000015 rejects the extended select. Fall back to the legacy
-  // column list — on that schema every opportunity is truthfully a grant.
+  // column list â€” on that schema every opportunity is truthfully a grant.
   type MoneyRead = { data: unknown[] | null; count: number | null; error: { message: string } | null };
   let opportunityResult: MoneyRead = opportunitiesRead;
   if (opportunitiesRead.error && looksLikePendingColumn(opportunitiesRead.error.message)) {
@@ -346,7 +352,7 @@ export default async function GrantsPage({
   // Closure-provenance tolerance, for the same reason and with a sharper edge:
   // this read used to drop its error on the floor, so a schema that rejected the
   // select left `fundingAwards` empty and every award lane on the page reading
-  // "none" — an absence rendered as a fact. A deployment behind 20260729000001
+  // "none" â€” an absence rendered as a fact. A deployment behind 20260729000001
   // now gets its awards back from the legacy column list, and the close-out
   // panel says the closure basis was not loaded rather than painting an imported
   // closure as an earned one.
@@ -365,9 +371,13 @@ export default async function GrantsPage({
   const reads = new ReadFailureLog();
   reads.check("this workspace's funding opportunities", opportunityResult);
   reads.check("this workspace's funding awards", awardResult);
-  reads.check("reimbursement invoices", fundingInvoicesRead);
-  const financialReads = [opportunityResult, awardResult, fundingInvoicesRead];
-  if (reads.any || financialReads.some(({ data, count }) => !Array.isArray(data) || count !== data.length)) {
+  const depositsPending = looksLikePendingSchema(fundingInvoicesRead.error?.message)
+    && /request_receipt_history|request_receipts/i.test(fundingInvoicesRead.error?.message ?? "");
+  if (!depositsPending) reads.check("reimbursement invoices", fundingInvoicesRead);
+  const financialReads = [opportunityResult, awardResult, ...(depositsPending ? [] : [fundingInvoicesRead])];
+  if (reads.any || financialReads.some(({ data, count }) => !Array.isArray(data) || count !== data.length)
+    || (!depositsPending && (!fundingInvoicesRead.data || !hasValidReceiptHistories(fundingInvoicesRead.data)))
+    || !hasUniqueKeys(awardResult.data ?? [], "id")) {
     return (
       <section className="module-page">
         <ReadFailureNotice className="mb-4" reads={reads} />
@@ -386,14 +396,14 @@ export default async function GrantsPage({
 
   const projectsData = projectsRead.data;
   const programsData = programsRead.data;
-  const fundingInvoicesData = fundingInvoicesRead.data;
+  const fundingInvoicesData = depositsPending ? null : fundingInvoicesRead.data;
   const projectFundingProfilesData = projectFundingProfilesRead.data;
   const projectBcaScreeningsData = projectBcaScreeningsRead.data;
   const engagementCampaignsData = engagementCampaignsRead.data;
 
   // Where this workspace works, as one answer for every jurisdiction-aware lane
   // on the page. A failed geography read (columns pending on an older
-  // deployment) resolves as "jurisdiction unknown" — a disclosed fallback,
+  // deployment) resolves as "jurisdiction unknown" â€” a disclosed fallback,
   // never a guess.
   const workspaceJurisdiction = resolveJurisdiction(
     parseWorkspaceHomeGeography(workspaceGeographyRead.error ? null : workspaceGeographyRead.data)
@@ -488,7 +498,7 @@ export default async function GrantsPage({
   for (const [crashProjectId, ingest] of latestCrashIngestByProjectId) {
     const evidence = crashEvidenceByIngestId.get(ingest.id);
     if (!evidence) continue;
-    // Null means "offer nothing" — a failed count, a zero-crash retrieval, or an
+    // Null means "offer nothing" â€” a failed count, a zero-crash retrieval, or an
     // acquisition whose stored collisions are all unclassified. Never zeros.
     const suggestion = buildBcaCrashInputSuggestion(evidence);
     if (suggestion) crashEvidenceByProjectId.set(crashProjectId, { ingestId: ingest.id, suggestion });
@@ -599,15 +609,16 @@ export default async function GrantsPage({
       .filter((entry): entry is [string, BillingInvoiceRow] => Boolean(entry))
   );
   const invoiceById = new Map(fundingInvoices.map((invoice) => [invoice.id, invoice]));
-  const hasManagedAwards = fundingAwards.some((a) => a.latest_handoff_revision_id || a.current_handoff_revision_id);
-  const awardTotals = hasManagedAwards ? null : committedAwardTotals(fundingAwards);
+  const ordinaryAwards = fundingAwards.every(isOrdinaryUsdAward);
+  const awardTotals = ordinaryAwards ? committedAwardTotals(fundingAwards) : null;
   const committedAwardAmount = awardTotals?.committed ?? Number.NaN;
-  const trackedMatchAmount = hasManagedAwards ? Number.NaN
-    : statedMatchTotal(fundingAwards, fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0));
+  const trackedMatchAmount = !ordinaryAwards ? Number.NaN
+    : projectMatch(fundingAwards, 0).recordedMatchRequirement;
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
   // Per award, never netted across awards (KI-2026-11-16-133): one award's
   // over-claim may not hide another award's unclaimed balance.
-  const awardBalances = hasManagedAwards ? null : awardBalancesByAward(fundingAwards, awardLinkedInvoices);
+  const awardBalances = !depositsPending && ordinaryAwards && awardLinkedInvoices.every(isOrdinaryUsdRequest)
+    ? awardBalancesByAward(fundingAwards, awardLinkedInvoices) : null;
   const uninvoicedCommittedAmount = awardBalances ? awardBalances.uninvoicedAmount : Number.NaN;
   const awardWatchCount = fundingAwards.filter((award) => award.risk_flag === "watch" || award.risk_flag === "critical").length;
   // Needs that did not load are not needs nobody entered.
@@ -791,7 +802,7 @@ export default async function GrantsPage({
     ? null
     : (focusedDraftRead.data as FundingOpportunityNarrativeDraftRow | null) ?? null;
   const grantsQueue = operationsSummary.fullCommandQueue
-    .filter((item) => isGrantsCommand(item))
+    .filter((item) => isGrantsCommand(item) && !(depositsPending && isGrantsReimbursementCommand(item)))
     .map((item) => ({
       ...item,
       href: resolveGrantsQueueHref(item, membership.workspace_id, exactBillingTriageInvoiceByProjectId, invoiceById, calendar),
@@ -862,13 +873,19 @@ export default async function GrantsPage({
     })
   );
 
+  const contributions = activeTab === "awards" && !depositsPending
+    ? await loadMatchEvidence(supabase, membership.workspace_id, fundingAwardsByProjectId) : null;
+
   return (
     <section className="module-page">
       <PlanningContextStrip context={planningContext} className="mb-4" />
       {/* This is an internal, membership-gated page, so the database's own words
-          belong on it — behind the notice's operator disclosure, not inside the
+          belong on it â€” behind the notice's operator disclosure, not inside the
           sentence a planner reads. */}
       <ReadFailureNotice className="mb-4" reads={reads} />
+      {depositsPending && (
+        <p role="status">Requests and deposits could not be loaded. Reimbursement totals need a database update on this installation.</p>
+      )}
       {linkedRecordLine}
       <GrantsPageIntroHeader
         trackedCount={trackedCount}
@@ -881,7 +898,10 @@ export default async function GrantsPage({
         operationsSummary={operationsSummary}
         workspaceCommandCallout={
           leadGrantsCommand ? (
-            <GrantsQueueCallout canAct={canWritePrograms} kind="workspace" command={leadGrantsCommand} className="" />
+            <GrantsQueueCallout
+              canAct={isGrantsReimbursementCommand(leadGrantsCommand) ? canWriteInvoices : canWritePrograms}
+              kind="workspace" command={leadGrantsCommand} className=""
+            />
           ) : null
         }
       />
@@ -1034,50 +1054,73 @@ export default async function GrantsPage({
             `awards.close`. Both are owner and admin today, but they are
             separate actions in the role matrix and the section takes each.
           */}
-          <GrantsAwardsReimbursementSection
-            workspaceCalendar={workspaceCalendar}
-            fundingAwardsCount={fundingAwards.length}
-            fundingProjectStacks={fundingProjectStacks}
-            committedAwardAmount={committedAwardAmount}
-            committedReleasedAmount={awardTotals?.released}
-            trackedMatchAmount={trackedMatchAmount}
-            matchLeftOut={matchLeftOutText(fundingAwards)}
-            uninvoicedCommittedAmount={uninvoicedCommittedAmount}
-            overClaimedAwardAmount={awardBalances?.overClaimedAmount ?? 0}
-            overClaimedAwardCount={awardBalances?.overClaimedAwardCount ?? 0}
-            awardWatchCount={awardWatchCount}
-            linkedInvoices={awardLinkedInvoices}
-            fundingAwards={fundingAwards}
-            reimbursementComposerStack={reimbursementComposerStack}
-            reimbursementProfile={reimbursementProfile}
-            activeFocusedProjectId={activeFocusedProjectId}
-            workspaceId={membership.workspace_id}
-            canWriteInvoices={canWriteInvoices}
-            canCloseOutAwards={canAccessWorkspaceAction("awards.close", membership.role)}
-          />
-          <GrantsReimbursementTriageSection
-            workspaceCalendar={workspaceCalendar}
-            reimbursementPriorityQueue={reimbursementPriorityQueue}
-            awardLinkedInvoicesCount={awardLinkedInvoices.length}
-            overdueLinkedInvoiceCount={overdueLinkedInvoiceCount}
-            draftLinkedInvoiceCount={draftLinkedInvoiceCount}
-            inFlightLinkedInvoiceCount={inFlightLinkedInvoiceCount}
-            exactRelinkReadyCount={exactRelinkReadyCount}
-            fundingAwardById={fundingAwardById}
-            projectNameById={projectNameById}
-            fundingInvoices={fundingInvoices}
-            fundingAwardProjectRows={fundingAwardProjectRows}
-            fundingAwardOptions={fundingAwardOptions}
-            activeFocusedInvoiceId={activeFocusedInvoiceId}
-            activeRelinkedInvoiceId={activeRelinkedInvoiceId}
-            workspaceId={membership.workspace_id}
-            canWriteInvoices={canWriteInvoices}
-            reimbursementCommandCallout={
-              leadReimbursementCommand ? (
-                <GrantsQueueCallout canAct={canWritePrograms} kind="reimbursement" command={leadReimbursementCommand} />
-              ) : null
-            }
-          />
+          {depositsPending ? (
+            <section id="grants-awards-reimbursement" className="space-y-3">
+              <h2 className="module-section-title">Funding awards</h2>
+              <Link href="/grants/deadlines" className="openplan-inline-label">Deadline sheet</Link>
+              <ul className="space-y-2">
+                {fundingAwards.map((award) => (
+                  <li key={award.id} className="break-words">
+                    <Link className="underline" href={`/grants/award-conditions?awardId=${award.id}`}>{award.title}</Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : (
+            <>
+              <GrantsAwardsReimbursementSection
+                workspaceCalendar={workspaceCalendar}
+                fundingAwardsCount={fundingAwards.length}
+                fundingProjectStacks={fundingProjectStacks.map(item => {
+                  const localMatchNeedAmount = fundingNeedsUnread ? Number.NaN : item.summary.localMatchNeedAmount;
+                  const matchDetail = contributions && !item.summary.comparableFunding ? matchDescription({
+                    localMatchNeedAmount, ...projectMatch(item.awards, localMatchNeedAmount, contributions),
+                  }, { targetUnread: fundingNeedsUnread }) : null;
+                  return { ...item, matchDetail };
+                })}
+                committedAwardAmount={committedAwardAmount}
+                committedReleasedAmount={awardTotals?.released}
+                trackedMatchAmount={trackedMatchAmount}
+                matchLeftOut={matchLeftOutText(fundingAwards)}
+                uninvoicedCommittedAmount={uninvoicedCommittedAmount}
+                overClaimedAwardAmount={awardBalances?.overClaimedAmount ?? 0}
+                overClaimedAwardCount={awardBalances?.overClaimedAwardCount ?? 0}
+                awardWatchCount={awardWatchCount}
+                linkedInvoices={awardLinkedInvoices}
+                fundingAwards={fundingAwards}
+                reimbursementComposerStack={reimbursementComposerStack}
+                reimbursementProfile={reimbursementProfile}
+                activeFocusedProjectId={activeFocusedProjectId}
+                workspaceId={membership.workspace_id}
+                canWriteInvoices={canWriteInvoices}
+                canCloseOutAwards={canAccessWorkspaceAction("awards.close", membership.role)}
+              />
+              <GrantsReimbursementTriageSection
+                viewerId={user.id}
+                workspaceCalendar={workspaceCalendar}
+                reimbursementPriorityQueue={reimbursementPriorityQueue}
+                awardLinkedInvoicesCount={awardLinkedInvoices.length}
+                overdueLinkedInvoiceCount={overdueLinkedInvoiceCount}
+                draftLinkedInvoiceCount={draftLinkedInvoiceCount}
+                inFlightLinkedInvoiceCount={inFlightLinkedInvoiceCount}
+                exactRelinkReadyCount={exactRelinkReadyCount}
+                fundingAwardById={fundingAwardById}
+                projectNameById={projectNameById}
+                fundingInvoices={fundingInvoices}
+                fundingAwardProjectRows={fundingAwardProjectRows}
+                fundingAwardOptions={fundingAwardOptions}
+                activeFocusedInvoiceId={activeFocusedInvoiceId}
+                activeRelinkedInvoiceId={activeRelinkedInvoiceId}
+                workspaceId={membership.workspace_id}
+                canWriteInvoices={canWriteInvoices}
+                reimbursementCommandCallout={
+                  leadReimbursementCommand ? (
+                    <GrantsQueueCallout canAct={canWriteInvoices} kind="reimbursement" command={leadReimbursementCommand} />
+                  ) : null
+                }
+              />
+            </>
+          )}
       </PageTabPanel>
     </section>
   );

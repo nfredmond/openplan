@@ -95,21 +95,35 @@ describe("a saved funding snapshot whose awards leave the match blank", () => {
     parseStoredFundingSnapshot(JSON.parse(JSON.stringify({
       sourceContext: {
         projectFundingSnapshot: buildProjectFundingSnapshot({
-          profile, awards: [{ awarded_amount: 500_000, match_amount: 0, match_posture, risk_flag: "none" }],
+          profile, awards: [{ id: "one", awarded_amount: 500_000, match_amount: 0, match_posture, risk_flag: "none" }],
+          contributions: { histories: new Map([["one", { current: [], past: [], repeated: [] }]]) },
         }),
       },
     })))!;
 
-  it("says the match is not recorded, as the project's Funding tab does", () => {
-    expect(fundingCheck(saved("partial"))?.detail).toContain("Local match: Match not recorded.");
+  it("assesses a retained award deficit without inventing a target in a legacy file", () => {
+    const snapshot = storedSnapshot(buildProjectFundingSnapshot({
+      profile: { funding_need_amount: 500000 },
+      awards: [{ id: "one", awarded_amount: 500000, match_amount: 50000, match_posture: "secured" }],
+      contributions: { histories: new Map([["one", { current: [], repeated: [], past: [] }]]) },
+    }));
+    expect(fundingCheck(snapshot)?.detail).toContain("Local match: No match committed.");
+    expect(fundingCheck(storedSnapshot({}, ["localMatchNeedAmount"]))?.statusLabel).toBe("Funding figures not recorded");
+  });
+
+  it("keeps the project deficit when no award requirement was stated", () => {
+    expect(fundingCheck(saved("partial"))?.detail).toContain("Local match: No match committed.");
+    expect(describeFundingSnapshot(saved("partial"))?.detail).toContain("Still needed at least $50,000.");
   });
 
   it("leaves a confirmed zero, and a packet saved before this was kept, as they were", () => {
     expect(saved("not_required")).not.toHaveProperty("matchLeftOut");
     expect(fundingCheck(saved("not_required"))?.detail).toContain("Local match: No match committed.");
-    const { matchLeftOut, ...older } = saved("partial");
-    expect(matchLeftOut).toBe(true);
-    expect(fundingCheck(older)?.detail).toContain("Local match: No match committed.");
+    expect(saved("partial").matchLeftOut).toBe(true);
+    const older = storedSnapshot({ committedMatchAmount: 100000, remainingMatchGap: 0 });
+    expect(older).not.toHaveProperty("recordedMatchRequirement");
+    expect(older.committedMatchAmount).toBe(100000);
+    expect(fundingCheck(older)?.detail).toContain("Local match: Match unverified.");
   });
 });
 

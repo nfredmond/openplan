@@ -517,12 +517,20 @@ const EXPECTED = {
   // 20261229000500 adds a member read and a role-aware insert on project_budget_clears.
   // 20261229010000 adds safety_road_cells, a cache with one member SELECT policy
   // and no client write policy: +1 policy, permissive policy and table.
-  policies: 803,
-  permissive: 546,
+  // 20261230000200 adds one read-only history table with one parent-scoped SELECT policy.
+  // 20261230000400 adds one RLS table and a single claim-scoped SELECT policy.
+  // 20261230000300 adds one editor SELECT policy on report_deliveries.
+  // 20261230000500 adds a member read policy for yearly results.
+  // 20261230000600 adds one invoice-scoped SELECT policy and one RLS table.
+  // 20261230000700 adds one invoice-scoped SELECT policy and one RLS table.
+  // 20261230000800 adds one award-scoped SELECT policy and one RLS table.
+  // 20261230000900 adds one RLS schedule table with one program-scoped SELECT policy.
+  policies: 811,
+  permissive: 554,
   restrictive: 257,
   permissiveWrites: 291,
   expanded: 302,
-  tablesWithPolicies: 252,
+  tablesWithPolicies: 260,
   // 20261014000013 adds three generation custody tables with RLS and no client policies.
   // Installed isolated catalog confirms all three; no application view or policy is added.
   // Migration 20 adds the private public-translation mapping table, RLS and no policies.
@@ -607,10 +615,12 @@ const EXPECTED = {
   // 20261229000500 adds project_budget_clears with RLS and no view.
   // 20261229010000 adds one RLS table, safety_road_cells.
   // 20261229000800 adds two views for comment and history review.
-  relations: 357,
-  tables: 335,
-  views: 22,
-  rlsEnabledTables: 335,
+  // 20261230000300 adds one RLS table and no view.
+  // 20261230000500 adds measure_observations and its security-invoker view.
+  relations: 366,
+  tables: 343,
+  views: 23,
+  rlsEnabledTables: 343,
 } as const;
 
 /** The three tables whose policies exist ONLY as runtime-built SQL. */
@@ -1113,6 +1123,7 @@ describe("migration schema inventory", () => {
       "lodes_by_tract",
       "project_bca_screenings_latest",
       "project_decision_package_my_work",
+      "rtp_measure_results",
       "safety_crashes_latest",
       "scenario_comparison_summary",
       "vmt_significance_screenings_latest",

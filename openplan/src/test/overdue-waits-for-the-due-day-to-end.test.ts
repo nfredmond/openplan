@@ -186,6 +186,7 @@ describe("workspace relink queue (lib/operations/workspace-summary)", () => {
       fundingOpportunities: [],
       fundingAwards: projects.map((project) => ({
         id: `award-${project.id}`,
+        latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null,
         project_id: project.id,
         funding_opportunity_id: null,
         title: `Award for ${project.name}`,
@@ -197,6 +198,7 @@ describe("workspace relink queue (lib/operations/workspace-summary)", () => {
         {
           id: "invoice-small",
           project_id: "project-small",
+          award_handoff_revision_id: null, handoff_applicable_revision_id: null, currency_code: "USD",
           funding_award_id: null,
           amount: 1000,
           retention_percent: null,
@@ -207,6 +209,7 @@ describe("workspace relink queue (lib/operations/workspace-summary)", () => {
         {
           id: "invoice-large",
           project_id: "project-large",
+          award_handoff_revision_id: null, handoff_applicable_revision_id: null, currency_code: "USD",
           funding_award_id: null,
           amount: 50000,
           retention_percent: null,

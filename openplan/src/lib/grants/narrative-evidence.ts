@@ -1,4 +1,6 @@
-import { CURRENT_TERMS_SELECT, assertCompleteFundingRead, comparableFundingDisclosure, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
+import { FUNDING_AWARD_COLUMNS, assertCompleteFundingRead, comparableFundingDisclosure, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { counted } from "@/lib/text/words";
 /**
  * Opportunity evidence assembly for grounded grant drafting.
@@ -287,7 +289,7 @@ function fundingSummaryClaims(
  * opportunity's own project and workspace through the caller's RLS-scoped
  * client.
  *
- * NEVER THROWS AND NEVER SWALLOWS. Every failed read is returned in
+ * Incomplete financial sets throw before assembly. Query errors are returned in
  * `readFailures` for the caller to surface. A caller whose prompt turns an
  * empty evidence family into "do not reference this evidence" MUST check that
  * list first — see the field's own note for what happens when it does not.
@@ -347,7 +349,7 @@ export async function assembleOpportunityEvidence(
         .maybeSingle(),
       client
         .from("funding_awards")
-        .select(`id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`,{count:"exact"})
+        .select(FUNDING_AWARD_COLUMNS,{count:"exact"})
         .eq("project_id", opportunity.project_id),
       client
         .from("funding_opportunities")
@@ -355,7 +357,7 @@ export async function assembleOpportunityEvidence(
         .eq("project_id", opportunity.project_id),
       client
         .from("billing_invoice_records")
-        .select("id, funding_award_id, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",{count:"exact"})
+        .select(`id, funding_award_id, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`,{count:"exact"})
         .eq("project_id", opportunity.project_id),
       client
         .from("reports")
@@ -388,6 +390,9 @@ export async function assembleOpportunityEvidence(
 
     // Failed reads keep their named disclosure below; successful partial sets still refuse.
     assertCompleteFundingRead(...[awardsResult, projectOpportunitiesResult, invoicesResult].filter((result) => !result.error));
+    if (!invoicesResult.error && (!Array.isArray(invoicesResult.data) || !hasValidReceiptHistories(invoicesResult.data))) {
+      throw new Error("Incomplete project funding evidence.");
+    }
     collectReadFailure("the linked project", projectResult);
     collectReadFailure("the project's funding profile", profileResult);
     collectReadFailure("the project's funding awards", awardsResult);

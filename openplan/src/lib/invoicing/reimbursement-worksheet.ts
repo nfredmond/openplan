@@ -43,6 +43,7 @@ import { decimalUnitsAtScale, moneyCents, moneyFromCents, parseExactDecimal, typ
  * $0.00 — a zero on a money document reads as an actionable fact.
  */
 
+import { costMoney, listedCosts, type CostRecord } from "./request-costs";
 import { formatFundingAwardMatchPostureLabel } from "@/lib/programs/catalog";
 import { esc } from "@/lib/export/html-escape";
 import { renderManagedWorksheetLedger } from "@/lib/invoicing/managed-worksheet-ledger";
@@ -324,6 +325,7 @@ export type ReimbursementWorksheetData = {
   /** Why an interim default applied, quoted verbatim when one did. */
   interimDefaultRationale?: string | null;
   costs: WorksheetCostSection;
+  requestCosts?: Map<string, CostRecord> | null;
   /**
    * ISO-4217 code for the amounts. The invoice register records no currency
    * column, so this defaults to USD exactly as `invoice-pdf.ts` does — carried
@@ -609,6 +611,20 @@ function overCeilingScopeNotice(data: ReimbursementWorksheetData, selection: Wor
   return notices.map((notice) => `<p class="note">${esc(notice)}</p>`).join("\n");
 }
 
+function depositRows(line: LedgerInvoiceLine, currency: string) {
+  const position = line.deposits;
+  const detail = position?.rows.map(row => [
+    row.kind === "payment" ? "Deposit" : "Released retention",
+    worksheetDate(row.day), formatAmount(row.amount, currency),
+    Number(row.disallowed) > 0 && `Not paid by the funder ${formatAmount(row.disallowed, currency)}`,
+    row.reference && esc(row.reference), row.note && esc(row.note),
+  ].filter(Boolean).join(" · ")) ?? [];
+  if (position && (line.isPaid || line.isClaimed)) {
+    detail.push(`Received so far ${formatAmount(position.received, currency)} · Still due ${formatAmount(position.stillDue, currency)} · Still held ${formatAmount(position.held, currency)}`);
+  }
+  return detail.map(text => `<tr><td colspan="8" class="row-note">${text}</td></tr>`).join("");
+}
+
 function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetInvoiceSelection): string {
   const currency = resolveWorksheetCurrency(data).code;
 
@@ -629,7 +645,11 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
   const numberById = new Map(
     data.ledger.lines.filter((line) => line.invoiceId).map((line) => [line.invoiceId as string, line.invoiceNumber])
   );
-  const rows = orderResubmissionsAfterOriginals(selection.lines)
+  const ordered = orderResubmissionsAfterOriginals(selection.lines);
+  const missingDeposits = ordered
+    .filter(line => line.isPaid && !line.deposits?.rows.some(row => row.kind === "payment"))
+    .map(line => textOr(line.invoiceNumber, "Unnumbered request"));
+  const rows = ordered
     .map(
       (line) => `<tr>
         <td${(line.invoiceNumber?.length ?? 0)>14 ? ' class="long-number"' : ""}>${textOr(line.invoiceNumber, "<span class=\"empty\">Not numbered</span>")}${
@@ -646,7 +666,7 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
         <td class="num">${formatAmount(line.grossAmount, currency)}</td>
         <td class="num">${formatAmount(line.retentionWithheld, currency)}</td>
         <td class="num">${formatAmount(line.netAmount, currency)}</td>
-      </tr>${overCeilingExplanationRows(line)}`
+      </tr>${overCeilingExplanationRows(line)}${depositRows(line, currency)}`
     )
     .join("\n");
 
@@ -673,6 +693,7 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
         </tbody>
       </table>
       <p class="note">Totals for this award appear once, under Award position.</p>
+      ${missingDeposits.length ? `<p class="note">No deposit detail recorded for ${missingDeposits.join(", ")}.</p>` : ""}
       ${missingDateNotice(selection)}
       ${overCeilingScopeNotice(data, selection)}
     </section>`;
@@ -688,9 +709,33 @@ function missingDateNotice(selection: WorksheetInvoiceSelection): string {
   } still counted in the award position above.</p>`;
 }
 
+function requestCostSection(data: ReimbursementWorksheetData, selection: WorksheetInvoiceSelection): string {
+  if (data.requestCosts === undefined || !selection.lines.length) return "";
+  if (!data.requestCosts) return '<p class="note">Costs listed on requests could not be loaded.</p>';
+  return selection.lines.map(line => {
+    const record = line.invoiceId && data.requestCosts?.get(line.invoiceId);
+    if (!record) return '<p class="note">Costs listed on this request could not be loaded.</p>';
+    const { listed, released, unlisted } = listedCosts(record);
+    if (!listed.size) return "";
+    const request = esc(line.invoiceNumber || "Unnumbered request");
+    const rows = [...listed.values()].map(row => `<tr>
+      <td>${worksheetDate(row.day)}</td>
+      <td>${esc(row.description)}${row.warning ? `<span class="row-note">${esc(row.warning)}</span>` : ""}</td>
+      <td>${esc(row.vendor ?? "")}</td>
+      <td class="num">${costMoney(row.claimed)}</td></tr>`).join("");
+    return `<section class="costs"><h2>Costs in request ${request}</h2>
+      ${released ? '<p class="note">Released after rejection. Original amounts shown.</p>' : ""}
+      <table><thead><tr><th>Date</th><th>Description</th><th>Vendor</th><th>Listed amount</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <p>Not linked to a cost: ${costMoney(unlisted)}</p></section>`;
+  }).join("");
+}
+
 function costSection(data: ReimbursementWorksheetData): string {
   const currency = resolveWorksheetCurrency(data).code;
   const { costs } = data;
+  const heading = "<h2>Recorded project costs in this period</h2>";
+  const scope = "The project ledger covers all costs entered for this period. A request may claim only part of them.";
 
   if (!costs.ok) {
     const reason = "unassessed" in costs && costs.unassessed
@@ -699,8 +744,8 @@ function costSection(data: ReimbursementWorksheetData): string {
       ? "The project cost ledger is not available on this deployment yet, so no cost detail is shown. This is not a statement that no costs were recorded."
       : "The project cost ledger could not be read, so no cost detail is shown. This is not a statement that no costs were recorded.";
     return `<section class="costs">
-      <h2>Recorded project costs in this period</h2>
-      <p class="alert">${esc(reason)}</p>
+      ${heading}
+      <p class="alert">${scope} ${esc(reason)}</p>
     </section>`;
   }
 
@@ -712,7 +757,8 @@ function costSection(data: ReimbursementWorksheetData): string {
   // a money document.
   if (costs.recordedTotal === null) {
     return `<section class="costs">
-      <h2>Recorded project costs in this period</h2>
+      ${heading}
+      <p class="note">${scope}</p>
       <p class="empty">No cost entries recorded for this period.</p>
     </section>`;
   }
@@ -729,7 +775,8 @@ function costSection(data: ReimbursementWorksheetData): string {
     .join("\n");
 
   return `<section class="costs">
-      <h2>Recorded project costs in this period</h2>
+      ${heading}
+      <p class="note">${scope}</p>
       <table class="lines">
         <thead>
           <tr><th>Date</th><th>Description</th><th>Vendor</th><th class="num">Amount</th></tr>
@@ -744,7 +791,6 @@ function costSection(data: ReimbursementWorksheetData): string {
           )}</td></tr>
         </tfoot>
       </table>
-      <p class="note">These are the cost rows this workspace entered against the award's project. They are the project's own ledger, not a reconciliation of it against the invoice records above.</p>
     </section>`;
 }
 
@@ -814,8 +860,8 @@ function disclosureSection(data: ReimbursementWorksheetData): string {
   const disclosures: string[] = [
     "Claimed totals include invoices under internal review and those submitted, approved for payment or paid. Drafts and rejected invoices are excluded from claimed totals.",
     "Only requests marked paid count toward payments. Approval alone does not confirm payment.",
-    "Retention on paid requests counts as withheld. On unpaid requests it is proposed.",
-    "OpenPlan does not record later retention payments or release dates.",
+    "Retention on paid requests excludes amounts released or denied. On unpaid requests it is proposed.",
+    "Paid totals include released retention and exclude amounts the funder did not pay.",
   ];
 
   let heldCents: bigint | null = null;
@@ -903,7 +949,8 @@ const DOCUMENT_STYLES = `
   .invoices table.lines td:first-child:not([colspan]):not(.long-number) { white-space: nowrap; }
   .invoices table.lines td:nth-child(2) { min-width: 7em; white-space: nowrap; }
   .invoices table.lines .row-note { white-space: normal; overflow-wrap: anywhere; }
-  .invoices table.lines th:nth-child(n+3):nth-child(-n+5) { width: 12%; }
+  /* Leave a column gap even when adjacent dates both read "Not recorded" in Georgia. */
+  .invoices table.lines th:nth-child(n+3):nth-child(-n+5) { width: 13.5%; }
   table.lines th.num { text-align: right; }
   table.lines tr.ceiling-explanation { break-inside: avoid; page-break-inside: avoid; }
   table.lines tr.ceiling-explanation td { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -959,6 +1006,7 @@ export function buildReimbursementWorksheetHtml(data: ReimbursementWorksheetData
     <p class="alert">${WORKSHEET_RESCINDED_NOTE}</p>` : ""}
     ${ledgerSection(data)}
     ${data.ledger.managed ? "" : invoiceSection(data, selection)}
+    ${requestCostSection(data, selection)}
     ${costSection(data)}
     ${profileSection(data)}
     ${checklistSection(data)}

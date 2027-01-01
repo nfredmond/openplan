@@ -108,12 +108,19 @@ const GUIDED_FLOW_IMPORT = "@/components/ui/guided-flow";
  * which is the whole difference between this and a convention.
  */
 const NOT_A_GUIDED_FLOW: Record<string, string> = {
+  "src/components/programs/program-schedule.tsx": "R3 \u2014 Planners edit a tabular schedule over time alongside the edition in force, reviewing imported rows and fund balances before saving.",
+  "src/components/invoicing/request-deposits.tsx": "R1 \u2014 Planners reconcile several entries against the original deposits. Each entry opens on demand and closes on save or cancel.",
+  "src/components/projects/award-contributions.tsx": "R1 \u2014 planners compare the award requirement and prior receipts while entering or correcting match. The form opens on request and closes on save or cancel.",
+  "src/components/projects/submittal-history.tsx": "R1 \u2014 staff check the status, review round and sent day on the submittal while entering the next step or correcting a prior one.",
+  "src/components/reports/report-deliveries.tsx": "R1 — planners check the exact file date, format and existing recipients while entering or correcting a receipt. The form opens under that file and closes on save or cancel.",
   "src/components/programs/work-program/closeout-panel.tsx": "R3 — reconciliation edits receipts, commitments and successor funding beside their retained source records; it is revisited through an existing program route, not a bounded create.",
   "src/components/programs/work-program/reimbursement-panel.tsx": "R3 — period reimbursement review joins tabular source eligibility, funding shares and retained correction history in one revisitable workspace.",
   "src/components/programs/work-program/actual-entry.tsx": "R3 — ongoing ledger editing with source mapping, import preview and traceable corrections.",
   "src/components/programs/work-program/period-reporting.tsx": "R3 — reporting period workspace revisited for progress, review and corrected issues.",
   "src/components/safety/safety-workspace.tsx":
     "R1 — the project selector changes the crash map and its exact evidence context in place; hiding it in a sheet would separate the choice from the map and acquisition it controls.",
+  "src/components/measures/retention-payments.tsx":
+    "R1 \u2014 staff compare the claim balance and earlier payments while entering or correcting a payment. The form opens on demand and closes on save or cancel.",
   "src/components/measures/measure-fund-panel.tsx":
     "R2 — the form edits one existing period's receipt and adopted forecast in place, opened by that row's Edit button and closed on save, beside the period table it changes.",
   /*
@@ -136,6 +143,8 @@ const NOT_A_GUIDED_FLOW: Record<string, string> = {
     "R1 — list-coupled. It composes an item against the moderation queue beside it; covering the queue with the composer loses the context the operator is composing from.",
   "src/components/rtp/rtp-financial-ledger-editor.tsx":
     "R3 — an editing workspace. Revenue and O&M lines are tabular, per-period, and revisited every time an assumption changes.",
+  "src/components/rtp/performance-results.tsx":
+    "R1 \u2014 the planner needs the measure, target and years beside the entry to fill a gap or correct a result.",
   "src/components/rtp/rtp-performance-measure-editor.tsx":
     "R3 — an editing workspace. Measures, targets and observed values accumulate across a whole plan cycle.",
   "src/components/rtp/rtp-horizon-band-editor.tsx":
@@ -270,7 +279,7 @@ function scan(): Scanned[] {
     */
     // The staged-upload helpers (2026-11-01) POST a start and a complete
     // request for every file a component hands them.
-    const SHARED_WRITE_HELPERS = ["submitPortalInput", "uploadKnowledgeBaseFile", "sendFileThroughStorage", "sendRecoverableSave"];
+    const SHARED_WRITE_HELPERS = ["submitPortalInput", "uploadKnowledgeBaseFile", "sendFileThroughStorage", "sendRecoverableSave", "useWorkProgramSave"];
     const posts =
       /["']POST["']/.test(code) || SHARED_WRITE_HELPERS.some((helper) => code.includes(helper));
     return {

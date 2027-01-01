@@ -1,5 +1,6 @@
+import { exactCountResult } from "./helpers/exact-count-result";
 import { pagingFake } from "./helpers/paging-fake";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
 vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn(), readPageWorkspaceId: async () => null }));
@@ -82,6 +83,7 @@ const REPORT_ROW = {
  * against.
  */
 const ARTIFACT_ROW = {
+  report_delivery_identity: { digest: "a".repeat(64) },
   id: "artifact-1",
   artifact_kind: "html",
   storage_path: null,
@@ -135,7 +137,7 @@ async function packetRow() {
       ...Object.fromEntries(Object.entries(metadata).map(([key, value]) => [key, JSON.stringify(value)])) }] : [],
   }], error: null };
 }
-const packetRowsSelectMock = vi.fn((_columns: string) => pagingFake(packetRow).chain);
+const packetRowsSelectMock = vi.fn((_columns: string) => pagingFake(packetRow, { exactCount: true }).chain);
 const reportSelectMock = vi.fn((columns: string) =>
   columns.includes("report_artifacts!report_id") ? packetRowsSelectMock(columns) : { eq: reportEqMock });
 
@@ -187,25 +189,28 @@ const artifactsOrderMock = vi.fn();
 const artifactContentsMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
   data: (await artifactsOrderMock.mock.results.at(-1)?.value)?.data?.[0] ?? null, error: null,
 }));
-const orderFiles = vi.fn(() => ({ order: artifactsOrderMock }));
-const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: orderFiles, maybeSingle: artifactContentsMock }));
+const orderFiles = vi.fn(() => ({
+  order: (...args: unknown[]) => ({ range: async () => exactCountResult(await artifactsOrderMock(...args)) }),
+}));
+const previewId = vi.fn((..._filter: unknown[]) => ({ maybeSingle: artifactContentsMock }));
+const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ eq: previewId, order: orderFiles }));
 const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
 
 /** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
-const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
-  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
+const paged = (read: (...args: unknown[]) => unknown, exactCount = false) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000, exactCount }).chain;
 
 /** Records of this plan: `.select(...).in("rtp_cycle_id", [...])`, paged, saved before the packet was made. */
-const ofPlan = (read: () => Promise<{ data: object[] | null; error: unknown }>) => ({
+const ofPlan = (read: () => Promise<{ data: object[] | null; error: unknown }>, exactCount = false) => ({
   in: paged(async () => {
     const result = await read();
     return { ...result, data: result.data?.map((row) => ({ title: "Record", rtp_cycle_id: "cycle-1", updated_at: "2026-04-01T12:00:00.000Z", ...row })) ?? null };
-  }),
+  }, exactCount),
 });
 const rtpChaptersReadMock = vi.fn();
 const rtpChaptersSelectMock = vi.fn(() => ofPlan(rtpChaptersReadMock));
 const rtpProjectLinksInMock = vi.fn();
-const rtpProjectLinksSelectMock = vi.fn(() => ofPlan(rtpProjectLinksInMock));
+const rtpProjectLinksSelectMock = vi.fn(() => ofPlan(rtpProjectLinksInMock, true));
 const rtpCampaignsReadMock = vi.fn();
 const campaignSelectMock = vi.fn(() => ofPlan(rtpCampaignsReadMock));
 const noFinancialRowsSelectMock = vi.fn(() => ofPlan(async () => ({ data: [], error: null })));
@@ -221,16 +226,16 @@ const engagementItemsSelectMock = vi.fn((...args: unknown[]) => {
 
 // The four RTP funding reads, all `.select(...).in("project_id", [...])`.
 const rtpFundingProfilesInMock = vi.fn();
-const rtpFundingProfilesSelectMock = vi.fn(() => ({ in: paged(rtpFundingProfilesInMock) }));
+const rtpFundingProfilesSelectMock = vi.fn(() => ({ in: paged(rtpFundingProfilesInMock, true) }));
 
 const rtpFundingAwardsInMock = vi.fn();
-const rtpFundingAwardsSelectMock = vi.fn(() => ({ in: paged(rtpFundingAwardsInMock) }));
+const rtpFundingAwardsSelectMock = vi.fn(() => ({ in: paged(rtpFundingAwardsInMock, true) }));
 
 const rtpFundingOpportunitiesInMock = vi.fn();
-const rtpFundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(rtpFundingOpportunitiesInMock) }));
+const rtpFundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(rtpFundingOpportunitiesInMock, true) }));
 
 const rtpBillingInvoicesInMock = vi.fn();
-const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: paged(rtpBillingInvoicesInMock) }));
+const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: paged(rtpBillingInvoicesInMock, true) }));
 
 const fromMock = vi.fn((table: string) => {
   if (table === "workspace_members") return { select: membershipSelectMock };
@@ -305,7 +310,13 @@ vi.mock("@/components/reports/rtp-report-detail", async (importOriginal) => {
   }};
 });
 async function renderPage() {
-  render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
+  const page = await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) });
+  const deliveries = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ userId: "user-1", workspaceId: "workspace-1", rows: [] }));
+  try {
+    await act(async () => { render(page); });
+  } finally {
+    deliveries.mockRestore();
+  }
 }
 
 describe("the RTP branch of the report detail page does not publish a failed read as drift", () => {
@@ -378,6 +389,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       data: Array.from({ length: 42 }, (_unused, index) => ({
         id: `link-${index}`,
         project_id: `project-${index}`,
+        projects: { id: `project-${index}`, project_funding_profiles: null },
       })),
       error: null,
     });
@@ -422,6 +434,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     await renderPage();
     expectRtpMembershipQuery();
     expect(screen.getByRole("button", { name: "Save details" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Record delivery of HTML generated / })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Save.*section/i })).toBeInTheDocument();
     // The button and the card beside it name the same thing.
@@ -445,7 +458,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       expectRtpMembershipQuery();
       expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
       expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Save details|generate.*packet|Save.*section|preset/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Save details|generate.*packet|Save.*section|preset|Record delivery/i })).not.toBeInTheDocument();
       for (const id of ["report-controls", "detail-title", "detail-summary", "detail-status"]) {
         expect(document.getElementById(id)).toBeInTheDocument();
       }
@@ -692,7 +705,10 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
     expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining(["Still 42."]));
     expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent(/^Fiscal constraint, Project list$/i);
-    expect(artifactsSelectMock.mock.calls).toEqual([["id, artifact_kind, generated_at, storage_path"], ["metadata_json"]]);
+    expect(artifactsSelectMock.mock.calls).toEqual([
+      ["id, artifact_kind, generated_at, storage_path, report_delivery_identity", { count: "exact" }],
+      ["metadata_json, id, artifact_kind, generated_at, storage_path, report_delivery_identity"],
+    ]);
     expect(screen.getByTitle("Latest report preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
     expect(document.body).not.toHaveTextContent("private section diagnostic");
   });
@@ -731,12 +747,13 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       data: [ARTIFACT_ROW, earlier("artifact-0", "2026-04-01T12:00:00.000Z"), earlier("artifact-00", "2026-03-01T12:00:00.000Z")],
       error: null,
     });
-    artifactContentsMock.mockResolvedValueOnce({ data: { metadata_json: ARTIFACT_ROW.metadata_json }, error: null });
+    artifactContentsMock.mockResolvedValueOnce({ data: ARTIFACT_ROW, error: null });
 
     await renderPage();
 
     expect(artifactContentsMock).toHaveBeenCalledTimes(1);
-    expect(artifactsEqMock.mock.calls).toEqual([["report_id", REPORT_ROW.id], ["id", "artifact-1"]]);
+    expect(artifactsEqMock.mock.calls).toEqual([["report_id", REPORT_ROW.id], ["report_id", REPORT_ROW.id]]);
+    expect(previewId).toHaveBeenCalledExactlyOnceWith("id", "artifact-1");
     expect(screen.getByText("Files: 3")).toBeInTheDocument();
     expect(screen.getByTitle("Latest report preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
   });

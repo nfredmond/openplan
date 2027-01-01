@@ -133,6 +133,13 @@ describe("the fourth proven job's example", () => {
     }
   });
 
+  it("refuses a second project cost heading", () => {
+    const record = proven();
+    const heading = "RECORDED PROJECT COSTS IN THIS PERIOD";
+    editPdf(record, "county", "worksheet-open", text => swap(text, heading, `${heading}\n${heading}`));
+    refused(record, /exactly once as a line of its own, found 2/);
+  });
+
   it("accepts wrapping in the spending and closeout notes", () => {
     const record = proven();
     editPdf(record, "county", "worksheet-open", (text) => swap(text, "Check the award terms for spending authority.", "Check the award terms\n    for spending authority."));

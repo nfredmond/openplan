@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SIGNED_IN_AS_ANOTHER, expectedUserHeader } from "@/lib/http/expected-user";
+import { POST as reimbursement } from "@/app/api/programs/[programId]/work-program/reimbursement/route";
+import { POST as reporting } from "@/app/api/programs/[programId]/work-program/reporting/route";
+import { POST as closeout } from "@/app/api/programs/[programId]/work-program/closeout/route";
 import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({ createClient: vi.fn(), loadAccess: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -21,6 +25,26 @@ describe("work-program route access boundary", () => {
     expect(mocks.loadAccess).toHaveBeenCalledWith(expect.anything(), programId, userId, "programs.write");
     await authorizeWorkProgram(request, programId, false);
     expect(mocks.loadAccess).toHaveBeenLastCalledWith(expect.anything(), programId, userId, "programs.read");
+  });
+  it.each([
+    ["reimbursement", reimbursement, {}], ["management", reporting, {}],
+    ["actual", reporting, { entryId: programId }], ["closeout", closeout, {}],
+  ] as const)("refuses another editor's %s before any program access", async (_, post, command) => {
+    const request = new NextRequest("http://localhost/api/example", {
+      method: "POST", headers: expectedUserHeader("another-editor"), body: JSON.stringify(command),
+    });
+    mocks.loadAccess.mockResolvedValue({ error: { message: "Access should not be queried" } });
+    const response = await post(request, { params: Promise.resolve({ programId }) });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual(SIGNED_IN_AS_ANOTHER);
+    expect(mocks.loadAccess).not.toHaveBeenCalled();
+  });
+  it("checks the editor on reads too and still requires write access for the same editor", async () => {
+    const request = (editor: string) => new NextRequest("http://localhost/api/example", { headers: expectedUserHeader(editor) });
+    expect((await authorizeWorkProgram(request("another-editor"), programId, false)).response?.status).toBe(403);
+    expect((await authorizeWorkProgram(request(userId), programId, true)).user?.id).toBe(userId);
+    mocks.loadAccess.mockResolvedValueOnce({ program: { id: programId }, membership: { role: "viewer" }, allowed: false });
+    expect((await authorizeWorkProgram(request(userId), programId, true)).response?.status).toBe(403);
   });
   it("refuses unregistered agent writes before loading privileged resources", async () => {
     const request = new NextRequest("http://localhost/api/example", { headers: { "x-openplan-assistant-execution-source": "planner_agent_quick_link" } });

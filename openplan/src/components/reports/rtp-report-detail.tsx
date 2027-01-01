@@ -26,6 +26,7 @@ import {
   type ReportPacketFreshness,
 } from "@/lib/reports/catalog";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
+import { DeliveryHistory, FileDeliveries } from "@/components/reports/report-deliveries";
 import { formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatMoney } from "@/lib/money/format";
 
@@ -106,6 +107,7 @@ export function RtpReportDetail({
     id: string;
     artifact_kind: string;
     generated_at: string;
+    deliveryDigest?: string;
     metadata_json?: Record<string, unknown> | null;
   }>;
   comparisonDigest: {
@@ -248,7 +250,7 @@ export function RtpReportDetail({
                 <RouteIcon className="h-5 w-5 text-emerald-200" />
               </span>
               <div>
-                <h2 className="module-operator-title">RTP packet record</h2>
+                <h2 className="module-operator-title">Regional plan packet</h2>
               </div>
             </div>
             <p className="module-operator-copy">
@@ -548,7 +550,7 @@ export function RtpReportDetail({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Generation history</h2>
+                <h2 id="artifact-files" tabIndex={-1} className="module-section-title scroll-mt-24">Generation history</h2>
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
                 <FileOutput className="h-5 w-5" />
@@ -562,21 +564,25 @@ export function RtpReportDetail({
                 : "A workspace editor can generate the first packet file."} compact />
             ) : (
               <div className="space-y-2">
-                {artifacts.map((artifact, index) => (
-                  <div key={artifact.id} id={`artifact-${artifact.id}`} className="module-row-card gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge tone="neutral">{artifact.artifact_kind.toUpperCase()}</StatusBadge>
-                      {index === 0 ? <StatusBadge tone="success">Latest</StatusBadge> : null}
+                <DeliveryHistory key={report.id} reportId={report.id} calendar={calendar}
+                  files={canWrite ? artifacts.map(({ id, artifact_kind, generated_at, deliveryDigest }) => ({ id, artifact_kind, generated_at, deliveryDigest })) : []}>
+                  {artifacts.map((artifact, index) => (
+                    <div key={artifact.id} id={`artifact-${artifact.id}`} className="module-row-card gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge tone="neutral">{artifact.artifact_kind.toUpperCase()}</StatusBadge>
+                        {index === 0 ? <StatusBadge tone="success">Latest</StatusBadge> : null}
+                      </div>
+                      <p className="text-sm text-muted-foreground">Generated {formatWorkspaceTime(artifact.generated_at, calendar)}</p>
+                      <a
+                        href={`/api/reports/${report.id}/artifacts/${artifact.id}/download`}
+                        className="module-inline-action w-fit"
+                      >
+                        Download {artifact.artifact_kind.toUpperCase()}
+                      </a>
+                      {canWrite && <FileDeliveries artifactId={artifact.id} />}
                     </div>
-                    <p className="text-sm text-muted-foreground">Generated {formatWorkspaceTime(artifact.generated_at, calendar)}</p>
-                    <a
-                      href={`/api/reports/${report.id}/artifacts/${artifact.id}/download`}
-                      className="module-inline-action w-fit"
-                    >
-                      Download {artifact.artifact_kind.toUpperCase()}
-                    </a>
-                  </div>
-                ))}
+                  ))}
+                </DeliveryHistory>
               </div>
             )}
           </article>

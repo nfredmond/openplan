@@ -1,9 +1,11 @@
+import type { ContributionRead } from "@/lib/grants/award-contributions";
+import { hasMatchConflict, matchDescription, matchShortfall, projectMatch, type MatchFacts } from "./match-coverage";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { calendarDaysUntil, isTimestampPast } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
-import { moneyFromCents } from "@/lib/money/optional-amount";
-import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, matchLeftOutText, type ComparableFunding, type ComparableAward, awardReleasedCents, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
+import { moneyFromCents, parseOptionalMoney } from "@/lib/money/optional-amount";
+import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, isOrdinaryUsdAward, type ComparableFunding, type ComparableAward, awardReleasedCents, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/reimbursement-summary";
 import { roundCurrencyAmount, summarizeBillingInvoiceRecords, uninvoicedCommittedAwardAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
@@ -139,21 +141,16 @@ export type FundingAmountsLeftOut = {
   committedReleasedAmount?: number;
 };
 
-export type ProjectFundingSnapshot = FundingAmountsLeftOut & {
+export type ProjectFundingSnapshot = FundingAmountsLeftOut & MatchFacts & {
   comparableFunding?: ComparableFunding;
   capturedAt: string | null;
   projectUpdatedAt: string | null;
   latestSourceUpdatedAt: string | null;
   fundingNeedAmount: number | null;
-  localMatchNeedAmount: number | null;
   committedFundingAmount: number | null;
-  committedMatchAmount: number | null;
   likelyFundingAmount: number | null;
   totalPotentialFundingAmount: number | null;
   remainingFundingGap: number | null;
-  remainingMatchGap: number | null;
-  /** Some award's match is a zero nobody confirmed, so the committed match could be higher. */
-  matchLeftOut?: boolean;
   unfundedAfterLikelyAmount: number | null;
   /**
    * Σ net over the CLAIMED statuses — what has actually been asked of a funder
@@ -342,17 +339,18 @@ export function buildProjectFundingStackSummary(
   opportunities: FundingOpportunityLike[] = [],
   invoices: FundingInvoiceLike[] = [],
   options: {
+    contributions?: ContributionRead;
     reimbursementWithheldReason?: string | null;
     /** The project's calls did not load, so `opportunities` being empty says nothing. */
     opportunitiesUnread?: boolean;
   } = {}
 ) {
-  const managed = awards.some((a) => a.latest_handoff_revision_id || a.current_handoff_revision_id);
-  if (managed) {
+  if (!awards.every(isOrdinaryUsdAward)) {
     const comparableFunding = comparableAwardFunding(awards);
     return {
       grossClaimedAmount: null, overClaimedAmount: null, retentionHeld: null, releasedAmount: null,
       financiallyClosed: false, closureUnassessed: false, hasReleasedBalance: false,
+      awardMatches: undefined, matchLeftOut: false, recordedMatchRequirement: Number.NaN, latestContributionAt: null, repeatedMatchCount: 0,
       comparableFunding, fundingNeedAmount: Number.NaN, localMatchNeedAmount: Number.NaN,
       awardCount: awards.length, opportunityCount: opportunities.length, reimbursementPacketCount: invoices.length,
       committedFundingAmount: Number.NaN, committedMatchAmount: Number.NaN, remainingFundingGap: Number.NaN, remainingMatchGap: Number.NaN,
@@ -365,17 +363,19 @@ export function buildProjectFundingStackSummary(
       status: "unknown" as ProjectFundingStackStatus, label: "Award limits recorded. Coverage unknown",
       reason: "To compare awards with the funding target, confirm the target currency and which costs it covers.",
       pipelineStatus: "unknown" as ProjectFundingPipelineStatus, pipelineLabel: "Expected funding not compared", pipelineReason: "Estimates for awards already issued are excluded. Document any additional funding separately.",
-      reimbursementStatus: "unknown" as ProjectFundingReimbursementStatus, reimbursementLabel: "See each award's reimbursements", reimbursementReason: "These awards have conditions, so reimbursement is tracked on each award.",
+      reimbursementStatus: "unknown" as ProjectFundingReimbursementStatus, reimbursementLabel: "See each award's reimbursements", reimbursementReason: awards.some(a => a.latest_handoff_revision_id || a.current_handoff_revision_id)
+        ? "These awards have conditions, so reimbursement is tracked on each award."
+        : options.reimbursementWithheldReason ?? "Check the award currency before comparing reimbursements.",
       pursuedWithoutAmountCount: 0, gapAtMost: false, committedReleasedAmount: 0,
       hasTargetNeed: false, coverageRatio:null, pipelineCoverageRatio:null, reimbursementCoverageRatio:null, paidReimbursementCoverageRatio:null,
     };
   }
   const fundingNeedAmount = toNumber(profile?.funding_need_amount);
-  const localMatchNeedAmount = toNumber(profile?.local_match_need_amount);
+  const target = profile?.local_match_need_amount;
+  const exactTarget = typeof target === "string" && !target.trim() ? null : parseOptionalMoney(target);
+  const localMatchNeedAmount = typeof exactTarget === "number" ? exactTarget : Number.NaN;
   const { ceiling: awardCeilingAmount, released: committedReleasedAmount, committed: committedFundingAmount } = committedAwardTotals(awards);
-  const committedMatchAmount = awards.reduce((sum, award) => sum + toNumber(award.match_amount), 0);
   const remainingFundingGap = Math.max(fundingNeedAmount - committedFundingAmount, 0);
-  const remainingMatchGap = Math.max(localMatchNeedAmount - committedMatchAmount, 0);
   const likely = sumLikelyFunding(opportunities, awards);
   const likelyFundingAmount = options.opportunitiesUnread ? Number.NaN : likely.amount ?? Number.NaN;
   // The dollars on record. An amount nobody entered could only add to them.
@@ -486,7 +486,7 @@ export function buildProjectFundingStackSummary(
       // A missing closure record cannot establish full or partial coverage.
       reimbursementLabel = "Closure needs verification";
       reimbursementReason = "Payments are recorded on open awards. Check the closure records before assessing the project balance.";
-    } else if (open.paidCount > 0 && balances.retentionHeld === 0 && balances.overClaimedAmount === 0 && uninvoicedAwardAmount === 0) {
+    } else if (open.paidCount > 0 && open.paidNetAmount >= open.claimedGrossAmount && balances.retentionHeld === 0 && balances.overClaimedAmount === 0 && uninvoicedAwardAmount === 0) {
       reimbursementStatus = "paid";
       reimbursementLabel = "Awarded dollars reimbursed";
       reimbursementReason = balances.hasClosedAwards
@@ -495,7 +495,7 @@ export function buildProjectFundingStackSummary(
     } else if (open.paidCount > 0) {
       reimbursementStatus = "partially_paid";
       reimbursementLabel = "Partially reimbursed";
-      reimbursementReason = balances.hasClosedAwards || balances.overClaimedAmount > 0 || balances.retentionHeld > 0
+      reimbursementReason = balances.hasClosedAwards || balances.overClaimedAmount > 0 || balances.retentionHeld > 0 || open.paidNetAmount < open.claimedGrossAmount
         ? "Review payments and the remaining balance on each open award."
         : "Some linked award invoices are already paid, but additional committed award dollars remain uninvoiced or unpaid.";
     } else {
@@ -529,12 +529,11 @@ export function buildProjectFundingStackSummary(
   return {
     fundingNeedAmount,
     localMatchNeedAmount,
+    ...projectMatch(awards, localMatchNeedAmount, options.contributions),
     committedFundingAmount,
-    committedMatchAmount,
     likelyFundingAmount,
     totalPotentialFundingAmount,
     remainingFundingGap,
-    remainingMatchGap,
     unfundedAfterLikelyAmount,
     pursuedWithoutAmountCount: likely.withoutAmountCount,
     gapAtMost,
@@ -572,7 +571,6 @@ export function buildProjectFundingStackSummary(
     reimbursementLabel,
     reimbursementReason,
     hasTargetNeed: fundingNeedAmount > 0,
-    matchLeftOut: matchLeftOutText(awards) !== null,
     coverageRatio: fundingNeedAmount > 0 ? Math.min(committedFundingAmount / fundingNeedAmount, 1) : null,
     pipelineCoverageRatio: fundingNeedAmount > 0 ? Math.min(recordedFundingAmount / fundingNeedAmount, 1) : null,
     reimbursementCoverageRatio:
@@ -639,6 +637,7 @@ export const fundingWords = (saved: string): string => PLAIN_FUNDING_WORDS[saved
 
 export function buildProjectFundingProfileScan(input: {
   summary: ProjectFundingStackSummary | ProjectFundingSnapshot;
+  profileUnread?: boolean;
   hasComparisonEvidence?: boolean;
   comparisonStanding?: PacketFreshnessStanding;
   comparisonGovernanceHold?: boolean;
@@ -651,7 +650,9 @@ export function buildProjectFundingProfileScan(input: {
 }): ProjectFundingProfileScan {
   const retained = input.summary;
   if (retained.comparableFunding) return { generatedAt:new Date().toISOString(),status:"unknown",label:"Award coverage unassessed",nextAction:"Check that the awards and the funding need use the same currency and cost basis.",lanes:[{id:"funding_target",label:"Award funding",status:"unknown",statusLabel:"Unassessed",detail:retained.reason,nextAction:"Review current award conditions.",amount:null}] };
-  if ([retained.fundingNeedAmount,retained.localMatchNeedAmount,retained.committedFundingAmount,retained.committedMatchAmount,retained.unfundedAfterLikelyAmount,retained.outstandingReimbursementAmount].some((value)=>value===null || !Number.isFinite(value))) return {generatedAt:new Date().toISOString(),status:"unknown",label:"Funding not checked",nextAction:"Some funding figures could not be totaled. Check the award and invoice records.",lanes:[{id:"funding_target",label:"Funding figures",status:"unknown",statusLabel:"Not checked",detail:"A missing figure is not zero.",nextAction:"Check the award and invoice records.",amount:null}]};
+  const requiredFigures = [retained.fundingNeedAmount, retained.committedFundingAmount, retained.unfundedAfterLikelyAmount, retained.outstandingReimbursementAmount];
+  if (!retained.awardMatches) requiredFigures.push(retained.localMatchNeedAmount);
+  if (requiredFigures.some(value => !Number.isFinite(value))) return {generatedAt:new Date().toISOString(),status:"unknown",label:"Funding not checked",nextAction:"Some funding figures could not be totaled. Check the award and invoice records.",lanes:[{id:"funding_target",label:"Funding figures",status:"unknown",statusLabel:"Not checked",detail:"A missing figure is not zero.",nextAction:"Check the award and invoice records.",amount:null}]};
   const summary = { ...retained,
     fundingNeedAmount: retained.fundingNeedAmount ?? Number.NaN,
     localMatchNeedAmount: retained.localMatchNeedAmount ?? Number.NaN,
@@ -672,7 +673,12 @@ export function buildProjectFundingProfileScan(input: {
   const obligationDaysUntil = calendarDaysUntil(summary.nextObligationAt, now, input.timeZone);
   const lanes: ProjectFundingProfileScanLane[] = [];
 
-  if (!summary.hasTargetNeed) {
+  if (input.profileUnread) {
+    lanes.push({
+      id: "funding_target", label: "Funding target", status: "unknown", statusLabel: "Funding profile unavailable",
+      detail: "The project funding need could not be read.", nextAction: "Reload the project to check the funding target.", amount: null,
+    });
+  } else if (!summary.hasTargetNeed) {
     lanes.push({
       id: "funding_target",
       label: "Funding target",
@@ -717,52 +723,64 @@ export function buildProjectFundingProfileScan(input: {
     });
   }
 
-  const { matchLeftOut } = summary;
-  if (summary.localMatchNeedAmount <= 0) {
+  const match = { id: "local_match", label: "Local match", amount: null } as const;
+  const detail = matchDescription(summary, { targetUnread: input.profileUnread });
+  const missingTarget = !Number.isFinite(summary.localMatchNeedAmount)
+    || (!summary.awardMatches && summary.localMatchNeedAmount === 0);
+  const conflict = hasMatchConflict(summary);
+  const { gap, minimum } = matchShortfall(summary);
+  if (detail && gap > 0) {
+    const none = summary.committedMatchAmount === 0;
     lanes.push({
-      id: "local_match",
-      label: "Local match",
-      status: "unknown",
-      statusLabel: "Match target not set",
+      ...match, status: none ? "blocked" : "attention",
+      statusLabel: none ? "No match committed" : "Match gap", detail,
+      nextAction: conflict ? "Reconcile the award status with confirmed contributions."
+        : minimum ? "Check the missing requirements and contributions before relying on the total."
+        : "Find an eligible match source, or state the gap in the application.",
+      amount: gap, amountLabel: "match still missing", ...(minimum ? { amountLimit: "At least" as const } : {}),
+    });
+  } else if (input.profileUnread) {
+    lanes.push({
+      ...match, status: "unknown", statusLabel: "Match target unavailable",
+      detail: detail ?? "Project match target unavailable.",
+      nextAction: "Reload the project to check the match target.",
+    });
+  } else if (missingTarget && (!summary.awardCount || !summary.awardMatches)) {
+    lanes.push({
+      ...match, status: "unknown", statusLabel: "Match target not set",
       detail: "No local match need is recorded.",
       nextAction: "Record the match need if a funder requires one.",
-      amount: null,
     });
-  } else if (summary.committedMatchAmount >= summary.localMatchNeedAmount) {
+  } else if (!detail || !Number.isFinite(summary.committedMatchAmount)) {
     lanes.push({
-      id: "local_match",
-      label: "Local match",
-      status: "ready",
-      statusLabel: "Match covered",
-      detail: `${formatScanCurrency(summary.committedMatchAmount)} committed against a ${formatScanCurrency(summary.localMatchNeedAmount)} match need.`,
-      nextAction: "Keep a note of where the match comes from.",
-      amount: summary.committedMatchAmount,
-      amountLabel: "match committed",
+      ...match, status: "unknown", statusLabel: "Match unverified",
+      detail: detail ?? "This packet predates separate contribution records.",
+      nextAction: "Check confirmed contributions on each award.",
     });
-  } else if (matchLeftOut && summary.committedMatchAmount === 0) {
+  } else if (conflict && !summary.matchLeftOut) {
     lanes.push({
-      id: "local_match",
-      label: "Local match",
-      status: "attention",
-      statusLabel: "Match not recorded",
-      detail: `No award records a match toward the ${formatScanCurrency(summary.localMatchNeedAmount)} match need.`,
+      ...match, status: "attention", statusLabel: "Review match status", detail,
+      nextAction: "Reconcile the award status with confirmed contributions.",
+    });
+  } else if (missingTarget && !summary.matchLeftOut && !Number.isFinite(summary.remainingMatchGap)) {
+    lanes.push({
+      ...match, status: "unknown", statusLabel: "Match target not set", detail,
+      nextAction: "Record the match need if a funder requires one.",
+    });
+  } else if (summary.matchLeftOut || !Number.isFinite(summary.recordedMatchRequirement) || !Number.isFinite(summary.remainingMatchGap)) {
+    lanes.push({
+      ...match, status: "attention", statusLabel: "Match not recorded", detail,
       nextAction: "Enter each award's match, or mark it not required.",
-      amount: null,
     });
   } else {
     lanes.push({
-      id: "local_match",
-      label: "Local match",
-      status: summary.committedMatchAmount > 0 ? "attention" : "blocked",
-      statusLabel: summary.committedMatchAmount > 0 ? "Match gap" : "No match committed",
-      detail: `${matchLeftOut ? "At most " : ""}${formatScanCurrency(summary.remainingMatchGap)} still missing against the current match need.`,
-      nextAction: "Find an eligible match source, or state the gap in the application.",
-      amount: summary.remainingMatchGap,
-      ...(matchLeftOut ? { amountLimit: "At most" as const } : {}),
-      amountLabel: "match still missing",
+      ...match, status: "ready", statusLabel: "Match covered", detail,
+      nextAction: "Keep a note of where the match comes from.",
+      amount: summary.committedMatchAmount, amountLabel: "match committed",
     });
   }
 
+  const matchLane = lanes[lanes.length - 1];
   if (summary.awardCount === 0) {
     lanes.push({
       id: "obligation",
@@ -914,7 +932,10 @@ export function buildProjectFundingProfileScan(input: {
       amount: null,
     });
   } else if (summary.awardCount > 0 && summary.reimbursementStatus === "paid" && summary.uninvoicedAwardAmount === 0 && summary.outstandingReimbursementAmount === 0) {
-    lanes.push({
+    lanes.push(matchLane.status !== "ready" ? {
+      id: "closeout", label: "Closeout", status: matchLane.status, statusLabel: "Check match before closeout",
+      detail: matchLane.statusLabel + ".", nextAction: matchLane.nextAction, amount: null,
+    } : {
       id: "closeout",
       label: "Closeout",
       status: "ready",
@@ -1030,6 +1051,7 @@ export function obligationFacts(
 }
 
 export function buildProjectFundingSnapshot(input: {
+  contributions?: ContributionRead;
   profile: ProjectFundingProfileLike | null | undefined;
   awards: FundingAwardLike[];
   opportunities?: FundingOpportunityLike[];
@@ -1049,7 +1071,8 @@ export function buildProjectFundingSnapshot(input: {
     input.profile,
     input.awards,
     opportunities,
-    invoices
+    invoices,
+    { contributions: input.contributions }
   );
 
   const openOpportunityCount = opportunities.filter(isOpenFundingCall).length;
@@ -1076,19 +1099,25 @@ export function buildProjectFundingSnapshot(input: {
   ).length;
   const reimbursementPacketCount = invoices.length;
 
+  const latestFundingRecordAt = maxTimestamp([
+    input.profile?.updated_at ?? null,
+    ...input.awards.map((award) => award.updated_at ?? award.created_at ?? null),
+    ...opportunities.map((opportunity) => opportunity.updated_at ?? opportunity.created_at ?? null),
+    ...invoices.map((invoice) => invoice.invoice_date ?? invoice.created_at ?? invoice.due_date ?? null),
+  ]);
   return {
     comparableFunding: summary.comparableFunding,
     capturedAt: input.capturedAt ?? null,
     projectUpdatedAt: input.projectUpdatedAt ?? null,
-    latestSourceUpdatedAt: maxTimestamp([
-      input.profile?.updated_at ?? null,
-      ...input.awards.map((award) => award.updated_at ?? award.created_at ?? null),
-      ...opportunities.map((opportunity) => opportunity.updated_at ?? opportunity.created_at ?? null),
-      ...invoices.map((invoice) => invoice.invoice_date ?? invoice.created_at ?? invoice.due_date ?? null),
-    ]),
+    latestFundingRecordAt,
+    latestSourceUpdatedAt: maxTimestamp([latestFundingRecordAt, summary.latestContributionAt]),
+    awardMatches: summary.awardMatches,
     fundingNeedAmount: assessedFundingNumber(summary.fundingNeedAmount),
     localMatchNeedAmount: assessedFundingNumber(summary.localMatchNeedAmount),
     committedFundingAmount: assessedFundingNumber(summary.committedFundingAmount),
+    recordedMatchRequirement: assessedFundingNumber(summary.recordedMatchRequirement),
+    ...(summary.repeatedMatchCount ? { repeatedMatchCount: summary.repeatedMatchCount } : {}),
+    ...(summary.latestContributionAt ? { latestContributionAt: summary.latestContributionAt } : {}),
     committedMatchAmount: assessedFundingNumber(summary.committedMatchAmount),
     likelyFundingAmount: assessedFundingNumber(summary.likelyFundingAmount),
     totalPotentialFundingAmount: assessedFundingNumber(summary.totalPotentialFundingAmount),
@@ -1218,25 +1247,12 @@ export function portfolioReimbursementAsFirstCounted(
 }
 
 export function buildPortfolioFundingSnapshot(input: {
-  projects: Array<{
-    projectUpdatedAt?: string | null;
-    profile: ProjectFundingProfileLike | null | undefined;
-    awards: FundingAwardLike[];
-    opportunities?: FundingOpportunityLike[];
-    invoices?: FundingInvoiceLike[];
-  }>;
+  projects: Array<Parameters<typeof buildProjectFundingSnapshot>[0] | { snapshot: ProjectFundingSnapshot; awards: FundingAwardLike[] }>;
   capturedAt?: string | null;
 }): PortfolioFundingSnapshot {
-  const projectSnapshots = input.projects.map((project) =>
-    buildProjectFundingSnapshot({
-      profile: project.profile,
-      awards: project.awards,
-      opportunities: project.opportunities ?? [],
-      invoices: project.invoices ?? [],
-      capturedAt: input.capturedAt ?? null,
-      projectUpdatedAt: project.projectUpdatedAt ?? null,
-    })
-  );
+  // Exports also retain a scan of each project. Total those same dated snapshots.
+  const projectSnapshots = input.projects.map((project) => "snapshot" in project
+    ? project.snapshot : buildProjectFundingSnapshot({ ...project, capturedAt: input.capturedAt }));
 
   const linkedProjectCount = projectSnapshots.length;
   const trackedProjectCount = projectSnapshots.filter(
@@ -1327,11 +1343,12 @@ export function buildPortfolioFundingSnapshot(input: {
     }
   }
 
-  if (projectSnapshots.some((p) => p.comparableFunding)) { label="Recorded ceilings; portfolio coverage unassessed"; reason="Use exact version/currency totals. Target currency and cost basis remain unestablished."; reimbursementLabel="Reimbursement comparability requires award-version review"; reimbursementReason="Unknown or unbound invoice coverage cannot establish a portfolio total."; }
+  const compareByCurrency = projectSnapshots.some((p) => p.comparableFunding);
+  if (compareByCurrency) { label="Recorded ceilings; portfolio coverage unassessed"; reason="Use exact version/currency totals. Target currency and cost basis remain unestablished."; reimbursementLabel="Reimbursement comparability requires award-version review"; reimbursementReason="Unknown or unbound invoice coverage cannot establish a portfolio total."; }
   return {
     capturedAt: input.capturedAt ?? null,
     latestSourceUpdatedAt,
-    comparableFunding: input.projects.some((p) => p.awards.some((a) => a.latest_handoff_revision_id || a.current_handoff_revision_id)) ? comparableAwardFunding(input.projects.flatMap((p) => p.awards)) : undefined,
+    comparableFunding: compareByCurrency ? comparableAwardFunding(input.projects.flatMap((p) => p.awards)) : undefined,
     linkedProjectCount,
     trackedProjectCount,
     fundedProjectCount,

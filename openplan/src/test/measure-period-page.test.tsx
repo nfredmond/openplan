@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MeasureFundPage from "@/app/(app)/programs/[programId]/measure/page";
 import { readMeasureBatches, readMeasureRows } from "@/lib/measures/fund-reads";
@@ -8,20 +8,22 @@ const program = "acc81acc-028e-49cb-b41e-701db5a2af0f";
 type Row = Record<string, unknown>;
 let records: Record<string, Row[]>;
 let failure: string | null;
-let role: "admin" | "viewer";
+let operator: string;
+let role: "admin" | "member" | "viewer";
 let reads: Array<{ table: string; columns: string[]; order: string[]; from: number; filters: Row }>;
 
+const refreshRoute = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh: refreshRoute }),
   notFound: () => { throw new Error("unexpected missing program"); },
   redirect: () => { throw new Error("unexpected anonymous visit"); },
 }));
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: async () => ({ membership: { workspace_id: "workspace", role } }),
+  loadCurrentWorkspaceMembership: async () => ({ membership: { workspace_id: records.programs[0].workspace_id, role } }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: { id: "operator" } } }) },
+    auth: { getUser: async () => ({ data: { user: { id: operator } } }) },
     from: (table: string) => ({
       select: (fields: string, opts?: { count?: string }) => query(table, fields, opts?.count === "exact"),
     }),
@@ -35,7 +37,7 @@ function query(table: string, fields: string, counted: boolean) {
   const order: string[] = [];
   const rows = () => records[table].filter((row) => Object.entries(filters).every(([key, value]) =>
     Array.isArray(value) ? value.includes(row[key]) : row[key] === value
-  )).map((row) => Object.fromEntries(columns.map((key) => [key, row[key]])));
+  )).map((row) => Object.fromEntries(columns.map((key) => [key.replace("::text", ""), row[key.replace("::text", "")]])));
   const error = table === failure ? { message: "Temporary read failure" } : null;
   const builder = {
     eq(key: string, value: string) { filters[key] = value; return builder; },
@@ -66,6 +68,7 @@ function version(category: string, split: boolean, label = category) {
 beforeEach(() => {
   failure = null;
   role = "admin";
+  operator = "operator";
   reads = [];
   records = {
     programs: [{ id: program, workspace_id: "workspace", program_type: "local_measure", title: "Synthetic local measure" }],
@@ -87,12 +90,14 @@ beforeEach(() => {
       updated_at: "2025-10-15T11:00:00.000123+00:00", claim_reference: "ST-302", description: "Corrects ST-301 for Pine Street repairs.",
       status: "submitted", submitted_on: "2025-10-15", fiscal_year_label: "FY26", amount: "312.08", retention_amount: 0, retention_percent: 0,
     }],
-    measure_claim_documents: [], kb_documents: [],
+    measure_retention_payments: [], measure_claim_documents: [], kb_documents: [],
   };
 });
 
 async function showFund() {
-  render(await MeasureFundPage({ params: Promise.resolve({ programId: program }) }));
+  const page = () => MeasureFundPage({ params: Promise.resolve({ programId: program }) });
+  const view = render(await page());
+  return async () => view.rerender(await page());
 }
 
 function quarter(number: number) {
@@ -100,6 +105,445 @@ function quarter(number: number) {
 }
 
 describe("filing and allocating under the same period rule", () => {
+  function retainedClaim() {
+    Object.assign(records.measure_claims[0], { status: "paid", paid_on: "2025-10-17", amount: "1000", retention_percent: "10" });
+  }
+
+  it("shows corrections to viewers without offering a write", async () => {
+    retainedClaim();
+    role = "viewer";
+    const first = { id: "old", claim_id: "claim-1", day: "2025-10-18", amount: "42", reference: "Ref 2", withdrawn: false };
+    records.measure_retention_payments = [first, { ...first, id: "new", corrects: "old", amount: "40", reason: "Bank adjustment" }];
+    await showFund();
+    expect(screen.getByText("Paid out").parentElement).toHaveTextContent("$940.00");
+    expect(screen.getByText("Paid out").parentElement).toHaveTextContent("including $40.00 paid later");
+    expect(document.body).toHaveTextContent("$40.00 paid since");
+    expect(document.body).toHaveTextContent("$60.00 still held");
+    expect(document.body).toHaveTextContent("Bank adjustment");
+    expect(document.body).toHaveTextContent("Superseded");
+    expect(screen.queryByRole("button", { name: /Record retention payment|Correct payment|Withdraw payment/ })).toBeNull();
+  });
+
+  it("allows the same reference on two claims and names the existing total", async () => {
+    retainedClaim();
+    records.measure_claims.push({ ...records.measure_claims[0], id: "claim-2", claim_reference: "ST-303" });
+    records.measure_retention_payments = ["claim-1", "claim-2"].map((claim_id, i) =>
+      ({ id: "p" + i, claim_id, day: "2025-11-30", amount: i ? "0.10" : "0.20", reference: "X", withdrawn: false }));
+    await showFund();
+    fireEvent.click(screen.getAllByRole("button", { name: "Correct payment" })[0]);
+    expect(screen.getByLabelText("Payment reference")).toHaveValue("X");
+    expect(screen.getByText("Paid out").parentElement).toHaveTextContent("$1,800.30");
+    expect(document.body).toHaveTextContent("Already recorded under this reference · $0.30");
+    expect(screen.getByRole("button", { name: "Save correction" })).toBeEnabled();
+  });
+
+  it("keeps the claim readable without guessing a balance when payment history fails", async () => {
+    retainedClaim();
+    failure = "measure_retention_payments";
+    await showFund();
+    expect(document.body).toHaveTextContent("Retention payments could not be loaded");
+    expect(screen.getByText("Paid out").parentElement).toHaveTextContent("Total unavailable");
+    expect(document.body).toHaveTextContent("$900.00 net");
+    expect(document.body).not.toHaveTextContent("No later payment recorded");
+    expect(screen.queryByRole("button", { name: "Record retention payment" })).toBeNull();
+  });
+
+  it("does not ask for payments when no paid claim held anything back", async () => {
+    Object.assign(records.measure_claims[0], { status: "paid", paid_on: "2025-10-17" });
+    failure = "measure_retention_payments";
+    await showFund();
+    expect(screen.getByText("Paid out").parentElement).toHaveTextContent("$312.08");
+    expect(document.body).toHaveTextContent("$312.08 claimed");
+    expect(document.body).not.toHaveTextContent(/retention payments/i);
+    expect(reads.some(read => read.table === "measure_retention_payments")).toBe(false);
+  });
+
+  it("keeps the history and its corrections when payments exceed the hold", async () => {
+    retainedClaim();
+    records.measure_retention_payments = [{ id: "p", claim_id: "claim-1", day: "2025-10-18", amount: "100.01", withdrawn: false }];
+    await showFund();
+    expect(document.body).toHaveTextContent("$100.00 withheld · $100.01 paid since");
+    expect(document.body).toHaveTextContent("Payments are more than the amount withheld");
+    expect(document.body).not.toHaveTextContent("could not be loaded");
+    expect(screen.getByRole("button", { name: "Correct payment" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Withdraw payment" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Record retention payment" })).toBeNull();
+  });
+
+  it.each<[string | null, string, string]>([
+    [null, "2026-06-30T16:00:00Z", "2026-07-01"],
+    ["UTC", "2026-06-30T16:00:00Z", "2026-06-30"],
+    ["America/Los_Angeles", "2026-07-01T02:00:00Z", "2026-06-30"],
+  ])("bounds retention dates with workspace zone %s at %s", async (zone, now, maximum) => {
+    retainedClaim();
+    records.workspaces = [{ id: "workspace", home_country_code: "US", time_zone: zone }];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(now));
+      await showFund();
+      fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+      expect(screen.getByLabelText("Payment date")).toHaveAttribute("max", maximum);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  const retentionKey = "measure-retention:operator:workspace:fund:claim-1";
+  const warnsOnReload = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+  it("keeps a separate payment draft through failed fund reads after another claim saves", async () => {
+    retainedClaim();
+    records.measure_claims.push({ ...records.measure_claims[0], id: "claim-2", claim_reference: "ST-303" });
+    const refresh = await showFund();
+    const claim = (reference: string) => within(screen.getByRole("article", { name: `Claim ${reference} for Agency` }));
+    for (const [reference, value] of [["ST-302", "35"], ["ST-303", "12"]]) {
+      const card = claim(reference);
+      fireEvent.click(card.getByRole("button", { name: "Record retention payment" }));
+      fireEvent.change(card.getByLabelText("Payment date"), { target: { value: "2025-10-19" } });
+      fireEvent.change(card.getByLabelText("Amount (USD)"), { target: { value } });
+      fireEvent.change(card.getByLabelText("Payment reference"), { target: { value: reference } });
+      fireEvent.change(card.getByLabelText("Note"), { target: { value: "Partial release" } });
+    }
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ id: "saved" })));
+    fireEvent.click(claim("ST-303").getByRole("button", { name: "Save payment" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" }));
+    await screen.findByText("Payment saved.");
+    for (const table of ["measure_moe_records", "measure_allocations", "measure_allocation_rules",
+      "measure_recipients", "measure_fund_periods", "measure_claims", "measure_funds"]) {
+      failure = table;
+      await refresh();
+      expect(screen.getByText(/fund( records)? unavailable/i)).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Save payment|Retry$/ })).toBeNull();
+      expect(warnsOnReload()).toBe(true);
+      refreshRoute.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Refresh records" }));
+      expect(refreshRoute).toHaveBeenCalledOnce();
+      failure = null;
+      await refresh();
+      const draft = claim("ST-302");
+      expect(draft.getByLabelText("Amount (USD)")).toHaveValue("35");
+      expect(draft.getByLabelText("Payment date")).toHaveValue("2025-10-19");
+      expect(draft.getByLabelText("Payment reference")).toHaveValue("ST-302");
+      expect(draft.getByLabelText("Note")).toHaveValue("Partial release");
+      expect(draft.getByRole("button", { name: "Save payment" })).toBeEnabled();
+      expect(claim("ST-303").queryByLabelText("Payment date")).toBeNull();
+    }
+    failure = "measure_claims";
+    await refresh();
+    records.measure_retention_payments.push({ id: "new", claim_id: "claim-1", amount: "10", day: "2025-10-18", withdrawn: false });
+    failure = null;
+    await refresh();
+    expect(claim("ST-302").getByRole("button", { name: "Save payment" })).toBeDisabled();
+    expect(claim("ST-302").getByRole("button", { name: "I reviewed changes" })).toBeEnabled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["actor", "workspace", "authority"])("drops private drafts when the %s changes during a failed fund read", async change => {
+    retainedClaim();
+    const refresh = await showFund();
+    fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Private draft" } });
+    failure = "measure_claims";
+    await refresh();
+    expect(warnsOnReload()).toBe(true);
+    if (change === "actor") operator = "other";
+    if (change === "workspace") records.programs[0].workspace_id = "other";
+    if (change === "authority") role = "member";
+    await refresh();
+    expect(warnsOnReload()).toBe(false);
+    failure = null;
+    await refresh();
+    expect(screen.queryByDisplayValue("Private draft")).toBeNull();
+    operator = "operator";
+    records.programs[0].workspace_id = "workspace";
+    role = "admin";
+    await refresh();
+    expect(screen.queryByLabelText("Payment date")).toBeNull();
+    expect(warnsOnReload()).toBe(false);
+  });
+
+  it.each(["kb_documents", "measure_claim_documents"])("keeps the payment draft when %s fails but clears it on loss of authority", async table => {
+    retainedClaim();
+    const refresh = await showFund();
+    fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+    const amount = screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" });
+    fireEvent.change(amount, { target: { value: "35" } });
+    for (const failedRead of [table, null]) {
+      failure = failedRead;
+      await refresh();
+      expect(amount).toBeInTheDocument();
+      expect(amount).toHaveValue("35");
+      expect(warnsOnReload()).toBe(true);
+    }
+    role = "member";
+    await refresh();
+    expect(screen.queryByLabelText("Payment date")).toBeNull();
+    expect(screen.queryByRole("button", { name: /retention payment/i })).toBeNull();
+    expect(warnsOnReload()).toBe(false);
+    role = "admin";
+    await refresh();
+    expect(screen.getByRole("button", { name: "Record retention payment" })).toBeEnabled();
+    expect(amount).not.toBeInTheDocument();
+  });
+
+  it.each(["discard", "refresh", "history unavailable"])("protects an unsent payment when another tab has a pending withdrawal (%s)", async step => {
+    retainedClaim();
+    records.measure_retention_payments = [{ id: "p", claim_id: "claim-1", day: "2025-10-18", amount: "40", withdrawn: false }];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: "withdrawal" }) }));
+    const refresh = await showFund();
+    fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+    fireEvent.change(screen.getByLabelText("Payment date"), { target: { value: "2025-10-19" } });
+    fireEvent.change(screen.getByLabelText("Payment reference"), { target: { value: "Transfer 54" } });
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Partial release" } });
+    const amount = screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" });
+    fireEvent.change(amount, { target: { value: "$35.00" } });
+    const key = retentionKey;
+    const pending = JSON.stringify({ requestId: crypto.randomUUID(), expectedCount: 1, expectedUpdatedAt: records.measure_claims[0].updated_at,
+      corrects: "p", withdrawn: true, reason: "Duplicate" });
+    localStorage.setItem(key, pending);
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
+      fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" }));
+      const retry = await screen.findByRole("button", { name: "Retry" });
+      fireEvent.click(retry);
+      expect(fetch).not.toHaveBeenCalled();
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).toHaveTextContent("Withdraw $40.00 paid on 2025-10-18");
+      if (step === "history unavailable") {
+        failure = "measure_retention_payments";
+        await refresh();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Discard and retry" }));
+        expect(await screen.findByText(/Retention payments could not be loaded/)).toBeVisible();
+        expect(fetch).not.toHaveBeenCalled();
+        expect(localStorage.getItem(key)).toBe(pending);
+        expect(amount).toHaveValue("$35.00");
+        return;
+      }
+      fireEvent.click(within(dialog).getByRole("button", { name: "Keep entry" }));
+      expect(amount).toHaveValue("$35.00");
+      expect(localStorage.getItem(key)).toBe(pending);
+      if (step === "refresh") {
+        localStorage.removeItem(key);
+        records.measure_retention_payments.push({ ...records.measure_retention_payments[0], id: "withdrawal", corrects: "p", withdrawn: true });
+        await refresh();
+        expect(screen.getByLabelText("Payment date")).toHaveValue("2025-10-19");
+        expect(screen.getByLabelText("Payment reference")).toHaveValue("Transfer 54");
+        expect(screen.getByLabelText("Note")).toHaveValue("Partial release");
+        expect(screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" })).toHaveValue("$35.00");
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" })); });
+        const save = screen.getByRole("button", { name: "Save payment" });
+        expect(save).toBeDisabled();
+        expect(document.body).toHaveTextContent("Review the updated claim and payment history");
+        fireEvent.submit(save.closest("form")!);
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "I reviewed changes" }));
+        expect(save).toBeEnabled();
+        fireEvent.click(save);
+        const confirm = within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" });
+        records.measure_claims[0].updated_at = "2025-10-15T11:00:00.000124+00:00";
+        await refresh();
+        expect(save).toBeDisabled();
+        fireEvent.click(confirm);
+        const review = await screen.findByRole("button", { name: "I reviewed changes" });
+        expect(fetch).not.toHaveBeenCalled();
+        fireEvent.click(review);
+        fireEvent.click(save);
+        fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" }));
+        expect(await screen.findByText("Payment saved.")).toBeInTheDocument();
+        expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string)).toMatchObject({
+          expectedCount: 2, expectedUpdatedAt: records.measure_claims[0].updated_at,
+          amount: "35.00", day: "2025-10-19", reference: "Transfer 54", note: "Partial release",
+        });
+        return;
+      }
+      fireEvent.click(retry);
+      fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard and retry" }));
+      expect(await screen.findByText("Payment withdrawn.")).toBeInTheDocument();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(fetch).mock.calls[0][1]?.body).toBe(pending);
+      expect(localStorage.getItem(key)).toBeNull();
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
+  it("recovers both saves after another tab replaces one before retry, only for this user, workspace and claim", async () => {
+    retainedClaim();
+    const entry = { expectedCount: 0, expectedUpdatedAt: records.measure_claims[0].updated_at, day: "2025-10-19" };
+    const first = JSON.stringify({ ...entry, requestId: crypto.randomUUID(), amount: "35.00" });
+    const second = JSON.stringify({ ...entry, requestId: crypto.randomUUID(), amount: "12.00" });
+    try {
+      localStorage.setItem(retentionKey, first);
+      await showFund();
+      localStorage.setItem(retentionKey, second);
+      fireEvent(window, new StorageEvent("storage", { key: retentionKey, oldValue: first, newValue: second }));
+      cleanup();
+      role = "viewer";
+      const refresh = await showFund();
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+      role = "admin";
+      for (const [user, workspace, claim] of [
+        ["other", "workspace", "claim-1"], ["operator", "other", "claim-1"], ["operator", "workspace", "claim-2"],
+      ]) {
+        operator = user;
+        records.programs[0].workspace_id = workspace;
+        records.measure_claims[0].id = claim;
+        await refresh();
+        expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+      }
+      records.measure_claims[0].id = "claim-1";
+      await refresh();
+      for (const amount of ["12", "35"]) {
+        expect(screen.getByText(`Record $${amount}.00 on 2025-10-19`)).toBeInTheDocument();
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" })); });
+      }
+      expect(Object.keys(localStorage).filter(name => name.startsWith(retentionKey))).toEqual([]);
+    } finally {
+      localStorage.clear();
+    }
+  });
+
+  it.each(["reload", "storage full", "another save"])("retains a displaced retry verbatim through %s", async step => {
+    retainedClaim();
+    let refresh = await showFund();
+    const key = retentionKey;
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(
+      { ok: true, json: async () => ({ id: "saved" }) }));
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+      fireEvent.change(screen.getByLabelText("Payment date"), { target: { value: "2025-10-19" } });
+      fireEvent.change(screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" }), { target: { value: "35" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
+      fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" }));
+      const retry = await screen.findByRole("button", { name: "Retry" });
+      const first = vi.mocked(fetch).mock.calls[0][1]?.body as string;
+      const other = JSON.stringify({ ...JSON.parse(first), requestId: crypto.randomUUID(), amount: "12.00" });
+      localStorage.setItem(key, other);
+      const writeFromOtherTab = localStorage.setItem.bind(localStorage);
+      if (step === "storage full") vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
+      fireEvent.click(retry);
+      expect(await screen.findByText("Record $12.00 on 2025-10-19")).toBeInTheDocument();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(key)).toBe(other);
+      const third = JSON.stringify({ ...JSON.parse(first), requestId: crypto.randomUUID(), amount: "8.00" });
+      if (step === "another save") vi.mocked(fetch).mockImplementationOnce(async () => {
+        localStorage.setItem(key, third);
+        return Response.json({ id: "saved" });
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      await screen.findByText("Payment saved.");
+      if (step === "storage full") {
+        expect(warnsOnReload()).toBe(true);
+        expect(document.body).toHaveTextContent("Leaving or reloading may lose it");
+        failure = "measure_moe_records";
+        await refresh();
+        expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+        expect(warnsOnReload()).toBe(true);
+        // Another tab gets the shared slot while this tab still cannot store a backup.
+        writeFromOtherTab(key, third);
+        failure = "measure_retention_payments";
+        await refresh();
+        expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+        expect(warnsOnReload()).toBe(true);
+        expect(screen.getByRole("button", { name: "Refresh records" })).toBeEnabled();
+        failure = null;
+        await refresh();
+        expect(warnsOnReload()).toBe(true);
+        expect(screen.getByText("Record $8.00 on 2025-10-19")).toBeInTheDocument();
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" })); });
+        expect(warnsOnReload()).toBe(true);
+        vi.restoreAllMocks();
+      } else {
+        if (step === "another save") expect(localStorage.getItem(key)).toBe(third);
+        failure = "measure_retention_payments";
+        await refresh();
+        expect(document.body).toHaveTextContent("Retention payments could not be loaded");
+        cleanup();
+        failure = null;
+        refresh = await showFund();
+        if (step === "another save") {
+          expect(screen.getByText("Record $8.00 on 2025-10-19")).toBeInTheDocument();
+          await act(async () => { fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" })); });
+        }
+      }
+      expect(screen.getByText("Record $35.00 on 2025-10-19")).toBeInTheDocument();
+      records.measure_retention_payments.push({ id: "saved", claim_id: "claim-1", day: "2025-10-19", amount: "12", withdrawn: false });
+      await refresh();
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("Payment saved.")).toBeInTheDocument();
+      expect(vi.mocked(fetch).mock.calls.map(call => call[1]?.body)).toEqual([first, other, first]);
+      expect(warnsOnReload()).toBe(false);
+      cleanup();
+      await showFund();
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+      localStorage.clear();
+    }
+  });
+
+  it("keeps a superseded correction readable through unavailable history without retargeting it", async () => {
+    retainedClaim();
+    const payment = { id: "p", claim_id: "claim-1", day: "2025-10-18", amount: "40", withdrawn: false };
+    records.measure_retention_payments = [payment];
+    const refresh = await showFund();
+    fireEvent.click(screen.getByRole("button", { name: "Correct payment" }));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Returned check" } });
+    failure = "measure_allocations";
+    await refresh();
+    expect(warnsOnReload()).toBe(true);
+    failure = "measure_retention_payments";
+    await refresh();
+    expect(screen.getByLabelText("Reason")).toHaveValue("Returned check");
+    expect(screen.getByRole("button", { name: "Save correction" })).toBeDisabled();
+    failure = null;
+    records.measure_retention_payments.push({ ...payment, id: "new", corrects: "p", amount: "20" });
+    await refresh();
+    expect(screen.getByLabelText("Reason")).toHaveValue("Returned check");
+    expect(screen.getByRole("button", { name: "Save correction" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "I reviewed changes" })).toBeNull();
+    expect(document.body).toHaveTextContent("This payment was already changed");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Correct payment" })).toBeEnabled();
+  });
+
+  it("does not offer a blind retry when a correction target is missing from this tab", async () => {
+    retainedClaim();
+    const key = retentionKey;
+    const correction = { requestId: crypto.randomUUID(), expectedCount: 1, expectedUpdatedAt: records.measure_claims[0].updated_at,
+      corrects: "missing", day: "2025-10-19", amount: "25", reason: "Adjustment" };
+    localStorage.setItem(key, JSON.stringify(correction));
+    try {
+      await showFund();
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+      expect(document.body).toHaveTextContent("Refresh before retrying");
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" })); });
+      expect(screen.getByRole("button", { name: "Record retention payment" })).toBeEnabled();
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
+  it("keeps typed amounts and retries an uncertain save with the same request", async () => {
+    retainedClaim();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce(
+      { ok: false, status: 409, json: async () => ({ error: "Reload the claim" }) }));
+    await showFund();
+    fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+    fireEvent.change(screen.getByLabelText("Payment date"), { target: { value: "2025-10-18" } });
+    const amount = screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" });
+    fireEvent.change(amount, { target: { value: "$40.01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/Reload the claim/)).toBeInTheDocument();
+    expect(amount).toHaveValue("$40.01");
+    const [first, retry] = vi.mocked(fetch).mock.calls;
+    expect(first[0]).toBe("/api/measures/fund/claims/claim-1/retention");
+    expect(JSON.parse(first[1]?.body as string)).toMatchObject({ amount: "40.01", expectedCount: 0, expectedUpdatedAt: records.measure_claims[0].updated_at });
+    expect(retry[1]?.body).toBe(first[1]?.body);
+  });
+
   it("still says on a later visit what a period could not distribute", async () => {
     const before = "2025-10-10T09:00:00+00:00";
     records.measure_recipients = [["recipient", "Agency"], ["other", "Birch"]].map(([id, name]) => ({

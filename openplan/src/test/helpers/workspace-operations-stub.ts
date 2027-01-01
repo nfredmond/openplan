@@ -22,7 +22,7 @@ const countedFields: Record<string, string[]> = {
   safety_crash_ingests: [...statusFields, "project_id", "created_at"],
   engagement_campaigns: [...statusFields, "title", "updated_at"],
   funding_awards: ["id", "project_id", "funding_opportunity_id", "awarded_amount", "spending_status", "closure_basis", "closure_released_amount"],
-  billing_invoice_records: ["id", "project_id", "funding_award_id", "amount", "status", "retention_amount", "retention_percent"],
+  billing_invoice_records: ["id", "project_id", "funding_award_id", "amount", "status", "retention_amount", "retention_percent", "request_receipts:request_receipt_history"],
   project_funding_profiles: ["project_id", "funding_need_amount", "local_match_need_amount"],
   project_submittals: ["id", "project_id", "submittal_type", "status", "updated_at", "projects!inner(workspace_id)"],
 };

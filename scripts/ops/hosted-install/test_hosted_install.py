@@ -2,9 +2,10 @@
 
 Run from this folder: python -m unittest test_hosted_install -v
 
-The pure tests need only Python and git. The live tests also need a
-PostgreSQL 17 database where `postgres` is a non-superuser with CREATEDB, and
-run only when OPENPLAN_INSTALL_KIT_PSQL holds a JSON list for the psql command
+The offline image test uses Bash (Git Bash on Windows) and a Docker stub.
+The live tests also need a PostgreSQL 17 database where `postgres` is a
+non-superuser with CREATEDB. They run only when OPENPLAN_INSTALL_KIT_PSQL
+holds a JSON list for the psql command
 prefix (for example ["psql"] with PG* set, or ["docker", "exec", "-i", "-u",
 "postgres", "<container>", "psql"]). CI sets it in the worker job. The latency
 tests also need OPENPLAN_INSTALL_KIT_TCP, the database's host:port as seen from
@@ -52,6 +53,7 @@ import health_readback  # noqa: E402
 import kitcommon as kc  # noqa: E402
 import postverify  # noqa: E402
 import prepare_local_073 as local073  # noqa: E402
+import prepare_local_074 as local074  # noqa: E402
 import run_sql  # noqa: E402
 import sqllex  # noqa: E402
 import stdin_env  # noqa: E402
@@ -266,7 +268,7 @@ class Fixture:
 
 
 class IndependentUpgradeTest(unittest.TestCase):
-    """The independent 0.72.0 bridge never changes the hosted install policy."""
+    """The 0.74 independent and hosted transactions share the reviewed checks."""
 
     def test_one_transaction_per_checkpoint_with_history_and_target_checks(self):
         groups = local073.groups("123456789")
@@ -277,7 +279,134 @@ class IndependentUpgradeTest(unittest.TestCase):
         self.assertEqual(len(base), 430)
         self.assertEqual(len(pending), 48)
         self.assertEqual(next(iter(pending)), "20261018000003_award_condition_handoff")
-        for (name, script), start, end in zip(groups.items(), stops, stops[1:]):
+        self.check_groups(groups, stops, list(pending))
+
+    def test_planner_records_start_at_the_complete_073_history(self):
+        groups = local074.groups("123456789")
+        self.assertEqual(list(groups), ["478-to-487.sql"])
+        pending = sorted(p.stem for p in local073.MIGRATIONS.glob("20261230*.sql")
+                         if p.name[:14] <= "20261230000900")
+        self.assertEqual(len(pending), 9)
+        self.check_groups(groups, (478, 487), pending)
+        sql = groups["478-to-487.sql"].split("\n", 1)[1]
+        self.check_records(sql, "local")
+
+    def check_records(self, sql, mode):
+        statements = sqllex.split_statements(sql)
+        controls = [s.first for s in statements if s.first in {"BEGIN", "COMMIT", "ROLLBACK"}]
+        self.assertEqual(controls, {"local": ["BEGIN", "COMMIT"], "dryrun": ["ROLLBACK"], "install": []}[mode])
+        locks = [s for s in statements if s.first == "LOCK"]
+        self.assertEqual(len(locks), 1)
+        lock = locks[0]
+        self.assertEqual(lock.words, ("LOCK", "TABLE", "SUPABASE_MIGRATIONS", "SCHEMA_MIGRATIONS",
+                                      "IN", "SHARE", "ROW", "EXCLUSIVE", "MODE"))
+        if mode == "local":
+            self.assertLess(next(s.start for s in statements if s.first == "DO" and "$target$" in s.text), lock.start)
+            first, last = [s for s in statements if s.first == "DO" and "$history$" in s.text]
+            names = sorted(p.stem for p in local073.MIGRATIONS.glob("*.sql") if p.name[:14] <= "20261230000900")
+            for check, size in ((first, 478), (last, 487)):
+                array, = re.findall(r"\bARRAY\s*\[(.*?)\]", check.text, re.I | re.S)
+                self.assertEqual(re.findall(r"'([^']*)'", array), names[:size])
+        else:
+            first, last = [s for s in statements if s.first == "DO"
+                           and ("$openplan_pre$" in s.text or "$openplan_after$" in s.text)]
+            self.assertRegex(first.text, r"(?i)g\.history_hash\s+IS\s+DISTINCT\s+FROM\s+\(SELECT")
+            self.assertIn(build_install.HISTORY_HASH, first.text)
+        self.assertLess(lock.start, first.start)
+        post, = sqllex.split_statements(local074.POSTCHECK.read_text(encoding="utf-8"))
+        checks = [s for s in statements if s.text == post.text]
+        self.assertEqual(len(checks), 1)
+        checked = checks[0]
+        notify, = [s for s in statements if s.words == ("NOTIFY", "PGRST")]
+        self.assertLess(last.start, checked.start)
+        self.assertLess(checked.start, notify.start)
+        if mode != "install":
+            self.assertLess(notify.start, statements[-1].start)
+            self.assertEqual(statements[-1].first, controls[-1])
+
+        # Decode the recorded SQL separately. Each history row must contain precisely the
+        # statements emitted since the previous row, including both four-role denials.
+        stems = sorted(p.stem for p in local073.MIGRATIONS.glob("20261230*.sql") if p.name[:14] <= "20261230000900")
+        counts, batch = [], []
+        for s in statements[statements.index(first) + 1:statements.index(last)]:
+            if s.first == "DO" and "$openplan_xid$" in s.text:
+                continue
+            if s.starts_with("INSERT", "INTO", "SUPABASE_MIGRATIONS", "SCHEMA_MIGRATIONS"):
+                values = [v.replace("''", "'") for v in re.findall(r"'((?:[^']|'')*)'", s.text)]
+                self.assertEqual(values[:2], stems[len(counts)].split("_", 1))
+                self.assertEqual(values[2:], batch)
+                counts.append(len(batch))
+                batch = []
+            else:
+                batch.append(s.text)
+        self.assertEqual(batch, [])
+        self.assertEqual(counts, [4, 12, 16, 9, 17, 25, 26, 9, 15])
+        self.assertEqual(sum(counts), 133)
+        for target in (("SEQUENCE", "PUBLIC", "REQUEST_COST_LINKS_SEQUENCE_SEQ"),
+                       ("FUNCTION", "PUBLIC", "RECORD_REQUEST_RECEIPTS", "UUID", "TIMESTAMPTZ", "UUID", "JSONB")):
+            permissions = [s.all_words for s in statements if s.first in {"GRANT", "REVOKE"} and target[2] in s.words]
+            self.assertEqual(len(permissions), 1, target)
+            expected = ("REVOKE", "ALL", "ON", *target, "FROM")
+            self.assertEqual(permissions[0][:len(expected)], expected)
+            self.assertCountEqual(permissions[0][len(expected):], ("PUBLIC", "ANON", "AUTHENTICATED", "SERVICE_ROLE"))
+
+    def test_planner_records_hosted_bundles_and_refusals(self):
+        files = {p.stem: p.read_text(encoding="utf-8") for p in sorted(local073.MIGRATIONS.glob("20261230*.sql"))
+                 if p.name[:14] <= "20261230000900"}
+        with tempfile.TemporaryDirectory() as raw:
+            root = pathlib.Path(raw)
+            fx = Fixture(root, files, history=(478, "20261229050000"))
+            fx.plan.update(historyStatements="statements")
+            out = root / "bundle"
+            with self.assertRaisesRegex(kc.KitError, "reviewed postcheck"):
+                fx.build("dryrun", fx.write_plan(), out)
+            post = root / "postchecks.sql"
+            fx.plan.update(postchecks=post.name)
+            entries = fx.plan["files"]
+            for bad in (entries[1:], entries[:-1], entries[:5] + entries[6:],
+                        [{**entries[0], "sha256": "0" * 64}, *entries[1:]]):
+                with self.assertRaisesRegex(kc.KitError, "exact nine"):
+                    build_install.load_plan(fx.write_plan(files=bad))
+            with self.assertRaisesRegex(kc.KitError, "after 478"):
+                build_install.load_plan(fx.write_plan(history={**fx.plan["history"], "count": 477}))
+            plan = fx.write_plan()
+            reviewed = local074.POSTCHECK.read_text(encoding="utf-8")
+            with mock.patch.object(local074, "POSTCHECK", post):
+                with self.assertRaisesRegex(kc.KitError, "missing"):
+                    local074.groups("123")
+                with self.assertRaisesRegex(kc.KitError, "missing"):
+                    build_install.load_postchecks(fx.plan, root)
+                # Both generators must refuse even a single weakened permission check.
+                variants = {"unrelated": "SELECT 1;\n"}
+                for right in ("SELECT", "INSERT", "DELETE"):
+                    guard = rf"has_table_privilege\(c\.relowner,\s*c\.oid,\s*'{right}'\)"
+                    variants[right] = re.sub(guard, "true", reviewed, flags=re.I)
+                variants["EXECUTE"] = reviewed.replace("'public.record_writer(uuid,boolean)'", "'auth.uid()'")
+                for change, sql in variants.items():
+                    with self.subTest(change=change):
+                        self.assertNotEqual(sql, reviewed)
+                        post.write_bytes(sql.encode())
+                        with self.assertRaisesRegex(kc.KitError, "reviewed postcheck"):
+                            local074.groups("123")
+                        with self.assertRaisesRegex(kc.KitError, "reviewed postcheck"):
+                            fx.build("dryrun", plan, out)
+            self.assertFalse(out.exists())
+            post.write_bytes(local074.POSTCHECK.read_bytes())
+            bundle = fx.build("dryrun", plan, out)
+            self.assertEqual(bundle["statementChecks"], 144)
+            self.assertEqual(bundle["postchecksSha256"], kc.sha256_file(post))
+            packet = local074.POSTCHECK.with_name("README.md").read_text(encoding="utf-8")
+            self.assertIn(bundle["postchecksSha256"], packet)
+            self.check_records((out / "DRYRUN.sql").read_text(encoding="utf-8"), "dryrun")
+            pins = root / "synthetic.json"
+            pins.write_text(json.dumps({"status": "dry-run-complete", "sha256": bundle["dryrunSha256"],
+                                        "result": {"historyTupleHash": "h", "before": {}, "delta": {},
+                                                   "beforeDigest": kc.map_digest({})}}))
+            fx.build("install", plan, out, pins)
+            self.check_records((out / "INSTALL.sql").read_text(encoding="utf-8"), "install")
+
+    def check_groups(self, groups, stops, pending):
+        for (name, script), start, end in zip(groups.items(), stops[:-1], stops[1:], strict=True):
             with self.subTest(group=name):
                 header, sql = script.split("\n", 1)
                 self.assertEqual(header, r"\set ON_ERROR_STOP on")
@@ -295,20 +424,28 @@ class IndependentUpgradeTest(unittest.TestCase):
                 self.assertEqual(len(writes), end - start)
                 self.assertLess(sql.index(before), sql.index(writes[0]))
                 self.assertLess(sql.index(writes[-1]), sql.index(after))
-                for write, stem in zip(writes, list(pending)[start - 430:end - 430]):
-                    version, label = stem.split("_", 1)
-                    self.assertIn(f"VALUES ('{version}', '{label}', ARRAY[", write)
+                for write, stem in zip(writes, pending[start - stops[0]:end - stops[0]], strict=True):
+                    values = re.search(r"(?i)\bVALUES\s*\(\s*'(\d+)'\s*,\s*'([^']+)'\s*,\s*ARRAY\s*\[", write)
+                    self.assertIsNotNone(values)
+                    self.assertEqual("_".join(values.groups()), stem)
 
     def test_refuses_wrong_files_and_non_numeric_cluster(self):
         with self.assertRaisesRegex(ValueError, "system identifier"):
             local073.groups("123;")
+        with self.assertRaisesRegex(ValueError, "system identifier"):
+            local074.groups("123;")
         original = pathlib.Path.read_bytes
-        for name in ("20261021215752_assistant_chat_turns", local073.AWARD, "20261229050000_confirm_contract_billing"):
+        for name in ("20261021215752_assistant_chat_turns", local073.AWARD, "20261229050000_confirm_contract_billing",
+                     "20261230000600_request_cost_links", "20261230000700_request_receipts",
+                     "20261230000900_program_schedule_editions"):
             def altered(file):
                 return original(file) + (b"\n-- changed" if file.stem == name else b"")
             with self.subTest(file=name), mock.patch.object(pathlib.Path, "read_bytes", altered):
+                if name[:14] <= "20261229050000":
+                    with self.assertRaisesRegex(ValueError, "exact migration files"):
+                        local073.groups("123")
                 with self.assertRaisesRegex(ValueError, "exact migration files"):
-                    local073.groups("123")
+                    local074.groups("123")
 
 
 class BuilderTest(unittest.TestCase):
@@ -896,13 +1033,110 @@ class CredentialTest(unittest.TestCase):
         self.assertGreaterEqual(checked, 10)
 
 
-# ---------------------------------------------------------- key generation
+# ---------------------------------------------------------- shell scripts
 
 def git_bash() -> str | None:
     if os.name != "nt":
         return shutil.which("bash")
     candidate = pathlib.Path(r"C:\Program Files\Git\bin\bash.exe")
     return str(candidate) if candidate.exists() else None
+
+
+@unittest.skipUnless(git_bash(), "Bash is not installed")
+class PlannerImageTest(unittest.TestCase):
+    """Run the window instructions and real build script with local Git and no daemon."""
+
+    def test_planner_image(self):
+        packet = local074.POSTCHECK.with_name("README.md").read_text(encoding="utf-8")
+        setup = packet.split("```bash\n", 1)[1].split("\n```", 1)[0]
+        image = "sha256:" + "a" * 64
+        other = "sha256:" + "b" * 64
+        stub = r"""
+git() {
+  # A second lookup of HEAD can archive different files under the first tag.
+  if [[ "$1" == archive && "$2" != "$FROZEN_HEAD" ]]; then return 1; fi
+  if [[ "$1" == status && "$FAIL_AT" == status ]]; then return 1; fi
+  command git "$@"
+}
+docker() {
+  case "$1" in
+    build) echo "build $4" >&2
+           [[ "$2 $3" == "--quiet -t" ]] || return 1
+           echo "$BUILT"
+           [[ "$FAIL_AT" != build ]] ;;
+    run)   echo "smoke $5" >&2
+           [[ "$2 $3 $4" == "--rm --network none" && "$FAIL_AT" != smoke ]] ;;
+    image) echo "inspect $5" >&2
+           [[ "$2 $3 $4" == 'inspect --format {{.Id}}' ]] || return 1
+           [[ "$5" == "openplan-hosted-install:${FROZEN_HEAD:0:12}" ]] || return 1
+           echo "$TAGGED" ;;
+    *) return 1 ;;
+  esac
+}
+export -f git docker
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            kit = repo / "scripts/ops/hosted-install"
+            (kit / "image").mkdir(parents=True)
+            (kit / "image/build.sh").write_bytes((KIT / "image/build.sh").read_bytes())
+            builder = kit / "build_install.py"
+            builder.write_bytes((KIT / "build_install.py").read_bytes())
+            worker = repo / "workers/hosted-backup"
+            worker.mkdir(parents=True)
+            for name in ("backup.py", "verify_capture.py"):
+                (worker / name).touch()
+            git(repo, "init", "-q")
+            git(repo, "add", ".")
+            git(repo, "commit", "-qm", "reviewed builder")
+
+            def run(script=setup, *, built=image, tagged=image, fail_at=""):
+                head = git(repo, "rev-parse", "HEAD")
+                env = dict(os.environ, FROZEN_HEAD=head, BUILT=built, TAGGED=tagged, FAIL_AT=fail_at)
+                env.pop("KIT_IMAGE", None)
+                if os.name == "nt":
+                    # Nested bash calls must use Git Bash too, even when WSL is first on PATH.
+                    env["PATH"] = str(pathlib.Path(git_bash()).parent) + os.pathsep + env["PATH"]
+                return subprocess.run([git_bash(), "-c", stub + script], cwd=repo, env=env,
+                                      capture_output=True, text=True, timeout=30)
+
+            tag = "openplan-hosted-install:" + git(repo, "rev-parse", "--short=12", "HEAD")
+            normal = run(setup + """
+check_planner_kit || exit 1
+bash -c 'echo "$KIT_IMAGE"'
+""")
+            self.assertEqual(normal.returncode, 0, normal.stderr)
+            calls = [line for line in normal.stderr.splitlines() if line.startswith(("build ", "smoke "))]
+            self.assertEqual(calls, [f"build {tag}", f"smoke {image}"])
+            self.assertEqual(normal.stdout.strip(), image)
+            legacy = run("bash scripts/ops/hosted-install/image/build.sh")
+            self.assertEqual(legacy.returncode, 0, legacy.stderr)
+            self.assertEqual(legacy.stdout.strip(), tag)
+            no_status = run("bash scripts/ops/hosted-install/image/build.sh", fail_at="status")
+            self.assertNotEqual(no_status.returncode, 0)
+            self.assertNotIn("build ", no_status.stderr)
+            for step in ("build", "smoke"):
+                with self.subTest(failure=step):
+                    failed = run(setup + '\necho "$KIT_IMAGE"', fail_at=step)
+                    self.assertNotEqual(failed.returncode, 0)
+                    self.assertIn(f"build {tag}", failed.stderr)
+                    self.assertEqual(f"smoke {image}" in failed.stderr, step == "smoke")
+                    self.assertNotIn("inspect ", failed.stderr)
+                    self.assertEqual(failed.stdout, "")
+            malformed = run(built="sha256:bad", tagged="sha256:bad")
+            self.assertNotEqual(malformed.returncode, 0)
+            self.assertIn(f"build {tag}", malformed.stderr)
+            self.assertNotIn("smoke ", malformed.stderr)
+            self.assertNotEqual(run(tagged=other).returncode, 0)
+            self.assertNotEqual(run(setup + f"\nTAGGED={other}\ncheck_planner_kit").returncode, 0)
+            self.assertNotEqual(run(setup + f"\nKIT_IMAGE={other}").returncode, 0)
+
+            # An older builder can match the migration count and postcheck without the ledger lock.
+            builder.write_text("# earlier builder\n")
+            git(repo, "commit", "-qam", "different builder at the supplied head")
+            refused = run()
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertNotIn("build ", refused.stderr)
 
 
 @unittest.skipUnless(git_bash() and shutil.which("gpg"), "bash or gpg is not installed")

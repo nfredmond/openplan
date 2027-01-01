@@ -33,7 +33,7 @@ import {
   toMeasureOffTheTopTakeRead,
   toMeasureReserveRead,
 } from "@/lib/measures/receipts";
-import { readFundRecipients, readFundRules, readMeasureBatches, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
+import { annualCorrectionError, readRetentionPayments, readFundRecipients, readFundRules, readMeasureBatches, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { statementPurposes } from "@/lib/measures/statement-purposes";
 import { undistributedMoney } from "@/lib/measures/undistributed";
 import { buildMeasureOversightModel, formatOversightSpan } from "@/lib/measures/oversight";
@@ -266,7 +266,26 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
     });
     const allocations = allocationsResult.data ?? [];
     const claims = claimsResult.data ?? [];
+    const payments = await readRetentionPayments(supabase, claims, "report");
+    const paymentFailure = classifyRouteReadFailure("retention payments", payments);
+    if (paymentFailure) {
+      audit.error("retention_payments_read_failed", { measureId: fund.id, fiscalYearLabel, message: paymentFailure.message });
+      return NextResponse.json(paymentFailure.body, { status: paymentFailure.status });
+    }
+    // A payment may fall outside the claim year. Only use these dates to label it.
+    const paymentPeriods = payments.data?.length
+      ? await readMeasureRows<MeasureFundPeriodRecord>((from, to) =>
+          supabase.from("measure_fund_periods").select("id, fiscal_year_label, period_start, period_end", { count: "exact" })
+            .eq("measure_fund_id", fund.id).order("id").range(from, to))
+      : periodsResult;
+    const calendarFailure = classifyRouteReadFailure("retention payment periods", paymentPeriods);
+    if (calendarFailure) {
+      audit.error("retention_periods_read_failed", { measureId: fund.id, fiscalYearLabel, message: calendarFailure.message });
+      return NextResponse.json(calendarFailure.body, { status: calendarFailure.status });
+    }
     const claimResult = buildMeasureClaimLedger({
+      payments: payments.data,
+      paymentPeriods: paymentPeriods.data,
       claimRead: { ok: true, claims },
       allocations,
       periods: periodRows,
@@ -280,8 +299,14 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
         { status: 502 }
       );
     }
-    if (!claimResult.ok) {
-      audit.error("claim_ledger_failed", { measureId: fund.id, message: claimResult.message });
+    // The interactive page can show the annual net alone. A statement also
+    // needs a complete history of payments against the year's retained amounts.
+    const correctionError = await annualCorrectionError(supabase, payments.data);
+    if (!claimResult.ok || claimResult.ledger.retentionPaid === null || correctionError) {
+      audit.error("claim_ledger_failed", {
+        measureId: fund.id,
+        message: claimResult.ok ? correctionError?.message ?? "Retention payments could not be reconciled." : claimResult.message,
+      });
       return NextResponse.json(
         { error: "This year's claims could not be read, so no statement was produced." },
         { status: 502 }

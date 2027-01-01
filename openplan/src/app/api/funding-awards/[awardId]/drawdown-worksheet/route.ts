@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { BILLING_INVOICE_STATUSES } from "@/lib/invoicing/invoice-records";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
+import { readRequestCosts } from "@/lib/invoicing/request-costs-server";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { requestsBeforeObligationNotice } from "@/lib/invoicing/request-dates";
 import {
@@ -192,7 +194,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const readInvoices = (columns: string) =>
       supabase
         .from("billing_invoice_records")
-        .select(`${columns}, workspace_id, project_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id`,{count:"exact"})
+        .select(`${columns}, updated_at, workspace_id, project_id`,{count:"exact"})
         .eq("funding_award_id", award.id)
         .eq("workspace_id", award.workspace_id)
         // Include older award-linked invoices without a project. Check conflicts below.
@@ -200,6 +202,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         .order("invoice_date", { ascending: true }) as unknown as Promise<InvoiceQueryResult>;
 
     let invoiceResult = await readInvoices(DRAWDOWN_INVOICE_COLUMNS);
+    let paidDateSelected = true;
 
     if (invoiceResult.error && looksLikePendingSchema(invoiceResult.error.message ?? "") &&
         /\bpaid_date\b/i.test(invoiceResult.error.message ?? "")) {
@@ -208,6 +211,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
       if (!retry.error) {
         invoiceResult = retry;
+        paidDateSelected = false;
         assemblyNotices.push(
           "Payment dates are unavailable on this installation. Paid status is shown without a payment date."
         );
@@ -220,7 +224,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
         project_id: z.literal(award.project_id).nullable(),
       });
       const rows = z.array(identity).safeParse(invoiceResult.data);
-      if (!rows.success || invoiceResult.count !== rows.data.length ||
+      if (!rows.success || !invoiceResult.data || invoiceResult.count !== rows.data.length ||
+          !hasValidReceiptHistories(invoiceResult.data, { paidDateSelected }) ||
           new Set(rows.data.map((row) => row.id)).size !== rows.data.length) {
         return NextResponse.json({ error: "Complete invoice set unavailable. No partial worksheet total is accepted." }, { status: 503 });
       }
@@ -244,6 +249,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const ledgerResult = buildAwardDrawdownLedger({ award, invoiceRead });
 
     if (!ledgerResult.ok) {
+      if (ledgerResult.incompatible) {
+        return NextResponse.json({ error: ledgerResult.message }, { status: 422 });
+      }
       // A worksheet of zeros would be worse than no worksheet: it states that
       // this award has claimed nothing, which is a claim, not an outage.
       audit.error("drawdown_ledger_unavailable", {
@@ -412,6 +420,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
       },
       period: periodStart || periodEnd ? { start: periodStart ?? null, end: periodEnd ?? null } : null,
       ledger: ledgerResult.ledger,
+      requestCosts: ledgerResult.ledger.managed ? undefined : await readRequestCosts(
+        supabase, invoiceResult.data as { id: string; updated_at: string }[], false,
+      ),
       profile: profileResolution.binding,
       currencyCode: award.currency_code,
       interimDefaultRationale: INTERIM_DEFAULT_RATIONALE,

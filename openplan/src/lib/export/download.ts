@@ -118,13 +118,17 @@ export function downloadGeojson(
 }
 
 /** Fetch a retained private artifact and verify its identity before a user-requested download. */
-export async function downloadAuthenticatedArtifact(path: string, filename: string, expectedChecksum: string) {
+export async function downloadAuthenticatedArtifact(
+  path: string, filename: string, expectedChecksum: string,
+  access?: { request: (url: string, init: RequestInit) => Promise<Response>; current: () => boolean } | null,
+) {
   const target = new URL(path, window.location.origin);
   if (target.origin !== window.location.origin || !/^[a-f0-9]{64}$/.test(expectedChecksum)) throw new Error("The retained file identity is invalid.");
-  const response = await fetch(target.href, { credentials: "same-origin", cache: "no-store" });
+  const response = await (access?.request ?? fetch)(target.href, { credentials: "same-origin", cache: "no-store" });
   if (!response.ok) throw new Error("The retained file could not be downloaded. Check access and retry.");
   const bytes = await response.arrayBuffer();
   const actual = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  if (access && !access.current()) throw new Error("Access changed before the download finished.");
   if (actual !== expectedChecksum) throw new Error("The downloaded file differs from the saved artifact. No file was opened; retry preparation.");
   const blob = new Blob([bytes], { type: response.headers.get("content-type") || "application/octet-stream" });
   const url = URL.createObjectURL(blob);

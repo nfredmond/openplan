@@ -467,8 +467,8 @@ npm run check:workspace-isolation-fixture
 npm run local-workspace-url-isolation-smoke -- --example-fixture
 OPENPLAN_SYNTH_WORKSPACE_A_PASSWORD=dummy OPENPLAN_SYNTH_WORKSPACE_B_PASSWORD=dummy \
   npm run local-workspace-url-isolation-smoke -- --fixture fixtures/workspace-url-isolation.local.example.json --validate-fixture
-# from ../openplan, seed local synthetic users/workspaces/projects and write the ignored local fixture:
-corepack pnpm seed:workspace-isolation
+# Seed local synthetic users, workspaces and projects in the app and write the ignored fixture.
+npm --prefix ../openplan run seed:workspace-isolation
 # then export the printed synthetic password env vars and run the browser proof:
 npm run local-workspace-url-isolation-smoke -- --fixture fixtures/workspace-url-isolation.local.json
 BASE_URL=http://localhost:3000 OPENPLAN_UI_UX_STORAGE_STATE=/absolute/path/to/local-storage-state.json \

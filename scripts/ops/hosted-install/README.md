@@ -103,14 +103,17 @@ the change-map check.
 
 ## Before you start
 
-Run in Git Bash from a checkout of merged `main`. Prefix any `docker` command
-you type with `MSYS_NO_PATHCONV=1` (`kit.sh` does this itself). Set:
+Use a dedicated Git Bash session in a checkout of merged `main`, unless the
+window packet specifies a frozen revision. Prefix each manual `docker`
+command with `MSYS_NO_PATHCONV=1`. The wrapper sets this itself. Set
+`WINDOW_ID` to the coordinated window name before running these commands.
 
 ```bash
 KIT=scripts/ops/hosted-install
-export KIT_IMAGE=$(bash $KIT/image/build.sh)          # refuses a dirty tree
+KIT_IMAGE=$(bash "$KIT/image/build.sh" --id) || exit 1
+export KIT_IMAGE
 export KIT_ENV_CMD="railway run -s offsite-backup -e production --"
-W=$HOME/.local/state/openplan/hosted-install/<window-id>   # private; plaintext lands here
+W="$HOME/.local/state/openplan/hosted-install/${WINDOW_ID:?}"   # private, holds plaintext
 ```
 
 "Stop" means end the window, leave hosted as it is, record the state in

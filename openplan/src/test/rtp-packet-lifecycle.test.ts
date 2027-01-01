@@ -179,7 +179,7 @@ function buildTableMock(table: string) {
 
   // The packet pages its project and campaign lists, held to the server's row cap.
   if (table === "engagement_campaigns" || table === "project_rtp_cycle_links") {
-    return { select: () => pagingFake(() => ({ data: [], error: null }), { serverCap: 1000 }).chain };
+    return { select: () => pagingFake(() => ({ data: [], error: null }), { serverCap: 1000, exactCount: true }).chain };
   }
 
   if (table === "rtp_cycle_chapters") {
@@ -286,6 +286,7 @@ function buildTableMock(table: string) {
     table === "rtp_horizon_bands" ||
     table === "rtp_financial_assumptions" ||
     table === "rtp_performance_measures" ||
+    table === "rtp_measure_results" ||
     table === "engagement_closeloop_entries" ||
     // Where each figure in the packet came from. The export body cites the
     // document and page of anything transcribed out of a plan document

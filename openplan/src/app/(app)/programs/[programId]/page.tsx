@@ -12,6 +12,7 @@ import {
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
 import { likelyFundingOpportunities } from "@/lib/projects/funding";
 import { ProgramDetailControls } from "@/components/programs/program-detail-controls";
+import { ProgramSchedule, ProgramScheduleDraft } from "@/components/programs/program-schedule";
 import { ProgramProjectList } from "@/components/programs/program-project-list";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
@@ -787,7 +788,7 @@ export default async function ProgramDetailPage({
       label: "Funding",
       // Assistant quick links, the grants registry and the workspace summary all
       // deep-link to this section by fragment.
-      anchors: ["program-funding-opportunities"],
+      anchors: ["program-funding-opportunities", "program-schedule"],
       unreadable: unreadableLanes([
         ["funding opportunities", fundingOpportunitiesUnreadable],
         ["project choices", selectableProjectsUnreadable],
@@ -924,8 +925,12 @@ export default async function ProgramDetailPage({
         </div>
       </PageTabPanel>
 
+      <ProgramScheduleDraft workspaceId={program.workspace_id} programId={program.id} userId={user.id} canEdit={canEdit}
+        canRecord={workspaceRole === "owner" || workspaceRole === "admin"}
+        projects={(projectsResult.data ?? []).map(project => ({ id: project.id, name: project.name }))}>
       <PageTabPanel tabKey="funding" active={activeTab === "funding"}>
         <div className="space-y-6">
+          <ProgramSchedule />
           <article id="program-funding-opportunities" className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
@@ -1034,6 +1039,7 @@ export default async function ProgramDetailPage({
           </article>
         </div>
       </PageTabPanel>
+      </ProgramScheduleDraft>
 
       <PageTabPanel tabKey="linked" active={activeTab === "linked"}>
         <div className="space-y-6">
@@ -1045,6 +1051,7 @@ export default async function ProgramDetailPage({
             </div>
 
             <div className="mt-5 space-y-5">
+              <Link className="text-sm underline" href={`/programs/${program.id}?tab=funding#program-schedule`}>Programming schedule</Link>
               <ProgramProjectList programId={program.id} rows={projectListResult.data} canEdit={canEdit} />
 
               <div>

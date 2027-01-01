@@ -1,17 +1,23 @@
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
+import type { CloseoutReview } from "@/lib/grants/award-closeout-review";
+import { isOrdinaryUsdAward } from "@/lib/grants/award-handoff";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
+import { RECEIPT_ENTRY_NOTICE } from "@/lib/invoicing/receipt-entry";
 
 import {
   runFundingAwardCloseoutCommand,
   type FundingAwardCloseoutEvent,
 } from "@/lib/grants/award-handoff-server";
 import {
-  computeInvoiceRetentionWithheld,
+  isOrdinaryUsdRequest,
+  REQUEST_RECEIPT_COLUMNS,
+  requestRetentionHeld,
   parseCurrencyAmount,
   summarizeBillingInvoiceRecords,
   type BillingInvoiceSummary,
 } from "@/lib/invoicing/invoice-records";
-import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
+import { moneyCents, moneyFromCents, moneyTextFromCents } from "@/lib/money/optional-amount";
 import { formatCurrency } from "@/lib/grants/award-currency";
 import { rebuildProjectRtpPosture } from "@/lib/projects/rtp-posture-writeback";
 import { loadWorkspaceCalendar, todayIn, todayInWorkspace, timeZoneInputLabel, verifiedCalendar } from "@/lib/time/workspace-calendar";
@@ -33,13 +39,9 @@ import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
  * the two functions below instead, so there is exactly one answer to "is this
  * covered" and exactly one act of closing.
  *
- * WHERE THE ACT HAPPENS. Since 20261117000000 the database refuses any change
- * to an award's closure columns except inside `funding_award_closeout_command`
- * (or the managed command for awards with conditions). The coverage numbers
- * below explain a refusal before the command is called; the command repeats
- * the arithmetic in SQL, inside the transaction that writes the close-out, and
- * its answer is the one that counts. The asserted closure recorded on import
- * runs through the same command and files no milestone.
+ * The ordinary award command checks paid coverage and the ceiling under lock.
+ * Older callers cannot close an award financially once a request has deposit
+ * history. Awards with conditions use the separate managed command.
  */
 
 /**
@@ -138,12 +140,12 @@ export type FundingAwardCloseoutCoverage = {
   invoiceStatusBreakdown: CloseoutInvoiceCoverageBreakdown;
 };
 
-/** Held retention is claimed money, and this increment has no settlement action. */
+/** Held retention is claimed money, until the funder settles it. */
 export function fundingAwardRetentionRefusal(coverage: FundingAwardCloseoutCoverage) {
   return {
     code: "retention_held",
     error: "Close-out is blocked by held retention on paid requests",
-    details: `${formatCurrency(coverage.retentionHeld)} remains held on paid requests. The gross claim already includes this money. OpenPlan cannot yet record a later retention payment. Keep the award open. Do not remove retention or create another claim for it.`,
+    details: `${formatCurrency(coverage.retentionHeld)} remains held on paid requests. The gross claim already includes this money. ${RECEIPT_ENTRY_NOTICE ?? "Record released retention on the original request."} Keep the award open. Do not remove retention or create another claim for it.`,
     retentionHeld: coverage.retentionHeld,
     coverage,
   };
@@ -206,6 +208,7 @@ export type FundingAwardCoverageEvaluation =
       /** Paid is below a positive ceiling, with no open requests or held retention. */
       reconcilable: boolean;
       openCount: number;
+      hasReceiptHistory: boolean;
       coverage: FundingAwardCloseoutCoverage;
     };
 
@@ -232,7 +235,7 @@ export async function evaluateFundingAwardCloseoutCoverage({
 }): Promise<FundingAwardCoverageEvaluation> {
   const { data: invoiceRows, error: invoiceError, count } = await supabase
     .from("billing_invoice_records")
-    .select("status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date", { count: "exact" })
+    .select(`status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
     .eq("workspace_id", award.workspace_id)
     .eq("funding_award_id", award.id);
 
@@ -244,11 +247,20 @@ export async function evaluateFundingAwardCloseoutCoverage({
     };
   }
 
-  if (!invoiceRows || count === null || count !== invoiceRows.length) {
+  if (!Array.isArray(invoiceRows) || count !== invoiceRows.length ||
+      !hasValidReceiptHistories(invoiceRows, { paidDateSelected: true })) {
     return {
       outcome: "read_failed",
       message: "The complete linked request set could not be verified; close-out totals are unavailable.",
       code: "incomplete_invoice_read",
+    };
+  }
+
+  if (!isOrdinaryUsdAward(award) || !invoiceRows.every(isOrdinaryUsdRequest)) {
+    return {
+      outcome: "refused", status: 422,
+      message: "The award and its linked requests cannot be compared in US dollars",
+      detail: "Check the currency and conditions on the award and each request before closing this award.",
     };
   }
 
@@ -285,7 +297,7 @@ export async function evaluateFundingAwardCloseoutCoverage({
     // Follow the ledger's precedence and clamp legacy retention to gross.
     const held = Math.min(
       Math.max(0, parseCurrencyAmount(invoice.amount)),
-      computeInvoiceRetentionWithheld(invoice.amount, invoice.retention_amount, invoice.retention_percent)
+      requestRetentionHeld(invoice)
     );
     return total + moneyCents(held);
   }, BigInt(0));
@@ -300,6 +312,7 @@ export async function evaluateFundingAwardCloseoutCoverage({
     earned: awardedAmount > 0 && paidAmount >= awardedAmount && openCount === 0 && retentionHeldCents === BigInt(0),
     reconcilable: awardedAmount > 0 && paidAmount < awardedAmount && openCount === 0 && retentionHeldCents === BigInt(0),
     openCount,
+    hasReceiptHistory: invoiceRows.some(row => row.request_receipts.length > 0),
     coverage: {
       awardedAmount,
       paidAmount,
@@ -316,9 +329,17 @@ type FundingAwardClosureRefusal = {
   status: 403 | 404 | 409 | 422 | 503;
   message: string;
   detail: string | null;
+  closeoutReview?: CloseoutReview;
 };
 
 type CloseoutCalendar = { outcome: "calendar_ready"; calendarDate: string; calendarLabel: string };
+
+export function financialCloseoutRefusal(act: FundingAwardClosureRefusal, coverage: FundingAwardCloseoutCoverage) {
+  return {
+    error: act.message, details: act.detail ?? undefined, coverage,
+    ...(act.closeoutReview && { code: "closeout_review_required", closeoutReview: act.closeoutReview }),
+  };
+}
 
 /** A financial close needs a readable calendar; an existing row may legitimately use UTC. */
 async function loadFinancialCloseoutCalendar(
@@ -369,15 +390,10 @@ export type FundingAwardClosureActResult =
   | FundingAwardClosureRefusal;
 
 /**
- * Close, reconcile, record as closed on import, or reopen an award with no
- * handoff revision. Every one of these acts runs in the SQL command
- * `funding_award_closeout_command` (20261117000000): the database refuses a
- * change to the closure columns from anywhere else, so this is the only path.
- * The command re-reads the requests inside its transaction, refuses while any
- * is open, checks paid coverage and files the close-out milestone on the
- * workspace's calendar day. The audit event below records the figures it
- * returns, because ordinary awards keep no closure receipt row. The posture rebuild
- * stays here because it reads through the caller's session.
+ * Close, reconcile, record an imported closure or reopen an ordinary award.
+ * SQL files the first financial milestone on the workspace day. Imported
+ * closures file none. Audit the returned figures because ordinary awards
+ * keep no closure receipt. Rebuild posture through the caller's session.
  */
 export async function actOnFundingAwardClosure({
   supabase,
@@ -388,8 +404,11 @@ export async function actOnFundingAwardClosure({
   reopenSpendingStatus,
   audit,
   now = () => new Date(),
-  calendarDate,
+  evaluation,
+  closeoutReview,
 }: {
+  evaluation?: Extract<Awaited<ReturnType<typeof evaluateFundingAwardFinancialCloseout>>, { outcome: "evaluated" }>;
+  closeoutReview?: CloseoutReview;
   supabase: FundingAwardClosureSupabaseLike;
   award: CloseableFundingAward;
   userId: string;
@@ -398,10 +417,8 @@ export async function actOnFundingAwardClosure({
   reopenSpendingStatus?: string | null;
   audit: FundingAwardAuditLogger;
   now?: () => Date;
-  /** The server pre-check's day, retained across midnight through the command. */
-  calendarDate?: string;
 }): Promise<FundingAwardClosureActResult> {
-  let commandCalendarDate = calendarDate;
+  let commandCalendarDate = evaluation?.calendarDate;
   const financialClose = (event === "earned_coverage" || event === "reconciled_with_balance") &&
     award.spending_status !== FUNDING_AWARD_CLOSED_SPENDING_STATUS;
   if (!commandCalendarDate && financialClose) {
@@ -416,7 +433,32 @@ export async function actOnFundingAwardClosure({
     }
     commandCalendarDate = calendar.today;
   }
+  let reviewed: { paid: string; ceiling: string } | undefined;
+  if (financialClose) {
+    if (!evaluation) {
+      return { outcome: "refused", status: 409, message: "Review the award amounts before closing.", detail: null };
+    }
+    reviewed = {
+      paid: moneyTextFromCents(moneyCents(evaluation.coverage.paidAmount)),
+      ceiling: moneyTextFromCents(moneyCents(evaluation.coverage.awardedAmount)),
+    };
+    // A fresh read by this server is not evidence that the browser saw it.
+    // Check any supplied confirmation even if the last request has been unlinked.
+    if (closeoutReview
+      ? closeoutReview.awardId !== award.id || closeoutReview.basis !== event ||
+        closeoutReview.paid !== reviewed.paid || closeoutReview.ceiling !== reviewed.ceiling
+      : evaluation.hasReceiptHistory) {
+      return {
+        outcome: "refused", status: 409, detail: null,
+        message: closeoutReview
+          ? "The close-out figures changed. Review the current amounts and check your note."
+          : "Review the deposit and award amounts before closing. Reload the page if you cannot see them.",
+        closeoutReview: { awardId: award.id, basis: event, ...reviewed },
+      };
+    }
+  }
   const command = await runFundingAwardCloseoutCommand({
+    ...(reviewed && { reviewed }),
     actorId: userId,
     awardId: award.id,
     event,

@@ -1,3 +1,5 @@
+import { invalidHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
@@ -22,7 +24,7 @@ const AWARD_ID = "77777777-7777-4777-8777-777777777777";
 const INVOICE_ID = "99999999-9999-4999-8999-999999999999";
 
 const review = { awardId: AWARD_ID, requestId: INVOICE_ID, gross: 15000, ceiling: 100000, claimedAfter: 105000 };
-const legacyColumns = "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at";
+const legacyColumns = `id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, updated_at, ${REQUEST_RECEIPT_COLUMNS}`;
 const invoiceColumns = `${legacyColumns}, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note`;
 
 const createClientMock = vi.fn();
@@ -39,6 +41,7 @@ const updateFilter = vi.fn();
 const invoiceRead = vi.fn();
 const updateSelect = vi.fn();
 const awardRead = vi.fn();
+const scopeRead = vi.fn();
 let updateError: { code: string; message: string; hint?: string; details?: string } | null;
 const awardInvoicesSelectMock = vi.fn();
 
@@ -53,20 +56,27 @@ function from(table: string) {
   if (table === "funding_awards") {
     return { select: (columns: string) => {
       awardRead(columns);
-      return { eq: () => ({ single: async () => ({ data: awardRow, error: null }) }) };
+      return {
+        eq(column: string, value: string) { scopeRead(table, column, value); return this; },
+        single: async () => ({ data: awardRow, error: null }),
+      };
     } };
   }
   if (table === "billing_invoice_records") {
     return {
       select: (columns: string, options?: { count?: string }) => ({
-        eq: (column: string) => ({
+        eq: (column: string, id: string) => ({
+          eq: (field: string, workspace: string) => {
+            scopeRead(table, column, id);
+            scopeRead(table, field, workspace);
+            return { limit: async () => {
+              awardInvoicesSelectMock(columns, options, column);
+              return awardInvoices;
+            } };
+          },
           single: async () => {
             invoiceRead(columns);
             return { data: invoiceRow, error: null };
-          },
-          limit: async () => {
-            awardInvoicesSelectMock(columns, options, column);
-            return awardInvoices;
           },
         }),
       }),
@@ -103,22 +113,24 @@ vi.mock("@/lib/observability/audit", () => ({
 
 import { PATCH } from "@/app/api/invoicing/invoices/[invoiceId]/route";
 
+const reviewedAt = "2026-12-29T20:00:00.123456+00:00";
+
 function patch(body: Record<string, unknown>) {
   return PATCH(
     new NextRequest(`http://localhost/api/invoicing/invoices/${INVOICE_ID}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ workspaceId: WORKSPACE_ID, ...body }),
+      body: JSON.stringify({ workspaceId: WORKSPACE_ID, ...(body.status === "internal_review" ? { reviewedAt } : {}), ...body }),
     }),
     { params: Promise.resolve({ invoiceId: INVOICE_ID }) }
   );
 }
 
 const others = [
-  { id: "a", status: "paid", amount: 60000 },
-  { id: "b", status: "submitted", amount: 30000 },
-  { id: "c", status: "draft", amount: 50000 },
-  { id: "d", status: "rejected", amount: 20000 },
+  { request_receipts: [], id: "a", status: "paid", amount: 60000 },
+  { request_receipts: [], id: "b", status: "submitted", amount: 30000 },
+  { request_receipts: [], id: "c", status: "draft", amount: 50000 },
+  { request_receipts: [], id: "d", status: "rejected", amount: 20000 },
 ];
 
 describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () => {
@@ -133,17 +145,41 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
       from,
     });
     invoiceRow = {
+      request_receipts: [],
       id: INVOICE_ID,
       workspace_id: WORKSPACE_ID,
       project_id: null,
       funding_award_id: AWARD_ID,
       status: "draft",
+      updated_at: reviewedAt,
       amount: 15000,
       invoice_date: null,
       notes: "Phase 2 design",
     };
     awardRow = { id: AWARD_ID, workspace_id: WORKSPACE_ID, project_id: null, awarded_amount: 100000, latest_handoff_revision_id: null };
-    awardInvoices = { data: [...others, { id: INVOICE_ID, status: "draft", amount: 15000 }], error: null, count: 5 };
+    awardInvoices = { data: [...others, { id: INVOICE_ID, status: "draft", amount: 15000, request_receipts: [] }], error: null, count: 5 };
+  });
+
+  it.each(invalidHistories)("refuses a ceiling check for $problem history on the second claim", async ({ fields: history }) => {
+    awardInvoices = { data: [others[0], { ...paidClaim, ...history }], count: 2, error: null };
+    const response = await patch({ status: "internal_review" });
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toContain("ceiling was not checked");
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("checks gross claims after verifying a short payment and a payment with retention", async () => {
+    awardRow.awarded_amount = 16999;
+    awardInvoices = { data: [
+      { ...paidClaim, request_receipts: [deposit] },
+      { ...paidClaim, id: "held", retention_amount: 100, retention_percent: 10, net_amount: 900,
+        request_receipts: [{ ...deposit, id: "net", amount: "900", disallowed: "0" }] },
+    ], count: 2, error: null };
+    const response = await patch({ status: "internal_review" });
+    expect(response.status).toBe(422);
+    expect((await response.json()).overCeiling).toMatchObject({ claimedAfter: 17000, excess: 1 });
+    expect(awardInvoicesSelectMock.mock.calls[0][0].split(", ")).toContain("request_receipts:request_receipt_history");
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
   it("refuses a move into review that passes the ceiling, says why, and saves nothing", async () => {
@@ -158,9 +194,48 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(body.overCeilingReview).toEqual(review);
     expect(body.overCeiling).toEqual({ ceiling: 100000, claimedBefore: 90000, claimedAfter: 105000, excess: 5000 });
     expect(updateMock).not.toHaveBeenCalled();
-    expect(awardRead).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id");
-    expect(invoiceRead).toHaveBeenCalledWith("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at");
-    expect(awardInvoicesSelectMock).toHaveBeenCalledWith("id, status, amount", { count: "exact" }, "funding_award_id");
+    expect(awardRead).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code");
+    expect(invoiceRead).toHaveBeenCalledWith(`id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, retention_amount, period_start, period_end, invoice_date, due_date, updated_at, ${REQUEST_RECEIPT_COLUMNS}`);
+    expect(awardInvoicesSelectMock).toHaveBeenCalledWith(`id, status, amount, retention_percent, retention_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" }, "funding_award_id");
+  });
+
+  it.each([
+    ["request", { currency_code: "CAD" }],
+    ["request", { handoff_applicable_revision_id: "old" }],
+    ["claim", { currency_code: "CAD" }],
+    ["claim", { award_handoff_revision_id: "old" }],
+    ["award", { currency_code: "USD" }],
+    ["award", { current_handoff_revision_id: "unknown" }],
+  ] as const)("checks currency before claiming against the ceiling with incompatible %s %j", async (side, fields) => {
+    const claim = { request_receipts: [], id: "a", status: "paid", amount: 980, currency_code: "USD" };
+    awardRow.awarded_amount = 1000;
+    invoiceRow.amount = 40;
+    Object.assign(side === "award" ? awardRow : side === "request" ? invoiceRow : claim, fields);
+    awardInvoices = { data: [claim], count: 1, error: null };
+    const response = await patch({ status: "internal_review" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: expect.stringContaining("currency") });
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("scopes currency reads to the workspace and award and counts only other claims", async () => {
+    invoiceRow.currency_code = "USD";
+    awardInvoices.data = others.map(row => ({ ...row, currency_code: ["c", "d"].includes(row.id) ? "CAD" : null }));
+    awardInvoices.count = others.length;
+    const response = await patch({ status: "internal_review" });
+    expect((await response.json()).overCeilingReview).toEqual(review);
+    expect(scopeRead.mock.calls).toEqual([
+      ["funding_awards", "id", AWARD_ID], ["funding_awards", "workspace_id", WORKSPACE_ID],
+      ["billing_invoice_records", "funding_award_id", AWARD_ID], ["billing_invoice_records", "workspace_id", WORKSPACE_ID],
+    ]);
+  });
+
+  it("reports a currency change under lock without inviting another explanation", async () => {
+    invoiceRow.amount = 1;
+    updateError = { code: "23514", message: "Check the currency and award conditions before claiming", hint: "incompatible_claim_currency" };
+    const response = await patch({ status: "internal_review" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: updateError.message });
   });
 
   it("allows a move that lands exactly on the ceiling (drafts and rejected requests count in none of it)", async () => {
@@ -188,9 +263,20 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     const guarded = [
       ["eq", "id", INVOICE_ID], ["is", "project_id", null], ["eq", "funding_award_id", AWARD_ID],
       ["eq", "status", "draft"], ["eq", "workspace_id", WORKSPACE_ID], ["eq", "amount", 10000],
-      ["eq", "invoice_date", "2026-12-02"],
+      ["eq", "invoice_date", "2026-12-02"], ["eq", "updated_at", reviewedAt],
     ];
     expect(updateFilter.mock.calls).toEqual([...guarded, ...guarded]);
+  });
+
+  it("refuses a ceiling note after another editor replaces costs at the same gross", async () => {
+    const first = await patch({ status: "internal_review" });
+    expect(first.status).toBe(422);
+    const { overCeilingReview } = await first.json();
+    expect(overCeilingReview).toEqual(review);
+    invoiceRow.updated_at = "2026-12-29T20:00:00.123457+00:00";
+    const retry = await patch({ status: "internal_review", overCeilingReview, overCeilingNote: "Amendment" });
+    expect(retry.status).toBe(409);
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
   it("saves a scoped exception without copying or overwriting general notes", async () => {
@@ -205,7 +291,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(updateFilter.mock.calls).toEqual([
       ["eq", "id", INVOICE_ID], ["is", "project_id", null], ["eq", "funding_award_id", AWARD_ID],
       ["eq", "status", "draft"], ["eq", "workspace_id", WORKSPACE_ID], ["eq", "amount", 15000],
-      ["is", "invoice_date", null],
+      ["is", "invoice_date", null], ["eq", "updated_at", reviewedAt],
     ]);
     expect(updateSelect.mock.calls.map(([fields]) => sortedSelectColumns(fields))).toEqual([sortedSelectColumns(invoiceColumns)]);
   });

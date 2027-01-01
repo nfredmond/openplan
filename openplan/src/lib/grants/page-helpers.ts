@@ -165,6 +165,7 @@ export type BillingInvoiceRow = import("@/lib/grants/award-handoff").ManagedInvo
   funding_award_id: string | null;
   invoice_number: string | null;
   over_ceiling_note?: string | null;
+  updated_at?: string | null;
   status: string;
   due_date: string | null;
   amount: number | string | null;

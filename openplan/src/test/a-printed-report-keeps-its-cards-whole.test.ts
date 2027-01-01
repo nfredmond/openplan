@@ -6,6 +6,7 @@
  * markup of a status report is matched by the rules that keep it whole.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ComparableFunding } from "@/lib/grants/award-handoff";
 import { createDefaultReportSections } from "@/lib/reports/catalog";
 import { buildReportHtml, type ReportGenerationData } from "@/lib/reports/html";
 import { safetyReportData } from "./fixtures/grants/safety-exports";
@@ -26,8 +27,9 @@ function statusReport(kind: "project_status" | "board_packet" = "project_status"
     projectFundingSnapshot: {
       comparableFunding: kind === "board_packet" ? {
         state: "exact", currency: "USD", ceiling: "1472000.03", match: "10000.02",
+        amountMeaning: "recorded_award_ceiling", reasons: [],
         versions: [{ awardId: "internal-award-id", revisionId: "internal-revision-id" }],
-      } : undefined,
+      } satisfies ComparableFunding : undefined,
       label: "Partially funded", pipelineLabel: "Gap remains", reimbursementLabel: "Reimbursement in flight",
       reason: kind === "board_packet" ? "Use the exact version/currency snapshot." : "One award.",
       awardCount: 1, pursuedOpportunityCount: 0, committedFundingAmount: 1472000, fundingNeedAmount: 1840000,

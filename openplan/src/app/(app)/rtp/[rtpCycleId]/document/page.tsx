@@ -1,3 +1,6 @@
+import { PerformanceResultTable } from "@/components/rtp/performance-result-table";
+import { readPerformanceResults } from "@/lib/rtp/financial-element-queries";
+import { resultTables } from "@/lib/rtp/performance-results";
 import Link from "next/link";
 import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
@@ -91,6 +94,7 @@ type ChapterRow = {
 
 type LinkedProjectRow = {
   id: string;
+  project_id: string;
   portfolio_role: string;
   priority_rationale: string | null;
   projects:
@@ -212,7 +216,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
   // its sections failed to load instead of reading as a plan that has none.
   const reads = new ReadFailureLog();
 
-  const [chaptersResult, linksResult, campaignsResult, loadedCalendar] = await Promise.all([
+  const [chaptersResult, linksResult, campaignsResult, loadedCalendar, results] = await Promise.all([
     supabase
       .from("rtp_cycle_chapters")
       .select("id, chapter_key, title, section_type, status, summary, guidance, content_markdown, sort_order, required")
@@ -221,7 +225,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
     readPlanProjectLinks<LinkedProjectRow>(
       supabase,
       [cycle.id],
-      "id, portfolio_role, priority_rationale, projects(id, name, status, delivery_phase, summary)"
+      "id, project_id, portfolio_role, priority_rationale, projects(id, name, status, delivery_phase, summary)"
     ),
     readPlanCampaigns<CampaignRow>(
       supabase,
@@ -229,6 +233,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
       "id, title, status, engagement_type, summary, rtp_cycle_chapter_id"
     ),
     loadWorkspaceCalendar(supabase, cycle.workspace_id),
+    readPerformanceResults(supabase, cycle.workspace_id, [cycle.id], "document"),
   ]);
   const calendar = verifiedCalendar(loadedCalendar);
 
@@ -580,6 +585,10 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
             );
           })}
         </div>
+        {results.error ? <p role="alert">Performance results could not be loaded. Reload before printing.</p> :
+          resultTables(results.data ?? []).map(({ id, label, years }) => (
+            <PerformanceResultTable key={id} label={"Performance results · " + label} years={years} />
+          ))}
       </div>
     </section>
   );

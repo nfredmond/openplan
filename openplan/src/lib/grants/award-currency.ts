@@ -1,5 +1,5 @@
 import { comparableFundingText, comparableFundingTotals, releasedAtCloseoutAside, type ComparableFunding, storageMoney, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
-import { computeInvoiceRetentionWithheld, computeNetInvoiceAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
+import { isOrdinaryUsdRequest, computeInvoiceRetentionWithheld, computeNetInvoiceAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { DEFAULT_MONEY_CURRENCY, formatMoney, isSupportedCurrency } from "@/lib/money/format";
 
@@ -71,9 +71,10 @@ export type RequestAward = Pick<ComparableAward, "id" | "latest_handoff_revision
  * may have terms.
  */
 export function requestCurrency(request: ManagedInvoice, award: RequestAward): string | null {
-  const managed = Boolean(request.award_handoff_revision_id || request.handoff_applicable_revision_id || request.currency_code
-    || award?.latest_handoff_revision_id || award?.current_handoff_revision_id);
-  if (!managed) return request.funding_award_id && !award ? null : DEFAULT_MONEY_CURRENCY;
+  if (isOrdinaryUsdRequest(request)) {
+    if ((request.funding_award_id && !award) || award?.latest_handoff_revision_id || award?.current_handoff_revision_id) return null;
+    return DEFAULT_MONEY_CURRENCY;
+  }
   return request.award_handoff_revision_id && isSupportedCurrency(request.currency_code) ? request.currency_code! : null;
 }
 

@@ -1,7 +1,8 @@
 "use client";
 
 import type { AwardCeilingReview } from "@/lib/invoicing/award-ceiling";
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { CostReview, useRetainedCostSave } from "./request-costs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
@@ -68,6 +69,8 @@ export function InvoiceStatusAdvanceButton({
   invoiceId,
   workspaceId,
   currentStatus,
+  updatedAt,
+  viewerId,
   canWrite,
   canResubmit = false,
   workspaceCalendar,
@@ -75,6 +78,8 @@ export function InvoiceStatusAdvanceButton({
   invoiceId: string;
   workspaceId: string;
   currentStatus: string;
+  updatedAt?: string | null;
+  viewerId?: string;
   canWrite: boolean;
   workspaceCalendar: WorkspaceCalendar | null;
   /** A rejected request on an award, with no resubmission yet. */
@@ -103,11 +108,16 @@ export function InvoiceStatusAdvanceButton({
   );
 
   const nextStatus = nextStatusForInvoice(currentStatus);
+  const review = nextStatus === "internal_review" || nextStatus === "submitted";
+  const costs = useContext(CostReview);
+  const retained = useRetainedCostSave(invoiceId, viewerId);
+  const costsBlocked = (costs?.blocked || retained) && (review || !!pendingMove?.body.reviewedAt);
   const actionLabel = actionLabelForInvoice(currentStatus);
   const canReject = canMarkInvoiceRejected(currentStatus);
   const group = useRecordFocus(mode === "idle" ? null : mode, isSaving);
 
   async function send(body: Record<string, unknown>, done: string) {
+    if (isSaving || costsBlocked) return;
     if (body.status === "paid" && !workspaceCalendar) {
       setError("The workspace calendar is unavailable. Reload before recording payment.");
       return;
@@ -115,6 +125,7 @@ export function InvoiceStatusAdvanceButton({
     setError(null);
     setMessage(null);
     setIsSaving(true);
+    costs?.setMoving(true);
     try {
       const response = await fetch(`/api/invoicing/invoices/${invoiceId}`, {
         method: "PATCH",
@@ -143,6 +154,7 @@ export function InvoiceStatusAdvanceButton({
     } catch (submitError) {
       setError(describeRequestFailure(submitError, "update the request"));
     } finally {
+      costs?.setMoving(false);
       setIsSaving(false);
     }
   }
@@ -173,7 +185,7 @@ export function InvoiceStatusAdvanceButton({
             type="button"
             variant="outline"
             size="sm"
-            disabled={isSaving || (nextStatus === "paid" && !workspaceCalendar)}
+            disabled={isSaving || costsBlocked || (nextStatus === "paid" && !workspaceCalendar)}
             onClick={() => {
               if (nextStatus === "paid") {
                 refreshToday();
@@ -181,7 +193,8 @@ export function InvoiceStatusAdvanceButton({
                 setMode("paid");
                 return;
               }
-              void send({ status: nextStatus }, `Moved to ${nextStatus?.replace(/[_-]+/g, " ")}.`);
+              if (review && !updatedAt) return setError("Reload the request to check its costs before continuing.");
+              void send({ status: nextStatus, ...(review ? { reviewedAt: updatedAt } : {}) }, `Moved to ${nextStatus?.replace(/[_-]+/g, " ")}.`);
             }}
           >
             {isSaving ? spinner : actionLabel}
@@ -249,7 +262,7 @@ export function InvoiceStatusAdvanceButton({
             <Textarea id={`over-ceiling-note-${invoiceId}`} rows={2} maxLength={2000} required value={overCeilingNote} onChange={(event) => setOverCeilingNote(event.target.value)} />
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm">{isSaving ? spinner : "Save with note"}</Button>
+            <Button type="submit" size="sm" disabled={costsBlocked}>{isSaving ? spinner : "Save with note"}</Button>
             <Button type="button" variant="ghost" size="sm" onClick={() => { setPendingMove(null); setMode("idle"); }}>Cancel</Button>
           </div>
         </fieldset></form>
@@ -260,6 +273,9 @@ export function InvoiceStatusAdvanceButton({
           {workspaceCalendar ? `Dates use ${timeZoneInputLabel(workspaceCalendar)}.` : "The workspace calendar is unavailable. Reload before recording payment."}
         </p>
       ) : null}
+      {costsBlocked && !isSaving && <p className="text-xs text-muted-foreground">{retained
+        ? "Check your cost edits in Invoicing before continuing."
+        : "Check the costs in this request before continuing."}</p>}
       {message ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{message}</p> : null}
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     </div>

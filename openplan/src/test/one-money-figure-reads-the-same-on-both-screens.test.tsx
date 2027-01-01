@@ -1,3 +1,5 @@
+import { invalidHistories, deposit, paidClaim } from "./helpers/request-receipt-rows";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { render } from "@testing-library/react";
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 // These cases compare funder reimbursements. Documented client settlement has its own populated reader tests.
@@ -73,9 +75,9 @@ vi.mock("@/lib/supabase/server", () => ({
  * a fixture of round numbers cannot tell a rounding surface from an exact one.
  */
 const INVOICE_RECORDS = [
-  { status: "submitted", amount: 12000.34, retention_percent: 0, retention_amount: 0, due_date: null },
-  { status: "approved_for_payment", amount: 345.33, retention_percent: 0, retention_amount: 0, due_date: null },
-  { status: "paid", amount: 9000.5, retention_percent: 0, retention_amount: 0, due_date: null },
+  { request_receipts: [], status: "submitted", amount: 12000.34, retention_percent: 0, retention_amount: 0, due_date: null },
+  { request_receipts: [], status: "approved_for_payment", amount: 345.33, retention_percent: 0, retention_amount: 0, due_date: null },
+  { request_receipts: [], status: "paid", amount: 9000.5, retention_percent: 0, retention_amount: 0, due_date: null },
 ];
 
 function supabaseReturning(records: unknown[], count: number | null = records.length) {
@@ -101,7 +103,7 @@ describe("one invoice figure, two surfaces", () => {
     ]);
     createClientMock.mockResolvedValue(db);
     const { container } = render(await InvoicingCashStrip({ workspaceId: "w1" }));
-    expect(db.select).toHaveBeenCalledWith("id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)", { count: "exact" });
+    expect(db.select).toHaveBeenCalledWith(`id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id), ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" });
     expect(db.eq).toHaveBeenCalledWith("workspace_id", "w1");
     expect(container.textContent).toContain("Outstanding reimbursements");
     expect(container.textContent).toContain("$360.00");
@@ -110,7 +112,7 @@ describe("one invoice figure, two surfaces", () => {
 
   it("shows award-bound requests in their own currency beside the ordinary dollars, and says why when they cannot be added", async () => {
     const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
-    const bound = { status: "submitted", amount: "100.01", retention_percent: 0, retention_amount: "0.00", net_amount: "100.01", due_date: "2020-01-01", award_handoff_revision_id: "r1", currency_code: "EUR" };
+    const bound = { request_receipts: [], status: "submitted", amount: "100.01", retention_percent: 0, retention_amount: "0.00", net_amount: "100.01", due_date: "2020-01-01", award_handoff_revision_id: "r1", currency_code: "EUR" };
     createClientMock.mockResolvedValue(supabaseReturning([bound]));
     const exact = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent?.replace(/\u00a0/g, " ");
     expect(exact).toContain("€100.01");
@@ -138,7 +140,7 @@ describe("one invoice figure, two surfaces", () => {
   // though it is in neither that count nor the amount above it.
   it("counts the same overdue requests as the register, and never a draft", async () => {
     const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
-    const draft = { status: "draft", amount: 900.45, retention_percent: 0, retention_amount: 0, due_date: "2020-01-01" };
+    const draft = { request_receipts: [], status: "draft", amount: 900.45, retention_percent: 0, retention_amount: 0, due_date: "2020-01-01" };
     const text = async (records: unknown[]) => {
       createClientMock.mockResolvedValue(supabaseReturning(records));
       const view = render(await InvoicingCashStrip({ workspaceId: "w1" }));
@@ -157,6 +159,29 @@ describe("one invoice figure, two surfaces", () => {
     const late = { ...INVOICE_RECORDS[0], due_date: "2020-01-01" };
     expect(filterBillingInvoiceRecordsByOverdueStatus([late, draft, draft], "overdue", null)).toEqual([late]);
     expect(summarizeBillingInvoiceRecords([late, draft, draft]).overdueCount).toBe(1);
+  });
+
+  it.each(invalidHistories)("withholds the cash balance for $problem history on the second invoice", async ({ fields: history }) => {
+    const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
+    const db = supabaseReturning([INVOICE_RECORDS[0], { ...paidClaim, ...history }]);
+    createClientMock.mockResolvedValue(db);
+    const { container } = render(await InvoicingCashStrip({ workspaceId: "w1" }));
+    expect(container).toHaveTextContent("outstanding amount is unknown");
+    expect(container).not.toHaveTextContent("$12,000.34");
+    expect(db.select).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a short payment separate from the cash still due on an open request", async () => {
+    const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
+    const db = supabaseReturning([
+      { ...paidClaim, funding_award_id: null, request_receipts: [deposit] },
+      { ...paidClaim, funding_award_id: null, id: "open", status: "approved_for_payment",
+        request_receipts: [{ ...deposit, id: "partial", amount: "400", disallowed: "0" }] },
+    ]);
+    createClientMock.mockResolvedValue(db);
+    const { container } = render(await InvoicingCashStrip({ workspaceId: "w1" }));
+    expect(db.select).toHaveBeenCalledWith(expect.stringContaining("request_receipts:request_receipt_history"), { count: "exact" });
+    expect(container).toHaveTextContent("Received so far $400.00 · Still due $600.00");
   });
 
   it.each([null, 4])("withholds a partial amount when the complete count is %s", async (count) => {

@@ -1,5 +1,8 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
-import { CURRENT_TERMS_SELECT, assessedFundingNumber } from "@/lib/grants/award-handoff";
+import { readProjectFundingProfile } from "./funding-profile-read";
+import { assertProjectFundingReads } from "./funding-read-fields";
+import { FUNDING_AWARD_COLUMNS, assessedFundingNumber } from "@/lib/grants/award-handoff";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   amountsLeftOut,
@@ -29,6 +32,7 @@ export type ProjectRtpPosture = FundingAmountsLeftOut & {
   fundingNeedAmount: number | null;
   localMatchNeedAmount: number | null;
   committedFundingAmount: number | null;
+  recordedMatchRequirement?: number | null;
   committedMatchAmount: number | null;
   likelyFundingAmount: number | null;
   totalPotentialFundingAmount: number | null;
@@ -67,11 +71,7 @@ export async function rebuildProjectRtpPosture({
   if(isWriteFailure(invalidation.error))return {posture:null,updatedAt:null,error:{message:"Cannot invalidate previous RTP posture before rebuild",code:invalidation.error?.code}};
   const epoch: number | string | undefined = invalidation.data?.funding_source_epoch;
   if (epoch === undefined || (typeof epoch === 'number' ? !Number.isSafeInteger(epoch) || epoch < 0 : !/^\d+$/.test(epoch))) return {posture:null,updatedAt:null,error:{message:"Exact funding source epoch unavailable; posture remains invalidated"}};
-  const profileResult = await supabase
-    .from("project_funding_profiles")
-    .select("funding_need_amount, local_match_need_amount, updated_at")
-    .eq("project_id", projectId)
-    .maybeSingle();
+  const profileResult = await readProjectFundingProfile(supabase, projectId);
 
   if (profileResult.error) {
     return {
@@ -86,7 +86,7 @@ export async function rebuildProjectRtpPosture({
 
   const awardsResult = await supabase
     .from("funding_awards")
-    .select(`awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`, {count:"exact"})
+    .select(FUNDING_AWARD_COLUMNS, {count:"exact"})
     .eq("workspace_id", workspaceId)
     .eq("project_id", projectId);
 
@@ -120,7 +120,7 @@ export async function rebuildProjectRtpPosture({
 
   const invoicesResult = await supabase
     .from("billing_invoice_records")
-    .select("status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, funding_award_id", {count:"exact"})
+    .select(`id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, funding_award_id, ${REQUEST_RECEIPT_COLUMNS}`, {count:"exact"})
     .eq("workspace_id", workspaceId)
     .eq("project_id", projectId);
 
@@ -135,7 +135,11 @@ export async function rebuildProjectRtpPosture({
     };
   }
 
-  if([awardsResult,opportunitiesResult,invoicesResult].some((r)=>r.count!==r.data?.length))return {posture:null,updatedAt:null,error:{message:"Complete financial source sets unavailable; posture invalidated"}};
+  try {
+    await assertProjectFundingReads(supabase, workspaceId, awardsResult, opportunitiesResult, invoicesResult);
+  } catch {
+    return { posture: null, updatedAt: null, error: { message: "Complete financial source sets unavailable; posture invalidated" } };
+  }
   const profile = (profileResult.data ?? null) as ProjectFundingProfileLike | null;
   const awards = (awardsResult.data ?? []) as FundingAwardLike[];
   const opportunities = (opportunitiesResult.data ?? []) as FundingOpportunityLike[];
@@ -158,11 +162,13 @@ export async function rebuildProjectRtpPosture({
     fundingNeedAmount: assessedFundingNumber(summary.fundingNeedAmount),
     localMatchNeedAmount: assessedFundingNumber(summary.localMatchNeedAmount),
     committedFundingAmount: assessedFundingNumber(summary.committedFundingAmount),
-    committedMatchAmount: assessedFundingNumber(summary.committedMatchAmount),
+    recordedMatchRequirement: assessedFundingNumber(summary.recordedMatchRequirement),
+    // Contribution changes do not advance funding_source_epoch. Keep coverage live.
+    committedMatchAmount: null,
     likelyFundingAmount: assessedFundingNumber(summary.likelyFundingAmount),
     totalPotentialFundingAmount: assessedFundingNumber(summary.totalPotentialFundingAmount),
     remainingFundingGap: assessedFundingNumber(summary.remainingFundingGap),
-    remainingMatchGap: assessedFundingNumber(summary.remainingMatchGap),
+    remainingMatchGap: null,
     unfundedAfterLikelyAmount: assessedFundingNumber(summary.unfundedAfterLikelyAmount),
     ...amountsLeftOut(summary),
     nextObligationAt: summary.nextObligationAt,

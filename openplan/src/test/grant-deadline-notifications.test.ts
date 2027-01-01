@@ -354,7 +354,7 @@ describe("rollout batch classification across existing award kinds", () => {
     // Each source is read a page at a time, with the same columns on every page.
     expect([...new Set(db.reads.filter((read) => /funding_awards$/.test(read.table)).map((read) => `${read.table}: ${read.select}`))]).toEqual([
       "funding_awards: id, workspace_id, project_id, title, obligation_due_at, obligated_on, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
-      "legacy_calendar_funding_awards: id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, created_by",
+      "legacy_calendar_funding_awards: id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, latest_handoff_revision_id, current_handoff_revision_id, currency_code, created_by",
     ]);
     expect(result.writeError).toBeNull();
     expect(result.notificationsCreated).toBe(retainedKind ? 1 : 2);

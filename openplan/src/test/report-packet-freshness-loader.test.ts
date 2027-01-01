@@ -1,3 +1,6 @@
+import { createClient } from "@supabase/supabase-js";
+import { readPlanFunding } from "@/lib/rtp/plan-reads";
+import { MY_WORK_LOADER_SOURCES } from "@/lib/my-work/stale-evidence";
 import { PROJECT_PLACE_SCOPE_COLUMNS } from "@/lib/projects/project-place";
 import { describeReportSourceReviewPosture, reportRecordsProjectEvidence } from "@/lib/reports/source-review-posture";
 import { safetySeedHash } from "@/lib/reports/safety-plan-snapshot";
@@ -281,6 +284,263 @@ describe("loadReportPacketFreshness", () => {
     expect(result.entries.every((entry) => entry.reportId !== "r-decoy")).toBe(true);
   });
 
+  function matchDb() {
+    const db = buildFreshnessDb();
+    const metadata = db.report_artifacts[0].metadata_json as { sourceContext: Record<string, unknown> };
+    metadata.sourceContext.projectFundingSnapshot = {
+      awardCount: 1, recordedMatchRequirement: 50000, localMatchNeedAmount: 50000, committedMatchAmount: 50000,
+      remainingMatchGap: 0, latestContributionAt: EARLIER,
+      awardMatches: [{ id: "award", posture: "secured", required: 50000, confirmed: 50000 }],
+    };
+    const project = { workspace_id: FRESH_WS, project_id: FRESH_P1 };
+    db.project_funding_profiles = [{ ...project, id: "profile", local_match_need_amount: 50000 }];
+    db.funding_awards = [{ ...project, id: "award", currency_code: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, match_posture: "secured", match_amount: 50000 }];
+    db.award_contributions = [{ workspace_id: FRESH_WS, id: "one", award_id: "award", amount: "50000.00", received_amount: "0.00",
+      status: "confirmed", form: "cash", currency_code: "USD", contributor: "County", recorded_at: EARLIER, withdrawn: false,
+      evidence: "Letter", reference: null, received_on: null, reason: null, corrects: null }];
+    return db;
+  }
+
+  it.each(["withdrawn", "corrected", "history only", "duplicate"])("updates the packet and My Work for a %s contribution", async change => {
+    const db = matchDb();
+    const row = db.award_contributions[0];
+    if (change === "duplicate") {
+      row.reference = "Agreement";
+      db.funding_awards.push({ ...db.funding_awards[0], id: "other", project_id: FRESH_P2 });
+      db.award_contributions.push({ ...row, id: "two", award_id: "other" });
+    } else {
+      db.award_contributions.push({ ...row, id: "two", corrects: "one", reason: "Correction", recorded_at: LATER,
+        withdrawn: change === "withdrawn", amount: change === "corrected" ? "49999.99" : row.amount });
+    }
+    const { byId, client } = await load(db);
+    const entry = byId.get("r-current")!;
+    expect(entry.standing.state).toBe("stale");
+    expect(entry.evaluation.sourceReviewDriftSummary).toMatchObject({
+      changedCount: 1, totalCount: 1, labels: ["Match contributions"], unassessedLabels: [],
+    });
+    expect(entry.freshness.detail).toContain("Match contributions");
+    expect(entry.freshness.detail).not.toContain("County");
+    const queue = await MY_WORK_LOADER_SOURCES.find(source => source.id === "stale_report_packets")!
+      .load(client, { workspaceId: FRESH_WS, limitPerSource: 10 });
+    expect(queue.items.map(item => item.id)).toContain("r-current");
+  });
+
+  it("reads match evidence once per project batch and only for retained scans", async () => {
+    const db = matchDb();
+    db.report_artifacts[2].metadata_json = structuredClone(db.report_artifacts[0].metadata_json);
+    const { selects, byId, queries } = await load(db);
+    expect(byId.get("r-current")?.standing.state).toBe("current");
+    for (const table of ["project_funding_profiles", "funding_awards", "award_contributions"]) {
+      const reads = queries.filter(query => query.table === table);
+      expect(reads, table).toHaveLength(1);
+      expect(reads[0].ops).toContainEqual({ verb: "eq", args: ["workspace_id", FRESH_WS] });
+      expect(reads[0].ops).toContainEqual(table === "award_contributions"
+        ? { verb: "eq", args: ["funding_awards.project_id", FRESH_P1] }
+        : { verb: "in", args: ["project_id", [FRESH_P1]] });
+    }
+    expect(selects.project_funding_profiles).toContain("local_match_need_amount");
+    for (const name of ["project_id", "id", "match_amount", "match_posture", "currency_code", "latest_handoff_revision_id", "current_handoff_revision_id"]) {
+      expect(selects.funding_awards.split(/,\s*/).map(field => field.split("::")[0])).toContain(name);
+    }
+    expect(selects.award_contributions).toContain("funding_awards!inner(id, project_id)");
+    for (const field of ["id", "award_id", "contributor", "reference", "corrects", "withdrawn", "recorded_at", "status",
+      "amount::text", "received_amount::text", "currency_code", "workspace_id"]) {
+      expect(selects.award_contributions.split(/,\s*/)).toContain(field);
+    }
+    expect((await load()).queries.map(q => q.table)).toEqual(["reports", "safety_crash_ingests"]);
+    db.funding_awards[0].currency_code = "CAD";
+    const mixed = await load(db);
+    expect(mixed.byId.get("r-current")?.standing.state).not.toBe("current");
+    expect(mixed.selects.award_contributions).toBeUndefined();
+  });
+
+  it("does not compare a partial project target or award to a saved match", async () => {
+    const db = matchDb();
+    const saved = structuredClone(db.report_artifacts);
+    for (const [table, fields] of [
+      ["project_funding_profiles", ["local_match_need_amount"]],
+      ["funding_awards", ["match_amount", "match_posture", "currency_code", "latest_handoff_revision_id", "current_handoff_revision_id"]],
+    ] as const) {
+      for (const field of fields) {
+        const { client } = createFakeSupabase(db, {}, (result, query) => query.table === table
+          ? { ...result, data: [{ ...db[table][0], [field]: undefined }] } : result);
+        const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+        expect.soft(result.entries.find(row => row.reportId === "r-current")?.standing.state, field).toBe("unassessed");
+        expect.soft(result.failures, field).toHaveLength(1);
+      }
+    }
+    expect(db.report_artifacts).toEqual(saved);
+  });
+
+  it("withholds a current label when a contribution contradicts its parent", async () => {
+    const db = matchDb();
+    const saved = structuredClone(db.report_artifacts);
+    for (const change of [{ workspace_id: "elsewhere" }, { funding_awards: { id: "award", project_id: FRESH_P2 } },
+      { funding_awards: { id: "another", project_id: FRESH_P1 } }]) {
+      const { client } = createFakeSupabase(db, {}, (result, query) => query.table === "award_contributions"
+        ? { ...result, data: [{ ...db.award_contributions[0], funding_awards: { id: "award", project_id: FRESH_P1 }, ...change }] }
+        : result);
+      const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+      expect(result.entries.find(row => row.reportId === "r-current")?.standing.state).toBe("unassessed");
+      expect(result.failures).toHaveLength(1);
+    }
+    expect(db.report_artifacts).toEqual(saved);
+  });
+
+  it.each([200, 204, 404])("rejects empty HTTP %i match responses even when the client reports no error", async status => {
+    const transport = createClient(`https://fixture-${status}.invalid`, "fixture", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async () => new Response(null, { status }) },
+    });
+    expect(await loadReportPacketFreshness(transport, { workspaceId: FRESH_WS })).toMatchObject({
+      entries: [], reportsUnavailable: true, failures: [{ label: "report packets" }],
+    });
+    const normalized = await transport.from("project_funding_profiles").select("id", { count: "exact" });
+    expect(normalized).toMatchObject({ status: status === 404 ? 204 : status, data: null, error: null, count: null });
+    const db = matchDb();
+    const metadata = db.report_artifacts[0].metadata_json as { sourceContext: Record<string, unknown> };
+    metadata.sourceContext.projectFundingSnapshot = {
+      awardCount: 0, localMatchNeedAmount: null, recordedMatchRequirement: 0, awardMatches: [],
+      committedMatchAmount: 0, remainingMatchGap: null, latestContributionAt: null,
+    };
+    db.project_funding_profiles = [];
+    db.funding_awards = [];
+    expect((await load(db)).byId.get("r-current")?.standing.state).toBe("current");
+    for (const table of ["project_funding_profiles", "funding_awards"]) {
+      const { client } = createFakeSupabase(db, {}, (result, query) => query.table === table ? normalized : result);
+      const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+      expect(result.entries.find(row => row.reportId === "r-current")?.standing.state, table).toBe("unassessed");
+      expect(result.failures).toHaveLength(1);
+    }
+  });
+
+  it.each(["project_funding_profiles", "funding_awards", "award_contributions"])("requires every counted page of %s", async table => {
+    const db = matchDb();
+    for (const count of [null, 0, 2]) {
+      const { client, countSelects } = createFakeSupabase(db, {}, (result, query) =>
+        query.table === table ? { ...result, count } : result);
+      const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+      expect(countSelects[table]).toBe("exact");
+      expect(result.entries.find(row => row.reportId === "r-current")?.standing.state, String(count)).toBe("unassessed");
+      expect(result.failures).toHaveLength(1);
+    }
+  });
+
+  it.each(["project_funding_profiles", "funding_awards"])("refuses uncounted or unrelated %s in plan and project comparisons", async table => {
+    const db = matchDb();
+    for (const fault of [{ count: null }, { data: [{ ...db[table][0], project_id: FRESH_P2 }] }]) {
+      const { client } = createFakeSupabase(db, {}, (result, query) =>
+        query.table === table ? { ...result, ...fault } : result);
+      const funding = await readPlanFunding(client as unknown as Parameters<typeof readPlanFunding>[0], [FRESH_P1], FRESH_WS);
+      const failed = table === "funding_awards" ? funding.awards : funding.profiles;
+      expect(failed.error).toBeTruthy();
+      expect(failed.data).toBeNull();
+      const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+      expect(result.entries.find(row => row.reportId === "r-current")?.standing.state).toBe("unassessed");
+    }
+  });
+
+  it.each(["project_funding_profiles", "funding_awards"])("rejects repeated %s before comparing a project packet", async table => {
+    const db = matchDb();
+    db[table].unshift({ ...db[table][0], local_match_need_amount: 10000 });
+    const { result, byId } = await load(db);
+    expect(result.failures).toHaveLength(1);
+    expect(byId.get("r-current")?.standing.state).toBe("unassessed");
+  });
+
+  it("keeps a verified withdrawal when the profile response is missing", async () => {
+    const db = matchDb();
+    db.award_contributions.push({ ...db.award_contributions[0], id: "two", corrects: "one", reason: "Canceled", withdrawn: true, recorded_at: LATER });
+    const { client } = createFakeSupabase(db, {}, (result, { table }) =>
+      table === "project_funding_profiles" ? { data: null, count: null, error: null } : result);
+    const result = await loadReportPacketFreshness(client, { workspaceId: FRESH_WS });
+    const entry = result.entries.find(row => row.reportId === "r-current")!;
+    expect(entry.standing.state).toBe("stale");
+    expect(entry.evaluation.sourceReviewDriftSummary).toMatchObject({
+      labels: ["Match contributions"], unassessedLabels: ["Project match target unavailable"],
+    });
+  });
+
+  it.each(["award_contributions", "funding_awards", "project_funding_profiles"])("withholds current standing on denied %s", async table => {
+    const db = matchDb();
+    const read = () => load(db, { failures: { [table]: "permission denied" } });
+    const { byId, result } = await read();
+    const entry = byId.get("r-current")!;
+    expect(entry.standing.state).toBe("unassessed");
+    expect(entry.evaluation.sourceReviewDriftSummary.changedCount).toBe(0);
+    expect(entry.evaluation.sourceReviewDriftSummary.unassessedLabels?.join(" ")).toMatch(/match/i);
+    expect(result.failures).toHaveLength(1);
+    if (table === "project_funding_profiles") db.award_contributions[0].amount = "49999.99";
+    else db.project_funding_profiles[0].local_match_need_amount = 80000;
+    const changed = (await read()).byId.get("r-current")!;
+    expect(changed.standing.state).toBe("stale");
+    expect(changed.evaluation.sourceReviewDriftSummary.changedCount).toBe(1);
+    expect(changed.evaluation.sourceReviewDriftSummary.unassessedLabels?.length).toBeGreaterThan(0);
+  });
+
+  it("checks historical targets without reading or crediting a ledger the packet never captured", async () => {
+    const db = matchDb();
+    const metadata = db.report_artifacts[0].metadata_json as { sourceContext: Record<string, unknown> };
+    metadata.sourceContext.projectFundingSnapshot = { localMatchNeedAmount: 50000, committedMatchAmount: 50000, awardCount: 1 };
+    const same = await load(db);
+    expect(same.byId.get("r-current")?.standing.state).toBe("unassessed");
+    expect(same.selects.award_contributions).toBeUndefined();
+    expect(same.selects.funding_awards).toBeUndefined();
+    db.project_funding_profiles[0].local_match_need_amount = 80000;
+    const changed = (await load(db)).byId.get("r-current")!;
+    expect(changed.standing.state).toBe("stale");
+    expect(changed.evaluation.sourceReviewDriftSummary).toMatchObject({
+      labels: ["Match requirements"], unassessedLabels: ["Saved match contributions unverified"],
+    });
+  });
+
+  it("bounds the match reads and keeps each project's contributions separate across batches", async () => {
+    const db = matchDb();
+    for (let i = 1; i <= 100; i++) {
+      const project = freshnessProject("p" + i, FRESH_WS, "Road " + i);
+      const award = "award" + i;
+      const metadata = currentArtifactMetadata(project, GENERATED);
+      const facts = (db.report_artifacts[0].metadata_json as { sourceContext: { projectFundingSnapshot: object } }).sourceContext.projectFundingSnapshot;
+      Object.assign(metadata.sourceContext as object, { projectFundingSnapshot: {
+        ...facts, awardMatches: [{ id: award, posture: "secured", required: 50000, confirmed: 50000 }],
+      } });
+      db.projects.push(project);
+      db.reports.push({ ...db.reports[0], id: "r" + i, project_id: project.id });
+      db.report_artifacts.push({ ...db.report_artifacts[0], id: "a" + i, report_id: "r" + i, metadata_json: metadata });
+      db.project_funding_profiles.push({ ...db.project_funding_profiles[0], id: "f" + i, project_id: project.id });
+      db.funding_awards.push({ ...db.funding_awards[0], id: award, project_id: project.id });
+      db.award_contributions.push({ ...db.award_contributions[0], id: "c" + i, award_id: award, amount: i === 1 ? "49999.99" : "50000" });
+    }
+    const { queries, result } = await load(db);
+    expect(result.failures).toEqual([]);
+    expect(result.entries.filter(entry => entry.standing.state === "current")).toHaveLength(100);
+    expect(result.entries.find(entry => entry.reportId === "r1")?.standing.state).toBe("stale");
+    for (const table of ["project_funding_profiles", "funding_awards", "award_contributions"]) {
+      const reads = queries.filter(query => query.table === table);
+      expect(reads, table).toHaveLength(2);
+      expect(reads.flatMap(query => query.ops.filter(op => op.verb === "in").map(op => (op.args[1] as string[]).length)))
+        .toContain(100);
+    }
+  });
+
+  it("preserves missing saved match evidence in the shared packet decision", async () => {
+    const db = buildFreshnessDb();
+    const artifact = db.report_artifacts.find(row => row.report_id === "r-current")!;
+    const metadata = artifact.metadata_json as { sourceContext: Record<string, unknown> };
+    const snapshot = { awardCount: 1, recordedMatchRequirement: 50000, committedMatchAmount: null as number | null };
+    db.funding_awards = [{ workspace_id: FRESH_WS, project_id: FRESH_P1, id: "award", currency_code: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, match_posture: "unfunded", match_amount: 50000 }];
+    metadata.sourceContext.projectFundingSnapshot = snapshot;
+    const packet = async () => (await load(db)).byId.get("r-current")!;
+    const first = await load(db);
+    expect(first.selects.award_contributions).toBeUndefined();
+    const missing = first.byId.get("r-current")!;
+    expect(missing.standing.state).toBe("unassessed");
+    expect(missing.freshness.label).toBe("Source evidence unassessed");
+    expect(missing.evaluation.sourceReviewDriftSummary.unassessedLabels).toContain("Saved match contributions unavailable");
+    snapshot.committedMatchAmount = 0;
+    expect((await packet()).freshness.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+  });
+
   it("calls a packet unassessed, not current, when crash evidence could not be read", async () => {
     const { result, byId } = await load(buildFreshnessDb(), { failures: { safety_crash_ingests: "permission denied for table safety_crash_ingests" } });
 
@@ -294,6 +554,19 @@ describe("loadReportPacketFreshness", () => {
     });
     // A change seen elsewhere is still a change.
     expect(standingOf(byId.get("r-edited"))).toBe("stale");
+  });
+
+  it("distinguishes a counted empty workspace from repeated or out-of-scope reports", async () => {
+    const { result } = await load({ reports: [] });
+    expect(result).toEqual({ entries: [], failures: [], reportsUnavailable: false });
+    const report = buildFreshnessDb().reports[0];
+    for (const rows of [[report, report], [{ ...report, workspace_id: "other" }], [{ ...report, id: "other" }],
+      [{ ...report, project_id: "other" }]]) {
+      const { client } = createFakeSupabase(buildFreshnessDb(), {}, (response, { table }) =>
+        table === "reports" ? { ...response, data: rows, count: rows.length } : response);
+      expect(await loadReportPacketFreshness(client, { workspaceId: FRESH_WS, reportIds: ["r-current"], projectId: FRESH_P1 }))
+        .toMatchObject({ entries: [], reportsUnavailable: true, failures: [{ label: "report packets" }] });
+    }
   });
 
   it("returns no verdicts and names the read when the reports cannot be read", async () => {

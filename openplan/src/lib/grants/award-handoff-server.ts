@@ -81,19 +81,24 @@ export async function runFundingAwardCloseoutCommand(input: {
   note: string | null;
   calendarDate: string;
   reopenSpendingStatus?: string | null;
+  reviewed?: { paid: string; ceiling: string };
 }): Promise<FundingAwardCloseoutCommandOutcome> {
-  const result = await createServiceRoleClient().rpc("funding_award_closeout_command", {
+  const command = input.reviewed ? "reviewed_funding_award_closeout" : "funding_award_closeout_command";
+  const result = await createServiceRoleClient().rpc(command, {
     p_actor: input.actorId,
     p_award: input.awardId,
     p_event: input.event,
     p_note: input.note,
     p_calendar_date: input.calendarDate,
-    p_reopen_spending_status: input.reopenSpendingStatus ?? null,
+    ...(input.reviewed
+      ? { p_paid: input.reviewed.paid, p_ceiling: input.reviewed.ceiling }
+      : { p_reopen_spending_status: input.reopenSpendingStatus ?? null }),
   });
   if (!result.error) return { outcome: "done", result: (result.data ?? {}) as Record<string, unknown> };
   const code = result.error.code ?? "";
   if (looksLikePendingSchema(result.error.message) || code === "PGRST202") {
-    return { outcome: "refused", status: 503, message: `Award close-out requires migration ${FUNDING_AWARD_CLOSEOUT_MIGRATION}.`, detail: null };
+    const migration = input.reviewed ? "20261230000700_request_receipts" : FUNDING_AWARD_CLOSEOUT_MIGRATION;
+    return { outcome: "refused", status: 503, message: `Award close-out requires migration ${migration}.`, detail: null };
   }
   const status = code === "PT409" ? 409 : code === "42501" ? 403 : code === "P0002" ? 404 : ["22023", "23514"].includes(code) ? 422 : null;
   if (status === null) throw new Error(result.error.message || "funding_award_closeout_command_failed");

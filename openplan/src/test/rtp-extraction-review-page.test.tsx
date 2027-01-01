@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -317,6 +317,18 @@ describe("a candidate that disagrees with what the plan records", () => {
 });
 
 describe("a candidate the plan does not have", () => {
+  it("keeps the exact target typed while reviewing a performance measure", async () => {
+    const save = vi.fn().mockResolvedValue(Response.json({}));
+    vi.stubGlobal("fetch", save);
+    await renderPage();
+    const card = within(screen.getByText("Not in this plan yet").closest("article")!);
+    fireEvent.click(card.getByRole("button", { name: /Change before saving/ }));
+    fireEvent.change(card.getByLabelText(/^Target(?! year)/), { target: { value: "90,000,000,000,000.0001" } });
+    fireEvent.click(card.getByRole("button", { name: /Save my values/ }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(save.mock.calls[0][1].body).targetValue).toBe("90000000000000.0001");
+  });
+
   it("is labelled as new and shows its own quote", async () => {
     await renderPage();
     expect(screen.getByText("Not in this plan yet")).toBeTruthy();

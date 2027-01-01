@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
+import { signedInAsAnother, SIGNED_IN_AS_ANOTHER } from "@/lib/http/expected-user";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
@@ -18,6 +20,7 @@ import {
   isOnlyExtractionProvenance,
   resolveExtractionCandidate,
 } from "@/lib/rtp/extraction/acceptance";
+import { measureInput } from "@/lib/rtp/performance-results";
 import { TARGET_BEFORE_BASELINE_MESSAGE, targetBeforeBaseline } from "@/lib/rtp/performance-measure-years";
 
 /**
@@ -34,8 +37,8 @@ import { TARGET_BEFORE_BASELINE_MESSAGE, targetBeforeBaseline } from "@/lib/rtp/
  * federal PM1/PM2/PM3 reporting an MPO does off these numbers makes that a
  * falsified figure rather than a cosmetic bug.
  *
- * So every numeric field here goes through `nullableNumberField`, which reads a
- * blank string as NULL and a literal `0` as zero, and the update path branches
+ * Each numeric field reads a blank string as NULL and a literal `0` as zero.
+ * The update path branches
  * on `!== undefined` rather than on truthiness — `if (value)` would drop a zero
  * on the floor in exactly the same way.
  *
@@ -56,18 +59,12 @@ import { TARGET_BEFORE_BASELINE_MESSAGE, targetBeforeBaseline } from "@/lib/rtp/
  * to null, which is right for a cost and wrong here.
  */
 
-/**
- * `NUMERIC(18, 4)` holds fourteen integer digits. Stated as the largest whole
- * value rather than as `1e14` so the failure message can quote a real number.
- */
-const MEASURE_VALUE_LIMIT = 99_999_999_999_999;
-
 /** Matches the CHECK on baseline_year / target_year in 20260805000003. */
 const MIN_YEAR = 1900;
 const MAX_YEAR = 2200;
 
 const MEASURE_SELECT =
-  "id, workspace_id, rtp_cycle_id, measure_key, label, unit, baseline_value, baseline_year, target_value, target_year, data_source, notes, sort_order, created_at, updated_at";
+  "id, workspace_id, rtp_cycle_id, measure_key, label, unit, baseline_value::text, baseline_year, target_value::text, target_year, data_source, notes, sort_order, created_at, updated_at";
 
 const paramsSchema = z.object({ rtpCycleId: z.string().uuid() });
 
@@ -145,7 +142,15 @@ function nullableTextField(maxLength: number) {
 }
 
 const measureValueField = (label: string) =>
-  nullableNumberField({ label, min: -MEASURE_VALUE_LIMIT, max: MEASURE_VALUE_LIMIT });
+  z.union([z.string().trim(), z.number(), z.null()]).transform((value, ctx) => {
+    if (value === null || value === "") return null;
+    const decimal = measureInput(value);
+    if (decimal === null) {
+      ctx.addIssue({ code: "custom", message: label + " needs decimal text with up to 14 whole digits and four decimal places." });
+      return z.NEVER;
+    }
+    return typeof value === "number" ? value : decimal;
+  }).optional();
 
 const measureYearField = (label: string) =>
   nullableNumberField({ label, integer: true, min: MIN_YEAR, max: MAX_YEAR });
@@ -175,6 +180,7 @@ const fromExtractionCandidateIdSchema = z.string().uuid().optional();
 const createMeasureSchema = z
   .object({
     label: labelField,
+    continueResultId: z.string().uuid().optional(),
     unit: nullableTextField(60),
     baselineValue: measureValueField("baselineValue"),
     baselineYear: measureYearField("baselineYear"),
@@ -331,6 +337,49 @@ async function loadMeasureInCycle(
   return { ok: true, measure };
 }
 
+const revision = { updatedAt: z.string().min(1), planUpdatedAt: z.string().min(1) };
+const correction = { corrects: z.string().uuid(), reason: z.string().trim().min(1, "Give a reason.").max(500) };
+const reading = {
+  year: z.string().trim().regex(/^\d{4}$/, "Enter a four-digit year."),
+  value: z.string().trim().regex(/^-?\d{1,14}([.]\d{1,4})?$/, "Enter a result with up to four decimal places."),
+  source: z.string().trim().min(1, "Name the source.").max(500),
+  note: z.string().trim().max(1000).optional(),
+};
+const resultSchema = z.object({
+  measureId: z.string().uuid(), requestId: z.string().uuid(),
+  result: z.union([
+    z.object({ ...revision, ...reading }).strict(),
+    z.object({ ...revision, ...reading, ...correction }).strict(),
+    z.object({ ...revision, ...correction, withdrawn: z.literal(true) }).strict(),
+  ]),
+}).strict();
+
+async function recordResult(request: NextRequest, cycleId: string, body: unknown, audit: AuditLogger) {
+  if (readAssistantExecutionSource(request) !== "manual") {
+    return NextResponse.json({ error: "Enter performance results yourself.", reason: "agent_action_not_registered" }, { status: 403 });
+  }
+  const parsed = resultSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Check the year, result, source and reason. Use up to four decimal places." }, { status: 422 });
+  }
+  const resolved = await resolveWriteContext(audit, cycleId);
+  if (!resolved.ok) return resolved.response;
+  const { supabase, workspaceId, userId } = resolved.context;
+  if (signedInAsAnother(request.headers, userId)) return NextResponse.json(SIGNED_IN_AS_ANOTHER, { status: 403 });
+  const { measureId, requestId, result } = parsed.data;
+  const { data, error } = await supabase.rpc("record_measure_observation", {
+    p_workspace: workspaceId, p_cycle: cycleId, p_measure: measureId, p_request: requestId, p_entry: result,
+  });
+  if (error || !data) {
+    const code = error?.code;
+    const status = code === "PT404" ? 404 : code === "PT409" ? 409 : code === "22023" || code === "23514" ? 422 : 500;
+    audit.warn("result_not_confirmed", { cycleId, measureId, requestId, code });
+    return NextResponse.json({ error: status === 500 ? "This save could not be confirmed. Try again." : error?.message }, { status });
+  }
+  audit.info("result_recorded", { cycleId, measureId, requestId, resultId: data, userId });
+  return NextResponse.json({ resultId: data }, { status: 201 });
+}
+
 export async function POST(request: NextRequest, context: RouteContext) {
   const audit = createApiAuditLogger("rtp_cycles.performance_measures.create", request);
   const startedAt = Date.now();
@@ -347,6 +396,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (body.parseError) {
       audit.warn("invalid_json", { message: body.parseError.message });
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    if (body.data && typeof body.data === "object" && "result" in body.data) {
+      return await recordResult(request, routeParams.data.rtpCycleId, body.data, audit);
     }
 
     const payload = createMeasureSchema.safeParse(body.data);
@@ -376,11 +429,24 @@ export async function POST(request: NextRequest, context: RouteContext) {
     });
     if (!candidate.ok) return candidate.response;
 
+    // Continue a series only by explicit choice, from the same plan or a matching area.
+    let measureKey: string = crypto.randomUUID();
+    if (payload.data.continueResultId) {
+      if (readAssistantExecutionSource(request) !== "manual") {
+        return NextResponse.json({ error: "Choose the earlier measure yourself.", reason: "agent_action_not_registered" }, { status: 403 });
+      }
+      const prior = await supabase.from("rtp_measure_results").select("measure_key")
+        .eq("workspace_id", workspaceId).eq("rtp_cycle_id", cycleId).eq("in_editor", true).eq("id", payload.data.continueResultId).maybeSingle();
+      const failure = classifyRouteReadFailure("the earlier measure", prior);
+      if (failure) return NextResponse.json(failure.body, { status: failure.status });
+      if (!prior.data) return NextResponse.json({ error: "Earlier measure not found. Reload and try again." }, { status: 404 });
+      measureKey = prior.data.measure_key;
+    }
     const insertPayload = {
       workspace_id: workspaceId,
       rtp_cycle_id: cycleId,
       // The table wants a key that is unique within the plan. Nobody types or reads it.
-      measure_key: crypto.randomUUID(),
+      measure_key: measureKey,
       label: payload.data.label,
       unit: payload.data.unit ?? null,
       // `?? null` and NOT `|| null`: a baseline of 0 is a measurement.
@@ -403,6 +469,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       .select(MEASURE_SELECT)
       .single();
 
+    if (error?.code === "23505" && payload.data.continueResultId) {
+      return NextResponse.json({ error: "This measure is already in the plan. Reload to see it." }, { status: 409 });
+    }
     if (error && isWriteFailure(error)) {
       audit.error("insert_failed", { error: error.message, code: error.code ?? null });
       return NextResponse.json({ error: "Failed to create the performance measure" }, { status: 500 });

@@ -81,9 +81,73 @@ describe("the project Funding tab for a reader", () => {
     expect(screen.getByText("No readiness notes recorded yet.")).toBeInTheDocument();
   });
 
+  it("keeps the unfunded award and empty ledger consistent with the project scan", () => {
+    const awards = [{ id: "one", project_id: "project", title: "Bridge", awarded_amount: 100000, match_amount: 50000,
+      risk_flag: "none", match_posture: "unfunded", spending_status: "active", updated_at: "2026-12-01T00:00:00Z" }];
+    const contributions = { histories: new Map([["one", { current: [], past: [], repeated: [] }]]) };
+    const profile = { funding_need_amount: 100000, local_match_need_amount: 50000 };
+    const summary = buildProjectFundingStackSummary(profile, awards, [], [], { contributions });
+    renderPanel(false, { fundingAwards: awards, projectFundingProfile: profile, fundingStackSummary: summary,
+      committedMatchAmount: summary.committedMatchAmount, contributionRead: contributions });
+    expect(document.body).toHaveTextContent("No match committed");
+    expect(document.body).toHaveTextContent("Still needed: $50,000.00");
+    expect(document.body).toHaveTextContent("Award match status: Unfunded");
+    expect(document.body).not.toHaveTextContent("Match covered");
+  });
+
+  it.each([true, false])("distinguishes a denied profile from an empty one, denied %s", denied => {
+    const awards = [{ id: "one", project_id: "project", title: "Bridge", awarded_amount: 100000, match_amount: 50000,
+      risk_flag: "none", match_posture: "unfunded", spending_status: "active", updated_at: "2026-12-01T00:00:00Z" }];
+    const contributions = { histories: new Map([["one", { current: [], past: [], repeated: [] }]]) };
+    const summary = buildProjectFundingStackSummary(null, awards, [], [], { contributions });
+    renderPanel(true, { fundingAwards: awards, projectFundingProfile: null, projectFundingProfileReadFailed: denied,
+      fundingStackSummary: summary, committedMatchAmount: summary.committedMatchAmount, contributionRead: contributions });
+    expect(document.body).toHaveTextContent("Award shortfall $50,000.");
+    expect(document.body).toHaveTextContent(denied ? "Project match target unavailable." : "Project match target not recorded.");
+    expect(Boolean(screen.queryByTestId("funding-profile-form"))).toBe(!denied);
+    expect(screen.getByTestId("award-form")).toBeInTheDocument();
+    if (denied) {
+      expect(document.body).toHaveTextContent("Funding profile unavailable");
+      expect(document.body).not.toHaveTextContent(/No funding need|target not set|target not recorded|need is set/i);
+    }
+  });
+
+  it("leaves a denied target unassessed when there is no award shortfall", () => {
+    renderPanel(true, { projectFundingProfile: null, projectFundingProfileReadFailed: true,
+      fundingStackSummary: buildProjectFundingStackSummary(null, []) });
+    expect(document.body).toHaveTextContent("Project match target unavailable.");
+    expect(document.body).not.toHaveTextContent(/Match covered|Match target not set|No local match need/);
+    expect(screen.queryByTestId("funding-profile-form")).toBeNull();
+  });
+
   it("still gives the forms to a role that can save them", () => {
     renderPanel(true);
     for (const form of ["funding-profile-form", "award-form", "decision-form"]) expect(screen.getByTestId(form), form).toBeInTheDocument();
+  });
+
+  it.each([false, true])("limits contribution controls to the award finance role, can close %s", canCloseAwards => {
+    const awards = [{ id: "one", project_id: "project", title: "Bridge", awarded_amount: 100, match_amount: 0,
+      risk_flag: "none", match_posture: "partial", spending_status: "active", updated_at: "2026-12-01T00:00:00Z" }];
+    renderPanel(true, {
+      fundingAwards: awards, fundingStackSummary: buildProjectFundingStackSummary(null, awards as Loose, [], []),
+      canCloseAwards, contributionRead: { userId: "user", histories: new Map([["one", { current: [], past: [], repeated: [] }]]) },
+    });
+    expect(screen.getByText(/Match required: \$0\.00 or not entered/)).toBeInTheDocument();
+    expect(screen.getByText("No contributions recorded")).toBeInTheDocument();
+    expect(!!screen.queryByRole("button", { name: "Add contribution to Bridge" })).toBe(canCloseAwards);
+  });
+
+  it("says once that contributions could not be read, whatever the number of awards", () => {
+    const awards = ["one", "two"].map(id => ({ id, project_id: "project", title: `Award ${id}`, awarded_amount: 100, match_amount: 5,
+      risk_flag: "none", match_posture: "partial", spending_status: "active", updated_at: "2026-12-01T00:00:00Z" }));
+    renderPanel(true, {
+      fundingAwards: awards, fundingStackSummary: buildProjectFundingStackSummary(null, awards as Loose, [], []),
+      canCloseAwards: true, contributionRead: { userId: "user", histories: null, problem: "Contributions unread." },
+    });
+    expect(screen.getAllByRole("alert").map(alert => alert.textContent)).toEqual(["Contributions unread."]);
+    expect(screen.getAllByText(/^Award (one|two)$/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/No contributions recorded|Match required/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Add contribution/ })).toBeNull();
   });
 
   const register = () => Object.fromEntries(
@@ -138,6 +202,20 @@ describe("the project Funding tab for a reader", () => {
       expect(badge.className).toMatch(/\bwhitespace-normal\b/);
       expect(badge.className).not.toMatch(/\bwhitespace-nowrap\b/);
     }
+  });
+
+  it("keeps an award with unresolved currency out of project coverage and the dollar breakdown", () => {
+    const profile = { funding_need_amount: 1000, local_match_need_amount: 200 };
+    const awards = [{ id: "one", title: "Bridge", awarded_amount: 1000, match_amount: 200, currency_code: "CAD",
+      match_posture: "secured", spending_status: "active", risk_flag: "none", updated_at: "2026-12-01T00:00:00Z" }];
+    const summary = buildProjectFundingStackSummary(profile, awards);
+    renderPanel(false, { fundingAwards: awards, fundingOpportunities: [], projectFundingProfile: profile,
+      fundingStackSummary: summary, committedFundingAmount: summary.committedFundingAmount,
+      committedMatchAmount: summary.committedMatchAmount, fundingNeedAmount: summary.fundingNeedAmount });
+    expect(document.body).toHaveTextContent("no currency in current award terms");
+    expect(document.body).toHaveTextContent("Check the award currency before comparing reimbursements.");
+    expect(document.body).toHaveTextContent("Not assessed");
+    expect(document.body).not.toHaveTextContent(/Awarded \$1,000|Match \$200|100% covered|\bFunded\b|NaN/);
   });
 
   it("names a rescinded award and keeps its money out of the committed total", () => {

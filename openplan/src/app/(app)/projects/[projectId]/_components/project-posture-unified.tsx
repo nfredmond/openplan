@@ -72,7 +72,7 @@ export function ProjectPostureUnified({
             <Compass className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Recorded funding and aerial evidence</h2>
+            <h2 className="module-section-title">Funding and aerial evidence</h2>
             <p className="module-section-description">
               {live ? "Funding reflects current awards. Aerial evidence is shown as saved."
                 : "Saved by the last closeout, invoice update or evidence package. Not recalculated when you open this page."}
@@ -117,7 +117,7 @@ export function ProjectPostureUnified({
         ) : (
           <div className="rounded-[0.75rem] border border-dashed border-border/60 bg-background/60 px-5 py-4 text-sm text-muted-foreground">
             <p className="text-label font-semibold">Funding</p>
-            <p className="mt-1">Nothing recorded yet. This fills in once you add a funding award, update an invoice, close out a task, or generate a report.</p>
+            <p className="mt-1">No funding summary yet. Add an award, update an invoice, close a task or generate a report to see it here.</p>
           </div>
         )}
 
@@ -149,7 +149,7 @@ export function ProjectPostureUnified({
         ) : (
           <div className="rounded-[0.75rem] border border-dashed border-border/60 bg-background/60 px-5 py-4 text-sm text-muted-foreground">
             <p className="text-label font-semibold">Aerial evidence</p>
-            <p className="mt-1">Nothing recorded yet. This fills in once you log an aerial mission or add an evidence package.</p>
+            <p className="mt-1">No aerial summary yet. Log a mission or add an evidence package to see it here.</p>
           </div>
         )}
       </div>

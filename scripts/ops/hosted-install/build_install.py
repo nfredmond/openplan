@@ -28,7 +28,8 @@ trip happens while a lock is held. Each file holds, in order:
      The same check counts itself and records, on the server's clock, when the
      transaction first holds an ACCESS EXCLUSIVE lock on a non-temporary
      relation.
-  5. NOTIFY pgrst (N9), then one statement that reads the catalog map again
+  5. NOTIFY pgrst (N9, deferred through step 6 for planner records), then
+     one statement that reads the catalog map again
      and, in the install, requires the changed-key map (added, removed and
      changed keys with their new value hashes) to equal the dry run's (B3.2).
   6. Post-checks from the plan, if any.
@@ -53,6 +54,24 @@ PLAN_PURPOSES = {"window", "rehearsal"}
 HISTORY_FORMATS = {"whole-file", "statements", "empty"}
 _FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 _NAME = re.compile(r"^[a-z0-9_]+$")
+
+# 0.74.0 only. The earlier receipt-enabled trial also had 133 statements.
+PLANNER_FILES = "80bf3eb2b5665aef7d0b1368e3f1df00b4fd96ad18c19a2b98f89f32bb297418"
+PLANNER_POSTCHECK = "b48ec39a6213d511cf47e1b8f4f4248c17fc5ff4f90abec5071d90ff59c61e44"
+
+
+def planner_records(plan: dict) -> bool:
+    return any("20261230000100" <= f["version"] <= "20261230000900" for f in plan["files"])
+
+
+def planner_postcheck(path: pathlib.Path) -> str:
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        raise kc.KitError("missing planner records postcheck") from None
+    if kc.sha256_bytes(data) != PLANNER_POSTCHECK:
+        raise kc.KitError("planner records require the reviewed postcheck")
+    return data.decode("utf-8")
 
 
 def load_plan(path: pathlib.Path) -> dict:
@@ -95,6 +114,14 @@ def load_plan(path: pathlib.Path) -> dict:
     # head. Only a local rehearsal may draw files from several PR branches.
     if plan["purpose"] == "window" and len(commits) != 1:
         raise kc.KitError("a window plan must read every file from one integration commit")
+    if planner_records(plan):
+        # Same ordered filename and content digest as prepare_local_073.digest, for these nine files.
+        inputs = b"".join(f"{f['version']}_{f['name']}.sql\0".encode() + bytes.fromhex(f["sha256"]) for f in files)
+        if (history["count"] != 478 or history["newest"] != "20261229050000"
+                or kc.sha256_bytes(inputs) != PLANNER_FILES or any(f["selfWrapped"] for f in files)):
+            raise kc.KitError("planner records require the exact nine reviewed files after 478 migrations")
+        if not plan.get("postchecks"):
+            raise kc.KitError("planner records require the reviewed postcheck")
     return plan
 
 
@@ -122,7 +149,8 @@ def load_postchecks(plan: dict, plan_dir: pathlib.Path) -> tuple[str, list[sqlle
     name = plan.get("postchecks")
     if not name:
         return "", []
-    text = (plan_dir / name).read_text(encoding="utf-8")
+    path = plan_dir / name
+    text = planner_postcheck(path) if planner_records(plan) else path.read_text(encoding="utf-8")
     stmts = sqllex.split_statements(text)
     for stmt in stmts:
         if stmt.first not in {"DO", "SELECT"}:
@@ -199,6 +227,7 @@ def render(plan: dict, files: list[dict], postchecks: list[sqllex.Statement], *,
     versions = [f["version"] for f in files]
     count = plan["history"]["count"]
     newest = plan["history"]["newest"]
+    records = planner_records(plan)
     lines = [
         f"-- OpenPlan hosted install kit: {'ROLLBACK-ONLY DRY RUN' if kind == 'dryrun' else 'INSTALL'}",
         f"-- window {plan['window']}, capture {plan['capture']}, purpose {plan['purpose']}, plan sha256 {plan_sha}",
@@ -227,9 +256,14 @@ def render(plan: dict, files: list[dict], postchecks: list[sqllex.Statement], *,
         lines.append(f"SELECT '{kc.BEFORE_PREFIX}' || pg_catalog.jsonb_build_object('before', "
                      "(SELECT pg_catalog.jsonb_object_agg(b.k, b.h) FROM pg_temp.openplan_before b))::text;")
     pin_checks = ""
+    if records:
+        # Send the trial's before map first. Refuse a ledger change while acquiring the lock.
+        lines.append("LOCK TABLE supabase_migrations.schema_migrations IN SHARE ROW EXCLUSIVE MODE;")
+        pin_checks = (f"  IF g.history_hash IS DISTINCT FROM {HISTORY_HASH} THEN\n"
+                      "    RAISE EXCEPTION 'planner records: history changed before lock';\n  END IF;\n")
     if kind == "install":
         assert pins is not None
-        pin_checks = (
+        pin_checks += (
             f"  IF g.history_hash IS DISTINCT FROM {kc.sql_literal(pins['historyTupleHash'])} THEN\n"
             "    RAISE EXCEPTION 'openplan install: migration history changed since the dry run (tuple hash %)', g.history_hash;\n"
             "  END IF;\n"
@@ -282,7 +316,9 @@ def render(plan: dict, files: list[dict], postchecks: list[sqllex.Statement], *,
             f"{kc.sql_literal(version)}, {kc.sql_literal(item['name'])}, {history_array({**item, 'historyStatements': plan['historyStatements']})});"
         )
         lines.append(xid_guard(f"{version} history row").rstrip("\n"))
-    lines.append("NOTIFY pgrst, 'reload schema';")
+    notify = "NOTIFY pgrst, 'reload schema';"
+    if not records:
+        lines.append(notify)
     after_count = count + len(files)
     compare = ""
     if kind == "install":
@@ -325,6 +361,8 @@ def render(plan: dict, files: list[dict], postchecks: list[sqllex.Statement], *,
     for index, stmt in enumerate(postchecks, 1):
         lines.append(stmt.text)
         lines.append(xid_guard(f"post-check {index}").rstrip("\n"))
+    if records:
+        lines.append(notify)
     checks = statement_checks(files, postchecks)
     result = (
         f"SELECT '{kc.RESULT_PREFIX}' || pg_catalog.jsonb_build_object(\n"

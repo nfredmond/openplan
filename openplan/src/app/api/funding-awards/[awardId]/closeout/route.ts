@@ -3,6 +3,7 @@ import { managedCloseout } from "@/lib/grants/award-handoff-server";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { closeoutReviewSchema } from "@/lib/grants/award-closeout-review";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProjectAccess } from "@/lib/programs/api";
@@ -13,6 +14,7 @@ import {
   actOnFundingAwardClosure,
   evaluateFundingAwardFinancialCloseout,
   fundingAwardRetentionRefusal,
+  financialCloseoutRefusal,
   type CloseableFundingAward,
 } from "../award-closure";
 
@@ -38,6 +40,7 @@ const closeoutPayloadSchema = z
   .object({
     expectedCurrentRevisionId:z.string().uuid().optional(),
     notes: z.string().trim().max(4000).optional(),
+    closeoutReview: closeoutReviewSchema.optional(),
     // earned_coverage (default): paid requests cover the ceiling.
     // reconciled_with_balance: the award finished under its ceiling; the rest
     // is released. Needs a note.
@@ -270,13 +273,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
       award: closeableAward,
       userId: user.id,
       event: basis,
-      calendarDate: evaluation.calendarDate,
+      evaluation,
+      closeoutReview: parsedPayload.data?.closeoutReview,
       note: notes,
       audit,
     });
 
     if (act.outcome === "refused") {
-      return NextResponse.json({ error: act.message, details: act.detail ?? undefined, coverage }, { status: act.status });
+      return NextResponse.json(financialCloseoutRefusal(act, coverage), { status: act.status });
     }
 
     if (act.result.status === "already_closed") {

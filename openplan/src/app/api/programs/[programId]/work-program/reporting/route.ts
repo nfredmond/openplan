@@ -1,5 +1,6 @@
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { NextRequest, NextResponse } from "next/server";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { authorizeWorkProgram } from "@/lib/programs/work-program/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { readJsonOrNullWithLimit } from "@/lib/http/body-limit";
@@ -29,7 +30,8 @@ export async function GET(request: NextRequest, context: Context) {
     const d = v.detail as Record<string, unknown>;
     return { entryId: v.entry_id, version: v.version, entryDate: d.entryDate, hours: d.hours, billable: d.billable === true, description: d.description, sourceKey: d.sourceKey, sourceReference: d.sourceReference, staffId: v.staff_id, revisionId: d.revisionId, projectId: d.projectId, contractId: d.contractId, allocations: d.allocations };
    });
-   return NextResponse.json({ canManage, staff, revisions, ownTime: own }, { headers: { "Cache-Control": "private, no-store" } });
+   const canWrite = canAccessWorkspaceAction("programs.write", membership.data.role);
+   return NextResponse.json({ canManage, canWrite, staff, revisions, ownTime: own }, { headers: { "Cache-Control": "private, no-store" } });
   }
   const [actuals, rates, periods, reports, events, contracts, projects, deliverables, timeSources, spendSources] = await Promise.all([
    loadActualVersions(access.supabase, programId, cutoff),

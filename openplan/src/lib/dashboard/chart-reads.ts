@@ -1,3 +1,6 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
+import { readReimbursementPage } from "@/lib/invoicing/reimbursement-page";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 /**
  * The four reads the dashboard's figures need, and nothing else.
  *
@@ -169,13 +172,14 @@ export async function loadDashboardChartRows(
     ),
     // Ordered by id alone, so an edit between two pages cannot move a row across them.
     readUpToCap<AwardInvoiceRow>(
-      (from, toInclusive) =>
+      (from, toInclusive) => readReimbursementPage(from,
         supabase
           .from("billing_invoice_records")
-          .select("funding_award_id, amount, status, currency_code, award_handoff_revision_id, handoff_applicable_revision_id")
+          .select(`funding_award_id, amount, retention_percent, retention_amount, status, currency_code, award_handoff_revision_id, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`)
           .eq("workspace_id", workspaceId)
           .order("id", { ascending: true })
-          .range(from, toInclusive),
+          .range(from, toInclusive)
+      ),
       INVOICE_READ_CAP
     ),
     // The workspace's analysis runs. This read used to sit inline on the
@@ -195,7 +199,9 @@ export async function loadDashboardChartRows(
   return {
     comments,
     awards,
-    invoices,
+    invoices: hasValidReceiptHistories(invoices.rows)
+      ? invoices
+      : { ...invoices, rows: [], failed: true },
     runs: outcome<DashboardRunRow>(runsResult, RUN_READ_CAP),
   };
 }

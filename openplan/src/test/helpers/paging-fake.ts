@@ -15,7 +15,7 @@
  * `reset()` between tests, the way `vi.clearAllMocks()` is called.
  */
 
-export type FakePage = { data: unknown[] | null; error: unknown };
+export type FakePage = { data: unknown[] | null; error: unknown; count?: number | null };
 
 export type PagingFake = {
   /** Drop in where the query chain used to terminate. Supports repeated `.order()`. */
@@ -41,9 +41,9 @@ export type PagingFake = {
  */
 export function pagingFake(
   readFixture: () => unknown,
-  options: { serverCap?: number } = {}
+  options: { serverCap?: number; exactCount?: boolean } = {}
 ): PagingFake {
-  let cached: Promise<{ data?: unknown[] | null; error?: unknown }> | null = null;
+  let cached: Promise<Partial<FakePage>> | null = null;
   const calls: Array<[string, ...unknown[]]> = [];
   let failure: { page: number; error: unknown } | null = null;
 
@@ -52,13 +52,16 @@ export function pagingFake(
     if (failure && calls.filter(([method]) => method === "range").length === failure.page) {
       return { data: null, error: failure.error };
     }
-    cached ??= Promise.resolve(readFixture() as { data?: unknown[] | null; error?: unknown });
+    cached ??= Promise.resolve(readFixture() as Partial<FakePage>);
     const result = await cached;
     if (result?.error) return { data: null, error: result.error };
     const rows = (result?.data ?? []) as unknown[];
     const asked = toInclusive - from + 1;
     const allowed = Math.min(asked, options.serverCap ?? Number.POSITIVE_INFINITY);
-    return { data: rows.slice(from, from + allowed), error: null };
+    const page = { data: rows.slice(from, from + allowed), error: null };
+    if (!options.exactCount) return page;
+    if (!Array.isArray(result.data)) return { data: null, count: null, error: null };
+    return { ...page, count: result.count === undefined ? rows.length : result.count };
   };
 
   const chain: Record<string, unknown> = { range };

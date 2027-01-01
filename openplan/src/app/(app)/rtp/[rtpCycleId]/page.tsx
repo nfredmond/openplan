@@ -77,7 +77,7 @@ import {
 } from "@/lib/rtp/extraction/provenance-queries";
 import type { TranscriptionRecord } from "@/lib/rtp/extraction/display";
 import {
-  loadRtpFinancialElement,
+  loadRtpFinancialElement, readPerformanceResults,
   type RtpFinancialElementSupabaseLike,
 } from "@/lib/rtp/financial-element-queries";
 import {
@@ -268,8 +268,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // draft-review surfaces; it returns the raw results too, so THIS page decides
   // how each failure is disclosed. A failed read here may not render as "this
   // plan has recorded no revenue".
-  const [financialElement, transcriptionProvenance] = await Promise.all([
+  const [financialElement, results, transcriptionProvenance] = await Promise.all([
     loadRtpFinancialElement(supabase as unknown as RtpFinancialElementSupabaseLike, cycle.id),
+    readPerformanceResults(supabase, cycle.workspace_id, [cycle.id], "editor"),
     loadRtpTranscriptionProvenance(supabase as unknown as RtpTranscriptionSupabaseLike, cycle.id),
   ]);
   const horizonBandsState = classifyRead(reads, "the horizon periods of this plan", financialElement.results.bands);
@@ -345,7 +346,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   if (addableProjects) reads.check("the projects that can be added to this plan", addableProjects);
 
   const linkedProjectIds = projectLinks.map((link) => link.project_id);
-  const funding = await readPlanFunding(supabase, linkedProjectIds);
+  const funding = await readPlanFunding(supabase, linkedProjectIds, cycle.workspace_id);
 
   // One label for the four funding reads: the planner reads them as one number,
   // and naming four tables in the disclosure sentence would tell them nothing
@@ -995,6 +996,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           bands={financialElement.bands}
           lines={financialElement.lines}
           measures={financialElement.measures}
+          results={{ rows: results.data, userId: user.id, workspaceId: cycle.workspace_id, calendar, planUpdatedAt: cycle.updated_at }}
           measuresReadFailed={performanceMeasuresState === "failed"}
           canWrite={canWritePlans}
           lineTranscriptions={transcriptionsByRowId}

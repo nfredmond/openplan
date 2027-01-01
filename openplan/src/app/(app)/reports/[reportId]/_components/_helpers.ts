@@ -1,6 +1,9 @@
+import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { createClient } from "@/lib/supabase/server";
-import { CURRENT_TERMS_SELECT, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
+import { assertProjectFundingReads } from "@/lib/projects/funding-read-fields";
+import { FUNDING_AWARD_COLUMNS } from "@/lib/grants/award-handoff";
 import type { ReportNarrativeDraftRow } from "@/components/reports/report-narrative-draft-panel";
 import { sectionSupportsAiNarrative } from "@/lib/reports/catalog";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
@@ -20,6 +23,8 @@ import type {
   ScenarioSpineRow,
   StageGateSnapshotControlHealth,
 } from "./_types";
+import { readPendingSchemaMissingColumn } from "@/lib/supabase/pending-schema";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { formatMoney } from "@/lib/money/format";
 
 export function driftTone(
@@ -331,27 +336,6 @@ type ReportDetailClientLike = {
   };
 };
 
-type ProjectFundingQueryClientLike = {
-  from: (table: string) => {
-    select: (columns: string, options?: {count:"exact"}) => {
-      eq: (
-        column: string,
-        value: string
-      ) => {
-        // `error` is narrowed to its message here — unlike the loose `unknown`
-        // elsewhere in this file — because the caller has to be able to SAY
-        // which read failed, and a page that cannot name the failure ends up
-        // presenting the empty result instead.
-        maybeSingle: () => Promise<{ data: unknown; error?: { message?: string | null } | null }>;
-        order: (
-          column: string,
-          options: { ascending: boolean }
-        ) => Promise<{ data: unknown; error?: { message?: string | null } | null }>;
-      };
-    };
-  };
-};
-
 /**
  * The project's live funding source rows (profile, awards, opportunities,
  * award-linked invoices) in the exact shape `buildProjectFundingSnapshot`
@@ -359,7 +343,8 @@ type ProjectFundingQueryClientLike = {
  */
 export async function loadProjectFundingSourceRows(
   supabase: unknown,
-  projectId: string | null
+  projectId: string | null,
+  workspaceId?: string
 ): Promise<{
   profile: { id: string; funding_need_amount: number | null; local_match_need_amount: number | null; notes?: string | null; updated_at: string | null } | null;
   awards: Array<Record<string, unknown>>;
@@ -375,16 +360,12 @@ export async function loadProjectFundingSourceRows(
     return { profile: null, awards: [], opportunities: [], invoices: [], unreadable: false, unreadableMessage: null };
   }
 
-  const client = supabase as ProjectFundingQueryClientLike;
+  const client = supabase as Pick<Awaited<ReturnType<typeof createClient>>, "from">;
   const [profileResult, awardsResult, opportunitiesResult, invoicesResult] = await Promise.all([
-    client
-      .from("project_funding_profiles")
-      .select("id, funding_need_amount, local_match_need_amount, notes, updated_at")
-      .eq("project_id", projectId)
-      .maybeSingle(),
+    readProjectFundingProfile(client, projectId),
     client
       .from("funding_awards")
-      .select(`id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`,{count:"exact"})
+      .select(FUNDING_AWARD_COLUMNS,{count:"exact"})
       .eq("project_id", projectId)
       .order("updated_at", { ascending: false }),
     client
@@ -394,13 +375,13 @@ export async function loadProjectFundingSourceRows(
       .order("updated_at", { ascending: false }),
     client
       .from("billing_invoice_records")
-      .select("id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",{count:"exact"})
+      .select(`id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`,{count:"exact"})
       .eq("project_id", projectId)
       .order("created_at", { ascending: false }),
   ]);
 
   // Failed reads keep their named disclosure below; successful partial sets still refuse.
-  assertCompleteFundingRead(...[awardsResult, opportunitiesResult, invoicesResult].filter((result) => !result.error));
+  await assertProjectFundingReads(client, workspaceId, awardsResult, opportunitiesResult, invoicesResult);
   return {
     profile: (profileResult.data ?? null) as Awaited<
       ReturnType<typeof loadProjectFundingSourceRows>
@@ -555,24 +536,44 @@ export async function loadReportArtifacts(
   supabase: Awaited<ReturnType<typeof createClient>>,
   reportId: string
 ): Promise<{ data: ReportArtifact[] | null; error: { message: string } | null }> {
-  const list = await supabase
-    .from("report_artifacts")
-    .select("id, artifact_kind, generated_at, storage_path")
-    .eq("report_id", reportId)
-    .order("generated_at", { ascending: false })
-    .order("id", { ascending: false });
-  if (list.error) return { data: null, error: list.error };
-  const newest = list.data?.[0];
+  type Header = Omit<ReportArtifact, "metadata_json"> & { report_delivery_identity?: { digest: string } };
+  const legacy = "id, artifact_kind, generated_at, storage_path";
+  const columns = legacy + ", report_delivery_identity";
+  const headers = (projection: string) => readEveryPageAsResult<Header>(async (from, to) => {
+    const page = await supabase
+      .from("report_artifacts")
+      .select(projection, { count: "exact" })
+      .eq("report_id", reportId)
+      .order("generated_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
+    if (!page.data && !page.error) return { data: null, error: { message: "Missing report files." } };
+    return { ...page, data: page.data as Header[] | null };
+  }, "Report files could not all be read.", { exactCount: true });
+  // Older installations can still show downloads and the preview, without delivery controls.
+  let list = await headers(columns);
+  const pending = readPendingSchemaMissingColumn(list.error?.message, "report_artifacts") === "report_delivery_identity";
+  if (pending) list = await headers(legacy);
+  if (!list.data) return { data: null, error: list.error ?? { message: "Missing report files." } };
+  const newest = list.data[0];
   if (!newest) return { data: [], error: null };
 
-  const contents = await supabase.from("report_artifacts").select("metadata_json").eq("id", newest.id).maybeSingle();
-  if (contents.error || !contents.data) {
+  if (!pending && !newest.report_delivery_identity?.digest) {
+    return { data: null, error: { message: "The newest file could not be verified." } };
+  }
+  const contents = await supabase.from("report_artifacts")
+    .select(`metadata_json, ${pending ? legacy : columns}`)
+    .eq("report_id", reportId).eq("id", newest.id).maybeSingle();
+  const preview = contents.data as (Header & Pick<ReportArtifact, "metadata_json">) | null;
+  if (contents.error || !preview || preview.id !== newest.id || preview.artifact_kind !== newest.artifact_kind ||
+      preview.generated_at !== newest.generated_at || preview.storage_path !== newest.storage_path ||
+      preview.report_delivery_identity?.digest !== newest.report_delivery_identity?.digest) {
     return { data: null, error: contents.error ?? { message: "The newest file's contents could not be read." } };
   }
-  const newestContents = contents.data.metadata_json as ReportArtifact["metadata_json"];
   return {
-    data: list.data.map(({ id, artifact_kind, generated_at, storage_path }, index) => ({
-      id, artifact_kind, generated_at, storage_path, metadata_json: index === 0 ? newestContents : null,
+    data: list.data.map(({ id, artifact_kind, generated_at, storage_path, report_delivery_identity }, index) => ({
+      id, artifact_kind, generated_at, storage_path, deliveryDigest: report_delivery_identity?.digest,
+      metadata_json: index === 0 ? preview.metadata_json : null,
     })),
     error: null,
   };

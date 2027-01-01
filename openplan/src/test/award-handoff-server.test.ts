@@ -5,7 +5,7 @@ import { AWARD_HANDOFF_MIGRATION } from "@/lib/grants/award-handoff";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createServiceRoleClient: vi.fn() }));
 import { createServiceRoleClient } from "@/lib/supabase/server";
-import { handoffFailure, managedCloseout, MANAGED_AWARD_CLOSEOUT_MIGRATION } from "@/lib/grants/award-handoff-server";
+import { handoffFailure, runFundingAwardCloseoutCommand, managedCloseout, MANAGED_AWARD_CLOSEOUT_MIGRATION } from "@/lib/grants/award-handoff-server";
 
 describe("award handoff canonical pending-schema responses", () => {
   it.each([
@@ -60,6 +60,20 @@ describe("managed closeout target transport", () => {
     vi.clearAllMocks();
     vi.mocked(createServiceRoleClient).mockReturnValue({ rpc } as unknown as ReturnType<typeof createServiceRoleClient>);
     rpc.mockResolvedValue({ data: { status: "reopened" }, error: null });
+  });
+
+  it.each([["PT409", 409], ["PGRST202", 503]] as const)("keeps the reviewed amounts on %s without an unreviewed retry", async (code, status) => {
+    rpc.mockResolvedValue({ data: null, error: { code, message: "Review again" } });
+    const result = await runFundingAwardCloseoutCommand({
+      actorId: "actor", awardId: "award", event: "reconciled_with_balance", note: "Finished",
+      calendarDate: "2026-12-29", reviewed: { paid: "980.01", ceiling: "1000.00" },
+    });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("reviewed_funding_award_closeout", {
+      p_actor: "actor", p_award: "award", p_event: "reconciled_with_balance", p_note: "Finished",
+      p_calendar_date: "2026-12-29", p_paid: "980.01", p_ceiling: "1000.00",
+    });
+    expect(result).toMatchObject({ outcome: "refused", status });
+    if (status === 503 && result.outcome === "refused") expect(result.message).toContain("20261230000700");
   });
 
   it.each(["delayed", "not_started", "active"])("forwards the exact %s destination", async (reopenSpendingStatus) => {

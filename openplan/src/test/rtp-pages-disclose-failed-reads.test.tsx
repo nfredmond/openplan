@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 import { exactCountResult } from "./helpers/exact-count-result";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -100,7 +101,7 @@ function makeQuery(fixture: QueryResult, table?: string) {
     }
     return result.error || !Array.isArray(result.data)
       ? result
-      : { data: result.data.slice(from, from + Math.min(toInclusive - from + 1, POSTGREST_MAX_ROWS)), error: null };
+      : { count: result.count, data: result.data.slice(from, from + Math.min(toInclusive - from + 1, POSTGREST_MAX_ROWS)), error: null };
   });
   return query;
 }
@@ -1166,12 +1167,13 @@ describe("the compiled RTP document page separates a failed read from an absence
 
   it("heads the project list with words that fit every role, and says where the money is", async () => {
     tableResults.project_rtp_cycle_links = {
-      data: [{ id: "link-1", portfolio_role: "illustrative", priority_rationale: null,
+      data: [{ id: "link-1", project_id: "project-1", portfolio_role: "illustrative", priority_rationale: null,
         projects: { id: "project-1", name: "Trail", status: null, delivery_phase: null, summary: null } }],
       error: null,
     };
     await renderDocument();
 
+    expect(selectCalls.project_rtp_cycle_links[0].split(", ")).toContain("project_id");
     expect(screen.getByText("Illustrative")).toBeInTheDocument();
     expect(screen.getByText("The projects linked to this plan, each with its role and the reason it is listed.")).toBeInTheDocument();
     expect(screen.getByText(/The financial element is on the plan's working page/)).toBeInTheDocument();
@@ -1292,22 +1294,22 @@ function seedLinkedFunding(reader: typeof FUNDING_READERS[number]["name"], popul
     error: null,
   };
   tableResults.project_funding_profiles = {
-    data: [{ project_id: "project-1", funding_need_amount: 10, local_match_need_amount: 0 }], error: null,
+    data: [{ project_id: "project-1", funding_need_amount: 10, local_match_need_amount: 0, updated_at: openAward.updated_at }], error: null,
   };
   tableResults.funding_awards = {
-    data: populated ? [{ id: "award-1", project_id: "project-1", awarded_amount: 10, match_amount: 0,
+    data: populated ? [{ ...openAward, id: "award-1", project_id: "project-1", awarded_amount: 10, match_amount: 0, match_posture: "not_required",
       risk_flag: "none", obligation_due_at: null, latest_handoff_revision_id: null,
       current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }] : [],
     error: null, count: populated ? 1 : 0,
   };
   tableResults.funding_opportunities = {
-    data: populated ? [{ project_id: "project-1", decision_state: "pursue", opportunity_status: "open",
-      expected_award_amount: 5, has_source_backed_issuance: false }] : [],
+    data: populated ? [{ id: "call", project_id: "project-1", decision_state: "pursue", opportunity_status: "open",
+      expected_award_amount: 5, closes_at: null, created_at: "2026-04-01T00:00:00Z", updated_at: "2026-04-01T00:00:00Z", has_source_backed_issuance: false }] : [],
     error: null, count: populated ? 1 : 0,
   };
   tableResults.billing_invoice_records = {
-    data: populated ? [{ project_id: "project-1", funding_award_id: "award-1", status: "submitted",
-      amount: 2, retention_percent: 0, retention_amount: 0, net_amount: 2, due_date: null,
+    data: populated ? [{ id: "invoice", project_id: "project-1", funding_award_id: "award-1", status: "submitted",
+      amount: 2, retention_percent: 0, retention_amount: 0, net_amount: 2, due_date: null, invoice_date: null, created_at: "2026-04-01T00:00:00Z", request_receipts: [],
       award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }] : [],
     error: null, count: populated ? 1 : 0,
   };
@@ -1368,9 +1370,9 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.queryByText(failureTitle)).not.toBeInTheDocument();
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
     const projections = {
-      funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",
+      funding_awards: "project_id, awarded_amount, match_amount, match_posture, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",
       funding_opportunities: "id, project_id, decision_state, opportunity_status, expected_award_amount, has_source_backed_issuance",
-      billing_invoice_records: "project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
+      billing_invoice_records: "id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
     };
     for (const { table } of FUNDING_READS) {
       for (const columns of selectCalls[table]) {
@@ -1451,6 +1453,8 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
 
   it.each(DISCLOSED_FUNDING_READS)("discloses a $table read that breaks on a later page, and keeps none of its rows", async ({ table, label }) => {
     seedLinkedFunding(name);
+    // The first row is only part of the counted response. The next request must fail.
+    tableResults[table].count = 2;
     failFromRow[table] = 1;
 
     await renderPage();
@@ -1552,7 +1556,7 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
   it("does not count a recorded award ceiling as assessed coverage", async () => {
     seedProjectsFunding();
     const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
-    Object.assign(award, { latest_handoff_revision_id: "revision-1", current_handoff_revision_id: "revision-1", currency_code: "USD" });
+    Object.assign(award, { latest_handoff_revision_id: "revision-1", current_handoff_revision_id: "revision-1", current_terms: { state: "issued" }, currency_code: "USD" });
     await renderDetail("projects");
     const card = screen.getByText("Still unfunded").parentElement;
     expect(card).toHaveTextContent("Still unfundedNot assessedCoverage could not be assessed for 1 project.");
@@ -1582,7 +1586,7 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     perProject("project_rtp_cycle_links", (row, id) => ({ ...row, id: `link-${id}`, project_id: id, projects: { ...(row.projects as object), id } }));
     perProject("project_funding_profiles", (row, project_id) => ({ ...row, project_id }));
     perProject("funding_awards", (row, project_id, awarded_amount) => ({ ...row, id: `award-${project_id}`, project_id, awarded_amount }));
-    perProject("billing_invoice_records", (row, project_id, amount) => ({ ...row, project_id, funding_award_id: `award-${project_id}`, amount, net_amount: amount }));
+    perProject("billing_invoice_records", (row, project_id, amount) => ({ ...row, id: "invoice-" + project_id, project_id, funding_award_id: `award-${project_id}`, amount, net_amount: amount }));
 
     await renderDetail("projects");
 
@@ -1905,4 +1909,20 @@ describe("the public review window reads on the workspace clock", () => {
     expect(screen.getByText("Jul 1, 2027, 4:00 PM UTC to Aug 1, 2027, 12:00 AM UTC")).toBeInTheDocument();
     expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
   });
+});
+
+it("includes yearly performance results in the printed plan", async () => {
+  tableResults.rtp_measure_results = { data: [{ id: "r", measure_id: "m", label: "Duration", yr: 2020, value: "0",
+    unit: "minutes", target_value: "5", difference: "-5", own_plan: true, source: "Annual survey" }], error: null };
+  await renderDocument();
+  expect(screen.getByText("Performance results · Duration")).toBeInTheDocument();
+  expect(screen.getByText("0 minutes")).toBeInTheDocument();
+  expect(screen.getByText("Annual survey")).toBeInTheDocument();
+});
+
+it("leaves the chapters available when the results migration is pending", async () => {
+  tableResults.rtp_measure_results = { data: null, error: { message: "relation rtp_measure_results does not exist" } };
+  await renderDocument();
+  expect(screen.getByText(/Performance results could not be loaded/)).toBeInTheDocument();
+  expect(screen.getByText(CYCLE_ROW.title)).toBeInTheDocument();
 });

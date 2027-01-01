@@ -74,6 +74,7 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
   rtp_extraction_candidates: { rtp_extraction_runs: { fk: "run_id", parent: "rtp_extraction_runs" } },
   rtp_extraction_runs: { kb_documents: { fk: "kb_document_id", parent: "kb_documents" } },
   project_rtp_cycle_links: { projects: { fk: "project_id", parent: "projects" } },
+  award_contributions: { funding_awards: { fk: "award_id", parent: "funding_awards" } },
   funding_awards: { projects: { fk: "project_id", parent: "projects" } },
   billing_invoice_records: { projects: { fk: "project_id", parent: "projects" } },
   // Engagement comments are scoped through their CAMPAIGN, and the campaign's
@@ -209,6 +210,12 @@ function projectRow(
           ? JSON.stringify((value as Row)[key]) ?? null : null;
         continue;
       }
+      const cast = /^(\w+)::text$/.exec(node.name);
+      if (cast) {
+        const value = row[cast[1]];
+        out[cast[1]] = value == null ? null : String(value);
+        continue;
+      }
       const [name, column = name] = node.name.split(":");
       // `alias:column->key->>key`: NULL when any step is missing.
       const [first, ...keys] = column.split(/->>?/);
@@ -332,7 +339,7 @@ function runQuery(
     const nulled = new Set<string>();
     for (const filter of filters) {
       if (filter.kind === "neq") {
-        if (row[filter.column] === filter.value) {
+        if (resolvePathValue(db, table, row, filter.column.split(".")) === filter.value) {
           dropped = true;
           break;
         }
@@ -354,7 +361,7 @@ function runQuery(
         continue;
       }
       if (filter.kind === "in") {
-        if (!filter.values.includes(String(row[filter.column]))) {
+        if (!filter.values.includes(String(resolvePathValue(db, table, row, filter.column.split("."))))) {
           dropped = true;
           break;
         }

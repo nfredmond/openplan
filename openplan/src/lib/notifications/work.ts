@@ -1,3 +1,6 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
+import { readReimbursementPage } from "@/lib/invoicing/reimbursement-page";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded, unsettledObligationFilter } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT, submittalAwardRescinded } from "@/lib/projects/submittal-award";
 /**
@@ -395,8 +398,8 @@ type StaticFilter =
  * which is the direction that would tell an agency it has money it does not.
  */
 export type SweepSourceContext = {
-  /** Award id → its drawdown position. Empty unless a source asked for one. */
-  awardLedgers: ReadonlyMap<string, AwardDrawdownLedger>;
+  /** Null means incompatible amounts. A missing entry means no ledger was read. */
+  awardLedgers: ReadonlyMap<string, AwardDrawdownLedger | null>;
   /**
    * Award id → the ISO-4217 code its workspace's reimbursement process
    * declares. Absent means no profile declared one; the sentence then says USD
@@ -866,7 +869,7 @@ const awardObligationsSource: SweepSource = {
  * means is "we could not tell".
  */
 const AWARD_LEDGER_INVOICE_COLUMNS =
-  "id, funding_award_id, status, amount, retention_percent, retention_amount";
+  `id, funding_award_id, status, amount, retention_percent, retention_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`;
 
 async function loadAwardDrawdownLedgers(
   client: WorkSweepClient,
@@ -882,17 +885,18 @@ async function loadAwardDrawdownLedgers(
   if (awardIds.length === 0) return EMPTY_SWEEP_CONTEXT;
 
   try {
-    const result = await readEveryPageByIds<Record<string, unknown>>(awardIds, (batch, from, to) => client
-      .from("billing_invoice_records")
-      // Deliberately NOT `DRAWDOWN_INVOICE_COLUMNS`: this read needs only the
-      // four fields the claimed total is built from, and asking for a column
-      // this sentence does not use would make the whole reminder fail on any
-      // deployment that has one of the two 2026-08-12 migrations and not the
-      // other.
-      .select(AWARD_LEDGER_INVOICE_COLUMNS)
-      .in("funding_award_id", batch)
-      .order("id", { ascending: true })
-      .range(from, to), "award invoices have more rows than could be read", TO_THE_END);
+    const result = await readEveryPageByIds<Record<string, unknown>>(
+      awardIds,
+      (batch, from, to) => readReimbursementPage(from,
+        client.from("billing_invoice_records")
+          .select(AWARD_LEDGER_INVOICE_COLUMNS)
+          .in("funding_award_id", batch)
+          .order("id", { ascending: true })
+          .range(from, to)
+      ),
+      "award invoices have more rows than could be read",
+      TO_THE_END
+    );
 
     const read = toDrawdownInvoiceRead({
       data: (result.data ?? null) as DrawdownInvoiceLike[] | null,
@@ -901,7 +905,7 @@ async function loadAwardDrawdownLedgers(
     // An unfinished invoice read understates what has been claimed and
     // therefore OVERSTATES what is left to spend. Wrong in the direction that
     // tells an agency it has money it does not, so it is reported as unread.
-    if (!read.ok) return unavailable;
+    if (!read.ok || !hasValidReceiptHistories(read.invoices)) return unavailable;
 
     const byAward = new Map<string, DrawdownInvoiceLike[]>();
     for (const invoice of read.invoices) {
@@ -912,12 +916,16 @@ async function loadAwardDrawdownLedgers(
       byAward.set(awardId, existing);
     }
 
-    const awardLedgers = new Map<string, AwardDrawdownLedger>();
+    const awardLedgers = new Map<string, AwardDrawdownLedger | null>();
     for (const row of rows) {
       const awardId = asString(row.id);
       if (!awardId) continue;
       const built = buildAwardDrawdownLedger({
         award: {
+          id: awardId,
+          latest_handoff_revision_id: asString(row.latest_handoff_revision_id),
+          current_handoff_revision_id: asString(row.current_handoff_revision_id),
+          currency_code: asString(row.currency_code),
           awarded_amount: (row.awarded_amount ?? null) as number | string | null,
           match_amount: (row.match_amount ?? null) as number | string | null,
           match_posture: asString(row.match_posture),
@@ -925,6 +933,7 @@ async function loadAwardDrawdownLedgers(
         invoiceRead: { ok: true, invoices: byAward.get(awardId) ?? [] },
       });
       if (built.ok) awardLedgers.set(awardId, built.ledger);
+      else if (built.incompatible) awardLedgers.set(awardId, null);
     }
 
     return {
@@ -1020,22 +1029,18 @@ function reminderMoney(value: number, currencyCode: string | null | undefined): 
 /**
  * What is at stake on the lapse date — or, honestly, why that cannot be said.
  *
- * FIVE BRANCHES, and none of them may collapse into another. The two that state
- * no figure are the point of the function: an unread invoice register and an
- * award with no recorded amount both mean "OpenPlan cannot tell you", and the
- * one thing this sentence must never say in either case is "$0 at risk", which
- * reads as a finding and would stop a planner acting. `remaining === 0` is a
- * genuinely different fact — every authorized dollar HAS been claimed — and it
- * gets its own words for that reason.
- *
- * Exported for test: all five were reachable only through the sweep, and three
- * of them survived mutation because no fixture ever produced them.
+ * An unread register, incompatible amounts and an absent ceiling need
+ * different follow-up. Only a measured zero means every dollar was claimed.
  */
 export function expenditureAtRiskSentence(
-  ledger: AwardDrawdownLedger | undefined,
+  ledger: AwardDrawdownLedger | null | undefined,
   contextUnavailable: boolean,
   currencyCode?: string | null
 ): string {
+  // The legacy calendar excludes current terms. A pending revision cannot establish a balance.
+  if (ledger === null || ledger?.managed) {
+    return "Check the currency and award conditions. The amount at risk could not be assessed.";
+  }
   if (contextUnavailable || !ledger) {
     return "OpenPlan could not read this award's invoices, so the amount at risk is not stated here.";
   }
@@ -1060,6 +1065,13 @@ function spendBySentence(day: string, isOverdue: boolean) {
   return isOverdue ? `The spend-by deadline was ${when}. It is overdue.` : `The spend-by deadline is ${when}.`;
 }
 
+function spendByBody(due: { dueDay: string; isOverdue: boolean }, awardId: string, context: SweepSourceContext) {
+  const atRisk = expenditureAtRiskSentence(
+    context.awardLedgers.get(awardId), context.unavailable, context.awardCurrencyCodes.get(awardId)
+  );
+  return `${spendBySentence(due.dueDay, due.isOverdue)} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`;
+}
+
 /** The day an award's money lapses and whether it has passed, as My Work reads the same column. */
 function awardSpendBy(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
   const dueAt = awardSpendByDue(asString(row.expenditure_deadline_at));
@@ -1071,7 +1083,7 @@ const awardExpendituresSource: SweepSource = {
   kind: "award_expenditure_due",
   table: "legacy_calendar_funding_awards",
   select:
-    "id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, created_by",
+    "id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, latest_handoff_revision_id, current_handoff_revision_id, currency_code, created_by",
   dateColumn: "expenditure_deadline_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
@@ -1088,12 +1100,6 @@ const awardExpendituresSource: SweepSource = {
       const due = awardSpendBy(row, now, calendarFor(workspaceId));
       if (!due) return [];
       const title = asString(row.title) ?? "(untitled award)";
-      const awardId = asString(row.id);
-      const atRisk = expenditureAtRiskSentence(
-        awardId ? context.awardLedgers.get(awardId) : undefined,
-        context.unavailable,
-        awardId ? context.awardCurrencyCodes.get(awardId) : undefined
-      );
       return [
         {
           workspace_id: workspaceId,
@@ -1104,7 +1110,7 @@ const awardExpendituresSource: SweepSource = {
           project_id: asString(row.project_id),
           due_on: dueOn,
           title,
-          body: `${spendBySentence(due.dueDay, due.isOverdue)} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`,
+          body: spendByBody(due, String(row.id), context),
           ...due,
         },
       ];
@@ -2031,7 +2037,13 @@ export async function loadWorkNotifications(
   try {
     const now = new Date();
     const { current, truncated } = await currentNotices(supabase, recipientUserId, limit, now);
-    const actorName = await loadActorNames(current.map(item => item.row), recipientUserId, options.loadRoster);
+    // A later claim can change the balance without changing the stored deadline.
+    // Read it with the recipient's permissions, including ties at the page boundary.
+    const [actorName, balances] = await Promise.all([
+      loadActorNames(current.map(item => item.row), recipientUserId, options.loadRoster),
+      loadAwardDrawdownLedgers(supabase as WorkSweepClient, current.flatMap(({ row, award }) =>
+        row.kind === "award_expenditure_due" && award ? [award] : [])),
+    ]);
     const overdue = new Set<string>();
     const rows = current.map(({ row, calendar, grant, award, report, invoice }): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
@@ -2043,12 +2055,13 @@ export async function loadWorkNotifications(
         : award && kind === "award_obligation_due"
           ? awardObligationReminder(award, now, timeZone)
           : null;
-      // The stored balance described the sweep. Later claims can change it without changing the deadline.
       const spendBy = award && kind === "award_expenditure_due" ? awardSpendBy(award, now, calendar) : null;
       const dueOn = said?.dueDay ?? spendBy?.dueDay ?? asString(row.due_on);
       if (said?.isOverdue ?? spendBy?.isOverdue ?? isDeadlinePast(dueOn, now, calendar)) overdue.add(String(row.id));
       let body = kind === "award_expenditure_due"
-        ? spendBy ? spendBySentence(spendBy.dueDay, spendBy.isOverdue) : "Check the award for the current spend-by date."
+        ? spendBy
+          ? spendByBody(spendBy, String(row.subject_id), balances)
+          : "Check the expenditure deadline and balance on this award."
         : said?.body ?? reminderBody(row, timeZone, actorName);
       if (kind === "submittal_due" && report) {
         if (body.endsWith(RESCISSION_NOTICE)) body = body.slice(0, -RESCISSION_NOTICE.length);

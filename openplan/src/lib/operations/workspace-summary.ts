@@ -1,8 +1,11 @@
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { hasUniqueKeys } from "@/lib/supabase/paged-read";
 import { CURRENT_TERMS_SELECT, checkedFundingRead } from "@/lib/grants/award-handoff";
 import { buildAerialProjectPosture, type AerialProjectPosture } from "@/lib/aerial/public";
 import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
-import { computeNetInvoiceAmount, resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
+import { computeNetInvoiceAmount, resolveOrdinaryInvoiceAwardRelink } from "@/lib/invoicing/invoice-records";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 import {
   describeFundingDeadlines,
@@ -1097,13 +1100,13 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("funding_awards")
-      .select(`id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, updated_at, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
+      .select(`id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, match_posture, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, updated_at, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("billing_invoice_records")
-      .select("id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, due_date", { count: "exact" })
+      .select(`id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, due_date, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("due_date", { ascending: true })
       .limit(WORKSPACE_MODULE_ROW_CAP),
@@ -1233,21 +1236,28 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       packet_evidence_unavailable: unavailable,
     };
   });
+  // This list may be intentionally capped. Keep the partial-read notice for a valid prefix.
+  const calls = fundingOpportunitiesResult?.data;
   const fundingOpportunities = readRows<WorkspaceOperationsFundingOpportunitySourceRow>(
     "funding opportunities",
-    Array.isArray(fundingOpportunitiesResult?.data) && fundingOpportunitiesResult.data.some((row) =>
+    Array.isArray(calls) && calls.some((row) =>
       !row || typeof row !== "object" || !("has_source_backed_issuance" in row) || typeof row.has_source_backed_issuance !== "boolean"
     )
       ? { data: null, error: { message: "Award issuance could not be assessed." } }
-      : fundingOpportunitiesResult
+      : Array.isArray(calls) && !hasUniqueKeys(calls, "id")
+        ? { data: null, error: { message: "The funding opportunity list is incomplete." } }
+        : fundingOpportunitiesResult
   );
   const fundingAwards = readRows<WorkspaceOperationsFundingAwardSourceRow>(
     "funding awards",
-    checkedFundingRead(fundingAwardsResult)
+    checkedFundingRead(fundingAwardsResult, "id")
   );
+  const invoiceRead = checkedFundingRead(fundingInvoicesResult, "id");
   const fundingInvoices = readRows<WorkspaceOperationsBillingInvoiceSourceRow>(
     "grant reimbursement invoices",
-    checkedFundingRead(fundingInvoicesResult)
+    invoiceRead.data && !hasValidReceiptHistories(invoiceRead.data)
+      ? { data: null, error: { message: "Reimbursement receipt history is incomplete." } }
+      : invoiceRead
   );
   const projectSubmittals = readRows<WorkspaceOperationsProjectSubmittalSourceRow>(
     "project submittals",
@@ -1255,7 +1265,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   );
   const projectFundingProfiles = readRows<WorkspaceOperationsProjectFundingProfileSourceRow>(
     "project funding profiles",
-    checkedFundingRead(projectFundingProfilesResult)
+    checkedFundingRead(projectFundingProfilesResult, "project_id")
   );
 
   const safetyCrashIngests = readRows<WorkspaceSafetyIngestSourceRow>("safety crash data pulls", safetyCrashIngestsResult);
@@ -1931,16 +1941,9 @@ export function buildWorkspaceOperationsSummary({
         project_id: invoice.projectId,
         funding_award_id: invoice.fundingAwardId,
       }));
-      const invoice = invoices.find(
-        (candidate) => !candidate.fundingAwardId && !["paid", "rejected"].includes(candidate.status ?? "")
-      );
-      const award = invoice ? resolveExactBillingInvoiceAwardMatch(invoice, invoices, awards) : null;
-      // Managed records need their own handoff review. Keep all project awards
-      // in the match so a closed or unknown second award cannot imply a link.
-      if (!award || !invoice || award.latest_handoff_revision_id || award.current_handoff_revision_id
-        || invoice.award_handoff_revision_id || invoice.handoff_applicable_revision_id) {
-        return null;
-      }
+      const match = resolveOrdinaryInvoiceAwardRelink(project.id, awards, invoices);
+      if (!match) return null;
+      const { invoice, award } = match;
       return {
         project,
         award,

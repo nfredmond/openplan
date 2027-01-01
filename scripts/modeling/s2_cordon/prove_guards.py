@@ -32,7 +32,7 @@ def main(output):
         ("support", WORKER, 'raise ExternalDistributionRefused("Candidate changed demand support")', "pass", WORKER_TEST, "test_support"),
         ("marginals", WORKER, 'raise ExternalDistributionRefused("Candidate changed demand marginals")', "pass", WORKER_TEST, "test_marginals"),
         ("custody", WORKER, '"output_sha256": array_sha256(candidate)', '"output_sha256": array_sha256(base)', WORKER_TEST, "test_conditioning_conservation_and_custody"),
-        ("worker_dispatch", MAIN, "node in set(cordon_map.values()) for node in assignment_centroids", "False for node in assignment_centroids", WORKER_TEST, "test_worker_call_is_executed"),
+        ("worker_dispatch", MAIN, "node in cordon_nodes for node in assignment_centroids", "False for node in assignment_centroids", WORKER_TEST, "test_worker_call_is_executed"),
         ("county_dispatch", RUNTIME, "zone_id in set(external_zone_ids(zones_df)) for zone_id in zone_ids", "False for zone_id in zone_ids", STUDY_TEST, "test_county_default_bytes_and_opt_in_dispatch"),
         ("evaluation_gate", EVALUATOR, 'reasons.append("evaluation_improvement_below_5_points")', "pass", STUDY_TEST, "test_evaluation_gate"),
         ("diagnosis_gate", EVALUATOR, 'reasons.append("diagnosis_worsened_over_1_point")', "pass", STUDY_TEST, "test_diagnosis_gate"),
@@ -55,11 +55,11 @@ def main(output):
     with tempfile.TemporaryDirectory() as temp:
         for index, (name, path, old, new, test, expected) in enumerate(mutations):
             original = originals[path]
-            source = original.decode()
-            if source.count(old) != 1:
+            anchor = old.encode("utf-8")
+            if original.count(anchor) != 1:
                 raise RuntimeError(f"Mutation {name} has no unique anchor")
             try:
-                path.write_text(source.replace(old, new))
+                path.write_bytes(original.replace(anchor, new.encode("utf-8")))
                 env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1",
                        "PYTHONPYCACHEPREFIX": str(Path(temp) / str(index))}
                 result = subprocess.run([sys.executable, "-B", str(test), "-v"],

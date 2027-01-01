@@ -1,3 +1,4 @@
+import { DeliveryHistory, FileDeliveries } from "@/components/reports/report-deliveries";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { Clock3, Hash, Sparkles } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -173,7 +174,7 @@ export function ReportCompositionAudit({
             <p className="text-label font-semibold text-muted-foreground">
               History
             </p>
-            <h2 className="text-xl font-semibold tracking-tight">
+            <h2 id="artifact-files" tabIndex={-1} className="scroll-mt-24 text-xl font-semibold tracking-tight">
               Generated files
             </h2>
           </div>
@@ -190,38 +191,44 @@ export function ReportCompositionAudit({
               compact
             />
           ) : (
-            artifactList.map((artifact) => (
-              <div
-                id={`artifact-${artifact.id}`}
-                key={artifact.id}
-                className="flex items-center justify-between gap-3 rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3"
-              >
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold tracking-tight">
-                    {artifact.artifact_kind.toUpperCase()} file
-                  </h3>
-                  <p className="text-label text-muted-foreground">
-                    Generated {formatWorkspaceRecordTime(artifact.generated_at, calendar)}
-                  </p>
+            <DeliveryHistory key={reportId} reportId={reportId} calendar={calendar}
+              files={canWrite ? artifactList.map(({ id, artifact_kind, generated_at, deliveryDigest }) => ({ id, artifact_kind, generated_at, deliveryDigest })) : []}>
+              {artifactList.map((artifact) => (
+                <div
+                  id={`artifact-${artifact.id}`}
+                  key={artifact.id}
+                  className="min-w-0 space-y-3 rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold tracking-tight">
+                        {artifact.artifact_kind.toUpperCase()} file
+                      </h3>
+                      <p className="text-label text-muted-foreground">
+                        Generated {formatWorkspaceRecordTime(artifact.generated_at, calendar)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      {/*
+                        A real anchor, not a fetch: the download route answers with a
+                        307 to a short-lived signed URL, and the browser has to be
+                        the thing that follows it. Until this existed, a generated
+                        PDF sat in private storage with no way to retrieve it.
+                      */}
+                      <a
+                        className="text-xs font-medium underline underline-offset-2 hover:text-foreground"
+                        href={`/api/reports/${reportId}/artifacts/${artifact.id}/download`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Download {artifact.artifact_kind.toUpperCase()}
+                      </a>
+                    </div>
+                  </div>
+                  {canWrite && <FileDeliveries artifactId={artifact.id} />}
                 </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  {/*
-                    A real anchor, not a fetch: the download route answers with a
-                    307 to a short-lived signed URL, and the browser has to be
-                    the thing that follows it. Until this existed, a generated
-                    PDF sat in private storage with no way to retrieve it.
-                  */}
-                  <a
-                    className="text-xs font-medium underline underline-offset-2 hover:text-foreground"
-                    href={`/api/reports/${reportId}/artifacts/${artifact.id}/download`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Download {artifact.artifact_kind.toUpperCase()}
-                  </a>
-                </div>
-              </div>
-            ))
+              ))}
+            </DeliveryHistory>
           )}
         </div>
       </div>

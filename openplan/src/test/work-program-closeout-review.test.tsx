@@ -1,3 +1,4 @@
+import "./helpers/work-program-session";
 import { randomUUID } from "node:crypto";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";

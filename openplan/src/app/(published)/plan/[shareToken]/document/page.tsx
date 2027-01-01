@@ -44,7 +44,8 @@
  * per-period money comes from the fiscal engine, computed once, rather than a
  * second arithmetic over the same rows that could quietly disagree with it.
  */
-import { measureDecimal, resultNumber } from "@/lib/rtp/performance-results";
+import { PerformanceResultTable } from "@/components/rtp/performance-result-table";
+import { measureDecimal, resultNumber, resultTables } from "@/lib/rtp/performance-results";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -68,7 +69,7 @@ import {
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
 import {
-  loadRtpFinancialElement,
+  loadRtpFinancialElement, readPerformanceResults,
   type RtpFinancialElementSupabaseLike, type RtpPerformanceMeasureView,
 } from "@/lib/rtp/financial-element-queries";
 import {
@@ -507,6 +508,8 @@ export default async function PublicRtpDocumentPage({
     cycle.id,
     historicalTargetsUnavailable ? [] : snapshot
   );
+  const published = financial.measures.some((m) => m.targetValue != null)
+    ? await readPerformanceResults(supabase, cycle.workspace_id, [cycle.id], "public") : null;
   const bandsFailed = reads.check("the funding periods for this plan", financial.results.bands);
   const ledgerFailed = reads.check(
     "the revenue and cost assumptions for this plan",
@@ -932,6 +935,12 @@ export default async function PublicRtpDocumentPage({
                   {formatMeasureValue(measure.targetValue, measure.unit)}
                   {measure.targetYear ? ` (${measure.targetYear})` : ""}
                 </p>
+                {measure.targetValue != null && published && (published.error ?
+                  <p role="alert">Performance results could not be loaded. Reload to try again.</p> :
+                  resultTables((published.data ?? []).filter((row) => row.measure_id === measure.id && row.own_plan)).map(({ id, years }) => (
+                    <PerformanceResultTable key={id} label="Performance results" years={years} />
+                  ))
+                )}
                 {measure.dataSource?.trim() ? (
                   <p className="mt-2 text-[0.95rem] text-muted-foreground">Source: {measure.dataSource}</p>
                 ) : null}

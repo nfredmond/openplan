@@ -15,6 +15,7 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
   MEASURE_CLAIM_TRANSITIONS,
 } from "@/lib/measures/claims";
+import { claimCoverageSentence } from "@/lib/measures/oversight";
 import { CLAIMED_INVOICE_STATUSES } from "@/lib/invoicing/invoice-records";
 import { parseMeasureAllocationRule } from "@/lib/measures/allocation";
 
@@ -152,7 +153,117 @@ function bucket(recipientId: string, categoryId: string) {
   );
 }
 
+describe("retention correction history", () => {
+  const first = { ...CLAIMS[0], amount: "1000", retention_amount: "100.00" };
+  const second = { ...first, id: "c2", recipient_id: BIRCH, period_id: "other", fiscal_year_label: "FY27" };
+  const original = { id: "a", claim_id: first.id, day: "2026-07-01", amount: "55.00", corrects: null, withdrawn: false };
+  const correction = { ...original, id: "b", day: "2026-07-02", amount: "40.00", corrects: "a" };
+  const withdrawal = { ...correction, id: "c", corrects: "b", withdrawn: true };
+  const other = { ...original, id: "d", claim_id: second.id, amount: "15.00" };
+
+  it.each([
+    ["cross-claim correction", [original, { ...correction, claim_id: second.id }]],
+    ["missing original", [correction]],
+    ["missing intermediate correction", [original, withdrawal]],
+    ["duplicate payment ID", [original, { ...other, id: "a" }]],
+    ["blank payment ID", [{ ...original, id: "" }, { ...correction, corrects: "" }]],
+    ["blank claim ID", [{ ...original, claim_id: "" }, { ...correction, claim_id: "" }]],
+    ["two corrections to one payment", [original, correction, { ...withdrawal, corrects: "a" }]],
+    ["withdrawal without a target", [{ ...original, withdrawn: true }]],
+    ["correction after withdrawal", [original, correction, withdrawal, { ...correction, id: "e", corrects: "c" }]],
+    ["self-correction", [{ ...correction, corrects: "b" }]],
+    ["cycle alongside a valid payment", [other, { ...original, corrects: "b" }, correction]],
+  ] as const)("marks the entire read unavailable for %s", (_, payments) => {
+    const result = buildMeasureClaimLedger({ claimRead: { ok: true, claims: [first, second] }, payments: [...payments] });
+    expect(result).toMatchObject({ ok: true, ledger: {
+      paidNetTotal: 1800, retentionWithheld: 200, retentionPaid: null, retentionHeld: null,
+      lines: [{ payments: null }, { payments: null }],
+    } });
+  });
+
+  it("counts only the final release in each chain even when corrections arrive first", () => {
+    const result = buildMeasureClaimLedger({
+      claimRead: { ok: true, claims: [first, second] },
+      payments: [
+        { ...correction, id: "c", corrects: "b", day: "2026-07-03", amount: "33.50" },
+        { ...other, id: "e", corrects: "d", withdrawn: true, recorded_at: "2026-07-02T12:00:00Z" },
+        correction, other, original, { ...other, id: "f", day: "2026-07-04", amount: "12.25" },
+      ],
+    });
+    expect(result).toMatchObject({ ok: true, ledger: {
+      paidNetTotal: 1800, retentionPaid: 45.75, retentionHeld: 154.25,
+      lines: [
+        { payments: [{ id: "a", current: false }, { id: "b", current: false }, { id: "c", current: true }] },
+        { payments: [{ id: "d", current: false }, { id: "e", current: false }, { id: "f", current: true }] },
+      ],
+    } });
+  });
+});
+
 describe("the measure claim ledger", () => {
+  it("formats large retention payments and remaining holds beyond the safe integer cent range", () => {
+    const claims = Array.from({ length: 142 }, (_, i) => ({
+      ...CLAIMS[0], id: "claim-" + i, amount: "999999999999.99", retention_amount: "999999999999.99",
+    }));
+    // Release the first half in installments within the per-payment limit.
+    const payments = claims.slice(0, 71).flatMap(claim => Array.from({ length: 101 }, (_, i) => ({
+      id: claim.id + "-" + i, claim_id: claim.id, day: "2026-07-01", corrects: null, withdrawn: false,
+      amount: i === 100 ? "0.99" : "9999999999.99",
+    })));
+    const result = buildMeasureClaimLedger({ claimRead: { ok: true, claims }, periods: PERIODS, payments });
+    if (!result.ok) throw new Error(result.message);
+    const text = claimCoverageSentence(result.ledger, "paid", "USD").replaceAll("\u00a0", " ");
+    expect(result.ledger.paidOutTotal).toBe("70999999999999.29");
+    expect(text).toContain("USD 141,999,999,999,998.58 is recorded as held back");
+    expect(text).toContain("USD 70,999,999,999,999.29 paid since. USD 70,999,999,999,999.29 still held");
+  });
+
+  it("adds original claim payments in cents before counting later releases", () => {
+    const claims = Array.from({ length: 142 }, (_, i) => ({
+      ...CLAIMS[0], id: "paid-" + i, amount: "999999999999.99", retention_amount: "0.01",
+    }));
+    const result = buildMeasureClaimLedger({
+      claimRead: { ok: true, claims }, periods: PERIODS,
+      payments: [{ id: "r", claim_id: "paid-1", amount: "0.01", day: "2028-01-01", corrects: null, withdrawn: false }],
+    });
+    expect(result).toMatchObject({ ok: true, ledger: {
+      paidNetTotal: 141999999999997.16, paidOutTotal: "141999999999997.17",
+      buckets: [{ paidNet: 141999999999997.16 }],
+    } });
+  });
+
+  it("applies only current retention payments without changing original net or allocations", () => {
+    const claim = { ...CLAIMS[0], amount: "1000", retention_amount: "100.00" };
+    const payment = { id: "a", day: "2026-07-01", amount: "55.00", claim_id: claim.id, corrects: null, withdrawn: false };
+    const result = buildMeasureClaimLedger({
+      claimRead: { ok: true, claims: [claim] }, periods: PERIODS, allocations: ALLOCATIONS,
+      payments: [
+        payment, { ...payment, id: "b", corrects: "a", amount: "39.99" },
+        { ...payment, id: "c", amount: "0.01" },
+        { ...payment, id: "d" }, { ...payment, id: "e", corrects: "d", withdrawn: true },
+      ],
+    });
+    expect(result).toMatchObject({ ok: true, ledger: { paidNetTotal: 900, paidOutTotal: 940, claimedGrossTotal: 1000,
+      retentionWithheld: 100, retentionPaid: 40, retentionHeld: 60, allocatedTotal: buildFixtureLedger().allocatedTotal } });
+  });
+
+  it.each([
+    ["128.02", 0, "USD 128.02 paid since. USD 0.00 still held"],
+    ["128.03", null, "USD 128.03 paid since, more than was held back on a claim."],
+  ])("measures a %s payment against the hold the database allows", (amount, held, sentence) => {
+    const claim = { ...CLAIMS[0], amount: "1280.15", retention_amount: "0", retention_percent: "10" };
+    const result = buildMeasureClaimLedger({
+      claimRead: { ok: true, claims: [claim] }, periods: PERIODS,
+      payments: [{ id: "a", day: "2026-07-01", amount, claim_id: claim.id, corrects: null, withdrawn: false }],
+    });
+    expect(result).toMatchObject({ ok: true, ledger: {
+      paidNetTotal: 1152.13, retentionWithheld: 128.02, retentionPaid: Number(amount), retentionHeld: held } });
+    if (!result.ok) return;
+    const text = claimCoverageSentence(result.ledger, "paid", "USD").replaceAll("\u00a0", " ");
+    expect(text).toContain(sentence);
+    expect(text).not.toContain("could not be loaded");
+  });
+
   it("totals the claim side to the cent", () => {
     const ledger = buildFixtureLedger();
 
@@ -188,7 +299,7 @@ describe("the measure claim ledger", () => {
 
     // None of the three reaches a claimed or outstanding figure.
     const excludedGross = 15000 + 22500 + 9000;
-    expect(ledger.claimedGrossTotal + excludedGross).toBe(490912.37);
+    expect(ledger.claimedGrossTotal).toBe(490912.37 - excludedGross);
     expect(ledger.claimedGrossTotal).not.toBe(490912.37);
   });
 

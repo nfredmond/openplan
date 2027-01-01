@@ -1,3 +1,6 @@
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
+import { readProjectFundingProfile } from "@/lib/projects/funding-profile-read";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { projectScenarioSets, projectScenarioReadiness } from "./_components/_scenario-readiness";
 import { currentModelResultRows } from "@/lib/models/attempt-output-read";
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
@@ -69,6 +72,7 @@ import {
 import { ProjectUnreadableNotice } from "./_components/project-unreadable-notice";
 import { loadWorkspaceCalendar, todayIn, UTC_TIME_ZONE, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ProjectBudgetPanel } from "./_components/project-budget-panel";
+import { loadContributions } from "@/lib/grants/award-contributions";
 import { ProjectFundingPanel } from "./_components/project-funding-panel";
 import { ProjectDeliveryBoard } from "./_components/project-delivery-board";
 import { ProjectRiskAndDecisionLog } from "./_components/project-risk-decision-log";
@@ -101,7 +105,14 @@ import type {
 } from "./_components/_types";
 import { isUuid } from "@/lib/uuid";
 import { loadProjectRecordForRequest } from "./_components/project-record-for-request";
-import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
+import { checkedFundingRead, CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
+
+// The profile fallback can omit profile fields, never the receipt history.
+function checkedInvoiceRead(read: { data: unknown[] | null; count: number | null; error: { message?: string } | null }) {
+  if (read.error) return { ...read, data: null };
+  if (Array.isArray(read.data) && hasValidReceiptHistories(read.data)) return read;
+  return { data: null, count: null, error: { message: "Incomplete invoice receipt history." } };
+}
 
 // A pending COLUMN is a pending schema too, and looksLikePendingSchema used to
 // recognise only a pending TABLE. PostgREST answers a select naming a column the
@@ -195,7 +206,7 @@ export default async function ProjectDetailPage({
   // caltrans_posture stays selected as the legacy read fallback for rows that
   // predate the reimbursement-profile backfill (20260727000009).
   const projectInvoiceSelectLegacy =
-    "id, funding_award_id, invoice_number, consultant_name, billing_basis, status, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, funding_awards(id, title, latest_handoff_revision_id, current_handoff_revision_id)";
+    `id, funding_award_id, invoice_number, consultant_name, billing_basis, status, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, funding_awards(id, title, latest_handoff_revision_id, current_handoff_revision_id), ${REQUEST_RECEIPT_COLUMNS}`;
   const projectInvoiceSelect = projectInvoiceSelectLegacy.replace(
     "caltrans_posture,",
     "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection,"
@@ -224,7 +235,7 @@ export default async function ProjectDetailPage({
   const {
     projectMembershipResult, workspaceRead, calendarRead, projectCorridorResult, projectRtpLinkResult, availableRunsResult, stageGateRunsResult,
     documentsLane, projectRunsResult, projectModelRunsResult, projectReportResult, scenarioSetsResult, scheduleLaneRead, budgetInputs,
-    assigneeRosterRead, recordLaneRead, engagementCampaignRead, invoiceResult, projectFundingProfileResult, fundingAwardsResult,
+    assigneeRosterRead, recordLaneRead, engagementCampaignRead, invoiceResult: projectInvoiceRead, projectFundingProfileResult, fundingAwardsResult,
     fundingOpportunitiesResult, datasetLinksResult, crashRead, aerialEvidence, aerialCached, contractRows,
   } = await readTogether({
     // Project controls follow the workspace that owns the RLS-readable project.
@@ -288,11 +299,7 @@ export default async function ProjectDetailPage({
       // gets its invoices; rows from this path simply carry no profile fields.
       return current.error && looksLikePendingSchema(current.error.message) ? selectProjectInvoices(projectInvoiceSelectLegacy) : current;
     },
-    projectFundingProfileResult: () => supabase
-      .from("project_funding_profiles")
-      .select("id, project_id, funding_need_amount, local_match_need_amount, notes, updated_at")
-      .eq("project_id", project.id)
-      .maybeSingle(),
+    projectFundingProfileResult: () => readProjectFundingProfile(supabase, project.id),
     // The closure-provenance columns (20260729000001) are selected here because
     // the funding panel cannot tell an earned close-out from one asserted on
     // import without them — and a `.select()` string is not schema-checked, so a
@@ -382,9 +389,10 @@ export default async function ProjectDetailPage({
       .order("created_at", { ascending: false })) as { count:number|null; data: unknown[] | null; error: { message?: string } | null };
   const {
     evidenceReads: { evidenceKpisResult, currentKpis }, evidenceDisclosures, rtpHorizonBands, scenarioEntriesResult, stageGateBoard,
-    engagementItemsResult, datasetReads: { datasetsResult, connectorsResult }, awardInvoicesResult, obligationRead, packetLoad,
+    engagementItemsResult, datasetReads: { datasetsResult, connectorsResult }, contributions, awardInvoicesResult: awardInvoiceRead, obligationRead, packetLoad,
     citationReads: { linkedReportRuns, linkedReportRunIds, citedModelRuns, citedCountyRuns, linkedRunsResult },
   } = await readTogether({
+    contributions: () => loadContributions(supabase, project.workspace_id, project.id, fundingAwardIds),
     evidenceReads: async () => {
       const evidenceKpisResult = evidenceRunIds.length
         ? await supabase
@@ -613,6 +621,7 @@ export default async function ProjectDetailPage({
         created_at: string;
       }>;
 
+  const invoiceResult = checkedInvoiceRead(projectInvoiceRead);
   const projectInvoicesPending = looksLikePendingSchema(invoiceResult.error?.message);
   const invoiceLabel = "reimbursement invoices for this project";
   const projectInvoicesReadFailed = projectInvoicesPending ? false : reads.check(invoiceLabel, invoiceResult);
@@ -622,7 +631,7 @@ export default async function ProjectDetailPage({
         ...invoice,
         fundingAward: Array.isArray(invoice.funding_awards) ? (invoice.funding_awards[0] ?? null) : invoice.funding_awards ?? null,
       }));
-  const projectInvoiceTotalsWithheldReason = projectInvoicesPending ? null : countedReadWithheldReason(invoiceResult, projectInvoices.length, { failed: "Invoice records could not be read, so no invoice totals are shown.", withheld: "Invoice totals withheld", records: "invoice records" });
+  const projectInvoiceTotalsWithheldReason = projectInvoicesPending ? "Invoice totals are unavailable until the database is updated." : countedReadWithheldReason(invoiceResult, projectInvoices.length, { failed: "Invoice records could not be read, so no invoice totals are shown.", withheld: "Invoice totals withheld", records: "invoice records" });
 
   const projectFundingProfilePending = looksLikePendingSchema(projectFundingProfileResult.error?.message);
   // No panel asserts "no funding profile", but the crosslink board's funding
@@ -633,7 +642,9 @@ export default async function ProjectDetailPage({
     ? null
     : ((projectFundingProfileResult.data ?? null) as ProjectFundingProfileRow | null);
 
-  if(!fundingAwardsResult.error && fundingAwardsResult.count!==fundingAwardsResult.data?.length)return <p>Complete project funding details are unavailable. Totals remain unassessed.</p>;
+  if (!fundingAwardsResult.error && checkedFundingRead(fundingAwardsResult, "id").error) {
+    return <p>Complete project funding details are unavailable. Totals remain unassessed.</p>;
+  }
   const fundingAwards = looksLikePendingSchema(fundingAwardsResult.error?.message)
     ? []
     : ((fundingAwardsResult.data ?? []) as FundingAwardRow[]).map((item) => ({
@@ -647,7 +658,7 @@ export default async function ProjectDetailPage({
   // CLASSIFY FIRST, THEN COLLECT WHAT IS LEFT. `looksLikePendingSchema` answers
   // exactly one question — is this deployment behind a migration — and every
   // other error falls through it into `data ?? []`, which the panel renders as
-  // "No funding awards are recorded for this project yet." and the tiles total
+  // "No funding awards are linked to this project yet." and the tiles total
   // to $0. A revoked grant or a changed policy is not a finding about an
   // agency's money, so anything the classifier does not own is collected here.
   const fundingAwardsReadFailed = fundingAwardsPending
@@ -742,11 +753,11 @@ export default async function ProjectDetailPage({
       (invoice) => isInvoiceOverdue(invoice.status, invoice.due_date, now, workspaceCalendar)
     ) ?? null;
   const submittalAwards = fundingAwards.map(({ id, title }) => ({ id, title }));
-  if(fundingAwards.some((a)=>a.latest_handoff_revision_id) && (awardInvoicesResult.error || awardInvoicesResult.count!==awardInvoicesResult.data?.length))return <p>Complete managed award invoice history is unavailable. Claim coverage remains unassessed.</p>;
   // Every award total on the Funding tab sums this read, never the six-row
   // display list (KI-2026-11-16-132). A failed read or a length that differs
   // from the exact count withholds the totals with the reason; nothing falls
   // back to the six newest rows.
+  const awardInvoicesResult = checkedInvoiceRead(awardInvoiceRead);
   const awardInvoiceRows = awardInvoicesResult.error
     ? []
     : ((awardInvoicesResult.data ?? []) as BillingInvoiceRow[]).map((invoice) => ({
@@ -770,6 +781,7 @@ export default async function ProjectDetailPage({
     fundingOpportunities,
     awardInvoiceRows,
     {
+      contributions,
       reimbursementWithheldReason: awardInvoiceTotalsWithheldReason,
       opportunitiesUnread: fundingOpportunitiesPending || fundingOpportunitiesReadFailed,
     }
@@ -1196,7 +1208,7 @@ export default async function ProjectDetailPage({
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"}>
         <ProjectOverviewTab
-          currentFunding={projectFundingProfileReadFailed || fundingAwardsReadFailed || fundingAwardsPending ? undefined : fundingStackSummary}
+          currentFunding={projectFundingProfileReadFailed || projectFundingProfilePending || fundingAwardsReadFailed || fundingAwardsPending ? undefined : fundingStackSummary}
           contractSection={
             <ProjectContracts projectId={project.id} workspaceId={project.workspace_id} rows={contractRows} role={projectRole} />
           }
@@ -1322,6 +1334,7 @@ export default async function ProjectDetailPage({
           <ProjectFundingPanel timeZone={timeZone} calendar={workspaceCalendar}
             projectId={project.id}
             workspaceId={project.workspace_id}
+            contributionRead={{ ...contributions, userId: user.id }}
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
             canCloseAwards={canAccessWorkspaceAction("awards.close", projectRole)}
             projectFundingProfile={projectFundingProfile}

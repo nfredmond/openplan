@@ -1,3 +1,4 @@
+import { matchDescription, readMatchFacts } from "@/lib/projects/match-coverage";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { planAwardAmounts } from "@/lib/grants/award-currency";
 import { readComparableFunding, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
@@ -115,14 +116,17 @@ export type ReportFundingSnapshot = Omit<ProjectFundingSnapshot, ReportFundingAm
   [K in ReportFundingAmountKey]: number | null;
 };
 
-/** True when every dollar figure is recorded, so live-snapshot logic may run on it. */
+/** The scan handles an unavailable contribution ledger separately from the other
+ * funding figures. A missing amount in an older packet still prevents a scan. */
 export function isCompleteFundingSnapshot(
   snapshot: ReportFundingSnapshot
 ): snapshot is ProjectFundingSnapshot {
   // A likely total with no amount behind it is counted in the snapshot, so it is not missing from it.
   const countedApart: readonly ReportFundingAmountKey[] =
     snapshot.pursuedWithoutAmountCount ? ["likelyFundingAmount", "totalPotentialFundingAmount"] : [];
-  return REPORT_FUNDING_AMOUNT_KEYS.every((key) => snapshot[key] !== null || countedApart.includes(key));
+  return REPORT_FUNDING_AMOUNT_KEYS.every((key) => snapshot[key] !== null || countedApart.includes(key)
+    || (key === "localMatchNeedAmount" && snapshot.awardMatches !== undefined)
+    || (snapshot.recordedMatchRequirement !== undefined && (key === "committedMatchAmount" || key === "remainingMatchGap")));
 }
 
 function isPositiveAmount(value: number | null): value is number {
@@ -1065,20 +1069,17 @@ export function parseStoredFundingSnapshot(
     projectUpdatedAt: asNullableString(summary.projectUpdatedAt),
     latestSourceUpdatedAt: asNullableString(summary.latestSourceUpdatedAt),
     fundingNeedAmount: asNullableNumber(summary.fundingNeedAmount),
-    localMatchNeedAmount: asNullableNumber(summary.localMatchNeedAmount),
+    ...readMatchFacts(summary),
     committedFundingAmount: asNullableNumber(summary.committedFundingAmount),
-    committedMatchAmount: asNullableNumber(summary.committedMatchAmount),
     likelyFundingAmount: asNullableNumber(summary.likelyFundingAmount),
     totalPotentialFundingAmount: asNullableNumber(summary.totalPotentialFundingAmount),
     remainingFundingGap: asNullableNumber(summary.remainingFundingGap),
-    remainingMatchGap: asNullableNumber(summary.remainingMatchGap),
     unfundedAfterLikelyAmount: asNullableNumber(summary.unfundedAfterLikelyAmount),
     ...amountsLeftOut({
       pursuedWithoutAmountCount: asNullableNumber(summary.pursuedWithoutAmountCount) ?? 0,
       gapAtMost: summary.gapAtMost === true,
       committedReleasedAmount: asNullableNumber(summary.committedReleasedAmount) ?? 0,
     }),
-    ...(summary.matchLeftOut === true ? { matchLeftOut: true } : {}),
     requestedReimbursementAmount: asNullableNumber(summary.requestedReimbursementAmount),
     paidReimbursementAmount: asNullableNumber(summary.paidReimbursementAmount),
     outstandingReimbursementAmount: asNullableNumber(summary.outstandingReimbursementAmount),
@@ -1266,6 +1267,7 @@ export function describeFundingSnapshot(
   ].filter((value): value is string => Boolean(value));
 
   const detailParts = [
+    summary.awardCount || summary.localMatchNeedAmount !== null ? matchDescription(summary) : null,
     summary.label === "Funding posture unknown" ? "Funding unknown" : summary.label,
     summary.pipelineLabel === "Funding pipeline unknown" ? "Expected funding unknown" : summary.pipelineLabel,
     summary.reimbursementLabel === "Reimbursement posture unknown" ? "Reimbursements unknown" : summary.reimbursementLabel,

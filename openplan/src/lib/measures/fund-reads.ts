@@ -1,3 +1,6 @@
+import { computeInvoiceRetentionWithheld } from "@/lib/invoicing/invoice-records";
+import type { MeasureClaimRecord } from "./claims";
+import type { RetentionPayment } from "./retention";
 import type { createClient } from "@/lib/supabase/server";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import {
@@ -87,13 +90,35 @@ export async function readMeasureBatches<Row>(
   return { data, error: null };
 }
 
+// Public and printed records need only the links that resolve corrections, the day and the amount.
+export function readRetentionPayments(client: MeasureClient, claims: MeasureClaimRecord[], access: "workspace" | "report") {
+  const fields = "id, claim_id, day, amount::text, corrects, withdrawn";
+  return readMeasureLinks<RetentionPayment>(client, "measure_retention_payments",
+    access === "workspace" ? fields + ", reference, note, reason, recorded_at" : fields,
+    // A fund that never held anything back has no payments to miss when this read fails.
+    claims.flatMap(c => c.id && c.status === "paid" &&
+      computeInvoiceRetentionWithheld(c.amount, c.retention_amount, c.retention_percent) > 0 ? [c.id] : []));
+}
+
+// Only the final entry in each annual chain can have a successor outside
+// that year's claims or one added since the payment read. No private fields.
+export async function annualCorrectionError(client: MeasureClient, payments: RetentionPayment[] | null) {
+  if (!payments?.length) return null;
+  const corrected = new Set(payments.map(row => row.corrects));
+  const last = payments.filter(row => !corrected.has(row.id)).map(row => row.id);
+  const later = await readMeasureBatches<{ id: string }>(last, (ids, from, to) =>
+    client.from("measure_retention_payments").select("id", { count: "exact" })
+      .in("corrects", ids).order("id").range(from, to));
+  return later.error ?? (later.data?.length === 0 ? null : { message: "Retention payments could not be reconciled." });
+}
+
 export function readMeasureLinks<Row>(
   client: MeasureClient,
-  table: "measure_claim_documents" | "measure_recipient_basis_values",
+  table: "measure_retention_payments" | "measure_claim_documents" | "measure_recipient_basis_values",
   columns: string,
   parentIds: string[]
 ) {
-  const column = table === "measure_claim_documents" ? "claim_id" : "recipient_id";
+  const column = table === "measure_recipient_basis_values" ? "recipient_id" : "claim_id";
   return readMeasureBatches<Row>(parentIds, (batch, from, to) =>
     client.from(table).select(columns, { count: "exact" }).in(column, batch).order("id").range(from, to)
   );

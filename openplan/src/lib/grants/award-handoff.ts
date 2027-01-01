@@ -1,3 +1,4 @@
+import { hasUniqueKeys } from "@/lib/supabase/paged-read";
 import { z } from "zod";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
@@ -129,6 +130,10 @@ export const handoffRequestSchema = z.discriminatedUnion("operation", [
  */
 export const CURRENT_TERMS_SELECT =
   "current_terms:funding_award_handoff_revisions!funding_awards_current_handoff_revision_id_id_project_id_w_fkey(state:terms->issuanceDisposition->>state)";
+
+/** Keep the award terms and the distinction between an unstated and a zero match in every funding snapshot. */
+export const FUNDING_AWARD_COLUMNS =
+  `id, awarded_amount, match_amount, match_posture, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`;
 type CurrentTermsRead = { state: string | null };
 
 export type ComparableAward = {
@@ -213,6 +218,11 @@ export function requestOnAwardRefusal(award: Pick<ComparableAward, "current_hand
 export function awardMoneyCurrency(award: Pick<ComparableAward, "current_handoff_revision_id" | "currency_code">): string | null {
   if (!award.current_handoff_revision_id && !award.currency_code) return DEFAULT_MONEY_CURRENCY;
   return award.current_handoff_revision_id && isSupportedCurrency(award.currency_code) ? award.currency_code! : null;
+}
+
+/** Only an award without terms or a separately recorded currency uses the register's implicit dollars. */
+export function isOrdinaryUsdAward(award: ComparableAward) {
+  return award.latest_handoff_revision_id == null && award.current_handoff_revision_id == null && award.currency_code == null;
 }
 
 export type AwardsLeftOut = { reason: string; count: number };
@@ -314,6 +324,7 @@ export function exactInvoiceAmounts(amount: ExactMoneyAmount, percent: ExactMone
 }
 
 export type ManagedInvoice = {
+  request_receipts?: import("@/lib/invoicing/invoice-records").RequestReceipt[];
   invoice_number?: string | null; invoice_date?: string | null; due_date?: string | null; paid_date?: string | null;
   rejection_reason?: string | null; resubmits_invoice_id?: string | null;
   id?: string | null; funding_award_id?: string | null; award_handoff_revision_id?: string | null;
@@ -375,8 +386,10 @@ export function comparableFundingText(facts: ComparableFunding, field: "ceiling"
   const totals = comparableFundingTotals(facts, field).map(({ amount, currency }) => `${amount} ${currency}`);
   // A snapshot saved earlier holds reasons with no closing period.
   if (totals.length === 0) return `Unassessed: ${facts.reasons.map((reason) => reason.replace(/\.$/, "")).join("; ") || "Comparable currency and terms are not established"}`;
-  const released = field === "ceiling" ? releasedAtCloseoutText(facts) : null;
-  return [totals.join(" and "), ...(released ? [released] : []), ...(facts.leftOut ?? []).map((item) => `${item.count} left out, ${item.reason}`)].join("; ");
+  // Retained snapshots also store match-only omissions in their reasons, separate from excluded awards.
+  const qualification = field === "ceiling" ? releasedAtCloseoutText(facts)
+    : facts.reasons.find(reason => /^\d+ awards? left out of match\b/.test(reason))?.replace(/\.$/, "");
+  return [totals.join(" and "), ...(qualification ? [qualification] : []), ...(facts.leftOut ?? []).map((item) => `${item.count} left out, ${item.reason}`)].join("; ");
 }
 /** What a printed document says where a comparable snapshot's `reason` tells staff which screen to use. */
 export const COMPARISON_BASIS_NOT_ESTABLISHED = "The target currency and cost basis are not established.";
@@ -393,14 +406,15 @@ export function readComparableFunding(value: unknown): ComparableFunding | undef
 
 type FundingRead = { data: unknown; error?: unknown; count?: unknown };
 
-function completeFundingRead(read: FundingRead) {
-  return !read.error && Array.isArray(read.data) && read.count === read.data.length;
+function completeFundingRead(read: FundingRead, uniqueBy?: string) {
+  return !read.error && Array.isArray(read.data) && read.count === read.data.length
+    && (!uniqueBy || hasUniqueKeys(read.data, uniqueBy));
 }
 
 /** Surface incomplete financial reads in the existing read-failure logs. */
-export function checkedFundingRead<T extends FundingRead>(read: T | null | undefined) {
+export function checkedFundingRead<T extends FundingRead>(read: T | null | undefined, uniqueBy?: string) {
   if (read?.error) return { ...read, data: null };
-  if (read && completeFundingRead(read)) return read;
+  if (read && completeFundingRead(read, uniqueBy)) return read;
   return {
     data: null,
     count: null,

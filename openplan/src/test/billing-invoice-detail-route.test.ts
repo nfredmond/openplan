@@ -1,3 +1,5 @@
+import { invalidHistories, deposit } from "./helpers/request-receipt-rows";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { NextRequest } from "next/server";
@@ -17,12 +19,12 @@ const calendarEq = vi.fn(() => ({ maybeSingle: calendarRead }));
 const calendarSelect = vi.fn(() => ({ eq: calendarEq }));
 
 const fundingAwardsSingleMock = vi.fn();
-const fundingAwardsEqMock = vi.fn(() => ({ single: fundingAwardsSingleMock }));
+const fundingAwardsEqMock = vi.fn(() => ({ single: fundingAwardsSingleMock, eq: () => ({ single: fundingAwardsSingleMock }) }));
 const fundingAwardsSelectMock = vi.fn((_columns: string) => ({ eq: fundingAwardsEqMock }));
 
 const billingInvoicesSingleMock = vi.fn();
 const awardClaimsLimit = vi.fn();
-const billingInvoicesEqMock = vi.fn(() => ({ single: billingInvoicesSingleMock, limit: awardClaimsLimit }));
+const billingInvoicesEqMock = vi.fn(() => ({ single: billingInvoicesSingleMock, eq: () => ({ limit: awardClaimsLimit }) }));
 const billingInvoicesSelectMock = vi.fn((_columns: string) => ({ eq: billingInvoicesEqMock }));
 
 const billingInvoicesUpdateSingleMock = vi.fn();
@@ -71,6 +73,8 @@ vi.mock("@/lib/observability/audit", () => ({
 
 import { DELETE as deleteInvoice, PATCH as patchInvoice } from "@/app/api/invoicing/invoices/[invoiceId]/route";
 
+const reviewedAt = "2026-12-29T20:00:00.123456+00:00";
+
 function jsonRequest(payload: unknown) {
   return new NextRequest("http://localhost/api/invoicing/invoices/invoice-1", {
     method: "PATCH",
@@ -107,11 +111,13 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
 
     billingInvoicesSingleMock.mockResolvedValue({
       data: {
+        request_receipts: [],
         id: "99999999-9999-4999-8999-999999999999",
         workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         project_id: null,
         funding_award_id: null,
         invoice_date: null,
+        updated_at: reviewedAt,
         status: "approved_for_payment",
         amount: "400.00",
       },
@@ -164,8 +170,8 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(fundingAwardsSelectMock).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id");
-    expect(billingInvoicesSelectMock).toHaveBeenCalledWith("id, status, amount", { count: "exact" });
+    expect(fundingAwardsSelectMock).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code");
+    expect(billingInvoicesSelectMock).toHaveBeenCalledWith(`id, status, amount, retention_percent, retention_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" });
     expect(billingInvoicesEqMock).toHaveBeenCalledWith("funding_award_id", "77777777-7777-4777-8777-777777777777");
     expect(awardClaimsLimit).toHaveBeenCalledExactlyOnceWith(1000);
     expect(billingInvoicesUpdateMock).toHaveBeenCalledWith({
@@ -185,14 +191,20 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
   });
 
-  it("reports a zero-row update as a refused write, not as an opaque failure", async () => {
+  it.each([false, true])("reports a zero-row update as a refused write with separately decoded receipts (populated %s)", async (populated) => {
+    const read = await billingInvoicesSingleMock();
+    read.data.request_receipts = populated ? [
+      { ...deposit, amount: "100", disallowed: "0" },
+      { ...deposit, id: "undo", amount: "100", disallowed: "0", corrects: deposit.id, withdrawn: true, reason: "Duplicate", line: 2 },
+    ] : [];
+    billingInvoicesSingleMock.mockResolvedValueOnce(read).mockResolvedValueOnce(structuredClone(read));
     // `.maybeSingle()`-shaped news that nothing changed: no error, no row.
     billingInvoicesUpdateSingleMock.mockResolvedValueOnce({ data: null, error: null });
 
     const response = await patchInvoice(
       jsonRequest({
         workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        status: "submitted",
+        status: "submitted", reviewedAt,
       }),
       { params: Promise.resolve({ invoiceId: "99999999-9999-4999-8999-999999999999" }) }
     );
@@ -211,6 +223,20 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     expect(mockAudit.error).not.toHaveBeenCalledWith("billing_invoice_update_failed", expect.anything());
   });
 
+  it("reports a changed timestamp even if the same receipt history is returned", async () => {
+    const read = await billingInvoicesSingleMock();
+    read.data.updated_at = "2026-12-29T20:00:00Z";
+    read.data.request_receipts = [];
+    billingInvoicesSingleMock.mockResolvedValueOnce(read).mockResolvedValueOnce({
+      data: { ...read.data, updated_at: "2026-12-29T21:00:00Z" }, error: null,
+    });
+    billingInvoicesUpdateSingleMock.mockResolvedValueOnce({ data: null, error: null });
+    const response = await patchInvoice(jsonRequest({ ...workspace, status: "submitted", reviewedAt: read.data.updated_at }), invoiceParams);
+    expect(billingInvoicesUpdateMock).toHaveBeenCalledOnce();
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/request changed/i);
+  });
+
   it("reports a PGRST116 update the same way, without retrying against the legacy select", async () => {
     billingInvoicesUpdateSingleMock.mockResolvedValueOnce({
       data: null,
@@ -220,7 +246,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const response = await patchInvoice(
       jsonRequest({
         workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        status: "submitted",
+        status: "submitted", reviewedAt,
       }),
       { params: Promise.resolve({ invoiceId: "99999999-9999-4999-8999-999999999999" }) }
     );
@@ -241,7 +267,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const response = await patchInvoice(
       jsonRequest({
         workspaceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        status: "submitted",
+        status: "submitted", reviewedAt,
       }),
       { params: Promise.resolve({ invoiceId: "99999999-9999-4999-8999-999999999999" }) }
     );
@@ -287,6 +313,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
   it("rejects linking a funding award that does not match the invoice project", async () => {
     billingInvoicesSingleMock.mockResolvedValueOnce({
       data: {
+        request_receipts: [],
         id: "99999999-9999-4999-8999-999999999999",
         workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         project_id: "33333333-3333-4333-8333-333333333333",
@@ -339,6 +366,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     it("refuses a historical invoice with an unreadable date before writing", async () => {
       billingInvoicesSingleMock.mockResolvedValueOnce({
         data: {
+          request_receipts: [],
           id: "99999999-9999-4999-8999-999999999999", workspace_id: workspace.workspaceId,
           funding_award_id: null, invoice_date: "-infinity", status: "approved_for_payment", amount: "45.00",
         }, error: null,
@@ -351,6 +379,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
 
     it("checks the invoice date and keeps the reviewed date through the update", async () => {
       const request = {
+        request_receipts: [],
         id: "99999999-9999-4999-8999-999999999999", workspace_id: workspace.workspaceId,
         funding_award_id: null, invoice_date: "2026-12-14", status: "approved_for_payment", amount: "400.00",
       };
@@ -495,6 +524,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     function requestIs(status: string, fundingAwardId: string | null) {
       billingInvoicesSingleMock.mockResolvedValueOnce({
         data: {
+          request_receipts: [],
           id: "99999999-9999-4999-8999-999999999999",
           workspace_id: workspace.workspaceId,
           project_id: project,
@@ -574,13 +604,14 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const otherId = "33333333-3333-4333-8333-333333333333";
     const revisionId = "55555555-5555-4555-8555-555555555555";
     const reviewedLink = { projectId: null, fundingAwardId: null, awardProjectId: projectId };
-    const invoiceReadColumns = "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at";
+    const invoiceReadColumns = `id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, retention_amount, period_start, period_end, invoice_date, due_date, updated_at, ${REQUEST_RECEIPT_COLUMNS}`;
     const awardReadColumns = `id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status, ${CURRENT_TERMS_SELECT}`;
 
     // Reads honor the real select. Writes evaluate real filters after the race.
     function arrange() {
       const state = {
         invoice: {
+          request_receipts: [],
           id: "99999999-9999-4999-8999-999999999999", workspace_id: workspace.workspaceId,
           project_id: null, funding_award_id: null, status: "draft", amount: "400.00", invoice_date: null,
           award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null,
@@ -589,6 +620,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
           id: awardId, workspace_id: workspace.workspaceId, project_id: projectId,
           latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: "USD",
         } as Record<string, unknown>,
+        savedAt: null as string | null,
         beforeWrite: null as (() => void) | null,
         pendingProfile: false,
         writeError: null as { code: string; message: string; details?: string } | null,
@@ -637,6 +669,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
               if (!matches) return { data: null, error: null };
               const changes = Object.fromEntries(Object.entries(payload).filter(([, value]) => value !== undefined));
               state.saved.push(changes); Object.assign(state.invoice, changes);
+              if (state.savedAt) state.invoice.updated_at = state.savedAt;
               return { data: project(state.invoice, columns), error: null };
             } };
           },
@@ -648,6 +681,35 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     afterEach(() => {
       billingInvoicesSelectMock.mockImplementation(() => ({ eq: billingInvoicesEqMock }));
       fundingAwardsSelectMock.mockImplementation(() => ({ eq: fundingAwardsEqMock }));
+    });
+
+    it.each([false, true])("returns the timestamp for the next review with legacy=%s", async legacy => {
+      const state = arrange();
+      state.pendingProfile = legacy;
+      state.invoice.updated_at = reviewedAt;
+      state.savedAt = "2026-12-29T20:00:00.123457+00:00";
+      const response = await patchInvoice(jsonRequest({ ...workspace, status: "internal_review", reviewedAt }), invoiceParams);
+      expect(response.status).toBe(200);
+      expect((await response.json()).invoice.updated_at).toBe(state.savedAt);
+    });
+
+    it.each(["internal_review", "submitted"])("matches the reviewed cost list atomically for %s", async status => {
+      const state = arrange();
+      state.invoice.status = status === "submitted" ? "internal_review" : "draft";
+      state.invoice.updated_at = reviewedAt;
+      const send = (version?: string) => patchInvoice(jsonRequest({ ...workspace, status, reviewedAt: version }), invoiceParams);
+      expect((await send()).status).toBe(400);
+      expect((await send("2026-12-29T20:00:00.123455+00:00")).status).toBe(409);
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+      // Replacing costs leaves every other invoice filter, including gross, unchanged.
+      const replacement = "2026-12-29T20:00:00.123457+00:00";
+      state.beforeWrite = () => { state.invoice.updated_at = replacement; };
+      const raced = await send(reviewedAt);
+      expect(raced.status).toBe(409);
+      expect(state.saved).toEqual([]);
+      expect(state.conditions[0]).toContainEqual(["updated_at", "eq", reviewedAt]);
+      expect((await send(replacement)).status).toBe(200);
+      expect(state.saved).toEqual([expect.objectContaining({ status })]);
     });
 
     it("accepts an older form sending the recorded currency alone for an ordinary award", async () => {
@@ -708,6 +770,29 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       if (kind === "managed") expect(state.saved[0]).toMatchObject({ award_handoff_revision_id: revisionId, currency_code: "USD" });
       if (kind === "unlink") expect(fundingAwardsSelectMock).not.toHaveBeenCalled();
     });
+    it.each(invalidHistories)("refuses an award link for $problem receipt history on the request", async ({ fields: history }) => {
+      const state = arrange();
+      delete state.invoice.request_receipts;
+      Object.assign(state.invoice, { status: "paid", currency_code: "USD", amount: "1000.00" }, history);
+      Object.assign(state.award, { latest_handoff_revision_id: revisionId, current_handoff_revision_id: revisionId });
+      const response = await patchInvoice(jsonRequest({ ...workspace, fundingAwardId: awardId, reviewedLink,
+        awardHandoffRevisionId: revisionId, currencyCode: "USD" }), invoiceParams);
+      expect(response.status).toBe(503);
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+      expect(state.saved).toEqual([]);
+    });
+
+    it("refuses to bind a request with deposit history to award conditions", async () => {
+      const state = arrange();
+      Object.assign(state.invoice, { currency_code: "USD", status: "paid", request_receipts: [{ ...deposit, amount: "380" }] });
+      Object.assign(state.award, { latest_handoff_revision_id: revisionId, current_handoff_revision_id: revisionId });
+      const response = await patchInvoice(jsonRequest({ ...workspace, fundingAwardId: awardId, reviewedLink,
+        awardHandoffRevisionId: revisionId, currencyCode: "USD" }), invoiceParams);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: expect.stringMatching(/deposit history/) });
+      expect(state.saved).toEqual([]);
+    });
+
     it("refuses to move a request to a rescinded award, and keeps one already there", async () => {
       const link = { ...workspace, fundingAwardId: awardId, reviewedLink, awardHandoffRevisionId: revisionId, currencyCode: "USD" };
       const terms = { latest_handoff_revision_id: revisionId, current_handoff_revision_id: revisionId };

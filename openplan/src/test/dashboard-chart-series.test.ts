@@ -198,6 +198,42 @@ describe("money drawn against money awarded", () => {
     expect(series.footnote).toMatch(/\$900 across 1 invoice is not linked to an award/i);
   });
 
+  it("compares the current claim after disallowances with the commitment remaining at closeout", () => {
+    const closed = { ...AWARD, awarded_amount: 100, spending_status: "fully_spent", closure_basis: "reconciled_with_balance", closure_released_amount: 10 };
+    const payment = {
+      id: "p", kind: "payment" as const, day: "2026-12-15", amount: "90", disallowed: "10", reference: null,
+      note: "Excluded expense", corrects: null, withdrawn: false, reason: null, recorded_at: "2026-12-16T12:00:00Z", line: 1,
+    };
+    const row = { funding_award_id: AWARD.id, amount: 100, status: "paid", request_receipts: [payment] };
+    const check = (award: FundingAwardRow, invoice: AwardInvoiceRow, authorised: number, drawn: number) => {
+      const awards = awardsRead([award]), invoices = invoicesRead([invoice]);
+      const point = awardDrawdown(awards, invoices).points[0];
+      expect(point).toMatchObject({ value: drawn, reference: authorised });
+      expect(point.detail?.includes("MORE than the award")).toBe(drawn > authorised);
+      const totals = awardDrawdownTotals(awards, invoices)!;
+      expect(totals).toMatchObject({ authorised, drawn, percent: Math.round(100 * drawn / authorised) });
+      if (drawn > authorised) expect(awardedFigure(totals).qualifier).toContain("Over 100% drawn");
+    };
+    check(closed, row, 90, 90);
+    const unlinked = { ...row, funding_award_id: null, amount: 80,
+      request_receipts: [{ ...payment, id: "u", amount: "60", disallowed: "20" }] };
+    const mixed = invoicesRead([row, unlinked]);
+    const chart = awardDrawdown(awardsRead([closed]), mixed);
+    expect(chart.points[0].value).toBe(90);
+    expect(chart.footnote).toContain("$10 disallowed by the funder");
+    expect(chart.footnote).toMatch(/\$60(?:\.00)? across 1 invoice/);
+    expect(awardDrawdownTotals(awardsRead([closed]), mixed)?.disclosure).toContain("$10 disallowed by the funder");
+    expect(awardDrawdownTotals(awardsRead([closed]), invoicesRead([row]))?.disclosure).toContain("$10 disallowed by the funder");
+    check({ ...closed, closure_released_amount: 90 }, { ...row, request_receipts: [{ ...payment, amount: "10", disallowed: "90" }] }, 10, 10);
+    check({ ...AWARD, awarded_amount: 100 }, row, 100, 90);
+    // The first payment was corrected. Count recouped retention once and exclude only the final disallowances.
+    const correction = { ...payment, id: "c", corrects: "p", amount: "75", disallowed: "5" };
+    const release = { ...payment, id: "r", kind: "retention" as const, amount: "15", disallowed: "5" };
+    check(closed, { ...row, request_receipts: [payment, correction, release] }, 90, 90);
+    check(closed, { ...row, amount: "100.01" }, 90, 90.01);
+    check({ ...AWARD, awarded_amount: 100 }, { ...row, request_receipts: [payment, { ...correction, withdrawn: true }] }, 100, 100);
+  });
+
   it("reports an over-drawn award as over-drawn instead of capping the number", () => {
     const series = awardDrawdown(
       awardsRead([AWARD]),
@@ -231,7 +267,11 @@ describe("money drawn against money awarded", () => {
         awardsRead([{ id: "legacy", awarded_amount: 200 }]),
         invoicesRead([{ funding_award_id: "legacy", amount: 50, status: "paid" }])
       )!;
-      for (const totals of [stated, ordinary]) {
+      const explicit = awardDrawdownTotals(
+        awardsRead([{ id: "legacy", awarded_amount: 200 }]),
+        invoicesRead([{ funding_award_id: "legacy", amount: 50, status: "paid", currency_code: "USD" }])
+      )!;
+      for (const totals of [stated, ordinary, explicit]) {
         expect(totals).toMatchObject({ authorised: 200, drawn: 50, percent: 25 });
         expect(totals.byCurrency).toBeUndefined();
         expect(awardedFigure(totals)).toEqual({ value: "$200", qualifier: "25% drawn" });

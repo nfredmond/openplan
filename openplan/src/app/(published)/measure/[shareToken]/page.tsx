@@ -25,7 +25,7 @@ import {
   toMeasureOffTheTopTakeRead,
   toMeasureReserveRead,
 } from "@/lib/measures/receipts";
-import { readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
+import { annualCorrectionError, readRetentionPayments, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { statementPurposes } from "@/lib/measures/statement-purposes";
 import { undistributedMoney } from "@/lib/measures/undistributed";
 import {
@@ -408,6 +408,10 @@ export default async function PublicMeasureOversightPage({
     if (moeResult.data) moeResult.data = moeResult.data.filter((row) => row.fiscal_year_label === fiscalYearLabel);
   }
 
+  const payments = await readRetentionPayments(supabase, claimsResult.data ?? [], "report");
+  const correctionError = fiscalYearLabel ? await annualCorrectionError(supabase, payments.data) : null;
+  reads.check("retention payments", { error: payments.error ?? correctionError });
+
   // The measure's own name. Checked like everything else: a failed read here
   // would fall back to "This measure", which reads as an agency that never
   // named its own ordinance rather than as a page that could not load.
@@ -462,6 +466,8 @@ export default async function PublicMeasureOversightPage({
     : null;
 
   const claimResult = buildMeasureClaimLedger({
+    payments: correctionError ? null : payments.data,
+    paymentPeriods: periodHistory.data,
     claimRead: toMeasureClaimRead(claimsResult as unknown as Parameters<typeof toMeasureClaimRead>[0]),
     allocations: allocationsResult.data ?? [],
     periods: periodsResult.data ?? [],
@@ -825,7 +831,7 @@ export default async function PublicMeasureOversightPage({
             <p className="mt-2 text-sm text-muted-foreground">{noClaimsSentence(fiscalYearLabel)}</p>
           ) : (
             <div className="mt-3">
-              <p className="text-sm text-muted-foreground">{MEASURE_OVERSIGHT_COPY.recipientPaymentNote}</p>
+              <p className="text-sm text-muted-foreground">{fiscalYearLabel ? MEASURE_OVERSIGHT_COPY.recipientPaymentNote : MEASURE_OVERSIGHT_COPY.allYearsPaymentNote}</p>
               <OversightTable
                 label={MEASURE_OVERSIGHT_COPY.recipientsHeading}
                 columns={[

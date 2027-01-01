@@ -1,6 +1,9 @@
+import { deposit, invalidHistories } from "./helpers/request-receipt-rows";
+import { REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   assembleOpportunityEvidence,
+  buildOpportunityFactList,
   type NarrativeEvidenceOpportunity,
 } from "@/lib/grants/narrative-evidence";
 
@@ -201,9 +204,9 @@ function clientFailing(read: (typeof READS)[number], message: string) {
 
 describe("assembleOpportunityEvidence — a failed read is reported, never answered as absence", () => {
   it.each([
-    ["funding_awards", "id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, current_terms:funding_award_handoff_revisions!funding_awards_current_handoff_revision_id_id_project_id_w_fkey(state:terms->issuanceDisposition->>state)"],
+    ["funding_awards", "id, awarded_amount, match_amount, match_posture, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, current_terms:funding_award_handoff_revisions!funding_awards_current_handoff_revision_id_id_project_id_w_fkey(state:terms->issuanceDisposition->>state)"],
     ["funding_opportunities", "id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance"],
-    ["billing_invoice_records", "id, funding_award_id, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id"],
+    ["billing_invoice_records", `id, funding_award_id, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, ${REQUEST_RECEIPT_COLUMNS}`],
   ])("requests the complete project-scoped funding projection from %s", async (table, columns) => {
     const client = clientResolving(succeeding);
     await assembleOpportunityEvidence(client, opportunity());
@@ -222,6 +225,37 @@ describe("assembleOpportunityEvidence — a failed read is reported, never answe
       ? { data: [], error: null, count }
       : succeeding(table, columns));
     await expect(assembleOpportunityEvidence(client, opportunity())).rejects.toThrow("Complete funding currency/version source sets are unavailable");
+  });
+
+  const paid = { id: "paid", funding_award_id: "award", status: "paid", amount: 1000,
+    retention_percent: 0, retention_amount: 0, net_amount: 1000, due_date: null };
+  function readInvoices(fields: object) {
+    return assembleOpportunityEvidence(clientResolving((table, columns) => {
+      if (table === "funding_awards") return { data: [{ id: "award", awarded_amount: 1000, match_amount: 0 }], error: null };
+      if (table === "billing_invoice_records") return { data: [
+        { ...paid, id: "first", status: "draft", request_receipts: [] }, { ...paid, ...fields },
+      ], count: 2, error: null };
+      return succeeding(table, columns);
+    }), opportunity());
+  }
+
+  it.each(invalidHistories)("refuses grant evidence for $problem history on a later invoice", async ({ fields }) => {
+    await expect(readInvoices(fields)).rejects.toThrow(/incomplete/i);
+  });
+
+  it("distinguishes a disallowance from an empty legacy payment history", async () => {
+    expect((await readInvoices({ request_receipts: [deposit] })).fundingSummary?.paidReimbursementAmount).toBe(980);
+    expect((await readInvoices({ request_receipts: [] })).fundingSummary?.paidReimbursementAmount).toBe(1000);
+  });
+
+  it("keeps the missing match count with the amount in grant evidence", async () => {
+    const client = clientResolving((table, columns) => table === "funding_awards" ? { data: [
+      { awarded_amount: 100, match_amount: 0, match_posture: "partial" },
+      { awarded_amount: 500, match_amount: 120, currency_code: "CAD", current_handoff_revision_id: "revision" },
+    ], error: null } : succeeding(table, columns));
+    const bundle = await assembleOpportunityEvidence(client, opportunity());
+    expect(buildOpportunityFactList(bundle).map(fact => fact.claim_text).join(" "))
+      .toContain("120 CAD; 1 award left out of match: zero or not entered");
   });
 
   it("reports no failures when every read succeeds and genuinely finds nothing", async () => {

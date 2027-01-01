@@ -1,6 +1,8 @@
-import { managedInvoiceTotals, comparableAwardFunding, type ManagedInvoiceTotals, type ComparableFunding, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
+import { isOrdinaryUsdRequest, REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
+import { isOrdinaryUsdAward, managedInvoiceTotals, comparableAwardFunding, type ManagedInvoiceTotals, type ComparableFunding, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
 import {
   CLAIMED_INVOICE_STATUSES,
+  requestPosition,
   computeInvoiceRetentionWithheld,
   computeNetInvoiceAmount,
   isClaimedInvoiceStatus,
@@ -108,6 +110,7 @@ export type LedgerInvoiceLine = {
    * from `amount` and the retention fields, every time.
    */
   grossAmount: number;
+  deposits?: ReturnType<typeof requestPosition>;
   retentionWithheld: number;
   netAmount: number;
   isClaimed: boolean;
@@ -143,7 +146,7 @@ export type AwardDrawdownLedger = {
   claimedGrossToDate: number;
   claimedCount: number;
 
-  /** Σ net over `paid`. Must equal the close-out evaluator's `coverage.paidAmount`. */
+  /** Σ paid less short payments plus released retention over `paid`. Must equal the close-out evaluator's `coverage.paidAmount`. */
   paidToDate: number;
   paidCount: number;
   /**
@@ -156,7 +159,7 @@ export type AwardDrawdownLedger = {
    */
   paidWithNoDateCount: number;
 
-  /** Σ net over CLAIMED-but-not-paid. Money asked for and not yet received. */
+  /** Σ net over CLAIMED-but-not-paid. Includes requests with partial deposits. */
   outstandingClaimed: number;
   outstandingCount: number;
 
@@ -212,7 +215,7 @@ export type DrawdownInvoiceRead =
 
 export type AwardDrawdownLedgerResult =
   | { ok: true; ledger: AwardDrawdownLedger }
-  | { ok: false; pending: boolean; message: string };
+  | { ok: false; pending: boolean; message: string; incompatible?: boolean };
 
 /**
  * Turn a Supabase `{ data, error }` into a `DrawdownInvoiceRead`.
@@ -237,7 +240,7 @@ export function toDrawdownInvoiceRead(result: {
 
 /** The columns a read feeding this ledger must select. */
 export const DRAWDOWN_INVOICE_COLUMNS =
-  "id, funding_award_id, invoice_number, status, amount, retention_percent, retention_amount, net_amount, invoice_date, due_date, paid_date, rejection_reason, resubmits_invoice_id, over_ceiling_note, period_start";
+  `id, funding_award_id, invoice_number, status, amount, retention_percent, retention_amount, net_amount, invoice_date, due_date, paid_date, rejection_reason, resubmits_invoice_id, over_ceiling_note, period_start, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, ${REQUEST_RECEIPT_COLUMNS}`;
 
 /** Nullable award money: the column cannot tell 0 from "nobody entered it". */
 function recordedAwardAmount(value: number | string | null | undefined): number | null {
@@ -285,6 +288,10 @@ export function buildAwardDrawdownLedger({
       remainingAgainstCeiling: null, lines: [],
     } };
   }
+  if ((award && !isOrdinaryUsdAward(award)) || !invoiceRead.invoices.every(isOrdinaryUsdRequest)) {
+    return { ok: false, pending: false, incompatible: true,
+      message: "Check the currency and award conditions. The award and its requests cannot be compared in US dollars." };
+  }
   const recordedAwardCeiling = recordedAwardAmount(award?.awarded_amount);
 
   const ledger: AwardDrawdownLedger = {
@@ -321,7 +328,9 @@ export function buildAwardDrawdownLedger({
     const isClaimed = isClaimedInvoiceStatus(status);
     const paidDate = typeof invoice.paid_date === "string" && invoice.paid_date ? invoice.paid_date : null;
 
+    const position = requestPosition(invoice);
     ledger.lines.push({
+      ...(invoice.request_receipts?.length ? { deposits: position } : {}),
       invoiceId: typeof invoice.id === "string" ? invoice.id : null,
       invoiceNumber: typeof invoice.invoice_number === "string" ? invoice.invoice_number : null,
       status,
@@ -345,8 +354,8 @@ export function buildAwardDrawdownLedger({
 
     if (isPaid) {
       ledger.paidCount += 1;
-      ledger.paidToDate = roundCurrencyAmount(ledger.paidToDate + netAmount);
-      ledger.retentionHeld = roundCurrencyAmount(ledger.retentionHeld + retentionWithheld);
+      ledger.paidToDate = roundCurrencyAmount(ledger.paidToDate + position.paid);
+      ledger.retentionHeld = roundCurrencyAmount(ledger.retentionHeld + position.held);
       if (!paidDate) {
         ledger.paidWithNoDateCount += 1;
       }

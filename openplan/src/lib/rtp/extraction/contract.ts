@@ -116,6 +116,8 @@ export type RtpExtractionFieldSpec = {
   describe: string;
   /** `classification` only: the exact values the database accepts. */
   enumValues?: readonly string[];
+  /** A measure's exact decimal must survive JSON parsing. */
+  measureValue?: boolean;
   /** `numeric` only: whole numbers only (years). */
   integer?: boolean;
   min?: number;
@@ -287,6 +289,7 @@ export const RTP_EXTRACTION_TARGETS: Record<RtpExtractionTargetKind, RtpExtracti
       },
       {
         key: "baselineValue",
+        measureValue: true,
         kind: "numeric",
         required: false,
         describe: "the measured starting value the plan reports",
@@ -294,6 +297,7 @@ export const RTP_EXTRACTION_TARGETS: Record<RtpExtractionTargetKind, RtpExtracti
       yearField("baselineYear", false, "the year the baseline was measured, if the plan states it"),
       {
         key: "targetValue",
+        measureValue: true,
         kind: "numeric",
         required: false,
         describe: "the value the plan sets as its target",
@@ -598,7 +602,9 @@ function describeField(field: RtpExtractionFieldSpec): string {
   if (field.kind === "classification" && field.enumValues) {
     bits.push(`    one of exactly: ${field.enumValues.join(" | ")}`);
   }
-  if (field.kind === "numeric") {
+  if (field.measureValue) {
+    bits.push("    an exact decimal string in full digits, with up to four decimal places. Never round.");
+  } else if (field.kind === "numeric") {
     bits.push("    a JSON number for the same figure your quote prints, in any written form ($24 million, $24M and 24,000,000 are all 24000000)");
   }
   return bits.join("\n");

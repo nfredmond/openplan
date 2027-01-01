@@ -47,6 +47,15 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  async function reload(){const response=await fetch(endpoint,{cache:"no-store"});const body=await response.json();if(!response.ok)throw new Error(body.error??"Contract could not be reloaded");setState(body);return body as ContractState;}
  const notice=useFocusNotice();
  function tellAtTop(text:string){setMessage(text);notice.focus();}
+ async function dismissPending(){
+  if(!pending||busy)return;
+  setBusy(true);
+  try{
+   const kept=await dropKeptSave(key,pending);
+   setPending(kept);
+   if(kept?.requestId===pending.requestId)tellAtTop("This browser could not dismiss the save. Check site storage and try again.");
+  }finally{setBusy(false);}
+ }
  async function send(command:ContractCommand,boxName=(field:string)=>field){
   setMessage("");refusal.clear();
   const over=pending?null:overpaymentFrom(state,command);
@@ -55,7 +64,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
   try{
    const result=await sendRecoverableSave(endpoint,key,command,pending,userId);
    if(result.outcome==="unknown"||result.outcome==="held")setNotOwner(was=>was&&"unsure");
-   if(result.outcome==="unknown"){setPending(command);notice.focus();return false;}
+   if(result.outcome==="unknown"){setPending(command);if(result.message)setMessage(result.message);notice.focus();return false;}
    if(result.outcome==="held"){setPending(result.command);if(!refusal.refuse({error:HELD_SAVE}))tellAtTop(HELD_SAVE);return false;}
    // Refused only because someone else is signed in: it waits here for its owner, and what is on the page stays.
    if(result.outcome==="refused"&&result.kept){setNotOwner(was=>!pending||was==="refused"?"refused":"unsure");setPending(command);tellAtTop(`${result.body.error} The save is kept here for them.`);return false;}
@@ -126,7 +135,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {!linked&&state.role!=="consultant"&&<p className="rounded border p-3">This contract has no project. {owner?<><Link className="underline" href={`/invoicing?direction=receivables&workspaceId=${state.engagement.workspace_id}#contract-${state.engagement.id}`}>Choose one in Edit contract</Link> to add a baseline, entries or bills.</>:"A workspace owner or administrator must choose one before anyone can add a baseline, entries or bills."}</p>}
  <div ref={notice.ref} tabIndex={-1} className="space-y-3">
  {message&&<p className="rounded border p-3" role="status">{message}</p>}
- {pending&&<RetrySave what={contractCommandName(pending,currency)} busy={busy} refused={notOwner==="refused"} onRetry={()=>void send(pending)} onDismiss={notOwner?undefined:()=>setPending(dropKeptSave(key,pending))}/>}
+ {pending&&<RetrySave what={contractCommandName(pending,currency)} busy={busy} refused={notOwner==="refused"} onRetry={()=>void send(pending)} onDismiss={notOwner?undefined:dismissPending}/>}
  {unowned&&<div role="alert" className="flex flex-wrap items-center gap-3 rounded border p-3"><p className="text-sm">This browser kept an earlier save and we cannot tell whose it is. Check below whether it was saved before you enter it again.</p><Button variant="outline" onClick={()=>{localStorage.removeItem(unownedKey);setUnowned(false);}}>I checked, dismiss it</Button></div>}
  </div>
  {admin&&<CalculationJobs engagementId={state.engagement.id} onCompleted={async()=>{await reload();setMessage("The calculation is done. Its result is below.");}}/>}

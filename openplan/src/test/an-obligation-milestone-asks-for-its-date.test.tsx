@@ -150,112 +150,109 @@ describe("the obligation milestone status control", () => {
 });
 
 describe("the submittal status control", () => {
+  const seen = "2026-12-23T17:23:01.123456+00:00";
   const fetchMock = vi.fn();
   beforeEach(() => {
     fetchMock.mockReset();
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ userId: "me", seen, steps: [] }) });
     vi.stubGlobal("fetch", fetchMock);
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const body = () => JSON.parse(fetchMock.mock.calls[0][1].body);
+  const body = () => JSON.parse(fetchMock.mock.calls.at(-1)![1].body);
+  const save = async (name: string) => {
+    const button = screen.getByRole("button", { name });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/projects/p/records/s/steps");
+    expect(body()).toMatchObject({ seen, requestId: expect.any(String) });
+    return body().entry;
+  };
 
   it("asks when it was sent, prefilled with today, and sends that day", async () => {
-    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="internal_review" reviewCycle={1} today="2026-12-24" />);
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" seen={seen} currentStatus="internal_review" today="2026-12-24" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Date sent")).toHaveValue("2026-12-24");
 
     fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-12-23" } });
-    fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    // A first submission stays on its cycle.
-    expect(body()).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-12-23" });
+    expect(await save("Mark submitted")).toMatchObject({ kind: "sent", day: "2026-12-23" });
   });
 
-  it.each([
-    [1, 2],
-    [4, 5],
-  ])("moves review cycle %i to %i when a returned packet is sent again", async (cycle, next) => {
-    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="revise_and_resubmit" reviewCycle={cycle} today="2026-12-24" />);
-
+  it("leaves the next review round to the locked submittal", async () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" seen={seen} currentStatus="revise_and_resubmit" today="2026-12-24" />);
     fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
-    fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(body()).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-12-24", reviewCycle: next });
+    expect(await save("Mark resubmitted")).toEqual({ kind: "sent", day: "2026-12-24", agency: "", reference: "" });
   });
 
   // A packet marked accepted by mistake is set back to Submitted. That used to
   // replace the day it really went out with today.
   it("shows the recorded sent day on a move back to submitted and leaves it alone", async () => {
-    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="accepted" reviewCycle={2} sentOn="2026-11-03" today="2026-12-24" />);
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" seen={seen} currentStatus="accepted" sentOn="2026-11-03" today="2026-12-24" />);
 
     fireEvent.change(screen.getByLabelText("Set submittal status"), { target: { value: "submitted" } });
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Date sent")).toHaveValue("2026-11-03");
+    // No acceptance is on record, so there is none to withdraw.
+    expect(await screen.findByLabelText("Date sent")).toHaveValue("2026-11-03");
     fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(body()).toEqual({ recordType: "submittal", status: "submitted" });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(body()).toEqual({ recordType: "submittal", seen, status: "submitted" });
   });
 
   it("sends a corrected sent day on a move back to submitted", async () => {
-    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="accepted" reviewCycle={2} sentOn="2026-11-03" today="2026-12-24" />);
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" seen={seen} currentStatus="accepted" sentOn="2026-11-03" today="2026-12-24" />);
 
     fireEvent.change(screen.getByLabelText("Set submittal status"), { target: { value: "submitted" } });
-    fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-11-04" } });
+    fireEvent.change(await screen.findByLabelText("Date sent"), { target: { value: "2026-11-04" } });
     fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(body()).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-11-04" });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(body()).toEqual({ recordType: "submittal", seen, status: "submitted", submittedOn: "2026-11-04" });
   });
 
   // Sending a returned packet again is a new sending: today, not the first day it went out.
   it("starts a resubmission from today even when an earlier sent day is on record", async () => {
-    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="revise_and_resubmit" reviewCycle={1} sentOn="2026-11-03" today="2026-12-24" />);
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" seen={seen} currentStatus="revise_and_resubmit" sentOn="2026-11-03" today="2026-12-24" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
     expect(screen.getByLabelText("Date sent")).toHaveValue("2026-12-24");
     fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-11-03" } });
-    fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    // Even the same day as before is sent: it is the day of this sending.
-    expect(body()).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-11-03", reviewCycle: 2 });
+    expect(await save("Mark resubmitted")).toMatchObject({ kind: "sent", day: "2026-11-03" });
   });
 
-  it("reports a move in the menu's own words", async () => {
-    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="submitted" today="2026-12-24" />);
+  it("records a return with its reason", async () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" seen={seen} currentStatus="submitted" today="2026-12-24" />);
 
     const menu = screen.getByLabelText<HTMLSelectElement>("Set submittal status");
     const words = [...menu.options].find((option) => option.value === "revise_and_resubmit")!.text;
     fireEvent.change(menu, { target: { value: "revise_and_resubmit" } });
 
-    expect(await screen.findByRole("status")).toHaveTextContent(`Submittal moved to ${words}.`);
+    fireEvent.change(screen.getByLabelText("Reason for return"), { target: { value: "Missing map" } });
+    expect(await save("Save return")).toMatchObject({ kind: "returned", returnReason: "Missing map" });
     expect(words).toBe("Returned for revision");
   });
 
   it("will not send a submission with no date", async () => {
-    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="internal_review" today="2026-12-24" />);
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" seen={seen} currentStatus="internal_review" today="2026-12-24" />);
 
     fireEvent.change(screen.getByLabelText("Set submittal status"), { target: { value: "submitted" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Mark submitted" })).toBeEnabled());
     fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "" } });
     fireEvent.submit(screen.getByLabelText("Date sent").closest("form") as HTMLFormElement);
 
     expect(screen.getByRole("alert")).toHaveTextContent("Enter the date it was sent.");
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("moves to internal review without asking for anything", async () => {
-    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="draft" />);
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" seen={seen} currentStatus="draft" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(body()).toEqual({ recordType: "submittal", status: "internal_review" });
+    expect(body()).toEqual({ recordType: "submittal", seen, status: "internal_review" });
   });
 });
 

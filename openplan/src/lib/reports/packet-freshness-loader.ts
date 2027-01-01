@@ -2,7 +2,11 @@ import "server-only";
 import { cache } from "react";
 /** One source-aware packet decision for Reports, Projects and My Work. Reads write nothing. */
 
-import { getReportPacketFreshness, type ReportJurisdictionState, type ReportPacketFreshness } from "./catalog";
+import { isOrdinaryUsdAward, type ComparableAward } from "@/lib/grants/award-handoff";
+import { awardMatchFields, matchTargetFields } from "@/lib/projects/funding-read-fields";
+import { compareMatchFacts, loadMatchEvidence, matchTargetChanged, projectMatch, savedMatchLimitation, type MatchFacts } from "@/lib/projects/match-coverage";
+import { groupByProject } from "@/lib/rtp/plan-reads";
+import { parseStoredFundingSnapshot, getReportPacketFreshness, type ReportJurisdictionState, type ReportPacketFreshness } from "./catalog";
 import { readScopedGuidedComparisonBinding } from "./guided-comparison-binding";
 import { reportJurisdictionState } from "./jurisdiction-freshness";
 import { PACKET_FRESHNESS_LABELS } from "./packet-labels";
@@ -25,7 +29,7 @@ import { packetSafetyStanding, type PacketSafetyStanding } from "./packet-safety
 import { describeUncomparedSources, formatDriftLabelList, reportUncomparedSourceLabel, type ReportDriftSummary } from "./source-review-posture";
 import type { ProjectJurisdictionRow } from "@/lib/projects/project-jurisdiction";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
-import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { hasUniqueKeys, inBatches, readEveryPageAsResult, type PagedReadOptions } from "@/lib/supabase/paged-read";
 
 /** The report columns the registry rule reads. */
 export type RegistryFreshnessReport = {
@@ -58,6 +62,30 @@ export type RegistryPacketFreshnessEvaluation = {
   planComparison: RtpPacketComparison | null;
 };
 
+/** A denied profile must not hide a verified withdrawal, or vice versa. */
+function projectMatchStanding(saved: MatchFacts | undefined, live: MatchFacts | undefined, target: number | null | undefined) {
+  const changed: string[] = [], unassessed: string[] = [];
+  if (!saved) return { changed, unassessed };
+  const limitation = savedMatchLimitation(saved);
+  if (limitation) unassessed.push(limitation);
+  if (target === undefined && (saved.awardMatches || saved.localMatchNeedAmount !== null)) unassessed.push("Project match target unavailable");
+  let requirementsChanged = target !== undefined && matchTargetChanged(saved, target);
+  if (saved.recordedMatchRequirement !== undefined) {
+    if (!live) {
+      unassessed.push("Award match requirements unavailable");
+      if (!limitation) unassessed.push("Match contributions unavailable");
+    } else {
+      const match = compareMatchFacts(saved, target === undefined
+        ? { ...live, localMatchNeedAmount: saved.localMatchNeedAmount, remainingMatchGap: null } : live);
+      requirementsChanged ||= match.requirementsChanged;
+      if (!limitation && !match.contributionsChecked) unassessed.push("Match contributions unavailable");
+      if (match.contributionsChanged || match.historyChanged) changed.push("Match contributions");
+    }
+  }
+  if (requirementsChanged) changed.push("Match requirements");
+  return { changed, unassessed };
+}
+
 /** A plan rewritten from end to end names its first changes and counts the rest. */
 function nameChanges(labels: string[]) {
   return formatDriftLabelList(labels.length > 6 ? [...labels.slice(0, 5), `${labels.length - 5} more`] : labels);
@@ -72,6 +100,7 @@ export function evaluateRegistryPacketFreshness(input: {
   project: ProjectJurisdictionRow | undefined;
   artifactsReadFailed: boolean;
   safetyStanding: PacketSafetyStanding;
+  matchStanding: { changed: string[]; unassessed: string[] };
   safetyReadFailed: boolean;
   /** The regional plan as it is now. Null for a report that is not a plan's packet. */
   livePlan: RtpLivePlan | null;
@@ -129,16 +158,18 @@ export function evaluateRegistryPacketFreshness(input: {
   } catch (error) {
     guidedComparison = { problem: error instanceof Error ? error.message : "The saved comparison binding cannot be checked." };
   }
+  const { matchStanding } = input;
   const safetyReadLimitation = packetSafetyEvidenceReadFailed
     ? "This packet recorded a failed project crash-evidence read. Review the unavailable evidence; that failure does not establish a source change."
     : input.safetyReadFailed && report.project_id
       ? "Project-linked crash evidence could not be checked. This is an unassessed source, not an observed change."
       : null;
-  const trackedPacketFreshness: ReportPacketFreshness = safetyReadLimitation && computedPacketFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET
+  const readLimitations = [safetyReadLimitation, ...matchStanding.unassessed.map(label => label + ".")].filter(Boolean).join(" ");
+  const trackedPacketFreshness: ReportPacketFreshness = readLimitations && computedPacketFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET
     ? { ...computedPacketFreshness,
         label: computedPacketFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT ? "Source evidence unassessed" : computedPacketFreshness.label,
         tone: "warning" as const,
-        detail: `${computedPacketFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT ? "" : `${computedPacketFreshness.detail} `}${safetyReadLimitation}` }
+        detail: `${computedPacketFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT ? "" : `${computedPacketFreshness.detail} `}${readLimitations}` }
     : computedPacketFreshness;
   let packetFreshness: ReportPacketFreshness = (trackedPacketFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT || trackedPacketFreshness.label === "Source evidence unassessed") && guidedComparison
     ? guidedComparison.problem || guidedSelectionChanged
@@ -178,6 +209,7 @@ export function evaluateRegistryPacketFreshness(input: {
     jurisdictionState,
     generationWritebackCurrent,
     unassessedLabels: [
+      ...matchStanding.unassessed,
       ...(input.safetyReadFailed && report.project_id ? ["Live crash evidence unavailable"] : []),
       ...(cycleUnverified ? [input.rtpCycleUpdatedAt ? "Linked RTP cycle cannot be verified" : "Linked RTP cycle unavailable"] : []),
       ...(planComparison?.unchecked ?? []),
@@ -189,7 +221,12 @@ export function evaluateRegistryPacketFreshness(input: {
   if (report.rtp_basis_stale && packetFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET) {
     sourceReviewDriftSummary.reviewLabels = [...(sourceReviewDriftSummary.reviewLabels ?? []), report.rtp_basis_stale_reason?.trim() || RTP_BASIS_STALE_FALLBACK_REASON];
   }
-  sourceReviewDriftSummary.labels.push(...(planComparison?.changedLabels ?? []), ...input.safetyStanding.changed);
+  sourceReviewDriftSummary.labels.push(...(planComparison?.changedLabels ?? []), ...matchStanding.changed, ...input.safetyStanding.changed);
+  if (matchStanding.changed.length && packetFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET) {
+    const prior = packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT ? "" : " " + packetFreshness.detail;
+    packetFreshness = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning",
+      detail: nameChanges(matchStanding.changed) + " changed since this packet was made." + prior };
+  }
   sourceReviewDriftSummary.changedCount = sourceReviewDriftSummary.labels.length;
   if (input.safetyStanding.changed.length && packetFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET) {
     packetFreshness = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning",
@@ -324,12 +361,16 @@ function failure(label: string, error: ReadError): PacketFreshnessReadFailure {
 async function readPaged(
   label: string,
   build: (from: number, toInclusive: number) => PromiseLike<PageResult>,
-  pageSize?: number,
+  { inScope, ...options }: PagedReadOptions & { inScope?: (row: Record<string, unknown>) => boolean } = {},
 ): Promise<{ rows: Array<Record<string, unknown>>; failure: PacketFreshnessReadFailure | null }> {
   try {
-    const result = await readEveryPageAsResult<unknown, ReadError>(build, `The ${label} read stopped before its last page.`, { pageSize, exactCount: true });
+    const result = await readEveryPageAsResult<unknown, ReadError>(build, `The ${label} read stopped before its last page.`, { exactCount: true, ...options });
     if (result.error) return { rows: [], failure: failure(label, result.error) };
-    return { rows: (result.data ?? []) as Array<Record<string, unknown>>, failure: null };
+    const rows = (result.data ?? []) as Array<Record<string, unknown>>;
+    if (inScope && rows.some(row => !row || !inScope(row))) {
+      return { rows: [], failure: failure(label, { message: "The returned records did not match the request." }) };
+    }
+    return { rows, failure: null };
   } catch (error) {
     return { rows: [], failure: failure(label, { message: error instanceof Error ? error.message : "read threw" }) };
   }
@@ -350,15 +391,20 @@ async function readPacketBatches(jobs: Array<() => Promise<PacketRead>>) {
   return results;
 }
 
-function completeRead(batches: PacketRead[]): PacketRead {
+function completeRead(batches: PacketRead[], identity?: { key: string; label: string }): PacketRead {
   const failed = batches.find((batch) => batch.failure);
-  return failed ?? { rows: batches.flatMap((batch) => batch.rows), failure: null };
+  if (failed) return failed;
+  const rows = batches.flatMap((batch) => batch.rows);
+  if (identity && !hasUniqueKeys(rows, identity.key)) {
+    return { rows: [], failure: failure(identity.label, { message: "The records could not be verified." }) };
+  }
+  return { rows, failure: null };
 }
 
 /**
  * Read every report in a workspace (or one project) and judge each packet by
  * the shared rule. Reads: the reports with their latest artifact, RTP cycle
- * and project embedded, and relevant projects' crash acquisitions. Reads are paged to completion.
+ * and project embedded, relevant crash acquisitions and retained project match sources. Reads are paged to completion.
  */
 export async function loadReportPacketFreshness(
   supabase: unknown,
@@ -400,8 +446,12 @@ async function readReportPacketFreshness(
         .order("id", { ascending: false, referencedTable: "report_artifacts" })
         .limit(1, { referencedTable: "report_artifacts" })
         .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to);
-    }, REPORT_PAGE_SIZE)
-  )));
+    }, {
+      pageSize: REPORT_PAGE_SIZE, exactCount: "required",
+      inScope: row => row.workspace_id === options.workspaceId && (!projectId || row.project_id === projectId)
+        && (!ids || ids.includes(row.id as string)),
+    })
+  )), { key: "id", label: "report packets" });
   const verifiedCycle = (row: Record<string, unknown>) => {
     const cycle = asRecord(row.rtp_cycles);
     return cycle && cycle.workspace_id === row.workspace_id && cycle.id === row.rtp_cycle_id ? cycle : null;
@@ -447,15 +497,53 @@ async function readReportPacketFreshness(
       return query.order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, to);
     })
   );
-  const batches = await readPacketBatches([...metadataReads, ...safetyReads]);
-  const { rows: metadataRows, failure: metadataFailure } = completeRead(batches.slice(0, metadataReads.length));
-  const { rows: safetyRows, failure: safetyFailure } = completeRead(batches.slice(metadataReads.length));
+  // Read only what a saved project scan can compare. Several reports can share one project.
+  const saved = new Map<string, MatchFacts>();
+  const profiles = new Set<string>(), awards = new Set<string>(), ledgers = new Set<string>();
+  for (const row of reportsRead.rows) {
+    if (typeof row.id !== "string" || typeof row.project_id !== "string") continue;
+    const facts = parseStoredFundingSnapshot(artifacts.get(row.id)?.metadata_json);
+    if (!facts || facts.comparableFunding) continue;
+    saved.set(row.id, facts);
+    if (facts.awardMatches || facts.localMatchNeedAmount !== null) profiles.add(row.project_id);
+    if (facts.recordedMatchRequirement === undefined) continue;
+    awards.add(row.project_id);
+    if (!savedMatchLimitation(facts)) ledgers.add(row.project_id);
+  }
+  const profileReads = inBatches([...profiles]).map(ids => () =>
+    readPaged("project match targets", (from, to) => client.from("project_funding_profiles")
+      .select("project_id, local_match_need_amount", COUNTED).eq("workspace_id", options.workspaceId)
+      .in("project_id", ids).order("id", { ascending: true }).range(from, to),
+      { exactCount: "required", inScope: row => ids.includes(row.project_id as string) && matchTargetFields.safeParse(row).success }));
+  const awardReads = inBatches([...awards]).map(ids => () =>
+    readPaged("award match requirements", (from, to) => client.from("funding_awards")
+      .select("id, project_id, match_amount, match_posture, currency_code, latest_handoff_revision_id, current_handoff_revision_id", COUNTED)
+      .eq("workspace_id", options.workspaceId).in("project_id", ids).order("id", { ascending: true }).range(from, to),
+      { exactCount: "required", inScope: row => ids.includes(row.project_id as string) && awardMatchFields.safeParse(row).success }));
+  const batches = await readPacketBatches([...metadataReads, ...safetyReads, ...profileReads, ...awardReads]);
+  const { rows: metadataRows, failure: metadataFailure } = completeRead(batches.splice(0, metadataReads.length));
+  const { rows: safetyRows, failure: safetyFailure } = completeRead(batches.splice(0, safetyReads.length));
+  const profileRead = completeRead(batches.splice(0, profileReads.length), { key: "project_id", label: "project match targets" });
+  const awardRead = completeRead(batches, { key: "id", label: "award match requirements" });
+  const targets = new Map(profileRead.rows.map(row => [row.project_id, row.local_match_need_amount === null ? null : Number(row.local_match_need_amount)]));
+  const byProject = groupByProject(awardRead.rows as (ComparableAward & { project_id: string })[]);
+  const contributions = await loadMatchEvidence(supabase as Parameters<typeof loadMatchEvidence>[0], options.workspaceId,
+    new Map([...byProject].filter(([id]) => ledgers.has(id))));
+  const current = new Map<string, MatchFacts>();
+  for (const id of awards) {
+    if (awardRead.failure) break;
+    const rows = byProject.get(id) ?? [];
+    if (!rows.every(isOrdinaryUsdAward)) continue;
+    const target = targets.get(id) ?? null;
+    current.set(id, { localMatchNeedAmount: target, ...projectMatch(rows, target ?? Number.NaN, contributions) });
+  }
   const emptyObjectArtifactIds = new Set(metadataRows.map((row) => row.id));
   for (const artifact of artifacts.values()) {
     if (artifact && emptyObjectArtifactIds.has(artifact.id)) artifact.metadata_json = {};
   }
   const livePlans = await livePlansRead;
-  const failures = [reportsRead.failure, metadataFailure, safetyFailure,
+  const failures = [reportsRead.failure, metadataFailure, safetyFailure, profileRead.failure, awardRead.failure,
+    contributions.problem ? failure("match contributions", { message: contributions.problem }) : null,
     ...livePlans.failures.map(({ label, error }) => failure(label, error))].filter(
     (entry): entry is PacketFreshnessReadFailure => entry !== null
   );
@@ -472,6 +560,8 @@ async function readReportPacketFreshness(
     const livePlan = livePlans.plans.get(report.id) ?? null;
     const evaluation = evaluateRegistryPacketFreshness({
       report, latestArtifact, rtpCycleUpdatedAt, project,
+      matchStanding: projectMatchStanding(saved.get(report.id), report.project_id ? current.get(report.project_id) : undefined,
+        profileRead.failure ? undefined : targets.get(report.project_id) ?? null),
       artifactsReadFailed: false, safetyReadFailed: safetyFailure !== null,
       safetyStanding: packetSafetyStanding({ report, artifact: latestArtifact, project: project as Record<string, unknown> | undefined,
         acquisitions: safetyFailure ? [] : safetyRows, readFailed: safetyFailure !== null }),

@@ -1,3 +1,4 @@
+import { emptyYear, resultTables, resultCells, resultHeadings, type PerformanceResult } from "./performance-results";
 import { awardLimitsBeforeReleaseText, planAwardAmounts } from "@/lib/grants/award-currency";
 import { releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
@@ -143,6 +144,7 @@ export type RtpExportFundingProfileScan = {
   portfolioRole: string | null;
   priorityRationale: string | null;
   latestFundingSourceUpdatedAt: string | null;
+  match?: import("@/lib/projects/match-coverage").MatchFacts;
   scan: ProjectFundingProfileScan;
 };
 
@@ -550,6 +552,7 @@ export type RtpExportOptions = {
    */
   fiscalConstraint: RtpFiscalConstraintSummary | null;
   financialLines: readonly RtpFinancialLineInput[];
+  performanceResults: PerformanceResult[];
   /** Periods, for grouping the project lists. */
   horizonBands: ReadonlyArray<{ id: string; label: string; startYear: number; endYear: number }> | null;
   /** What the public said and what the agency answered. */
@@ -716,6 +719,13 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
           // element in an adopted packet reads as "nothing to report".
           '<p class="muted">The comparison of recorded costs and revenue was not included when this document was made.</p>'
     }`;
+    for (const { label, years } of resultTables(options?.performanceResults ?? [])) {
+      const rows = years.map(({ year, result, withdrawn }) => {
+        const cells = result ? resultCells(result).map((cell, i) => `<td${i === 3 ? ' style="min-width:12em;overflow-wrap:anywhere"' : ""}>${esc(cell)}</td>`).join("") : `<td colspan="4">${emptyYear({ withdrawn })}</td>`;
+        return printed("financial_element", `${label} (${year})`, `<tr><th scope="row">${year}</th>${cells}</tr>`);
+      });
+      bodies.financial_element += `<h3>Performance results · ${esc(label)}</h3><div class="chapter-markdown chapter-markdown-table-wrap" role="region" aria-label="Performance results · ${esc(label)}" tabindex="0"><table><thead><tr>${resultHeadings.map((title) => `<th>${title}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+    }
   }
 
   if (enabledSectionKeys.includes("project_lists")) {

@@ -27,7 +27,9 @@ import { requestTotals } from "@/lib/grants/reimbursement-summary";
 import { groupByCurrency } from "@/lib/money/currency-mix";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { resolveExactBillingInvoiceAwardMatch, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
+import { REQUEST_RECEIPT_COLUMNS, resolveOrdinaryInvoiceAwardRelink, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
+import { readReimbursementPage } from "@/lib/invoicing/reimbursement-page";
+import { hasValidReceiptHistories } from "@/lib/invoicing/request-receipt-history";
 import { amountsLeftOut, buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
 import {
   buildProgramReadiness,
@@ -389,6 +391,7 @@ export type InvoicingAssistantLaneSummary = {
     paid: number;
     rejected: number;
     /** Submitted or approved for payment, one total for each currency, with the requests in none of them. */
+    deposits?: { received: ReturnType<typeof requestTotals>; due: ReturnType<typeof requestTotals> };
     outstandingNet: { totals: Array<{ amount: ExactMoneyAmount; currency: string }>; leftOut: AwardsLeftOut[] };
   } | null;
   /** Client receivables — a consultancy invoicing its own clients. */
@@ -543,9 +546,9 @@ export type AssistantModuleLaneSummary =
 export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
   "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)";
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
-  `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, closure_basis, closure_released_amount, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
+  `id, title, awarded_amount, match_amount, match_posture, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, closure_basis, closure_released_amount, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
-  "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)";
+  `id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id), ${REQUEST_RECEIPT_COLUMNS}`;
 export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, currency_code, due_date";
 export const MODULE_LANE_ENGAGEMENT_CAMPAIGN_COLUMNS =
   "id, title, status, allow_public_submissions, submissions_closed_at, updated_at";
@@ -1228,6 +1231,13 @@ function pendingFundingLead(current: AssistantFundingOpportunity[]) {
   })[0] ?? null;
 }
 
+function checkedInvoiceHistories<T extends { data: unknown }>(read: T) {
+  if (Array.isArray(read.data) && !hasValidReceiptHistories(read.data)) {
+    return { data: null, count: null, error: { message: "Reimbursement receipt history is incomplete." } };
+  }
+  return read;
+}
+
 // The existing query must include every row and its issuance assessment before advice is safe.
 function checkedAssistantOpportunities(read: ReadResultLike & { data: unknown; count?: number | null }) {
   const complete = checkedFundingRead(read);
@@ -1278,28 +1288,6 @@ function assistantReimbursement(
     reimbursementNote,
     awardRecordsUnavailable: !awardsAvailable,
   };
-}
-
-// Only complete project reads can establish a candidate. Retained terms need their own review.
-function resolveExactInvoiceAwardRelink(
-  projectId: string,
-  fundingAwards: Array<FundingAwardLike & { id: string; project_id: string | null }>,
-  fundingInvoices: Array<FundingInvoiceLike & { id: string; project_id: string | null }>
-): { invoiceId: string; fundingAwardId: string } | null {
-  if (fundingAwards.some((award) => award.project_id !== projectId)
-    || fundingInvoices.some((invoice) => invoice.project_id !== projectId)) {
-    return null;
-  }
-
-  const invoice = fundingInvoices.find((row) => !row.funding_award_id && !["paid", "rejected"].includes(row.status ?? ""));
-  const award = invoice ? resolveExactBillingInvoiceAwardMatch(invoice, fundingInvoices, fundingAwards) : null;
-  if (!award || !invoice
-    || award.latest_handoff_revision_id !== null || award.current_handoff_revision_id !== null
-    || invoice.award_handoff_revision_id !== null || invoice.handoff_applicable_revision_id !== null) {
-    return null;
-  }
-
-  return { invoiceId: invoice.id, fundingAwardId: award.id };
 }
 
 type WorkspaceEnvelope = {
@@ -1757,15 +1745,15 @@ async function loadInvoicingLaneSummary(
   reads: ReadFailureLog,
   workspaceId: string
 ): Promise<InvoicingAssistantLaneSummary> {
-  const [reimbursementResult, receivableResult] = await Promise.all([
-    readEveryLaneRow((from, to) =>
+  const [rawReimbursements, receivableResult] = await Promise.all([
+    readEveryLaneRow((from, to) => readReimbursementPage(from,
       supabase
         .from("billing_invoice_records")
         .select(MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS)
         .eq("workspace_id", workspaceId)
         .order("id", { ascending: true })
         .range(from, to)
-    ),
+    )),
     readEveryLaneRow((from, to) =>
       supabase
         .from("client_invoices")
@@ -1776,6 +1764,7 @@ async function loadInvoicingLaneSummary(
     ),
   ]);
 
+  const reimbursementResult = checkedInvoiceHistories(rawReimbursements);
   const reimbursementFailed = laneReadFailed(
     reads,
     ASSISTANT_READ_SUBJECTS.reimbursementInvoices,
@@ -1814,6 +1803,10 @@ async function loadInvoicingLaneSummary(
           approvedForPayment: countReimbursement("approved_for_payment"),
           paid: countReimbursement("paid"),
           rejected: countReimbursement("rejected"),
+          ...(waiting.some(row => row.request_receipts?.length) ? { deposits: {
+            received: requestTotals(waiting, "received", waiting.flatMap(row => row.funding_awards ?? [])),
+            due: requestTotals(waiting, "due", waiting.flatMap(row => row.funding_awards ?? [])),
+          } } : {}),
           outstandingNet: requestTotals(waiting, "outstanding", waiting.flatMap((row) => row.funding_awards ?? [])),
         },
     receivables: receivableFailed
@@ -2394,11 +2387,11 @@ async function loadProjectContext(
       .eq("project_id", project.id),
     supabase
       .from("funding_awards")
-      .select(`id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
+      .select(`id, project_id, funding_opportunity_id, awarded_amount, match_amount, match_posture, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("project_id", project.id),
     supabase
       .from("billing_invoice_records")
-      .select("id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount", { count: "exact" })
+      .select(`id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
       .eq("project_id", project.id),
     supabase.from("project_submittals").select("id").eq("project_id", project.id).eq("submittal_type", "reimbursement"),
     assistantPackets(readPackets, workspace.id, reads, ASSISTANT_READ_SUBJECTS.linkedReports),
@@ -2408,7 +2401,7 @@ async function loadProjectContext(
   const fundingOpportunitiesResult = checkedAssistantOpportunities(rawOpportunities);
   const opportunitiesAvailable = !fundingOpportunitiesResult.error;
   const fundingAwardsResult = checkedFundingRead(rawAwards);
-  const fundingInvoicesResult = checkedFundingRead(rawInvoices);
+  const fundingInvoicesResult = checkedInvoiceHistories(checkedFundingRead(rawInvoices));
   // Every count and dollar figure below is spoken by the copilot as a fact
   // about this project. Classify the one failure that truthfully means "none
   // exist" — an unapplied migration — and disclose every other one by name.
@@ -2471,7 +2464,8 @@ async function loadProjectContext(
         retention_amount: number | null;
         due_date: string | null;
       }>);
-  const exactInvoiceAwardRelink = resolveExactInvoiceAwardRelink(project.id, fundingAwards, fundingInvoices);
+  const match = resolveOrdinaryInvoiceAwardRelink(project.id, fundingAwards, fundingInvoices);
+  const exactInvoiceAwardRelink = match ? { invoiceId: match.invoice.id, fundingAwardId: match.award.id } : null;
   const fundingAwardOpportunityIds = new Set(
     fundingAwards.map((award) => award.funding_opportunity_id).filter((value): value is string => Boolean(value))
   );
@@ -3215,7 +3209,7 @@ async function readProgramInvoices(supabase: SupabaseLike, workspaceId: string, 
     const batch = awardIds.slice(start, start + batchSize);
     const result: ProgramFundingRead = await supabase
       .from("billing_invoice_records")
-      .select("id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount", { count: "exact" })
+      .select(`id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount, ${REQUEST_RECEIPT_COLUMNS}`, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .in("funding_award_id", batch);
     const read = checkedFundingRead(result);
@@ -3228,7 +3222,7 @@ async function readProgramInvoices(supabase: SupabaseLike, workspaceId: string, 
       invoices.push(row);
     }
   }
-  return { data: invoices, count: invoices.length, error: null };
+  return checkedInvoiceHistories({ data: invoices, count: invoices.length, error: null });
 }
 
 async function loadProgramContext(
@@ -3271,7 +3265,7 @@ async function loadProgramContext(
       .eq("program_id", program.id),
     supabase
       .from("funding_awards")
-      .select(`id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
+      .select(`id, project_id, funding_opportunity_id, awarded_amount, match_amount, match_posture, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("program_id", program.id),
     program.project_id
       ? supabase.from("project_submittals").select("id", { count: "exact" }).eq("project_id", program.project_id).eq("submittal_type", "reimbursement")

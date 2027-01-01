@@ -1,3 +1,4 @@
+import { matchDescription } from "@/lib/projects/match-coverage";
 import { comparableFundingDisclosure, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 /**
  * Document narrative drafts — the storage/typing layer for AI-drafted,
@@ -209,6 +210,8 @@ function fundingSnapshotClaims(snapshot: ProjectFundingSnapshot, projectName: st
       : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0
         ? `${projectName} current committed funding gap: ${formatAmount(snapshot.remainingFundingGap)}.`
         : null,
+    // A verified empty register can contradict the award even without a dated entry.
+    snapshot.latestContributionAt || snapshot.awardMatches?.some(row => row.posture) ? matchDescription(snapshot) : null,
     snapshot.latestSourceUpdatedAt
       ? `Funding source records are current through ${formatFactDateTime(snapshot.latestSourceUpdatedAt)}.`
       : null,

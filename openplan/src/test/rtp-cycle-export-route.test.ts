@@ -1,3 +1,4 @@
+import { openAward } from "./helpers/funding-rows";
 /**
  * The RTP export a planner actually clicks.
  *
@@ -141,11 +142,13 @@ function baseRows(): Record<string, Row[]> {
     ],
     funding_awards: [
       {
+        ...openAward, id: "award-1",
         project_id: PROJECT_ID,
         awarded_amount: "8000000",
         match_amount: "800000",
-        risk_flag: null,
-        obligation_due_at: "2027-01-01",
+        match_posture: "secured",
+        risk_flag: "none",
+        obligation_due_at: "2027-01-01T00:00:00Z",
         updated_at: "2026-04-04T00:00:00.000Z",
         created_at: "2026-01-01T00:00:00.000Z",
       },
@@ -158,11 +161,18 @@ function baseRows(): Record<string, Row[]> {
 function chainable(table: string) {
   const node: Record<string, unknown> = {};
   const self = () => node;
-  node.select = (columns: string) => {
+  let selected = rows[table] ?? [];
+  let counted = false;
+  node.select = (columns: string, options?: { count?: string }) => {
+    counted = options?.count === "exact";
     (selects[table] ??= []).push(columns);
     return node;
   };
-  for (const method of ["eq", "in", "order", "limit", "not", "is"]) node[method] = self;
+  node.in = (column: string, ids: string[]) => {
+    if (column === "project_id") selected = selected.filter(row => ids.includes(String(row.project_id)));
+    return node;
+  };
+  for (const method of ["eq", "order", "limit", "not", "is"]) node[method] = self;
   const result = () => ({
     data: (rows[table] ?? []).slice(0, 1000),
     error: errors[table] ?? null,
@@ -171,9 +181,9 @@ function chainable(table: string) {
   // The engagement comment read pages. A range answers its slice, held to the
   // server's 1,000-row cap, so an empty slice past the end ends the read.
   node.range = async (from: number, toInclusive: number) =>
-    errors[table] || from >= (failFromRow[table] ?? Number.POSITIVE_INFINITY)
+    from >= (failFromRow[table] ?? (errors[table] ? 0 : Number.POSITIVE_INFINITY))
       ? { data: null, error: errors[table] ?? { message: "connection lost" } }
-      : { data: (rows[table] ?? []).slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
+      : { count: counted ? selected.length : undefined, data: selected.slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
   node.then = (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve);
   return node;
 }
@@ -197,6 +207,7 @@ vi.mock("@/lib/reports/pdf", () => ({
   renderReportPdf: async () => ({ bytes: new Uint8Array([1]), engine: "builtin", pageCount: 1 }),
 }));
 
+import { readPerformanceResults, resultsNotInstalled } from "@/lib/rtp/financial-element-queries";
 import { GET } from "@/app/api/rtp-cycles/[rtpCycleId]/export/route";
 
 async function callExport(format = "html") {
@@ -251,7 +262,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     it("lists the same projects the document does", async () => {
       rows.project_rtp_cycle_links.push({
         ...rows.project_rtp_cycle_links[0],
-        id: "link-2",
+        id: "link-2", project_id: "p2",
         horizon_band_id: null,
         estimated_cost: null,
         projects: { id: "p2", name: "River Trail extension", status: "planned", delivery_phase: null, summary: null },
@@ -341,7 +352,8 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     );
     const link = rows.project_rtp_cycle_links[0];
     rows.project_rtp_cycle_links = [null, "late", "band-1", "middle"].map((horizon_band_id, index) => ({
-      ...link, id: `link-${index}`, horizon_band_id,
+      ...link, id: `link-${index}`, horizon_band_id, project_id: `p${index}`,
+      projects: { ...(link.projects as Row), id: `p${index}` },
     }));
     const html = await (await callExport()).text();
     // Project lists name a role after the period. The financial sources above them do not.
@@ -512,5 +524,68 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     rows.workspace_members = [];
     const response = await callExport();
     expect(response.status).toBe(403);
+  });
+
+  it("prints only current results, including zero and gap years, without private text", async () => {
+    const original = await (await callExport()).text();
+    expect(original).not.toContain("Performance results");
+    const entry = { id: "a", measure_id: "m", label: "Time <test>", plan_title: "Prior", yr: 2020, value: "0", unit: null,
+      source: "Survey", note: "PRIVATE", reason: "PRIVATE", target_value: "0.0001", target_year: 2030, difference: "-0.0001" };
+    rows.rtp_measure_results = [entry, { ...entry, id: "b", yr: 2022, value: "old" },
+      { ...entry, id: "c", corrects: "b", yr: 2022, value: "50", unit_differs: true },
+      { ...entry, id: "d", yr: 2023, value: "removed" }, { ...entry, id: "e", yr: 2023, value: "removed", corrects: "d", withdrawn: true },
+      { ...entry, id: "f", measure_id: "n", label: "All withdrawn", withdrawn: true }];
+    const html = await (await callExport()).text();
+    expect(html).toContain("Performance results · Time &lt;test&gt;");
+    expect(html).toContain("<td>0</td>");
+    expect(html).toContain("<td>-0.0001</td>");
+    expect(html).toContain('2021</th><td colspan="4">No result');
+    expect(html).toContain('2023</th><td colspan="4">Withdrawn');
+    expect(html).not.toContain("All withdrawn");
+    expect(html).toContain("<td>Unit differs</td>");
+    // Only the source may break inside a word. A year or a number never splits.
+    expect(html).toContain('<td style="min-width:12em;overflow-wrap:anywhere">Survey · Prior</td>');
+    expect(html).not.toMatch(/<td>(old|removed)<|PRIVATE/);
+    expect(selects.rtp_measure_results.join()).not.toMatch(/note|reason|recorded_by/);
+  });
+
+  it("stops the export if the results view disappears after the first page", async () => {
+    // The exact count must exceed the server cap or the first page is complete.
+    rows.rtp_measure_results = Array.from({ length: 1001 }, (_, i) => ({ id: String(i) }));
+    failFromRow.rtp_measure_results = 1;
+    errors.rtp_measure_results = { message: "Could not find the table 'public.rtp_measure_results' in the schema cache", code: "PGRST205" };
+    const response = await callExport();
+    expect(selects.rtp_measure_results).toHaveLength(2);
+    expect(response.status).toBe(500);
+    expect(response.headers.get("content-type")).not.toContain("text/html");
+  });
+
+  it.each(["next page", "later batch", "earlier batch"])("rejects a missing view on the %s after a partial read", async (caseName) => {
+    const missing = { data: null, error: { message: "Could not find the table 'public.rtp_measure_results' in the schema cache", code: "PGRST205" } };
+    const page = { data: [{ id: "first" }], count: caseName === "next page" ? 2 : 1, error: null };
+    const range = vi.fn().mockResolvedValueOnce(caseName === "earlier batch" ? missing : page)
+      .mockResolvedValueOnce(caseName === "earlier batch" ? page : missing);
+    const client = { from: () => ({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), range }) };
+    const ids = Array.from({ length: caseName === "next page" ? 1 : 101 }, (_, i) => String(i));
+    const read = await readPerformanceResults(client as never, WORKSPACE_ID, ids, "document");
+    expect(range).toHaveBeenCalledTimes(2);
+    expect(read.data).toBeNull();
+    expect(read.error).toBeTruthy();
+    expect(resultsNotInstalled(read.error)).toBe(false);
+  });
+
+  it("prints a plan as before without the results view, and stops when results could exist but cannot be read", async () => {
+    const original = await (await callExport()).text();
+    errors.rtp_measure_results = { message: "Could not find the table 'public.rtp_measure_results' in the schema cache", code: "PGRST205" };
+    const pending = await callExport();
+    expect(pending.status).toBe(200);
+    const undated = (html: string) => html.replace(/<dt>Generated<\/dt>.*?<\/dd>/, "");
+    expect(undated(await pending.text())).toBe(undated(original));
+    for (const message of ["permission denied for view rtp_measure_results", "canceling statement due to statement timeout",
+      "Could not query the database for the schema cache. Retrying."]) {
+      errors.rtp_measure_results = { message };
+      expect((await callExport()).status, message).toBeGreaterThanOrEqual(500);
+    }
   });
 });

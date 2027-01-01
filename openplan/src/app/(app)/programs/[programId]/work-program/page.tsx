@@ -1,3 +1,4 @@
+import { WorkProgramAccess } from "@/components/programs/work-program/access";
 import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -54,7 +55,7 @@ export default async function WorkProgramPage({ params }: { params: Promise<{ pr
     return <section className="space-y-6 min-w-0">
       <Link href={`/programs/${programId}`} className="underline">Back to {access.program.title}</Link>
       <header><h1 className="text-3xl font-semibold">Work program</h1><p className="mt-2 text-muted-foreground">Prepare this year&apos;s work program from last year&apos;s adopted copy.</p></header>
-      <WorkProgramCalendar calendar={calendar}>{adopted ? <>{reporting}{preparationSection}</> : <>{preparationSection}{reporting}</>}</WorkProgramCalendar>
+      <WorkProgramAccess section="page" programId={programId} workspaceId={access.program.workspace_id} userId={user.id} canWrite={canWrite}><WorkProgramCalendar calendar={calendar}>{adopted ? <>{reporting}{preparationSection}</> : <>{preparationSection}{reporting}</>}</WorkProgramCalendar></WorkProgramAccess>
     </section>;
   } catch {
     return <section className="space-y-4"><Link href={`/programs/${programId}`} className="underline">Back to program</Link><p role="alert">The work program could not be loaded. Check Workspace setup &amp; health and retry. Your saved proposal is unchanged.</p></section>;

@@ -219,6 +219,7 @@ vi.mock("@/lib/workspaces/current", async (importOriginal) => {
   };
 });
 
+import { POST as recordPayment } from "@/app/api/measures/[measureId]/claims/[claimId]/retention/route";
 import { POST as createClaim } from "@/app/api/measures/[measureId]/claims/route";
 import { DELETE as deleteClaim, PATCH as patchClaim } from "@/app/api/measures/[measureId]/claims/[claimId]/route";
 
@@ -267,6 +268,41 @@ beforeEach(() => {
   createClientMock.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: USER_ID } } }) },
     from: fromMock,
+    rpc,
+  });
+});
+
+const rpc = vi.fn();
+describe("retention payments", () => {
+  const entry = { expectedUpdatedAt: "2025-07-01T12:00:00.000123+00:00", expectedCount: 2, day: "2025-07-03", amount: "40.05" };
+  const data = { requestId: PERIOD_ID, ...entry };
+  it("requires finance authority and passes the exact amount, version and scope", async () => {
+    expect((await recordPayment(post(data), claimContext())).status).toBe(403);
+    scenario.role = "admin";
+    for (const [header, value, status] of [
+      ["x-openplan-expected-user", OTHER_USER_ID, 409],
+      ["x-openplan-assistant-execution-source", "planner_agent_quick_link", 403],
+    ] as const) {
+      const req = post(data);
+      req.headers.set(header, value);
+      expect((await recordPayment(req, claimContext())).status).toBe(status);
+    }
+    for (const patch of [{ amount: 40 }, { amount: "0.001" }, { withdrawn: true }, { corrects: CLAIM_ID }, { recordedBy: USER_ID }]) {
+      expect((await recordPayment(post({ ...data, ...patch }), claimContext())).status).toBe(422);
+    }
+    expect(rpc).not.toHaveBeenCalled();
+    rpc.mockResolvedValueOnce({ data: CLAIM_ID });
+    expect((await recordPayment(post(data), claimContext())).status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("record_measure_retention_payment", {
+      p_claim: CLAIM_ID, p_request: PERIOD_ID, p_entry: { ...entry, measureId: MEASURE_ID, workspaceId: WORKSPACE_ID },
+    });
+  });
+  it.each([["PT404", 404], ["PT409", 409], ["23514", 422], ["22023", 422]] as const)("reports %s", async (code, status) => {
+    scenario.role = "owner";
+    rpc.mockResolvedValueOnce({ error: { code, message: "Refusal" } });
+    const response = await recordPayment(post(data), claimContext());
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error: "Refusal" });
   });
 });
 

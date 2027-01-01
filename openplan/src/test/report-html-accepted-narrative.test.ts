@@ -12,6 +12,7 @@ import {
 } from "@/lib/reports/html";
 import {
   buildAcceptedSectionNarratives,
+  buildReportSectionFacts,
   type AcceptedSectionNarrative,
 } from "@/lib/reports/narrative-drafts";
 
@@ -404,6 +405,73 @@ describe("buildAcceptedSectionNarratives", () => {
 });
 
 describe("the funding note in a printed report", () => {
+  it("prints the requirement and confirmed amount separately and keeps contributor details private", () => {
+    const projectFundingSnapshot = buildProjectFundingSnapshot({
+      profile: { local_match_need_amount: 50000 },
+      awards: [{ id: "award", awarded_amount: 200000, match_amount: 50000, match_posture: "unfunded" }],
+      contributions: { histories: new Map([["award", { past: [], repeated: [], current: [{
+        id: "entry", award_id: "award", contributor: "Private donor", status: "confirmed", amount: "30000",
+        received_amount: "20000", received_on: "2026-12-01", currency_code: "USD", form: "cash", reference: null,
+        evidence: "Private letter", withdrawn: false, reason: null, corrects: null, recorded_at: "2026-12-02T00:00:00Z",
+      }] }]]) },
+    });
+    const data = baseData({ projectFundingSnapshot, sections: [
+      { id: "section-1", section_key: "project_overview", title: "Project", enabled: true, sort_order: 0, config_json: {} },
+    ] });
+    const facts = buildReportSectionFacts({ report: data.report, project: data.project, runs: [],
+      citedModelRuns: [], citedCountyRuns: [], projectFundingSnapshot }, "executive_summary");
+    for (const text of [buildReportHtml(data), JSON.stringify(facts)]) {
+      expect(text).toContain("Required by awards $50,000. Confirmed contributions $30,000. Still needed $20,000.");
+      expect(text).toContain("Award match status Unfunded");
+      expect(text).toContain("Review the difference");
+      expect(text).not.toMatch(/Private donor|Private letter|Match covered/);
+    }
+  });
+
+  it("prints the minimum once when the same dollars meet the project and award needs", () => {
+    const projectFundingSnapshot = buildProjectFundingSnapshot({
+      profile: { local_match_need_amount: 50000 },
+      awards: [{ id: "a", awarded_amount: 100000, match_amount: 50000, match_posture: "unfunded" },
+        { id: "b", awarded_amount: 100000, match_amount: 0, match_posture: "partial" }],
+      contributions: { histories: new Map(["a", "b"].map(id => [id, { current: [], past: [], repeated: [] }])) },
+    });
+    const html = buildReportHtml(baseData({ projectFundingSnapshot, sections: [
+      { id: "section-1", section_key: "project_overview", title: "Project", enabled: true, sort_order: 0, config_json: {} },
+    ] }));
+    expect(html).toContain("Required by awards at least $50,000. Some awards lack a stated requirement.");
+    expect(html).toContain("Still needed at least $50,000.");
+    expect(html).not.toMatch(/Still needed \$|Match coverage unknown/);
+  });
+
+  it("prints a secured award shortfall even without a target or any ledger entries", () => {
+    const projectFundingSnapshot = buildProjectFundingSnapshot({
+      profile: null, awards: [{ id: "a", awarded_amount: 100000, match_amount: 50000, match_posture: "secured" }],
+      contributions: { histories: new Map([["a", { current: [], past: [], repeated: [] }]]) },
+    });
+    const html = buildReportHtml(baseData({ projectFundingSnapshot, sections: [
+      { id: "section-1", section_key: "project_overview", title: "Project", enabled: true, sort_order: 0, config_json: {} },
+    ] }));
+    expect(html).toContain("Award match status Secured");
+    expect(html).toContain("Project match target not recorded. Required by awards $50,000.");
+    expect(html).toContain("Award shortfall $50,000.");
+    expect(html).toContain("Review the difference");
+  });
+
+  it("qualifies a mixed-currency match in print and new draft evidence", () => {
+    const projectFundingSnapshot = buildProjectFundingSnapshot({ profile: null, awards: [
+      { awarded_amount: 100, match_amount: 0, match_posture: "unfunded" },
+      { awarded_amount: 500, match_amount: 120, currency_code: "CAD", current_handoff_revision_id: "revision" },
+    ] });
+    const data = baseData({ projectFundingSnapshot, sections: [
+      { id: "section-1", section_key: "project_overview", title: "Project", enabled: true, sort_order: 0, config_json: {} },
+    ] });
+    const qualification = "120 CAD; 1 award left out of match: zero or not entered";
+    expect(buildReportHtml(data)).toContain(qualification);
+    const facts = buildReportSectionFacts({ report: data.report, project: data.project, runs: [],
+      citedModelRuns: [], citedCountyRuns: [], projectFundingSnapshot }, "executive_summary");
+    expect(facts.some(fact => fact.claim_text.includes(qualification))).toBe(true);
+  });
+
   it.each([[50, "$50"], [100, "$0"]] as const)("prints the commitment after releasing $%i separately from the award limit", (release, net) => {
     const revision = "20000000-0000-4000-8000-000000000001";
     const snapshot = buildProjectFundingSnapshot({ profile: null, awards: [{

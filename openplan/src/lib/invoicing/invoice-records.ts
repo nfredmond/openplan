@@ -1,4 +1,5 @@
 import { isRescindedAward, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
+import { moneyCents, moneyFromCents, decimalUnitsAtScale, parseExactDecimal } from "@/lib/money/optional-amount";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 
@@ -58,6 +59,84 @@ export type BillingInvoiceRecordLike = ManagedInvoice & {
   net_amount?: number | string | null;
   due_date?: string | null;
 };
+
+// One computed JSON value per invoice keeps the API row cap from splitting corrections.
+export const REQUEST_RECEIPT_COLUMNS = "request_receipts:request_receipt_history";
+
+export function isOrdinaryUsdRequest(row: ManagedInvoice) {
+  return !row.award_handoff_revision_id && !row.handoff_applicable_revision_id
+    && (row.currency_code == null || row.currency_code === "USD");
+}
+
+export type RequestReceipt = {
+  id: string;
+  kind: "payment" | "retention";
+  day: string;
+  amount: string;
+  disallowed: string;
+  reference: string | null;
+  note: string | null;
+  corrects: string | null;
+  withdrawn: boolean;
+  reason: string | null;
+  recorded_at: string;
+  line: number;
+};
+
+export function currentReceipts(history: readonly RequestReceipt[]) {
+  const replaced = new Set(history.map(row => row.corrects));
+  return history.filter(row => !row.withdrawn && !replaced.has(row.id));
+}
+
+/** A single bank reference can cover several requests in this workspace. */
+export function depositReferenceTotals(records: BillingInvoiceRecordLike[]) {
+  const totals = new Map<string, bigint>();
+  for (const record of records) {
+    for (const row of currentReceipts(record.request_receipts ?? [])) {
+      if (!row.reference) continue;
+      const key = row.reference.toLowerCase();
+      totals.set(key, (totals.get(key) ?? BigInt(0)) + moneyCents(row.amount));
+    }
+  }
+  return totals;
+}
+
+/** Only settled requests count toward close-out. A partial deposit reduces
+ * the balance due, but the full net stays in the open claims register. */
+export function requestPosition(record: BillingInvoiceRecordLike) {
+  const rows = currentReceipts(record.request_receipts ?? []);
+  const net = moneyCents(computeNetInvoiceAmount(record.amount, record.retention_amount, record.retention_percent));
+  const retained = moneyCents(computeInvoiceRetentionWithheld(record.amount, record.retention_amount, record.retention_percent));
+  let deposited = BigInt(0), denied = BigInt(0), released = BigInt(0), cut = BigInt(0);
+  for (const row of rows) {
+    if (row.kind === "payment") {
+      deposited += moneyCents(row.amount);
+      denied += moneyCents(row.disallowed);
+    } else {
+      released += moneyCents(row.amount);
+      cut += moneyCents(row.disallowed);
+    }
+  }
+  const paid = record.status === "paid";
+  const dollars = (value: bigint) => Number(moneyFromCents(value));
+  return {
+    rows,
+    paid: paid ? dollars(net - denied + released) : 0,
+    held: paid ? dollars(retained - released - cut) : 0,
+    received: dollars(paid ? net - denied + released : deposited),
+    stillDue: paid || record.status === "rejected" ? 0 : dollars(net - deposited - denied),
+    disallowed: dollars(denied + cut),
+    released: dollars(released),
+  };
+}
+
+export function requestPaidAmount(record: BillingInvoiceRecordLike) {
+  return requestPosition(record).paid;
+}
+
+export function requestRetentionHeld(record: BillingInvoiceRecordLike) {
+  return requestPosition(record).held;
+}
 
 export type BillingInvoiceLinkageRecordLike = BillingInvoiceRecordLike & {
   funding_award_id?: string | null;
@@ -216,8 +295,16 @@ export function parseCurrencyAmount(value: number | string | null | undefined): 
   return 0;
 }
 
+/**
+ * Worked in decimal digits and rounded half up, as `reimbursement_request_net` does. Binary
+ * multiplication puts 10% of 1,280.15 a hair under 128.015, a cent less than the database holds.
+ */
 export function computeRetentionAmount(amount: number, retentionPercent: number): number {
-  return roundCurrency(Math.max(0, amount) * Math.max(0, retentionPercent) / 100);
+  const gross = parseExactDecimal(amount);
+  const percent = parseExactDecimal(retentionPercent);
+  if (!gross || !percent || gross.units <= BigInt(0) || percent.units <= BigInt(0)) return 0;
+  const exact = { units: gross.units * percent.units, scale: gross.scale + percent.scale + BigInt(2), negative: false };
+  return Number(decimalUnitsAtScale(exact, 2, true)) / 100;
 }
 
 /**
@@ -368,6 +455,22 @@ export function resolveExactBillingInvoiceAwardMatch<
   return award;
 }
 
+/** Assistant actions need an explicitly unlinked dollar request with no retained terms.
+ * Keep all project rows in the match so even a closed second award prevents a guess. */
+export function resolveOrdinaryInvoiceAwardRelink<
+  TInvoice extends ManagedInvoice & { id: string; project_id: string | null },
+  TAward extends ComparableAward & { id: string; project_id: string | null },
+>(projectId: string, awards: TAward[], invoices: TInvoice[]) {
+  if (awards.some(row => row.project_id !== projectId) || invoices.some(row => row.project_id !== projectId)) return null;
+  const invoice = invoices.find(row => row.funding_award_id === null && isActiveInvoiceStatus(row.status));
+  if (!invoice || invoice.award_handoff_revision_id !== null || invoice.handoff_applicable_revision_id !== null
+    || invoice.currency_code === undefined || !isOrdinaryUsdRequest(invoice)) return null;
+  const award = resolveExactBillingInvoiceAwardMatch(invoice, invoices, awards);
+  if (!award || award.latest_handoff_revision_id !== null || award.current_handoff_revision_id !== null
+    || award.currency_code !== null) return null;
+  return { invoice, award };
+}
+
 /** Use the queue's clock so the suggestion tier and overdue flag agree. */
 export function classifyBillingInvoiceAwardSuggestion<
   TInvoice extends BillingInvoiceLinkageRecordLike & { project_id?: string | null },
@@ -407,7 +510,7 @@ export function summarizeBillingInvoiceRecords(
 ): BillingInvoiceSummary {
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
 
-  if (records?.some((r) => r.award_handoff_revision_id || r.currency_code || r.handoff_applicable_revision_id)) {
+  if (records?.some((r) => !isOrdinaryUsdRequest(r))) {
     return { totalCount:records.length,draftCount:records.filter((r) => r.status==='draft').length,submittedCount:records.filter((r) => isOutstandingStatus(r.status ?? '')).length,paidCount:records.filter((r) => r.status==='paid').length,overdueCount:records.filter((r) => isInvoiceOverdue(r.status,r.due_date,now,calendar)).length,rejectedCount:records.filter((r) => r.status==='rejected').length,
       overdueNetAmount:Number.NaN,totalNetAmount:Number.NaN,claimedNetAmount:Number.NaN,claimedGrossAmount:Number.NaN,outstandingNetAmount:Number.NaN,paidNetAmount:Number.NaN,draftNetAmount:Number.NaN,rejectedNetAmount:Number.NaN };
   }
@@ -430,7 +533,7 @@ export function summarizeBillingInvoiceRecords(
 
       if (status === "paid") {
         summary.paidCount += 1;
-        summary.paidNetAmount = roundCurrency(summary.paidNetAmount + netAmount);
+        summary.paidNetAmount = roundCurrency(summary.paidNetAmount + requestPaidAmount(record));
       }
 
       if (isOutstandingStatus(status)) {
