@@ -1,3 +1,5 @@
+import type { PublicPortalProps } from "./public-portal-data";
+
 export type PortalSearchParams = Record<string, string | string[] | undefined>;
 
 /**
@@ -42,6 +44,22 @@ export function portalSearchString(searchParams: PortalSearchParams | undefined)
  * and the address now come from one decision, and the page reads it back here.
  */
 export const PORTAL_VIEW_QUERY_PARAM = "view";
+
+export function portalMapItemId(
+  requested: string | null,
+  items: readonly { id: string; parentItemId?: string | null }[]
+): string | null {
+  return requested && items.some(item => item.id === requested && !item.parentItemId) ? requested : null;
+}
+
+export function portalContextSearchParams(
+  search: PortalSearchParams | undefined,
+  portal: Pick<PublicPortalProps, "approvedItems" | "readFailures">
+): PortalSearchParams | undefined {
+  if (search?.item === undefined || portal.readFailures.comments) return search;
+  const requested = portalRequestedLocale(search, "item");
+  return { ...search, item: portalMapItemId(requested, portal.approvedItems) ?? undefined };
+}
 
 export type PortalContextView = "survey" | "closeloop" | "feedback";
 

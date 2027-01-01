@@ -220,6 +220,25 @@ describe("the map-first participant surface, with a map key", () => {
     expect(page.querySelector('[data-testid="portal-details-link"]')?.textContent?.trim()).toBe(messages.messages["portal.openDetailsHint"]);
   });
 
+  it.each([false, true])("keeps an absent map selection in script-free links only during a failed read (outage %s)", async outage => {
+    const PublicMapShell = await importShell();
+    const props = shellProps({
+      detailsHref: "/engage/share-token-12345/about?lang=en&item=removed&group=a&group=b",
+      languagePicker: { locale: EN_LOCALE, pathname: "/engage/share-token-12345" },
+      items: [],
+      readFailures: { ...shellProps().readFailures, comments: outage },
+    });
+    const html = renderToStaticMarkup(<PublicMapShell {...props} />);
+    const page = new DOMParser().parseFromString(html, "text/html");
+    for (const selector of ['[data-testid="portal-details-link"]', 'a[lang="es"]']) {
+      const href = page.querySelector(selector)?.getAttribute("href");
+      expect(href).toBeTruthy();
+      const params = new URL(href!, location.origin).searchParams;
+      expect(params.get("item")).toBe(outage ? "removed" : null);
+      expect(params.getAll("group")).toEqual(["a", "b"]);
+    }
+  });
+
   it.each([true, false])("offers a shared comment before hydration and without a map (map available %s)", async mapAvailable => {
     const PublicMapShell = await importShell();
     const detailsHref = "/engage/share-token-12345/about?lang=es&item=item-1&group=a&group=b";
@@ -235,6 +254,26 @@ describe("the map-first participant surface, with a map key", () => {
       render(shell);
       expect(screen.getByTestId("portal-details-link")).toHaveAttribute("href", mapAvailable
         ? `${detailsHref}&view=survey#portal-sections` : link.getAttribute("href"));
+    } finally {
+      history.replaceState(null, "", original);
+    }
+  });
+
+  it("keeps stale details parameters out of the mounted map's default links", async () => {
+    const PublicMapShell = await importShell();
+    const path = "/engage/share-token-12345";
+    const search = "?item=removed&view=feedback&comment=removed&group=a&group=b";
+    const original = location.href;
+    try {
+      history.replaceState(null, "", path + search);
+      const { container } = render(<PublicMapShell {...shellProps({
+        detailsHref: `${path}/about${search}`,
+        detailsContents: { survey: false, comments: true, closeLoop: false },
+        languagePicker: { locale: EN_LOCALE, pathname: path },
+      })} />);
+      expect(screen.getByTestId("portal-details-link")).toHaveAttribute("href", `${path}/about?group=a&group=b`);
+      const spanish = container.querySelector<HTMLAnchorElement>('a[lang="es"]')!;
+      expect(new URL(spanish.href).searchParams.toString()).toBe("group=a&group=b&lang=es");
     } finally {
       history.replaceState(null, "", original);
     }

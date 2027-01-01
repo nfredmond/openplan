@@ -3,6 +3,7 @@ import { loadPortalForPage } from "../portal-for-page";
 import { PortalContextPage } from "@/components/engagement/portal-context-page";
 import { ClosedCampaignPage } from "../closed-campaign";
 import {
+  portalContextSearchParams,
   portalRequestedView,
   portalSearchString,
   portalSearchStringWithoutView,
@@ -40,9 +41,10 @@ export default async function PublicEngagementAboutPage({
   }
   const { bundle } = loaded;
 
-  const search = portalSearchString(resolvedSearch);
+  const context = portalContextSearchParams(resolvedSearch, bundle.portalProps);
+  const search = portalSearchString(context);
   // The way back to the map does not carry which part of this page was open.
-  const mapSearch = portalSearchStringWithoutView(resolvedSearch);
+  const mapSearch = portalSearchStringWithoutView(context);
   const mapHref = mapSearch ? `/engage/${shareToken}?${mapSearch}` : `/engage/${shareToken}`;
 
   return (

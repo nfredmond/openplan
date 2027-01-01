@@ -18,7 +18,7 @@ import {
   type PortalMessageBundle,
 } from "@/lib/engagement/portal-i18n/translator";
 import { portalMapFramingSentence } from "@/lib/engagement/portal-i18n/map-framing-words";
-import { portalHrefForView, type PortalContextView } from "@/lib/engagement/portal-search-params";
+import { PORTAL_VIEW_QUERY_PARAM, portalHrefForView, portalMapItemId, type PortalContextView } from "@/lib/engagement/portal-search-params";
 import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { PortalOperatorText } from "./portal-operator-text";
 import { PortalPendingCopyNotice, PortalScriptNotice } from "./portal-pending-copy-notice";
@@ -179,7 +179,7 @@ export function PublicMapShell({
   // Read the link once after hydration. Back returns to the open comment list.
   if (ready && selection === undefined && !readFailures.comments) {
     const requested = new URLSearchParams(window.location.search).get("item");
-    const initial = requested && items.some(item => item.id === requested) ? requested : null;
+    const initial = portalMapItemId(requested, items);
     setSelection(initial);
     if (initial) setFeedOpen(true);
   }
@@ -274,17 +274,23 @@ export function PublicMapShell({
 
   const anyReadFailed = Object.values(readFailures).some(Boolean);
 
-  // Keep both sets of native links on the same comment. Until the first
-  // complete read, preserve the incoming address even when the list is empty.
+  // Keep both sets of native links on the same comment. Only a complete
+  // read can tell us a shared comment is no longer public.
   const { detailsLinkHref, detailsLabel, languageChrome } = useMemo(() => {
     const queryAt = detailsHref.indexOf("?");
     const path = queryAt < 0 ? detailsHref : detailsHref.slice(0, queryAt);
     const params = new URLSearchParams(queryAt < 0 ? "" : detailsHref.slice(queryAt + 1));
+    params.delete(PORTAL_VIEW_QUERY_PARAM);
+    params.delete("comment");
     if (selection) params.set("item", selection);
     else if (selection === null) params.delete("item");
+    else if (!readFailures.comments && params.has("item")) {
+      const incoming = portalMapItemId(params.get("item"), items);
+      if (incoming) params.set("item", incoming);
+      else params.delete("item");
+    }
     // Without an interactive feed, open the shared article in the reading view.
-    const requested = ready && canShowMap ? null : params.get("item");
-    const commentId = requested && (readFailures.comments || items.some(item => item.id === requested)) ? requested : null;
+    const commentId = ready && canShowMap ? null : params.get("item");
     let view: PortalContextView | null = null;
     let label = t("portal.openDetails");
     if (commentId) {

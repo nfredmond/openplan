@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { pagingFake } from "@/test/helpers/paging-fake";
@@ -244,6 +245,8 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import PublicEngagementPage from "@/app/(portal)/engage/[shareToken]/about/page";
+import PublicMapPage from "@/app/(portal)/engage/[shareToken]/page";
+import EmbedMapPage from "@/app/(embed)/embed/[shareToken]/page";
 import {
   loadPublicPortalResult,
   PortalReadUnavailableError,
@@ -509,20 +512,75 @@ describe("PublicEngagementPage", () => {
 
   const portalSection = (container: HTMLElement) => container.querySelector("section.public-page");
 
-  it.each(["published", "failed", "withheld"] as const)("keeps the right feedback target after a language change (%s)", async state => {
-    const item = { id: "stop", body: "More shelter", category_id: null, created_at: "2026-09-06T12:00:00Z" };
+  const item = { id: "stop", body: "More shelter", category_id: null, created_at: "2026-09-06T12:00:00Z" };
+  const other = { ...item, id: "crossing", body: "Add a crossing" };
+  const params = Promise.resolve({ shareToken: "share-token-12345" });
+  const staticPage = (page: React.ReactElement) => new DOMParser().parseFromString(renderToStaticMarkup(page), "text/html");
+  const href = (doc: Document, selector: string) => new URL(doc.querySelector<HTMLAnchorElement>(selector)!.href);
+
+  for (const [route, Page] of [["engage", PublicMapPage], ["embed", EmbedMapPage]] as const) {
+    it.each(["repeated", "withdrawn"])(`builds script-free /${route} links for a %s selection`, async state => {
+      itemsLimitMock.mockResolvedValue({ data: [item], error: null });
+      const selected = state === "repeated" ? item.id : null;
+      const searchParams = Promise.resolve({
+        lang: "en", group: ["a", "b"], item: selected ? [selected, "removed"] : "removed",
+        view: "feedback", comment: "removed",
+      });
+      const doc = staticPage(await Page({ params, searchParams }));
+      const spanish = href(doc, 'a[lang="es"]');
+      const details = href(doc, '[data-testid="portal-details-link"]');
+      expect(spanish.pathname).toBe(`/${route}/share-token-12345`);
+      expect(details.pathname).toBe("/engage/share-token-12345/about");
+      for (const link of [spanish, details]) {
+        expect(link.searchParams.getAll("item")).toEqual(selected ? [selected] : []);
+        expect(link.searchParams.getAll("group")).toEqual(["a", "b"]);
+      }
+      expect(spanish.searchParams.has("view")).toBe(false);
+      expect(spanish.searchParams.has("comment")).toBe(false);
+      expect(details.searchParams.get("view")).toBe(selected ? "feedback" : null);
+      expect(details.searchParams.get("comment")).toBe(selected);
+      expect(details.hash).toBe(selected ? "#comment-stop" : "");
+    });
+  }
+
+  it("rechecks the map selection when a comment is withdrawn between map and details reads", async () => {
+    itemsLimitMock.mockResolvedValue({ data: [item, other], error: null });
+    const map = staticPage(await PublicMapPage({ params, searchParams: Promise.resolve({ item: item.id }) }));
+    const link = href(map, '[data-testid="portal-details-link"]');
+    expect(link.hash).toBe("#comment-stop");
+    itemsLimitMock.mockResolvedValue({ data: [other], error: null });
+    const searchParams = Promise.resolve(Object.fromEntries(link.searchParams));
+    const details = staticPage(await PublicEngagementPage({ params, searchParams }));
+    expect(details.querySelector("#comment-stop")).toBeNull();
+    for (const selector of ['a[lang="es"]', '[data-testid="portal-back-to-map"]']) {
+      const target = href(details, selector);
+      expect(target.searchParams.has("item")).toBe(false);
+      expect(target.searchParams.has("comment")).toBe(false);
+      expect(target.hash).toBe("");
+    }
+  });
+
+  it.each([
+    { state: "published", pin: "stop", selected: "stop", withheld: false },
+    { state: "failed", pin: "stop", selected: "stop", withheld: false },
+    { state: "withheld", pin: "stop", selected: null, withheld: true },
+    { state: "reply as pin", pin: "reply", selected: null, withheld: false },
+    { state: "other pin", pin: "crossing", selected: "crossing", withheld: true },
+  ])("keeps the right feedback target after a language change ($state)", async ({ state, pin, selected, withheld }) => {
     const reply = { ...item, id: "reply", parent_item_id: item.id, body: "At the library" };
     itemsLimitMock.mockResolvedValue(state === "failed" ? { data: null, error: { message: "unavailable" } }
-      : { data: state === "published" ? [item, reply] : [reply], error: null });
-    const { container } = await renderPage({ lang: "en", group: ["a", "b"], view: "feedback", item: item.id, comment: reply.id });
+      : { data: withheld ? [other, reply] : [item, reply], error: null });
+    const { container } = await renderPage({ lang: "en", group: ["a", "b"], view: "feedback", item: pin, comment: reply.id });
+    expect(itemsSelectMock).toHaveBeenCalledWith(expect.stringMatching(/\bparent_item_id\b/));
     const link = container.querySelector<HTMLAnchorElement>('a[hreflang^="es"]')!;
     const query = new URL(link.href).searchParams;
     expect(query.getAll("group")).toEqual(["a", "b"]);
-    expect(query.get("comment")).toBe(state === "withheld" ? null : reply.id);
-    expect(link.hash).toBe(state === "withheld" ? "" : "#comment-reply");
-    expect(Boolean(container.querySelector("#comment-reply"))).toBe(state === "published");
+    expect(query.get("item")).toBe(selected);
+    expect(query.get("comment")).toBe(withheld ? null : reply.id);
+    expect(link.hash).toBe(withheld ? "" : "#comment-reply");
+    expect(Boolean(container.querySelector("#comment-reply"))).toBe(!withheld && state !== "failed");
     const back = screen.getByTestId<HTMLAnchorElement>("portal-back-to-map");
-    expect(new URL(back.href).search).toBe("?lang=en&group=a&group=b&item=stop");
+    expect(new URL(back.href).search).toBe(`?lang=en&group=a&group=b${selected ? `&item=${selected}` : ""}`);
   });
 
   it("opens in the language a shared link names", async () => {
