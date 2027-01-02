@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import Link from "next/link";
 
-import { PageTabAnchorRouter } from "@/components/ui/page-tab-anchor-router";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
 import type { PageTabDefinition } from "@/lib/ui/page-tabs";
 import { buildProjectTabs } from "@/app/(app)/projects/[projectId]/_components/_tabs";
@@ -26,6 +25,14 @@ import { buildRtpCycleTabs } from "@/app/(app)/rtp/[rtpCycleId]/_tabs";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
+// A mocked push never mounts its destination. Give each test a fresh page,
+// while preserving the pending click across router remounts within that test.
+let PageTabAnchorRouter: typeof import("@/components/ui/page-tab-anchor-router").PageTabAnchorRouter;
+beforeEach(async () => {
+  vi.resetModules();
+  ({ PageTabAnchorRouter } = await import("@/components/ui/page-tab-anchor-router"));
+});
 
 const NO_PROJECT_FAILURES = {
   overview: { reports: false, stageGates: false },
@@ -51,16 +58,12 @@ const NO_CYCLE_FAILURES = {
 function withLocation(href: string): { replaced: string[] } {
   const url = new URL(href);
   const replaced: string[] = [];
-  Object.defineProperty(window, "location", {
-    configurable: true,
-    writable: true,
-    value: {
-      href: url.toString(),
-      hash: url.hash,
-      search: url.search,
-      pathname: url.pathname,
-      replace: (next: string) => replaced.push(next),
-    },
+  vi.stubGlobal("location", {
+    href: url.toString(),
+    hash: url.hash,
+    search: url.search,
+    pathname: url.pathname,
+    replace: (next: string) => replaced.push(next),
   });
   return { replaced };
 }

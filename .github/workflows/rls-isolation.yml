@@ -39,6 +39,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Keep outbound connections during setup from taking a Supabase port
+      # before Docker binds it. Preserve the runner's existing reservations.
+      - name: Reserve the local Supabase ports
+        run: |
+          reserved=$(sysctl -n net.ipv4.ip_local_reserved_ports)
+          sudo -n sysctl -w "net.ipv4.ip_local_reserved_ports=${reserved:+$reserved,}54320-54327"
+
       - name: Setup Node
         uses: actions/setup-node@v6
         with:
